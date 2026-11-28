@@ -1145,14 +1145,18 @@ struct SocketJS
     con: Conexion
     fase: Int = 0          # 0 abriéndose, 1 esperando la respuesta al Upgrade, 2 abierto
     peticion: String = ""
+    sse: Bool = false      # EventSource: un GET de text/event-stream que no se cierra, no un Upgrade
+    pagina: String = ""    # el origen de la página (EventSource de otro origen: Access-Control-Allow-Origin)
 end
 
 var jsdom_sockets: [SocketJS] = []
 
 @extern("jsdom") func _jsdom_ws_llegada(js: Int, id: Int, tipo: String, buf: Int, n: Int, texto: String)
 
-# (desde __dashweb_ws_abrir) url: ws:// o wss:// ya comprobada por el preludio; protocolos: "a, b" o ""
-@export func jsdom_ws_abrir(js: Int, id: Int, url: String, protocolos: String, clave: String)
+# (desde __dashweb_ws_abrir) url: ws:// o wss:// ya comprobada por el preludio; protocolos: "a, b" o ""; modo "sse":
+# EventSource (url http:// o https://, protocolos: el Last-Event-ID o "")
+@export func jsdom_ws_abrir(js: Int, id: Int, url: String, protocolos: String, clave: String, modo: String)
+    sse = modo == "sse"
     u = url_parse(url)
     pagina = ""
     if _jsdom_origenes.has("" + js)
@@ -1163,18 +1167,18 @@ var jsdom_sockets: [SocketJS] = []
     if not _jsdom_sin_control(url) or not _jsdom_sin_control(protocolos) or not _jsdom_sin_control(clave)
         # (__dashweb_ws_abrir lo puede llamar la página: nada de saltos de línea que metan otras cabeceras)
         motivo = "bad request"
-    elif (u.esquema != "ws" and u.esquema != "wss") or u.host == ""
+    elif (not sse and u.esquema != "ws" and u.esquema != "wss") or (sse and u.esquema != "http" and u.esquema != "https") or u.host == ""
         motivo = "bad url"
     elif (pu.esquema == "http" or pu.esquema == "https") and not url_red_local(pu) and url_red_local(u)
         motivo = "bloqueado (red local)"
-    elif URL_RASTREO_BLOQUEAR and url_rastreador("http" + url[2:])
+    elif URL_RASTREO_BLOQUEAR and ((not sse and url_rastreador("http" + url[2:])) or (sse and url_rastreador(url)))
         motivo = "bloqueado (rastreo)"
     end
     if motivo != ""
         _jsdom_ws_llegada(js, id, "error", 0, 0, motivo)
         return
     end
-    tls = u.esquema == "wss"
+    tls = u.esquema == "wss" or u.esquema == "https"
     puerto = u.puerto
     if puerto < 0
         puerto = 80
@@ -1193,17 +1197,48 @@ var jsdom_sockets: [SocketJS] = []
     if u.puerto >= 0
         host = host + ":" + u.puerto
     end
-    t = "GET " + ruta + " HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: " + HTTP_AGENTE + "\r\nUpgrade: websocket\r\nConnection: Upgrade"
-    t = t + "\r\nSec-WebSocket-Key: " + clave + "\r\nSec-WebSocket-Version: 13"
+    t = "GET " + ruta + " HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: " + HTTP_AGENTE
+    if sse
+        t = t + "\r\nAccept: text/event-stream\r\nCache-Control: no-cache"
+        if protocolos != ""
+            t = t + "\r\nLast-Event-ID: " + protocolos
+        end
+    else
+        t = t + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + clave + "\r\nSec-WebSocket-Version: 13"
+        if protocolos != ""
+            t = t + "\r\nSec-WebSocket-Protocol: " + protocolos
+        end
+    end
     if pagina != ""
         t = t + "\r\nOrigin: " + pagina
     end
-    if protocolos != ""
-        t = t + "\r\nSec-WebSocket-Protocol: " + protocolos
-    end
     s = SocketJS(js, id, red_abrir_empezar(u.host, puerto, tls, 20000))
     s.peticion = t + "\r\n\r\n"
+    s.sse = sse
+    s.pagina = pagina
+    if sse and pagina != "" and url_origen(u) == pagina
+        s.pagina = ""
+    end
     jsdom_sockets.push(s)
+end
+
+# ¿Puede el JavaScript ver lo que sigue a esta respuesta? Un WebSocket, solo tras el 101 del Upgrade; un EventSource de
+# otro origen, si el servidor lo permite (Access-Control-Allow-Origin: * o el de la página), como fetch
+func _jsdom_socket_permitido(s: SocketJS, cab: String) -> Bool
+    if not s.sse
+        return str_starts(cab, "HTTP/1.1 101 ")
+    end
+    if s.pagina == ""
+        return true
+    end
+    for linea in str_split(cab, "\r\n")
+        p = str_find(linea, ":")
+        if p > 0 and str_lower(str_trim(linea[:p])) == "access-control-allow-origin"
+            v = str_trim(linea[p + 1:])
+            return v == "*" or v == s.pagina
+        end
+    end
+    return false
 end
 
 func _jsdom_sin_control(t: String) -> Bool
@@ -1231,7 +1266,7 @@ end
 # (desde __dashweb_ws_enviar) n bytes del búfer b, ya en marcos
 @export func jsdom_ws_enviar(js: Int, id: Int, b: Int, n: Int)
     i = _jsdom_socket(js, id)
-    if i >= 0 and jsdom_sockets[i].fase == 2
+    if i >= 0 and jsdom_sockets[i].fase == 2 and not jsdom_sockets[i].sse
         red_enviar_bufer(jsdom_sockets[i].con, b, n)
     end
 end
@@ -1294,12 +1329,16 @@ func jsdom_sockets_avanzar(js: Int) -> Int
                 end
                 k = k + 1
             end
-            if fin >= 0 and not str_starts(str_from_buffer(c.buf, c.ini, fin - c.ini), "HTTP/1.1 101 ")
+            if fin >= 0 and not _jsdom_socket_permitido(s, str_from_buffer(c.buf, c.ini, fin - c.ini))
                 # (sin el 101 del Upgrade no llega nada más al JavaScript: la página podría llamar a
                 # __dashweb_ws_abrir con la dirección de cualquier web y leer su respuesta sin CORS)
                 jsdom_sockets.remove(i)
                 red_cerrar(c)
-                _jsdom_ws_llegada(js, s.id, "error", 0, 0, "no upgrade")
+                motivo = "no upgrade"
+                if s.sse
+                    motivo = "bloqueado (CORS)"
+                end
+                _jsdom_ws_llegada(js, s.id, "error", 0, 0, motivo)
                 avisos = avisos + 1
                 continue
             end

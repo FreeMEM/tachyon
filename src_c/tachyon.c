@@ -2685,12 +2685,14 @@ static JSValue _jsdom_pedir(JSContext *ctx, JSValueConst this_val, int argc, JSV
 static JSValue _jsdom_ws_abrir(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     _JsDom *d = _jsdom_de(ctx);
     int32_t id = 0;
-    char *url, *prot, *clave;
+    char *url, *prot, *clave, *modo;
     if (!d || argc < 4 || JS_ToInt32(ctx, &id, argv[0])) return JS_UNDEFINED;
     url = _jsdom_arg(ctx, argc, argv, 1);
     prot = _jsdom_arg(ctx, argc, argv, 2);
     clave = _jsdom_arg(ctx, argc, argv, 3);
-    if (url && prot && clave) jsdom_ws_abrir(d->motor, id, (STRPTR)url, (STRPTR)prot, (STRPTR)clave);
+    modo = argc > 4 ? _jsdom_arg(ctx, argc, argv, 4) : NULL;
+    if (url && prot && clave) jsdom_ws_abrir(d->motor, id, (STRPTR)url, (STRPTR)prot, (STRPTR)clave, (STRPTR)(modo ? modo : "ws"));
+    if (modo) _jsdom_soltar(modo);
     if (url) _jsdom_soltar(url);
     if (prot) _jsdom_soltar(prot);
     if (clave) _jsdom_soltar(clave);
@@ -3481,7 +3483,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_img_suelta", JS_NewCFunction(m->ctx, _jsdom_img_suelta_js, "__dashweb_img_suelta", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_vista", JS_NewCFunction(m->ctx, _jsdom_vista, "__dashweb_vista", 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_pedir", JS_NewCFunction(m->ctx, _jsdom_pedir, "__dashweb_pedir", 5));
-    JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_abrir", JS_NewCFunction(m->ctx, _jsdom_ws_abrir, "__dashweb_ws_abrir", 4));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_abrir", JS_NewCFunction(m->ctx, _jsdom_ws_abrir, "__dashweb_ws_abrir", 5));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_enviar", JS_NewCFunction(m->ctx, _jsdom_ws_enviar, "__dashweb_ws_enviar", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_cerrar", JS_NewCFunction(m->ctx, _jsdom_ws_cerrar, "__dashweb_ws_cerrar", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_esperar", JS_NewCFunction(m->ctx, _jsdom_esperar, "__dashweb_esperar", 1));

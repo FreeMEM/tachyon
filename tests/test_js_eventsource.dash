@@ -1,0 +1,53 @@
+# Test: EventSource (tarea 76b) contra un servidor de verdad (tests/servers/sse.py, de otro origen que la página y
+# con el cuerpo troceado). El constructor y sus constantes; un comentario, data en dos líneas, un event con id,
+# retry, un mensaje partido en dos trozos; al cortarse, error, CONNECTING y otra conexión con Last-Event-ID; close().
+# Un Content-Type que no es text/event-stream falla sin volver a intentarlo, y otro origen sin
+# Access-Control-Allow-Origin no llega al JavaScript.
+# emu-server: sse.py 40874
+# memcheck
+# expect-out: errores: SyntaxError | 0 1 2 | false 0
+# expect-out: eventos: open 1 | message:uno/dos: | saludo:hola ~n:7 | message:partido:7 | error 0 | open 1 | message:reconectado:7:7 | fin:x:7
+# expect-out: cerrado: 2
+# expect-out: EventSource 'http://127.0.0.1:40874/otro': bloqueado (CORS)
+# expect-out: texto: error 2 | otro: error 2
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+func esperar(js: Int, condicion: String)
+    vueltas = 0
+    while js_evaluar(js, "String(" + condicion + ")", "t.js") != "true" and vueltas < 4000
+        jsdom_peticiones_avanzar(js)
+        jsdom_temporizadores(js)
+        time_delay(1)
+        vueltas = vueltas + 1
+    end
+end
+
+Main
+    doc = dom_desde_html5("<html><body><p>x</p></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    jsdom_lugar(js, "http://127.0.0.1:40862/pages/x.html")
+    c = "var e = ''; try { new EventSource('ftp://127.0.0.1/'); } catch (x) { e = x.name; }"
+    c = c + "var s = new EventSource('http://127.0.0.1:40874/eventos'), log = [], fin = false;"
+    c = c + "'errores: ' + e + ' | ' + [EventSource.CONNECTING, EventSource.OPEN, EventSource.CLOSED].join(' ') + ' | ' + s.withCredentials + ' ' + s.readyState"
+    Print js_evaluar(js, c, "t.js")
+    c = "function m(ev) { log.push(ev.type + ':' + ev.data.replace('\\u00f1', '~n').replace('\\n', '/') + ':' + ev.lastEventId); }"
+    c = c + "s.onopen = function () { log.push('open ' + s.readyState); }; s.onerror = function () { log.push('error ' + s.readyState); };"
+    c = c + "s.onmessage = m; s.addEventListener('saludo', m); s.addEventListener('fin', function (ev) { m(ev); s.close(); fin = true; });"
+    js_evaluar(js, c, "t.js")
+    esperar(js, "fin")
+    Print js_evaluar(js, "'eventos: ' + log.join(' | ')", "t.js")
+    Print js_evaluar(js, "'cerrado: ' + s.readyState", "t.js")
+    c = "var r = {}; function seguir(es, k) { r[k] = ''; es.onerror = function () { r[k] += 'error ' + es.readyState; r[k + 'ok'] = 1; }; es.onmessage = function () { r[k] += 'mensaje '; }; }"
+    c = c + "seguir(new EventSource('http://127.0.0.1:40874/texto'), 'texto');"
+    js_evaluar(js, c, "t.js")
+    esperar(js, "r.textook")
+    js_evaluar(js, "seguir(new EventSource('http://127.0.0.1:40874/otro'), 'otro');", "t.js")
+    esperar(js, "r.otrook")
+    Print js_evaluar(js, "'texto: ' + r.texto + ' | otro: ' + r.otro", "t.js")
+    jsdom_peticiones_cancelar(js)
+    js_liberar(js)
+end

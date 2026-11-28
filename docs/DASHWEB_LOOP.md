@@ -640,6 +640,16 @@ tarea, con el estilo de Dash.
       PROGDIR:Tachyon (Dash 2.20: mui_app_iconify, mui_app_iconified, mui_app_icon); (a) Navegar > Texto más grande,
       más pequeño y normal (Amiga +, - y 0), del 50 al 300 % con los pasos de Firefox, guardado en Tachyon.prefs
       (zoom_texto). La fuente por omisión queda para más adelante.
+- [ ] 79. **Inspeccionar dentro de la ventana, como en Chrome (usuario, 2026-11-28: "mejorar el modo desarrollador,
+      que haga como en Chrome, que se divide la pantalla con su scroll y sus pestañas").** Hoy (tarea 65) Inspect abre
+      tachyon:inspeccionar en otra ventana, con todas las secciones en una sola página. Ahora: la ventana se parte; la
+      página arriba y, debajo de una barra que se arrastra (mui_balance), el panel con sus pestañas (Elementos,
+      Consola, Red, Aplicación, Memoria, Tiempos), su lienzo y su barra de desplazamiento propios; una línea para
+      evaluar en la Consola; cerrar el panel devuelve todo el sitio a la página. Todo lo que hace falta ya está en
+      Dash y en el .dashui (balance, grupos ocultos, canvas, scrollbar). Pasos: (a) el .dashui y el panel que se abre
+      y se cierra con Amiga-I, con su lienzo pintando la sección elegida (inspeccionar_html por secciones); (b) su
+      desplazamiento, los clics en el panel (elegir un elemento del árbol, las pestañas) y la Consola; (c) que se
+      refresque solo mientras la página cambia (sin coste con el panel cerrado); (d) capturas y test.
 - [ ] 76. **Lo que perdió Tachyon 0.9.8 frente a Amelinium 1.7.1 en la comparativa en vídeo (usuario, 2026-11-14; se
       apunta el 2026-11-16: "encontramos todo lo que había que mejorar para adelantar por la derecha a Amelinium").**
       Medido en Coffin (Amiberry, 68040 con JIT, RTG), cada uno grabado por separado; datos, tomas y fotos en
@@ -703,6 +713,15 @@ tarea, con el estilo de Dash.
           (2026-11-28) 331 -> 346, por encima de los 334 de Amelinium: WebSocket de verdad (ws: y wss:, el Origin de la
           página, sin red local ni rastreadores; los marcos en el preludio). Siguiente: EventSource (5), details (1),
           Beacon (2); lo grande (indexedDB 21, subtítulos 8) después.
+          (2026-11-28) 346 -> 351: EventSource, por el mismo camino que WebSocket (modo "sse" de los sockets de lib/jsdom.dash).
+          (2026-11-28, usuario) Meta: los 588 de html5test ("habrá que llegar a los 588"). Lo que pide hardware que
+          el Amiga no tiene (geolocalización, WebRTC, USB, Bluetooth, sensores, pagos, WebAuthn, WebXR, reconocimiento
+          de voz...) se pone con fallo honesto, como un navegador sin ese hardware: la API existe y contesta que no hay
+          aparato o permiso (decisión del usuario). Orden: lo que funciona de verdad primero (IndexedDB 25, Service
+          Workers 10, subtítulos 8, pantalla completa 5, avisos 5, voz con narrator.device 2, mandos con
+          lowlevel.library 2, módulos, Web Animations, CSP y lo de 1 punto); luego lo caro (WebGL por software, Web
+          Audio con AHI, Media Source); y las de fallo honesto. Algunas ya no las tiene ningún navegador (Web SQL,
+          ObjectRTC, addHitRegion): se miran al final.
       (c) Wikipedia (es.wikipedia.org/wiki/Commodore_Amiga): 12,4 s frente a 7,0.
       (c2, 2026-11-17) Lo grande de las páginas con JavaScript: cada cambio fuera de una caja de tamaño fijo (los
           límites de maqueta_rehacer) rehace estilo y maqueta enteros; en html5test, tres veces (~35 s en el emulador
@@ -8147,4 +8166,18 @@ Formato:
   la dirección, los subprotocolos o la clave llevan caracteres de control ("bad request"); test_js_websocket lo
   prueba llamándolo a mano. Pasados test_js_websocket, test_seguridad y test_js_fetch (no la batería entera: el
   cambio solo toca los sockets).
+
+### 2026-11-28 — Tarea 76b: html5test, EventSource (de 346 a 351)
+- lib/jsdom.dash: jsdom_ws_abrir con modo "sse": un GET con Accept: text/event-stream, Cache-Control: no-cache, el
+  Last-Event-ID y el Origin; nada se envía después (jsdom_ws_enviar solo para WebSocket). De otro origen, las
+  cabeceras y el cuerpo solo llegan al JavaScript con Access-Control-Allow-Origin * o el de la página (si no, error
+  "bloqueado (CORS)"), como fetch; la red local y los rastreadores, igual que fetch.
+- lib/jsdom_preludio.js: los flujos de WebSocket y EventSource comparten __dashweb_ws (una función por id).
+  EventSource: comprueba 200 y text/event-stream (si no, CLOSED sin volver a intentarlo), sigue redirecciones (10),
+  deshace el troceado (chunked), decodifica UTF-8 a trozos (sin el BOM), parte en líneas (\r\n, \r o \n, también
+  entre trozos) y lleva data, event, id y retry; al cortarse, error, CONNECTING y otra conexión con Last-Event-ID
+  tras retry ms; close().
+- tests/test_js_eventsource.dash y tests/servers/sse.py nuevos (el servidor es de otro origen que la página).
+- Medido (RTG, MUI 3.8, copia sin red): 346 -> 351 de 588 (communication.eventSource); nada roto.
+- Batería: 214/214.
 

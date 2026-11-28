@@ -1538,7 +1538,8 @@ func programar()
                     espera = e
                 end
             end
-            if w.actual != nil and w.actual.js != 0 and jsdom_peticiones_pendientes(w.actual.js) > 0 and (espera < 0 or espera > 50)
+            # (y con un WebSocket abierto: lo que llegue, en seguida)
+            if w.actual != nil and w.actual.js != 0 and (jsdom_peticiones_pendientes(w.actual.js) > 0 or jsdom_sockets_vivos(w.actual.js) > 0) and (espera < 0 or espera > 50)
                 espera = 50
             end
             # una página con animaciones de CSS vivas (o recién maquetada: aún no se sabe): el siguiente fotograma

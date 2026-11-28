@@ -2680,6 +2680,44 @@ static JSValue _jsdom_pedir(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_UNDEFINED;
 }
 
+/* WebSocket (tarea 76b): __dashweb_ws_abrir(id, url, protocolos, clave), __dashweb_ws_enviar(id, bytes) y
+   __dashweb_ws_cerrar(id); la conexión es de lib/jsdom.dash (jsdom_ws_*), los marcos del preludio */
+static JSValue _jsdom_ws_abrir(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _JsDom *d = _jsdom_de(ctx);
+    int32_t id = 0;
+    char *url, *prot, *clave;
+    if (!d || argc < 4 || JS_ToInt32(ctx, &id, argv[0])) return JS_UNDEFINED;
+    url = _jsdom_arg(ctx, argc, argv, 1);
+    prot = _jsdom_arg(ctx, argc, argv, 2);
+    clave = _jsdom_arg(ctx, argc, argv, 3);
+    if (url && prot && clave) jsdom_ws_abrir(d->motor, id, (STRPTR)url, (STRPTR)prot, (STRPTR)clave);
+    if (url) _jsdom_soltar(url);
+    if (prot) _jsdom_soltar(prot);
+    if (clave) _jsdom_soltar(clave);
+    return JS_UNDEFINED;
+}
+static JSValue _jsdom_ws_enviar(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _JsDom *d = _jsdom_de(ctx);
+    int32_t id = 0;
+    size_t off = 0, len = 0, por = 0, tam = 0;
+    uint8_t *b;
+    JSValue ab;
+    if (!d || argc < 2 || JS_ToInt32(ctx, &id, argv[0])) return JS_UNDEFINED;
+    ab = JS_GetTypedArrayBuffer(ctx, argv[1], &off, &len, &por);
+    if (JS_IsException(ab)) return ab;
+    b = JS_GetArrayBuffer(ctx, &tam, ab);
+    if (b && off + len <= tam && len > 0) jsdom_ws_enviar(d->motor, id, (LONG)(b + off), (LONG)len);
+    JS_FreeValue(ctx, ab);
+    return JS_UNDEFINED;
+}
+static JSValue _jsdom_ws_cerrar(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _JsDom *d = _jsdom_de(ctx);
+    int32_t id = 0;
+    if (!d || argc < 1 || JS_ToInt32(ctx, &id, argv[0])) return JS_UNDEFINED;
+    jsdom_ws_cerrar(d->motor, id);
+    return JS_UNDEFINED;
+}
+
 static JSValue _jsdom_vista(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     _JsDom *d = _jsdom_de(ctx);
     JSValue a = JS_NewArray(ctx);
@@ -3443,6 +3481,9 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_img_suelta", JS_NewCFunction(m->ctx, _jsdom_img_suelta_js, "__dashweb_img_suelta", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_vista", JS_NewCFunction(m->ctx, _jsdom_vista, "__dashweb_vista", 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_pedir", JS_NewCFunction(m->ctx, _jsdom_pedir, "__dashweb_pedir", 5));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_abrir", JS_NewCFunction(m->ctx, _jsdom_ws_abrir, "__dashweb_ws_abrir", 4));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_enviar", JS_NewCFunction(m->ctx, _jsdom_ws_enviar, "__dashweb_ws_enviar", 2));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_cerrar", JS_NewCFunction(m->ctx, _jsdom_ws_cerrar, "__dashweb_ws_cerrar", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_esperar", JS_NewCFunction(m->ctx, _jsdom_esperar, "__dashweb_esperar", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_cancelar", JS_NewCFunction(m->ctx, _jsdom_cancelar, "__dashweb_cancelar", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_dda", JS_NewCFunction(m->ctx, _jsdom_dda, "__dashweb_dda", 1));
@@ -3521,6 +3562,21 @@ void _jsdom_responder(LONG js, LONG id, LONG estado, STRPTR razon, STRPTR cabece
     a[7] = _jsdom_cadena(m->ctx, error);
     JS_FreeValue(m->ctx, _jsdom_llamar(m->ctx, "__dashweb_respuesta", 8, a));
     for (i = 0; i < 8; i++) JS_FreeValue(m->ctx, a[i]);
+}
+/* Lo que llega de un WebSocket (lib/jsdom.dash): __dashweb_ws(id, tipo, bytes, texto); tipo "cabeceras" (texto, la
+   respuesta al Upgrade), "datos" (los n bytes de buf, copiados antes de llamar), "error" (texto) o "cerrado" */
+void _jsdom_ws_llegada(LONG js, LONG id, STRPTR tipo, LONG buf, LONG n, STRPTR texto)
+{
+    _JsMotor *m = (_JsMotor *)js;
+    JSValue a[4];
+    int i;
+    if (!m || !m->extra) return;
+    a[0] = JS_NewInt32(m->ctx, id);
+    a[1] = _jsdom_cadena(m->ctx, tipo);
+    a[2] = JS_NewArrayBufferCopy(m->ctx, (const uint8_t *)(buf && n > 0 ? (const char *)buf : ""), buf && n > 0 ? n : 0);
+    a[3] = _jsdom_cadena(m->ctx, texto);
+    JS_FreeValue(m->ctx, _jsdom_llamar(m->ctx, "__dashweb_ws", 4, a));
+    for (i = 0; i < 4; i++) JS_FreeValue(m->ctx, a[i]);
 }
 LONG jsdom_cambios(LONG js)
 {

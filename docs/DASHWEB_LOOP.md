@@ -700,6 +700,9 @@ tarea, con el estilo de Dash.
           color y luminosity se aceptan y pintan como source-over), Path2D (con el "d" de SVG, sin arcos A),
           drawFocusIfNeeded, ImageData, y <rp> oculto con <rt> pequeño y alzado tras su base (no encima). Siguiente:
           WebSocket (15) y EventSource (5).
+          (2026-11-28) 331 -> 346, por encima de los 334 de Amelinium: WebSocket de verdad (ws: y wss:, el Origin de la
+          página, sin red local ni rastreadores; los marcos en el preludio). Siguiente: EventSource (5), details (1),
+          Beacon (2); lo grande (indexedDB 21, subtítulos 8) después.
       (c) Wikipedia (es.wikipedia.org/wiki/Commodore_Amiga): 12,4 s frente a 7,0.
       (c2, 2026-11-17) Lo grande de las páginas con JavaScript: cada cambio fuera de una caja de tamaño fijo (los
           límites de maqueta_rehacer) rehace estilo y maqueta enteros; en html5test, tres veces (~35 s en el emulador
@@ -8124,4 +8127,24 @@ Formato:
   Amelinium, 334.
 - tests/test_lienzo_pixeles.dash nuevo.
 - Batería: 212/212.
+
+### 2026-11-28 — Tarea 76b: html5test, WebSocket (de 331 a 346; Amelinium, 334)
+- lib/jsdom.dash (SocketJS, jsdom_ws_abrir/enviar/cerrar, jsdom_sockets_avanzar dentro de jsdom_peticiones_avanzar):
+  abre la conexión (wss: con TLS), manda el GET de Upgrade con Sec-WebSocket-Key, la versión 13, el Origin de la
+  página (el JavaScript no lo puede cambiar) y los subprotocolos; da al JavaScript las cabeceras de la respuesta y
+  luego los bytes tal cual (_jsdom_ws_llegada, src_c/tachyon.c: un ArrayBuffer, también con bytes 0). Como fetch:
+  una página de internet no llega a la red local y a un rastreador no se conecta. Sin cookies (por ahora).
+- lib/jsdom_preludio.js: WebSocket (constructor con sus SyntaxError, http(s): pasa a ws(s):), comprueba
+  Sec-WebSocket-Accept con el SHA-1 del preludio, Upgrade, Connection, el subprotocolo y que no haya extensiones;
+  marcos con máscara al enviar, fragmentos, ping -> pong, close con código y razón (el del servidor se contesta y se
+  espera su corte, 2 s; el propio, 5 s), binaryType blob o arraybuffer, bufferedAmount, CloseEvent.
+- src/dashweb.dash: con un socket vivo el tic no se duerme más de 50 ms.
+- tests/test_js_websocket.dash y tests/servers/ws.py (un servidor WebSocket hecho a mano) nuevos.
+- Medido (RTG, MUI 3.8, copia sin red): 331 -> 346 de 588 (communication.websocket.basic y binary); nada roto.
+- Batería: 213/213. Después, un agujero visto al preparar EventSource: __dashweb_ws_abrir lo puede llamar la página,
+  y con la dirección de cualquier web (sin 101) leía su respuesta sin CORS, y con un salto de línea en los
+  subprotocolos metía cabeceras. Ahora lib/jsdom.dash corta sin el "HTTP/1.1 101" (error "no upgrade") y no abre si
+  la dirección, los subprotocolos o la clave llevan caracteres de control ("bad request"); test_js_websocket lo
+  prueba llamándolo a mano. Pasados test_js_websocket, test_seguridad y test_js_fetch (no la batería entera: el
+  cambio solo toca los sockets).
 

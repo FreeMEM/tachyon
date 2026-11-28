@@ -1,0 +1,71 @@
+# Test: WebSocket (tarea 76b) contra un servidor de verdad (tests/servers/ws.py). Los errores del constructor y de
+# close(); abrir con subprotocolo (el servidor elige "chat"); un mensaje en dos trozos con un ping en medio (se
+# contesta solo con pong); texto con una ñ, binario como ArrayBuffer y el Origin de la página; el cierre que pide el
+# servidor (4000 "adios", limpio) y el que pide la página (1000 "fin"); un Sec-WebSocket-Accept que no cuadra, un
+# servidor que no existe y close() mientras se abre: error y close 1006. Y lo de seguridad: la página que llama a
+# __dashweb_ws_abrir a mano no lee una respuesta sin 101 ni mete cabeceras con un salto de línea.
+# emu-server: ws.py 40873
+# memcheck
+# expect-out: errores: SyntaxError SyntaxError SyntaxError InvalidAccessError SyntaxError | 0 1 2 3 | true
+# expect-out: WebSocket connection to 'ws://127.0.0.1:1/' failed: conexión rechazada
+# expect-out: abierto: chat 1 ws://127.0.0.1:40873/
+# expect-out: mensajes: hola mundo | eco:hola ~n | 3,2,1 | origen:http://127.0.0.1:40862 | pong:latido
+# expect-out: cierre del servidor: 4000 adios true 3
+# expect-out: cierre propio: 2 | 1000 fin true
+# expect-out: WebSocket connection to 'ws://127.0.0.1:1/' failed: conexión rechazada
+# expect-out: mal: error close 1006 false | nadie: error close 1006 false | abriendo: 2 error close 1006 false
+# expect-out: a mano: error:no upgrade:0 | error:bad request:0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+func esperar(js: Int, condicion: String)
+    vueltas = 0
+    while js_evaluar(js, "String(" + condicion + ")", "t.js") != "true" and vueltas < 4000
+        jsdom_peticiones_avanzar(js)
+        jsdom_temporizadores(js)
+        time_delay(1)
+        vueltas = vueltas + 1
+    end
+end
+
+Main
+    doc = dom_desde_html5("<html><body><p>x</p></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    jsdom_lugar(js, "http://127.0.0.1:40862/pages/x.html")
+    c = "var e = []; function prueba(f) { try { f(); e.push('sin error'); } catch (x) { e.push(x.name); } }"
+    c = c + "prueba(function () { new WebSocket('ftp://127.0.0.1/'); }); prueba(function () { new WebSocket('ws://127.0.0.1/#a'); });"
+    c = c + "prueba(function () { new WebSocket('ws://127.0.0.1:1/', ['a', 'a']); });"
+    c = c + "var w0 = new WebSocket('ws://127.0.0.1:1/'); w0.onerror = function () {}; prueba(function () { w0.close(1001); }); prueba(function () { w0.close(1000, new Array(125).join('x')); }); w0.close();"
+    c = c + "'errores: ' + e.join(' ') + ' | ' + [WebSocket.CONNECTING, WebSocket.OPEN, WebSocket.CLOSING, WebSocket.CLOSED].join(' ') + ' | ' + ('binaryType' in WebSocket.prototype)"
+    Print js_evaluar(js, c, "t.js")
+    c = "var r = {}, msgs = [], w = new WebSocket('ws://127.0.0.1:40873/', ['chat', 'otro']); w.binaryType = 'arraybuffer';"
+    c = c + "w.onopen = function () { r.abierto = 'abierto: ' + w.protocol + ' ' + w.readyState + ' ' + w.url; w.send('hola ñ'); w.send(new Uint8Array([1, 2, 3])); w.send('origen'); };"
+    c = c + "w.onmessage = function (ev) { msgs.push(typeof ev.data == 'string' ? ev.data.replace('\\u00f1', '~n') : Array.from(new Uint8Array(ev.data)).join(',')); if (msgs.length == 5) w.send('cierra'); };"
+    c = c + "w.onclose = function (ev) { r.cierre = 'cierre del servidor: ' + ev.code + ' ' + ev.reason + ' ' + ev.wasClean + ' ' + w.readyState; };"
+    js_evaluar(js, c, "t.js")
+    esperar(js, "r.cierre !== undefined")
+    Print js_evaluar(js, "r.abierto", "t.js")
+    Print js_evaluar(js, "'mensajes: ' + msgs.join(' | ')", "t.js")
+    Print js_evaluar(js, "r.cierre", "t.js")
+    c = "var p = new WebSocket('ws://127.0.0.1:40873/'), rp = ''; p.onopen = function () { p.close(1000, 'fin'); rp = 'cierre propio: ' + p.readyState + ' | '; };"
+    c = c + "p.onclose = function (ev) { rp += ev.code + ' ' + ev.reason + ' ' + ev.wasClean; r.propio = 1; };"
+    js_evaluar(js, c, "t.js")
+    esperar(js, "r.propio === 1")
+    Print js_evaluar(js, "rp", "t.js")
+    c = "function seguir(w, k) { r[k] = ''; w.onerror = function () { r[k] += 'error '; }; w.onclose = function (ev) { r[k] += 'close ' + ev.code + ' ' + ev.wasClean; r[k + 'ok'] = 1; }; }"
+    c = c + "seguir(new WebSocket('ws://127.0.0.1:40873/mal'), 'mal'); seguir(new WebSocket('ws://127.0.0.1:1/'), 'nadie');"
+    c = c + "var a = new WebSocket('ws://127.0.0.1:40873/'); seguir(a, 'abriendo'); a.close(); r.abriendo = a.readyState + ' ';"
+    js_evaluar(js, c, "t.js")
+    esperar(js, "r.malok && r.nadieok && r.abriendook")
+    Print js_evaluar(js, "'mal: ' + r.mal + ' | nadie: ' + r.nadie + ' | abriendo: ' + r.abriendo", "t.js")
+    c = "var vio = [], orig = __dashweb_ws; __dashweb_ws = function (id, t, b, x) { if (id >= 900) vio.push(t + ':' + x + ':' + b.byteLength); else orig.apply(this, arguments); };"
+    c = c + "__dashweb_ws_abrir(901, 'ws://127.0.0.1:40873/nows', '', 'k'); __dashweb_ws_abrir(902, 'ws://127.0.0.1:40873/', 'a\\r\\nX-Otra: y', 'k');"
+    js_evaluar(js, c, "t.js")
+    esperar(js, "vio.length >= 2")
+    Print js_evaluar(js, "'a mano: ' + vio.sort().reverse().join(' | ')", "t.js")
+    jsdom_peticiones_cancelar(js)
+    js_liberar(js)
+end

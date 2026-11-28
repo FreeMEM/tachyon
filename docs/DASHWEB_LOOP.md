@@ -650,6 +650,9 @@ tarea, con el estilo de Dash.
       y se cierra con Amiga-I, con su lienzo pintando la sección elegida (inspeccionar_html por secciones); (b) su
       desplazamiento, los clics en el panel (elegir un elemento del árbol, las pestañas) y la Consola; (c) que se
       refresque solo mientras la página cambia (sin coste con el panel cerrado); (d) capturas y test.
+      (2026-11-28) Hecho lo básico de (a)-(c): el panel, sus pestañas, su desplazamiento, elegir en el árbol, la Consola
+      y que se refresque solo. Queda: marcar en la página el elemento elegido, elegirlo pulsando en la página (la
+      flecha de Chrome), los estilos al lado y un test de la interfaz.
 - [ ] 76. **Lo que perdió Tachyon 0.9.8 frente a Amelinium 1.7.1 en la comparativa en vídeo (usuario, 2026-11-14; se
       apunta el 2026-11-16: "encontramos todo lo que había que mejorar para adelantar por la derecha a Amelinium").**
       Medido en Coffin (Amiberry, 68040 con JIT, RTG), cada uno grabado por separado; datos, tomas y fotos en
@@ -8179,5 +8182,25 @@ Formato:
   tras retry ms; close().
 - tests/test_js_eventsource.dash y tests/servers/sse.py nuevos (el servidor es de otro origen que la página).
 - Medido (RTG, MUI 3.8, copia sin red): 346 -> 351 de 588 (communication.eventSource); nada roto.
+- Batería: 214/214.
+
+### 2026-11-28 — Tarea 79a: Inspeccionar dentro de la ventana, como en Chrome
+- Lo pidió el usuario: "mejorar el modo desarrollador, que haga como en Chrome, que se divide la pantalla con su
+  scroll y sus pestañas". Amiga-U (y el menú) ya no abre otra ventana: la ventana se parte.
+- src/navegador.dashui: la fila de la página va en un vgroup con, debajo, una barra para arrastrar (insp_sep, balance)
+  y el panel (insp): seis pestañas (botones insp_t0-5, la elegida en negrita) y su "x", su lienzo (insp_lienzo) y su
+  barra (insp_barra), y una línea para evaluar (insp_js) que solo se ve en la Consola. Nada nuevo en Dash.
+- lib/inspeccionar.dash: inspeccionar_seccion_html (una sección sola, sin título ni formulario) e
+  inspeccionar_pestana; las secciones salen a funciones y la página tachyon:inspeccionar sigue igual.
+- src/dashweb.dash: insp_alternar, insp_rehacer (un Documento con documento_html, pintado como las páginas por
+  insp_pinta0-3), su desplazamiento (barra, rueda, flechas), insp_clic (un elemento del árbol se elige ahí mismo) e
+  insp_evaluar (lo evaluado sale debajo, como en Chrome); insp_al_dia en cada tic: otra página u otra pestaña lo
+  rehace, y cada 2 s lo que cambia solo (el árbol, solo si el JavaScript tocó el documento). Cerrado no cuesta nada.
+- La Consola evalúa también en una página sin scripts: lib/documento.dash documento_asegurar_js le pone el
+  JavaScript al usarla (antes no había motor y Return no hacía nada).
+- Probado en el emulador (RTG, MUI 3.8, con clicar): se abre con Amiga-U, el árbol se elige con un clic, la pestaña
+  Consola cambia y enseña su línea, y "12" + Return da "> 12" y "< 12"; capturas enviadas. test_inspeccionar, con
+  las secciones sueltas. Queda (79b-d): marcar en la página el elemento elegido, elegirlo pulsando en la página, los
+  estilos al lado como en Chrome, y un test de la interfaz.
 - Batería: 214/214.
 

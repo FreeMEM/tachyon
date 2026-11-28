@@ -1,11 +1,14 @@
 # Test: la página de Inspeccionar (tarea 65; lib/inspeccionar.dash): sus secciones; el árbol con la etiqueta, id y class
 # de cada elemento y el camino abierto hasta el elegido; el elegido con su caja y su estilo calculado (ordenado);
-# localStorage de la página; las cookies de su sitio; lo que dijo su JavaScript; el registro de la red.
+# localStorage de la página; las cookies de su sitio; lo que dijo su JavaScript; el registro de la red. Y cada sección
+# sola, la del panel dentro de la ventana (tarea 79): solo lo suyo, la consola sin su formulario, y sus pestañas.
 # expect-out: dicho por la pagina
 # expect-out: secciones 6
 # expect-out: árbol: true true | elegido: true caja true estilo true orden true
 # expect-out: almacen: true | cookie: true | consola: true | red: true
 # expect-out: ruta 0.1.0: p
+# expect-out: sueltas: true false | true false false | true false | true | true | true
+# expect-out: pestañas: Elements Console Network Application Memory Timings
 
 import "../lib/inspeccionar.dash"
 
@@ -29,5 +32,17 @@ Main
     Print "árbol: " + tiene(h, "nodo=0.1.0#elementos") + " " + tiene(h, "uno dos") + " | elegido: " + tiene(h, "class=elegido") + " caja " + tiene(h, "Box: ") + " estilo " + tiene(h, "<td>color</td>") + " orden " + (str_find(h, "<td>color</td>") < str_find(h, "<td>width</td>"))
     Print "almacen: " + tiene(h, "valor42") + " | cookie: " + tiene(h, "chocolate") + " | consola: " + tiene(h, "dicho por la pagina") + " | red: " + tiene(h, "text/html")
     Print "ruta 0.1.0: " + inspeccionar_nodo(d.doc, "0.1.0").nombre
+    e = inspeccionar_seccion_html(d, INSP_ELEMENTOS, "0.1.0", "")
+    c = inspeccionar_seccion_html(d, INSP_CONSOLA, "", "<div>&gt; 1+1</div>")
+    r = inspeccionar_seccion_html(d, INSP_RED, "", "")
+    t = "sueltas: " + tiene(e, "class=elegido") + " " + tiene(e, "text/html") + " | " + tiene(c, "&gt; 1+1") + " " + tiene(c, "<form") + " " + tiene(c, "uno dos")
+    t = t + " | " + tiene(r, "text/html") + " " + tiene(r, "chocolate") + " | " + tiene(inspeccionar_seccion_html(d, INSP_APLICACION, "", ""), "valor42")
+    t = t + " | " + tiene(inspeccionar_seccion_html(d, INSP_MEMORIA, "", ""), "<td") + " | " + tiene(inspeccionar_seccion_html(d, INSP_TIEMPOS, "", ""), "<td")
+    Print t
+    p = "pestañas:"
+    for k in (0..5)
+        p = p + " " + inspeccionar_pestana(k)
+    end
+    Print p
     documento_liberar(d)
 end

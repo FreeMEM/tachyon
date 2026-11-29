@@ -242,13 +242,14 @@ tarea, con el estilo de Dash.
       Probado en el emulador: los 14 tests de TLS de Dash (con los de net_bg y uno nuevo por el camino directo,
       test_tls_zz_directo) con AmiSSL 5.27 sola y con 6.1 sola; test_https de Tachyon compilado con ese Dash, con las
       dos; los 823 de Dash sin emulador. PR https://github.com/FreeMEM/dash/pull/229, fusionado por jefe-dash (main 135aec6).
-- [ ] D88. **Un número en una concatenación sale con el valor de otro** (visto el 2026-11-29 con la tarea 80; dash1 y
+- [x] D88. **Un número en una concatenación sale con el valor de otro** (visto el 2026-11-29 con la tarea 80; dash1 y
       dashc). `Print "10: " + siete() + " " + f(10)`, con f haciendo `"x" + i + "@" + k` en un bucle, saca "10: 2" y no
       "10: 7". DashString_from_int escribe en un anillo de 16 búferes fijos y DashString_join_h recoge los punteros antes
       de unir: si otro operando de la misma concatenación es una llamada con 16 conversiones o más, el búfer del primero
       ya se ha reutilizado. En Tachyon, test_maqueta_mascara daba "borde transparente: 1" con la función devolviendo 0.
       Arreglo: evaluar en orden a temporales los operandos con llamadas (o copiar el número a memoria propia) antes de
-      recoger los punteros, en dash1 y en dashc, con su test.
+      recoger los punteros, en dash1 y en dashc, con su test. Hecho: PR #231, fusionado (main 14ccd05; lo dijo el
+      usuario).
 - [x] D87. **Un tls_connect a algunos servidores HTTPS falla en un Amiga lento** (encargo de jefe-dash, 2026-11-29;
       bloquea la regla de AmiSSL 6 de Mi equipo, el https de la caja de Linux y el fallo viejo "https desde un 68020 a
       dash.freemem.space"). Visto: en FS-UAE sin JIT, a dash.freemem.space falla en ~11 s; a aminet y github va. No era el

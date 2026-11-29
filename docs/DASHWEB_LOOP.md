@@ -210,7 +210,7 @@ tarea, con el estilo de Dash.
       (lo encontró la tarea 11 con `--memcheck`).
 - [x] D16. **`for` sobre una lista prestada.** La liberaba al acabar (lo encontró la tarea 9).
 - [x] D15. **Carácter contra literal con escape.** `c == "\r"` comparaba punteros (lo pidió la tarea 5).
-- [ ] D85. **Dash con AmiSSL 6 sola y con AmiSSL 5 sola** (encargo de jefe-dash, 2026-11-28; lo quiere el usuario antes
+- [x] D85. **Dash con AmiSSL 6 sola y con AmiSSL 5 sola** (encargo de jefe-dash, 2026-11-28; lo quiere el usuario antes
       de que los programas de Dash propongan AmiSSL a quien no la tiene; va detrás de la 79). Hoy Dash la abre con el SDK 5.27:
       OpenAmiSSLTags desde AMISSL_CURRENT_VERSION hasta AMISSL_V303 (_dash_tls_init de compiler/codegen.py y el
       runtime directo, dashc). AmiSSL 6.1 sola no trae amissl_v362.library y un programa de Dash da "can't open AmiSSL (5.1
@@ -241,11 +241,20 @@ tarea, con el estilo de Dash.
       runtime/amissl). get_amissl.sh con AMISSL_VERSION=6.1 (en x6/), emu_sys_amissl.sh con DASH_AMISSL_X=x6.
       Probado en el emulador: los 14 tests de TLS de Dash (con los de net_bg y uno nuevo por el camino directo,
       test_tls_zz_directo) con AmiSSL 5.27 sola y con 6.1 sola; test_https de Tachyon compilado con ese Dash, con las
-      dos; los 823 de Dash sin emulador. PR https://github.com/FreeMEM/dash/pull/229, a la espera del sí de jefe-dash.
+      dos; los 823 de Dash sin emulador. PR https://github.com/FreeMEM/dash/pull/229, fusionado por jefe-dash (main 135aec6).
 - [ ] D86. **Un tls_* por el camino directo deja colgados los siguientes programas con TLS del mismo arranque** (visto
       el 2026-11-29 con la D85; ya pasa con el Dash de main). En FS-UAE, tras test_tls_directo (dashc), test_tls_resume,
       _task y _trust no acaban (por separado, sí). Los de net_bg con dash-direct no lo hacen: será la limpieza de
       AmiSSL al salir (_dash_tls_cleanup) en el camino directo. Por mirar en Dash, con su test.
+      Acotado (2026-11-29, worktree tls-salida de FreeMEMLang, en FS-UAE con AmiSSL 5.27, varios programas en el
+      mismo arranque): pasan 4 TLS directos seguidos y uno de C; 7 directos con solo red y uno de C; un TLS directo
+      con el nombre mal o sin socket y uno de C; test_tls_directo con resume y test_tls detrás. Falla: tras un programa
+      con net_bg y TLS (test_net_bg_tls, de C, o test_net_bg_tls_trust, directo), un programa con TLS por el camino
+      directo deja algo mal y el siguiente con TLS no acaba dentro de tls_connect (test_net_bg_tls + un TLS directo
+      sencillo + uno de C: el de C se cuelga; con test_tls_directo, ese mismo ya no saca nada). Sin el de net_bg
+      delante no pasa, y con solo programas de C detrás de net_bg tampoco. No es que falte la limpieza: el mapa de
+      dashc (DASHC_MAPA=1) lleva _dash_netbg_cleanup, _dash_task_cleanup, _dash_tls_cleanup y _dash_net_cleanup. Lo
+      siguiente: ver dónde se para (la salida de Print se pierde si el programa se cuelga) y qué deja AmiSSL por tarea.
 - [x] D84. **La señal del puerto ARexx propio** (hecha por freememlang-af, PR #141, f9b09a9: rexx_signal(); 2026-11-09, tarea 63b, puerto ARexx como en Amelinium; plan aprobado
       por el usuario). rexx_port crea su MsgPort con su bit de señal, pero el bucle de MUI espera con
       mui_wait_event_signals(task_signal()) y no lo ve: con Tachyon quieto, una orden ARexx espera al siguiente

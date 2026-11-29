@@ -350,7 +350,8 @@ func _insp_elegido(n: Nodo) -> String
         claves = _insp_ordenadas(n.estilo.keys())
         t = t + "<table>"
         for k in claves
-            if not str_starts(k, "--")
+            # (ni las variables de CSS ni background-capas, que es de Tachyon: guarda las capas de un fondo con varias)
+            if not str_starts(k, "--") and k != "background-capas"
                 t = t + "<tr><td>" + _insp_escapar(k) + "</td><td class=gris>" + _insp_escapar(n.estilo[k]) + "</td></tr>"
             end
         end
@@ -413,7 +414,7 @@ func inspeccionar_pestana(seccion: Int) -> String
     return tr(512, "Timings")
 end
 
-func _insp_elementos(d: Documento, elegida: String) -> String
+func _insp_elementos(d: Documento, elegida: String, con_elegido: Bool) -> String
     h = ""
     if d.doc != nil
         var cuenta: [Int] = [0]
@@ -421,11 +422,20 @@ func _insp_elementos(d: Documento, elegida: String) -> String
         if cuenta[0] > INSP_ELEMENTOS_MAX
             h = h + "<p class=gris>" + hueco(tr(514, "And %1 more: choose one to open its branch."), "" + (cuenta[0] - INSP_ELEMENTOS_MAX)) + "</p>"
         end
-        if elegida != ""
+        if elegida != "" and con_elegido
             h = h + _insp_elegido(inspeccionar_nodo(d.doc, elegida))
         end
     end
     return h
+end
+
+# El elegido solo (su caja y su estilo calculado), para el lado de Elementos en el panel, como los estilos de Chrome
+func inspeccionar_elegido_html(d: Documento, elegida: String) -> String
+    h = "<html><head><title>" + tr(506, "Inspect") + "</title><style>" + _insp_estilo() + " body { margin: 4px } .elegido_info { margin-top: 0; font-family: monospace }</style></head><body>"
+    if d.doc != nil and elegida != ""
+        h = h + _insp_elegido(inspeccionar_nodo(d.doc, elegida))
+    end
+    return h + "</body></html>"
 end
 
 # Una sección sola, para el panel de Inspeccionar dentro de la ventana (tarea 79): sin título ni enlaces entre
@@ -433,7 +443,7 @@ end
 func inspeccionar_seccion_html(d: Documento, seccion: Int, elegida: String, consola: String) -> String
     h = "<html><head><title>" + tr(506, "Inspect") + "</title><style>" + _insp_estilo() + " body { margin: 4px }</style></head><body>"
     if seccion == INSP_ELEMENTOS
-        h = h + _insp_elementos(d, elegida)
+        h = h + _insp_elementos(d, elegida, false)
     elif seccion == INSP_CONSOLA
         h = h + _insp_consola(consola, false)
     elif seccion == INSP_RED
@@ -455,7 +465,7 @@ func inspeccionar_html(d: Documento, elegida: String, consola: String) -> String
     h = h + " | <a href=\"#memoria\">" + tr(510, "Memory") + "</a> | <a href=\"#aplicacion\">" + tr(511, "Application") + "</a> | <a href=\"#tiempos\">" + tr(512, "Timings") + "</a>"
     h = h + " | <a href=\"tachyon:inspeccionar\">" + tr(513, "Refresh") + "</a></p>"
     h = h + "<h2 id=consola>" + tr(507, "Console") + "</h2>" + _insp_consola(consola, true)
-    h = h + "<h2 id=elementos>" + tr(508, "Elements") + "</h2>" + _insp_elementos(d, elegida)
+    h = h + "<h2 id=elementos>" + tr(508, "Elements") + "</h2>" + _insp_elementos(d, elegida, true)
     h = h + "<h2 id=red>" + tr(509, "Network") + "</h2>" + _insp_red()
     h = h + "<h2 id=memoria>" + tr(510, "Memory") + "</h2>" + _insp_memoria(d)
     h = h + "<h2 id=aplicacion>" + tr(511, "Application") + "</h2>" + _insp_aplicacion(d)

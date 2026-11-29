@@ -228,6 +228,8 @@ tarea, con el estilo de Dash.
       saca su runtime del mismo C (dashc/runtime/build_lib.py, con DASH_AMISSL_SDK) y junta las librerías de C de
       compiler/clibs.py: el TLS que llama a AmiSSL podría ser una de esas librerías, compilada dos veces (SDK 5.27 con
       sus nombres _v3, SDK 6.1 con _v4) y elegida por punteros a función al abrir AmiSSL: así sirve a los dos caminos.
+      compiler/clibs.py ya tiene el molde (LIBRARIES: fuentes en runtime/<nombre>, defines propios, una marca en el C
+      generado que dice qué librería enlazar): dos entradas, tls3 y tls4, con las mismas fuentes y -I de cada SDK.
 - [x] D84. **La señal del puerto ARexx propio** (hecha por freememlang-af, PR #141, f9b09a9: rexx_signal(); 2026-11-09, tarea 63b, puerto ARexx como en Amelinium; plan aprobado
       por el usuario). rexx_port crea su MsgPort con su bit de señal, pero el bucle de MUI espera con
       mui_wait_event_signals(task_signal()) y no lo ve: con Tachyon quieto, una orden ARexx espera al siguiente
@@ -670,7 +672,7 @@ tarea, con el estilo de Dash.
       refresque solo mientras la página cambia (sin coste con el panel cerrado); (d) capturas y test.
       (2026-11-28) Hecho lo básico de (a)-(c): el panel, sus pestañas, su desplazamiento, elegir en el árbol, la Consola
       y que se refresque solo. (79b) Marcar en la página el elemento elegido y elegirlo pulsando en la página.
-      Queda: los estilos al lado (hoy, debajo del árbol) y un test de la interfaz.
+      (79c) Los estilos al lado del árbol. Queda: un test de la interfaz.
 - [ ] 76. **Lo que perdió Tachyon 0.9.8 frente a Amelinium 1.7.1 en la comparativa en vídeo (usuario, 2026-11-14; se
       apunta el 2026-11-16: "encontramos todo lo que había que mejorar para adelantar por la derecha a Amelinium").**
       Medido en Coffin (Amiberry, 68040 con JIT, RTG), cada uno grabado por separado; datos, tomas y fotos en
@@ -8234,4 +8236,15 @@ Formato:
   elegido; con Select activo, el párrafo bajo el ratón se recuadra; Select con weight 60 para que quepan las siete
   pestañas ("Application" salía cortada). Capturas enviadas.
 - Batería: 214/214.
+
+### 2026-11-29 — Tarea 79c: Inspeccionar, los estilos al lado del árbol
+- En Elementos, el elegido (su caja y su estilo calculado, ordenado) va a la derecha del árbol, como los estilos de
+  Chrome, con su lienzo y su barra propios y una barra para repartir el sitio (src/navegador.dashui: insp_sep2,
+  insp_lado con insp_estilos e insp_estilos_barra; solo se ven en Elementos). Antes salía debajo del árbol y había que
+  bajar para verlo. lib/inspeccionar.dash inspeccionar_elegido_html (en monoespaciada, como el árbol);
+  src/dashweb.dash insp_lado_rehacer, insp_lado_pinta0-3, su rueda y sus flechas.
+- Probado en el emulador: un clic en <h1> del árbol lo recuadra en la página y enseña su caja y su estilo a la
+  derecha; captura enviada. test_inspeccionar: el lado, y inspeccionar_ruta de vuelta. La lista ya no enseña
+  background-capas (un nombre de Tachyon, no de CSS).
+- Batería: 214/214 (sin ese último cambio de la lista; con él, test_inspeccionar).
 

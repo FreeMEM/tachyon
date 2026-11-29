@@ -9,6 +9,7 @@
 # expect-out: ruta 0.1.0: p
 # expect-out: sueltas: true false | true false false | true false | true | true | true
 # expect-out: pestañas: Elements Console Network Application Memory Timings
+# expect-out: lado: false true true | ruta de vuelta: 0.1.0
 
 import "../lib/inspeccionar.dash"
 
@@ -44,5 +45,7 @@ Main
         p = p + " " + inspeccionar_pestana(k)
     end
     Print p
+    l = inspeccionar_elegido_html(d, "0.1.0")
+    Print "lado: " + tiene(e, "Box: ") + " " + tiene(l, "Box: ") + " " + tiene(l, "<td>color</td>") + " | ruta de vuelta: " + inspeccionar_ruta(d.doc, inspeccionar_nodo(d.doc, "0.1.0"))
     documento_liberar(d)
 end

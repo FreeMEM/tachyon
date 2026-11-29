@@ -246,12 +246,12 @@ tarea, con el estilo de Dash.
       el 2026-11-29 con la D85; ya pasa con el Dash de main). En FS-UAE, tras test_tls_directo (dashc), test_tls_resume,
       _task y _trust no acaban (por separado, sí). Los de net_bg con dash-direct no lo hacen: será la limpieza de
       AmiSSL al salir (_dash_tls_cleanup) en el camino directo. Por mirar en Dash, con su test.
-      Acotado (2026-11-29, worktree tls-salida de FreeMEMLang, en FS-UAE con AmiSSL 5.27, varios programas en el
+      Acotado (2026-11-29; parada por ahora, de acuerdo con jefe-dash; en FS-UAE con AmiSSL 5.27, varios programas en el
       mismo arranque): pasan 4 TLS directos seguidos y uno de C; 7 directos con solo red y uno de C; un TLS directo
       con el nombre mal o sin socket y uno de C; test_tls_directo con resume y test_tls detrás. Falla: tras un programa
       con net_bg y TLS (test_net_bg_tls, de C, o test_net_bg_tls_trust, directo), un programa con TLS por el camino
       directo deja algo mal y el siguiente con TLS no acaba dentro de tls_connect (test_net_bg_tls + un TLS directo
-      sencillo + uno de C: el de C se cuelga; con test_tls_directo, ese mismo ya no saca nada). Sin el de net_bg
+      sencillo + uno de C: el de C se cuelga, el caso mínimo; con test_tls_directo, ese mismo ya no saca nada). Sin el de net_bg
       delante no pasa, y con solo programas de C detrás de net_bg tampoco. No es que falte la limpieza: el mapa de
       dashc (DASHC_MAPA=1) lleva _dash_netbg_cleanup, _dash_task_cleanup, _dash_tls_cleanup y _dash_net_cleanup. Lo
       siguiente: ver dónde se para (la salida de Print se pierde si el programa se cuelga) y qué deja AmiSSL por tarea.
@@ -685,6 +685,15 @@ tarea, con el estilo de Dash.
       PROGDIR:Tachyon (Dash 2.20: mui_app_iconify, mui_app_iconified, mui_app_icon); (a) Navegar > Texto más grande,
       más pequeño y normal (Amiga +, - y 0), del 50 al 300 % con los pasos de Firefox, guardado en Tachyon.prefs
       (zoom_texto). La fuente por omisión queda para más adelante.
+- [ ] 80. **Pintar las webs más rápido (usuario, 2026-11-29: "ahora vamos a trabajar en optimizar y acelerar el
+      renderizado de las webs").** Va por delante de html5test (que queda en 376/588, meta 588). Medir siempre lo
+      mismo y sin red: las copias de tools/espejo.py (Wikipedia, html5test; más si hace falta: GitHub, amigaworld) en
+      el emulador RTG (sys32rtg38) con medir_visor --traza (fases: red, análisis, scripts, estilo, maqueta, pintado)
+      y --perfil (dónde se va el tiempo en Dash), varias pasadas porque varía. De la comparativa con Amelinium:
+      Wikipedia 12,4 s frente a 7,0 (perdemos); GitHub 16,2 frente a 29,7. Pistas ya apuntadas en la 76: el coste
+      por elemento del estilo y por caja de la maqueta (~0,5 ms), el preludio (1,7 s por página sin Tachyon.bc), el
+      JavaScript de MediaWiki, y los lotes enteros de estilo cuando cambian las clases de <html> (c3). Cada vuelta:
+      medir, atacar lo que más pesa, volver a medir y apuntar el antes y el después.
 - [ ] 79. **Inspeccionar dentro de la ventana, como en Chrome (usuario, 2026-11-28: "mejorar el modo desarrollador,
       que haga como en Chrome, que se divide la pantalla con su scroll y sus pestañas").** Hoy (tarea 65) Inspect abre
       tachyon:inspeccionar en otra ventana, con todas las secciones en una sola página. Ahora: la ventana se parte; la
@@ -770,6 +779,7 @@ tarea, con el estilo de Dash.
           lowlevel.library 2, módulos, Web Animations, CSP y lo de 1 punto); luego lo caro (WebGL por software, Web
           Audio con AHI, Media Source); y las de fallo honesto. Algunas ya no las tiene ningún navegador (Web SQL,
           ObjectRTC, addHitRegion): se miran al final.
+          (2026-11-29) 351 -> 376: IndexedDB (las 3 pruebas, 25 puntos).
       (c) Wikipedia (es.wikipedia.org/wiki/Commodore_Amiga): 12,4 s frente a 7,0.
       (c2, 2026-11-17) Lo grande de las páginas con JavaScript: cada cambio fuera de una caja de tamaño fijo (los
           límites de maqueta_rehacer) rehace estilo y maqueta enteros; en html5test, tres veces (~35 s en el emulador
@@ -8272,4 +8282,21 @@ Formato:
   derecha; captura enviada. test_inspeccionar: el lado, y inspeccionar_ruta de vuelta. La lista ya no enseña
   background-capas (un nombre de Tachyon, no de CSS).
 - Batería: 214/214 (sin ese último cambio de la lista; con él, test_inspeccionar).
+
+### 2026-11-29 — Tarea 76b: html5test, IndexedDB (de 351 a 376)
+- lib/jsdom_preludio.js: IndexedDB (Indexed Database API 3.0) en JavaScript: indexedDB.open con upgradeneeded y la
+  transacción versionchange (si se aborta, la base vuelve a como estaba), deleteDatabase, databases y cmp;
+  IDBDatabase (createObjectStore con keyPath y autoIncrement, deleteObjectStore, transaction, close,
+  versionchange a las otras conexiones), IDBTransaction (readonly, readwrite; se acaba sola cuando no le quedan
+  peticiones; abort deshace lo escrito con copias de cada almacén; commit), IDBObjectStore (put, add, get, getKey,
+  getAll, getAllKeys, count, delete, clear, cursores, createIndex, index, deleteIndex, cambiar el nombre),
+  IDBIndex (unique, multiEntry, get, getAll, count, cursores), IDBCursor e IDBCursorWithValue (continue con clave,
+  continuePrimaryKey, advance, update, delete; next, prev y sus unique), IDBKeyRange, IDBVersionChangeEvent. Las
+  claves, con su orden (número, Date, texto, binario, listas); los valores, en copia estructurada hecha a mano
+  (Date, RegExp, Map, Set, ArrayBuffer, las vistas, Blob, File, errores; ciclos). Las bases de cada origen se
+  guardan en lib/almacen.dash con la clave del origen y "#idb" (una entrada por base, en JSON) al acabar cada
+  transacción que escribe; cupo de 2 MB por origen.
+- tests/test_js_indexeddb.dash nuevo (primero probado en node con piezas falsas del DOM).
+- Medido (RTG, MUI 3.8, copia sin red): 351 -> 376 de 588 (storage.indexedDB.basic, blob y arraybuffer); nada roto.
+- Batería: 215/215.
 

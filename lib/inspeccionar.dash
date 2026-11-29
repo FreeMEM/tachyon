@@ -24,6 +24,37 @@ func _insp_escapar(t: String) -> String
     return str_replace(str_replace(str_replace(str_replace(t, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;")
 end
 
+# La ruta de un elemento ("0.1.3", la de inspeccionar_nodo); "" si no está en doc (el panel de Inspeccionar, al
+# elegirlo pulsando en la página; tarea 79)
+func inspeccionar_ruta(doc: Nodo, n: Nodo) -> String
+    r = ""
+    while n != nil and n != doc
+        p = n.padre
+        if p == nil
+            return ""
+        end
+        i = 0
+        for h in p.hijos
+            if h == n
+                break
+            end
+            if h.tipo == DOM_ELEMENTO
+                i = i + 1
+            end
+        end
+        if r == ""
+            r = "" + i
+        else
+            r = "" + i + "." + r
+        end
+        n = p
+    end
+    if n != doc
+        return ""
+    end
+    return r
+end
+
 # El elemento de la ruta ("0.1.3": el hijo 0 del documento, su hijo 1...; contando solo elementos); nil si no está
 func inspeccionar_nodo(doc: Nodo, ruta: String) -> Nodo
     n = doc

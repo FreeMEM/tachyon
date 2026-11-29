@@ -210,6 +210,24 @@ tarea, con el estilo de Dash.
       (lo encontró la tarea 11 con `--memcheck`).
 - [x] D16. **`for` sobre una lista prestada.** La liberaba al acabar (lo encontró la tarea 9).
 - [x] D15. **Carácter contra literal con escape.** `c == "\r"` comparaba punteros (lo pidió la tarea 5).
+- [ ] D85. **Dash con AmiSSL 6 sola y con AmiSSL 5 sola** (encargo de jefe-dash, 2026-11-28; lo quiere el usuario antes
+      de que los programas de Dash propongan AmiSSL a quien no la tiene; va detrás de la 79). Hoy Dash la abre con el SDK 5.27:
+      OpenAmiSSLTags desde AMISSL_CURRENT_VERSION hasta AMISSL_V303 (_dash_tls_init de compiler/codegen.py y el
+      runtime directo, dashc). AmiSSL 6.1 sola no trae amissl_v362.library y un programa de Dash da "can't open AmiSSL (5.1
+      or later is needed)" (visto en el emulador). Objetivo: un programa de Dash funciona con la v6
+      sola y con la v5 sola, por los dos caminos (dash1 y dashc), probado en el emulador con cada versión. En un
+      worktree propio de ~/Projects/FreeMEMLang/.worktrees y por PR, avisando a jefe-dash al empezar, antes de
+      fusionar y al acabar.
+      Primeras notas (2026-11-29, solo leído): _dash_tls_init (codegen.py:15106) prueba OpenAmiSSLTags de la API del
+      SDK (5.27) hacia abajo hasta V303. En la máquina solo están AmiSSL 5.27 y su SDK (~/.cache/dash-amissl/dl); la
+      6.x y su SDK, de las publicaciones de jens-maus/amissl. Antes de nada, ver si la 6.x sirve alguna API de la 5
+      (entonces basta con pedirla) o no; si no, el código de TLS compilado dos veces (con las cabeceras del SDK 5 y
+      con las del 6: cada API tiene su tabla de funciones) y elegir al abrir cuál de las dos se usa.
+      Visto (2026-11-29): AmiSSL 6.1 es OpenSSL 4.1 y solo trae amissl_v41x.library (API AMISSL_V41x, la última del
+      SDK 6.1; ~/.cache/dash-amissl/dl y v61, v61os3): ninguna API de la 5, así que hace falta el doble código. dashc
+      saca su runtime del mismo C (dashc/runtime/build_lib.py, con DASH_AMISSL_SDK) y junta las librerías de C de
+      compiler/clibs.py: el TLS que llama a AmiSSL podría ser una de esas librerías, compilada dos veces (SDK 5.27 con
+      sus nombres _v3, SDK 6.1 con _v4) y elegida por punteros a función al abrir AmiSSL: así sirve a los dos caminos.
 - [x] D84. **La señal del puerto ARexx propio** (hecha por freememlang-af, PR #141, f9b09a9: rexx_signal(); 2026-11-09, tarea 63b, puerto ARexx como en Amelinium; plan aprobado
       por el usuario). rexx_port crea su MsgPort con su bit de señal, pero el bucle de MUI espera con
       mui_wait_event_signals(task_signal()) y no lo ve: con Tachyon quieto, una orden ARexx espera al siguiente
@@ -651,8 +669,8 @@ tarea, con el estilo de Dash.
       desplazamiento, los clics en el panel (elegir un elemento del árbol, las pestañas) y la Consola; (c) que se
       refresque solo mientras la página cambia (sin coste con el panel cerrado); (d) capturas y test.
       (2026-11-28) Hecho lo básico de (a)-(c): el panel, sus pestañas, su desplazamiento, elegir en el árbol, la Consola
-      y que se refresque solo. Queda: marcar en la página el elemento elegido, elegirlo pulsando en la página (la
-      flecha de Chrome), los estilos al lado y un test de la interfaz.
+      y que se refresque solo. (79b) Marcar en la página el elemento elegido y elegirlo pulsando en la página.
+      Queda: los estilos al lado (hoy, debajo del árbol) y un test de la interfaz.
 - [ ] 76. **Lo que perdió Tachyon 0.9.8 frente a Amelinium 1.7.1 en la comparativa en vídeo (usuario, 2026-11-14; se
       apunta el 2026-11-16: "encontramos todo lo que había que mejorar para adelantar por la derecha a Amelinium").**
       Medido en Coffin (Amiberry, 68040 con JIT, RTG), cada uno grabado por separado; datos, tomas y fotos en
@@ -8202,5 +8220,18 @@ Formato:
   Consola cambia y enseña su línea, y "12" + Return da "> 12" y "< 12"; capturas enviadas. test_inspeccionar, con
   las secciones sueltas. Queda (79b-d): marcar en la página el elemento elegido, elegirlo pulsando en la página, los
   estilos al lado como en Chrome, y un test de la interfaz.
+- Batería: 214/214.
+
+### 2026-11-28 — Tarea 79b: Inspeccionar, marcar el elemento en la página y elegirlo pulsando en ella
+- El elemento elegido en el árbol se recuadra en la página (src/dashweb.dash insp_marcar, al final de pinta_en: un
+  borde azul de 2 px por dentro y uno blanco por fuera, recortados a la vista; con su caja de la última maqueta,
+  jsdom_caja_valida, y lo fijo sin desplazamiento).
+- Un botón "Select" en el panel (la flecha de Chrome; texto 176 en los nueve catálogos): pulsado, el elemento bajo el
+  ratón se recuadra (insp_raton, desde raton) y un clic lo elige sin llegar a la página (insp_clic_pagina, al
+  principio de clic): pasa a Elementos y el árbol baja hasta su línea (insp_ir, insp_linea_elegida).
+  lib/inspeccionar.dash inspeccionar_ruta (la ruta de un elemento, la inversa de inspeccionar_nodo).
+- Probado en el emulador: Select, pulsar en "Sección 1" la recuadra en la página y el panel baja hasta su <h2>
+  elegido; con Select activo, el párrafo bajo el ratón se recuadra; Select con weight 60 para que quepan las siete
+  pestañas ("Application" salía cortada). Capturas enviadas.
 - Batería: 214/214.
 

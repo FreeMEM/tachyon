@@ -242,6 +242,25 @@ tarea, con el estilo de Dash.
       Probado en el emulador: los 14 tests de TLS de Dash (con los de net_bg y uno nuevo por el camino directo,
       test_tls_zz_directo) con AmiSSL 5.27 sola y con 6.1 sola; test_https de Tachyon compilado con ese Dash, con las
       dos; los 823 de Dash sin emulador. PR https://github.com/FreeMEM/dash/pull/229, fusionado por jefe-dash (main 135aec6).
+- [ ] D88. **Un número en una concatenación sale con el valor de otro** (visto el 2026-11-29 con la tarea 80; dash1 y
+      dashc). `Print "10: " + siete() + " " + f(10)`, con f haciendo `"x" + i + "@" + k` en un bucle, saca "10: 2" y no
+      "10: 7". DashString_from_int escribe en un anillo de 16 búferes fijos y DashString_join_h recoge los punteros antes
+      de unir: si otro operando de la misma concatenación es una llamada con 16 conversiones o más, el búfer del primero
+      ya se ha reutilizado. En Tachyon, test_maqueta_mascara daba "borde transparente: 1" con la función devolviendo 0.
+      Arreglo: evaluar en orden a temporales los operandos con llamadas (o copiar el número a memoria propia) antes de
+      recoger los punteros, en dash1 y en dashc, con su test.
+- [x] D87. **Un tls_connect a algunos servidores HTTPS falla en un Amiga lento** (encargo de jefe-dash, 2026-11-29;
+      bloquea la regla de AmiSSL 6 de Mi equipo, el https de la caja de Linux y el fallo viejo "https desde un 68020 a
+      dash.freemem.space"). Visto: en FS-UAE sin JIT, a dash.freemem.space falla en ~11 s; a aminet y github va. No era el
+      SNI: sí sale (servidor local que dice el nombre que le llega). Con un intermediario: dash.freemem.space corta a los
+      5 s si no le llega el saludo, y el primer tls_connect lo manda a los 8-10 s del connect, que es lo que tarda en
+      arrancar AmiSSL (en la segunda conexión, 0,6 s); aminet y github esperan más. Además, AmiSSL 5.27 (OpenSSL 3.5)
+      ofrece X25519MLKEM768 (saludo de 1,5 KB, ~2 s más) y Cloudflare lo elige. (example.com falla también desde el PC:
+      no vale de caso.) Arreglo (rama tls-grupos de Dash): solo grupos clásicos (X25519, P-256, P-384), y net_connect a
+      443 u 8443 arranca AmiSSL antes de conectar en un programa con tls_* (puntero débil en dashc; un programa solo de
+      red queda igual). Sin JIT, con el caso real, van los cuatro. Test: test_tls_https y el 8443 en
+      test_tls_zz_directo, con un servidor que cuelga si el saludo no llega en 4 s (emu-net-tls-hurry). PR #230 de Dash,
+      probado con AmiSSL 5.27 y 6.1 (18 tests; el nuevo falla sin el arreglo), fusionado (main b039016).
 - [ ] D86. **Un tls_* por el camino directo deja colgados los siguientes programas con TLS del mismo arranque** (visto
       el 2026-11-29 con la D85; ya pasa con el Dash de main). En FS-UAE, tras test_tls_directo (dashc), test_tls_resume,
       _task y _trust no acaban (por separado, sí). Los de net_bg con dash-direct no lo hacen: será la limpieza de
@@ -694,6 +713,23 @@ tarea, con el estilo de Dash.
       por elemento del estilo y por caja de la maqueta (~0,5 ms), el preludio (1,7 s por página sin Tachyon.bc), el
       JavaScript de MediaWiki, y los lotes enteros de estilo cuando cambian las clases de <html> (c3). Cada vuelta:
       medir, atacar lo que más pesa, volver a medir y apuntar el antes y el después.
+      (80a, 2026-11-29) El estilo por elemento. Medido aparte (banco con la copia de Wikipedia, 1367 elementos):
+      1,55 s el estilo entero; de ello, buscar las reglas 560 ms, la cascada 95, _calcular 590 (1272 cálculos de 1367:
+      la memoria solo valía entre hermanos) y ::before/::after 200. Hecho: el estilo calculado se comparte entre todos los
+      elementos con las mismas reglas cuyo padre hereda lo mismo (Nodo.her, un número por los valores heredables, y
+      Nodo.vid por las --x: 496 cálculos); el filtro de antepasados con números en una lista y no un diccionario de
+      textos (~47 000 consultas por pasada); las pseudoclases preparadas una vez por selector (:not() ya leído); sin
+      buscar ::before/::after en los elementos que no salen en ninguna de sus reglas. Banco: 1,55 s -> 1,18 s. En el
+      navegador (2 pasadas cada uno): Wikipedia entera 23,1-23,3 s -> 22,1-22,4 s, quieta 37,8-38,0 -> 35,5-35,8;
+      GitHub (copia de tests/pages/gh_repo.html) 16,6 -> 14,9; html5test 4,5 -> 4,6 (lo suyo es JavaScript).
+      Reparto de Wikipedia tras 80a (traza): primer pintado a los 8,3 s = HTML 0,36 + preludio 2,3 (sin Tachyon.bc:
+      en las medidas el programa es siempre nuevo; en uso normal, solo la primera vez) + scripts 0,6 + hojas 0,5 +
+      estilo 1,6 + maqueta 2,4. Luego, hasta quieta: cinco maquetas enteras (2,4 + 1,1 + 2,2 + 0,9 + 2,4 s), estilos
+      enteros por clases de <html> (1,5 y 2,3 s) y por 1333 elementos que entran (1,5 s), y JavaScript (centralNotice
+      4 s, temporizadores 2,3 + 2,9 + 2,2 s). Lo siguiente, por lo que quita: (80b) maquetar sola una caja fuera del
+      flujo que entra (position absolute/fixed: el div.rt-overlay de las notas va al body y rehace la página entera);
+      (80c) con una clase nueva en <html>, rehacer solo lo que nombran las reglas con esa clase, no el estilo entero;
+      (80d) pintar antes de preparar el JavaScript cuando los scripts son async/defer.
 - [ ] 79. **Inspeccionar dentro de la ventana, como en Chrome (usuario, 2026-11-28: "mejorar el modo desarrollador,
       que haga como en Chrome, que se divide la pantalla con su scroll y sus pestañas").** Hoy (tarea 65) Inspect abre
       tachyon:inspeccionar en otra ventana, con todas las secciones en una sola página. Ahora: la ventana se parte; la
@@ -8300,3 +8336,17 @@ Formato:
 - Medido (RTG, MUI 3.8, copia sin red): 351 -> 376 de 588 (storage.indexedDB.basic, blob y arraybuffer); nada roto.
 - Batería: 215/215.
 
+
+### 2026-11-29 — Tarea 80a: el estilo por elemento (Wikipedia 23,2 -> 22,2 s; GitHub 16,6 -> 14,9 s)
+- lib/estilo.dash: el estilo calculado se comparte entre los elementos con las mismas reglas cuyo padre hereda lo
+  mismo (Nodo.her, un número por los valores heredables; Nodo.vid, por las --x), no solo entre hermanos; el filtro de
+  antepasados con números y una lista (antes un diccionario de textos); las pseudoclases preparadas una vez por
+  selector (PseudoPrep en lib/css.dash: :not(), :is() ya leídos); ::before/::after solo en los elementos que salen
+  en alguna de sus reglas (Hojas.pe_claves); los números de las reglas fijos por hoja (HojaCSS.num_base) y
+  estilo_seguir_indice para las hojas que mete el JavaScript; en la traza, los toques de más de 100 ms.
+- Arreglado de paso: estilo_calcular_uno y la bajada sencilla ponen al día Nodo.her (test_documento_estilo_js).
+- Medido aparte (banco con la copia de Wikipedia): 1,55 -> 1,18 s el estilo entero. En el navegador, ver la 80.
+- Encontrado de paso un fallo de Dash, D88 (un número de una concatenación lo pisaba otra parte con llamadas): PR #231,
+  a la espera de fusionar. Por él, test_maqueta_mascara falla con el Dash de main (la batería da 214/215) y pasa con
+  el de la rama numeros-texto; el código de Tachyon está bien.
+- Hecha también la D87 (TLS, PR #230 fusionado).

@@ -1069,6 +1069,7 @@ func _documento_al_dia(d: Documento) -> Bool
         firma = estilo_firma(d.doc)
         if firma != d.hojas_firma
             viejas = d.hojas.lista
+            viejas_h = d.hojas
             d.hojas = estilo_hojas_otra_vez(d.doc, d.direccion, d.hojas)
             _documento_hojas_al_js(d)
             d.hojas_firma = firma
@@ -1081,6 +1082,9 @@ func _documento_al_dia(d: Documento) -> Bool
             if af != nil
                 hojas_nuevas = false
                 estilo_indexar(d.hojas)
+                if estilo_seguir_indice(d.hojas, viejas_h) and traza_activa
+                    traza("hojas otra vez: las de antes siguen con su índice")
+                end
                 for n in af
                     toques.push(Toque(TOQUE_ATRIBUTO, n, "style", "", ""))
                 end

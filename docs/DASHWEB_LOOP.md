@@ -230,6 +230,22 @@ tarea, con el estilo de Dash.
       sus nombres _v3, SDK 6.1 con _v4) y elegida por punteros a función al abrir AmiSSL: así sirve a los dos caminos.
       compiler/clibs.py ya tiene el molde (LIBRARIES: fuentes en runtime/<nombre>, defines propios, una marca en el C
       generado que dice qué librería enlazar): dos entradas, tls3 y tls4, con las mismas fuentes y -I de cada SDK.
+      Hecho otro camino, más corto (2026-11-29, worktree amissl6 de FreeMEMLang, rama amissl6): las cabeceras del
+      SDK llaman a cada función con su sitio fijo (inline/amissl.h, LPn(0x2250, ...)), y las 42 que se usan cambian
+      de sitio entre la 5 y la 6. tools/amissl_doble.py saca del propio TLS del runtime (preprocesado con el SDK 5;
+      las macros dejan el nombre en sus variables, _SSL_new_re) las 69 funciones que usa, y escribe
+      runtime/amissl/dash_amissl.h: cada una, (_dash_tls_v4 ? sitio de la 6 : sitio de la 5). _dash_tls_init abre
+      primero la API de la 6 (AMISSL_V362 + 1) y, si no, de la 5.27 hacia abajo. SSL_set1_host y
+      X509_NAME_get_text_by_NID ya no están en la 6: X509_VERIFY_PARAM_set1_host y X509_NAME_get_index_by_NID con su
+      entrada, que están en las dos. Sirve a dash1 y a dashc (su runtime sale del mismo C: build_lib.py con -I de
+      runtime/amissl). get_amissl.sh con AMISSL_VERSION=6.1 (en x6/), emu_sys_amissl.sh con DASH_AMISSL_X=x6.
+      Probado en el emulador: los 14 tests de TLS de Dash (con los de net_bg y uno nuevo por el camino directo,
+      test_tls_zz_directo) con AmiSSL 5.27 sola y con 6.1 sola; test_https de Tachyon compilado con ese Dash, con las
+      dos; los 823 de Dash sin emulador. PR https://github.com/FreeMEM/dash/pull/229, a la espera del sí de jefe-dash.
+- [ ] D86. **Un tls_* por el camino directo deja colgados los siguientes programas con TLS del mismo arranque** (visto
+      el 2026-11-29 con la D85; ya pasa con el Dash de main). En FS-UAE, tras test_tls_directo (dashc), test_tls_resume,
+      _task y _trust no acaban (por separado, sí). Los de net_bg con dash-direct no lo hacen: será la limpieza de
+      AmiSSL al salir (_dash_tls_cleanup) en el camino directo. Por mirar en Dash, con su test.
 - [x] D84. **La señal del puerto ARexx propio** (hecha por freememlang-af, PR #141, f9b09a9: rexx_signal(); 2026-11-09, tarea 63b, puerto ARexx como en Amelinium; plan aprobado
       por el usuario). rexx_port crea su MsgPort con su bit de señal, pero el bucle de MUI espera con
       mui_wait_event_signals(task_signal()) y no lo ve: con Tachyon quieto, una orden ARexx espera al siguiente

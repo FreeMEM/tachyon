@@ -8473,3 +8473,13 @@ Formato:
 - tests/test_documento_img_load.dash: un load de window en captura no ve el de la imagen; el del documento, sí.
 - Medido con la copia: entera en 115 s y "Ready" (antes, nunca). Pasan documento_img_load, jsdom_eventos (2) y
   jsdom_load_peticion; la batería entera no se ha pasado.
+
+### 2026-11-30 — La 0.13.1-alfa
+- El usuario: "lanza la batería y prepara la versión", y "cuando pase, publícala". Con el arreglo de Menéame, la 80c y
+  la 80g (no la 80e, a medias en la copia de trabajo).
+- Batería 215/216 (6628 s); el que falló, test_http, era el puerto 40851 ocupado por otra sesión de Claude (518-visor,
+  un servidor interno): con una copia en el 40879, pasa. tools/paquete.sh; firma comprobada con la clave pública (la
+  misma que lleva lib/actualizar.dash). No se repitió la prueba de actualización desde la versión anterior.
+- Publicada: PR #37 (main ed00e01), etiqueta v0.13.1-alfa y versión normal con los 12 ficheros; lo bajado, igual que
+  lo local (Tachyon.gz f47bad2a...). La web y Aminet, sin tocar.
+- Por mirar (el usuario, captura): en YouTube, la cabecera de un canal sale tres veces y el nombre enorme, saliéndose.

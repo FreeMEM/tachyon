@@ -779,6 +779,14 @@ tarea, con el estilo de Dash.
       (2,4 s el primer pintado, 1 ms por bloque; flex y los anchos de flotantes se maquetan varias veces); (80b) y
       (80d) siguen; (80f) el hash de las claves de diccionario que no son literales se calcula en cada búsqueda
       (D89, a pedir a Dash: guardarlo en el texto).
+      (80e, 2026-11-30) Hecha, en parte. El perfil de la maqueta de Wikipedia: los menús desplegables ocultos (absolutos)
+      se maquetaban enteros en cada medida de las cajas flex de fuera. Al medir (_midiendo) ya no se maquetan los
+      absolutos: no cuentan para el ancho ni el alto de nadie (80g) y de lo medido no queda nada suyo. Banco
+      (tests/bench/zz_maqueta.dash, fuera del repo: la maqueta sin JavaScript de la copia, tres veces): 1,70 -> 1,46 s,
+      bloques 2687 -> 2127, medidas 1041 -> 502, la misma huella de dibujos. En el navegador (RTG, MUI 3.8, 256 MB,
+      dos tandas alternas): primer maquetado 2,34 y 2,49 -> 2,23 y 2,15 s; las siete maquetas, 14,0 y 14,6 -> 14,1 y
+      13,2 s; entera 20,9 y 21,9 -> 21,5 y 21,0 (dentro del ruido); capturas a los 85 s idénticas píxel a píxel.
+      Lo que queda de la maqueta: flex y los anchos de flotantes se maquetan varias veces.
 - [ ] 79. **Inspeccionar dentro de la ventana, como en Chrome (usuario, 2026-11-28: "mejorar el modo desarrollador,
       que haga como en Chrome, que se divide la pantalla con su scroll y sus pestañas").** Hoy (tarea 65) Inspect abre
       tachyon:inspeccionar en otra ventana, con todas las secciones en una sola página. Ahora: la ventana se parte; la
@@ -8488,3 +8496,10 @@ Formato:
 - Publicada: PR #37 (main ed00e01), etiqueta v0.13.1-alfa y versión normal con los 12 ficheros; lo bajado, igual que
   lo local (Tachyon.gz f47bad2a...). La web y Aminet, sin tocar.
 - Por mirar (el usuario, captura): en YouTube, la cabecera de un canal sale tres veces y el nombre enorme, saliéndose.
+
+### 2026-11-30 — Tarea 80e: al medir no se maquetan los absolutos (lo pidió el usuario)
+- La empezó la sesión de anoche (el cambio de lib/maqueta.dash, _bloque_en, quedó sin commit al apagar); la acaba
+  otra sesión por encargo del usuario ("termina la 80e cuando publiques la versión").
+- Lo medido, en el plan (80e). La mejora es clara en la primera maqueta (-8 %) y en el banco sin JavaScript (-15 %);
+  en la carga entera queda dentro del ruido.
+- Tests: maqueta 41/41, acid 3/3, documento 16/16, estilo 20/20, flex 2/2, absolut 7/7. La batería entera no.

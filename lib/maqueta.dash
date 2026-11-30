@@ -1509,13 +1509,18 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         ow = m.pagina.ancho
         oh = css_alto_vista()
     end
-    for h in _absolutos_de(n)
-        if es_caja or _val(h.estilo, "position", "absolute") == "fixed"
-            _absoluto(m, h, ox, oy, ow, oh, opl, opt)
-        else
-            _abs_pend.push(h)
-            _abs_px.push(x + ml + bl + pl)
-            _abs_py.push(y + mt + bt + pt)
+    # (al medir no se maquetan: no cuentan para el ancho ni para el alto de nadie, y de lo medido solo queda eso; los
+    # menús desplegables ocultos de Wikipedia se maquetaban enteros en cada medida de las cajas flex de fuera: el 29 %
+    # de su maqueta; tarea 80e)
+    if _midiendo == 0
+        for h in _absolutos_de(n)
+            if es_caja or _val(h.estilo, "position", "absolute") == "fixed"
+                _absoluto(m, h, ox, oy, ow, oh, opl, opt)
+            else
+                _abs_pend.push(h)
+                _abs_px.push(x + ml + bl + pl)
+                _abs_py.push(y + mt + bt + pt)
+            end
         end
     end
     if es_caja and _abs_pend.length > pend_inicio

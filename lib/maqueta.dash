@@ -3043,6 +3043,7 @@ func _medida_de(m: Maquetador, md: Medida, n: Nodo, alto: Int, antes: Int, x: In
                     dx1 = d.rx1 + 1
                 end
             end
+            fuera = false
             if d.nodo != nil
                 # (con los márgenes, bordes y rellenos de sus cajas hasta la medida, ella incluida)
                 if decoracion
@@ -3052,8 +3053,19 @@ func _medida_de(m: Maquetador, md: Medida, n: Nodo, alto: Int, antes: Int, x: In
                 end
                 dx0 = dx0 - _sangria_izq
                 dx1 = dx1 + _sangria_der
+                # lo de un absoluto de dentro (o de la propia medida, si lo es) no cuenta para el ancho de los de
+                # fuera, como en _ancho_flotante_medir (CSS 2.1 10.3.7). Aquí contaba, y al sacar la medida de lo
+                # guardado el resumen va a nombre del padre, que ya no dice que venía de un absoluto: el desplegable
+                # del menú de Wikipedia medía 161 px en vez de 32 según qué se hubiera guardado antes (tarea 80g)
+                fuera = _sangria_abs
+                if decoracion and not fuera
+                    if d.nodo.sg_pase != _maqueta_pase
+                        _sangria_de(d.nodo)
+                    end
+                    fuera = d.nodo.sg_abs and d.nodo != tope
+                end
             end
-            if dx1 > dx0
+            if dx1 > dx0 and not fuera
                 if dx0 < md.izq
                     md.izq = dx0
                 end
@@ -3099,12 +3111,15 @@ end
 # su texto sin el relleno del enlace)
 var _sangria_izq: Int = 0
 var _sangria_der: Int = 0
+# (y si alguna de esas cajas es absoluta o fija: lo de dentro no cuenta para el ancho de los de fuera)
+var _sangria_abs: Bool = false
 # (si lo medido es una caja anónima, sus hijos tienen de padre el de ella: se para ahí; la celda anónima del <ul> de
 # Acid2 contaba los márgenes del <ul>, 168 px)
 var _sangria_corte: Nodo = nil
 func _sangrias(n: Nodo, tope: Nodo)
     _sangria_izq = 0
     _sangria_der = 0
+    _sangria_abs = false
     p = n
     while p != nil and p != tope and (_sangria_corte == nil or p != _sangria_corte)
         if p.sg_pase != _maqueta_pase
@@ -3112,6 +3127,9 @@ func _sangrias(n: Nodo, tope: Nodo)
         end
         _sangria_izq = _sangria_izq + p.sg_izq
         _sangria_der = _sangria_der + p.sg_der
+        if p.sg_abs
+            _sangria_abs = true
+        end
         p = p.padre
     end
 end
@@ -3124,6 +3142,11 @@ func _sangria_de(p: Nodo)
     p.sg_pase = _maqueta_pase
     p.sg_izq = 0
     p.sg_der = 0
+    p.sg_abs = false
+    if p.tipo == DOM_ELEMENTO and p.estilo != nil
+        pos = _val(p.estilo, "position", "static")
+        p.sg_abs = pos == "absolute" or pos == "fixed"
+    end
     # (un flotante o un absoluto es un bloque aunque diga display: inline: el <span> flotante de Acid2; y un hijo de
     # un flex o un grid también: el <a> con padding de cada <li> flex del menú de amigatronics.com medía su texto
     # sin el relleno y "The Podcast" se partía en dos líneas; tarea 55)

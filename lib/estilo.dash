@@ -167,6 +167,13 @@ struct Hojas
     # las propiedades --x que algún var() nombra: las demás no se guardan (Tailwind declara unas 45 en cada
     # elemento y WordPress unas 60 que se heredan; copiarlas en cada nodo era lo que más costaba)
     vars_usadas: {String: Int} = nil
+    # las --x que usan las hojas que metió el JavaScript y las de antes no (estilo_vars_seguir): los elementos no las
+    # guardaron; estilo_aplicar_partes las baja desde <html>, o pide el estilo entero
+    vars_nuevas: [String] = nil
+    # los selectores de las reglas de las hojas de antes que declaran alguna y no son de la raíz: sus elementos se
+    # rehacen con todo lo suyo (vars_nuevas_todo: demasiados, el estilo entero)
+    vars_nuevas_sel: [Selector] = nil
+    vars_nuevas_todo: Bool = false
     fotogramas: {String: [Declaracion]} = nil   # los @keyframes de todas las hojas (el último de un nombre manda)
     cuadros: {String: [Fotograma]} = nil        # y todos sus fotogramas (lib/animacion.dash)
     # lo que nombran los selectores, para saber si un cambio del JavaScript toca algún estilo (estilo_aplicar_partes)
@@ -177,10 +184,26 @@ struct Hojas
     atributos_usados: {String: Int} = nil
     hermanos: Int = 0                  # 1: + o :first-child/:last-child; 2: ~, :nth-*, *-of-type, :only-child, :empty
     hermanos_arriba: Bool = false      # algo de hermanos en una parte que no es la última ("li:first-child a", "h1 + p")
+    # las claves (etiqueta, #id o .clase; "": cualquiera) de las partes que dependen de los hermanos (:first-child,
+    # :nth-*, lo de después de un + o ~...): hk_propio, las últimas ("li:first-child": cambia ese li); hk_arriba, las
+    # de antes ("li:first-child a": cambia lo de dentro). Con ellas, un elemento que entra o sale solo rehace a los
+    # hermanos que las tienen (antes, al padre con todo lo suyo: en Wikipedia, un <div> al final de <body>, 1,4 s)
+    hk_propio: {String: Int} = nil
+    hk_arriba: {String: Int} = nil
+    con_empty: Bool = false            # algún selector usa :empty
     # por cada ".clase", "#id" o "[atributo" que sale antes de la última parte de algún selector: las claves (_clave)
     # de esa última parte: si cambia en un elemento, solo pueden cambiar los de debajo que tengan una de ellas
     invalida: {String: {String: Int}} = nil
-    invalida_hermanos: {String: Int} = nil     # los que salen en un selector con + o ~
+    # lo mismo cuando entre la parte que lo nombra y la última hay otra parte y de ahí al final no hay + ni ~
+    # (".x #cabecera a"): via_de[".x"] = ["#cabecera"] y via_claves[".x #cabecera"] = {"a"}; solo cuentan los <a> de
+    # dentro de un #cabecera (antes, todos los <a> de dentro del .x: en Wikipedia, una clase en el cuerpo del artículo
+    # rehacía sus 600 enlaces por una regla de los de su título; tarea 80c)
+    via_de: {String: [String]} = nil
+    via_claves: {String: {String: Int}} = nil
+    # los que van justo antes de un "> *" final (".x > :not(.y)"): solo cambian sus hijos directos (antes, una regla
+    # sin clave al final era el elemento con todo lo suyo: en Wikipedia, el cuerpo del artículo, 673 elementos)
+    invalida_hijos: {String: Int} = nil
+    invalida_hermanos: {String: Int} = nil     # los de la parte de justo antes de un + o ~
     con_hover: Bool = false                     # algún selector nombra :hover (lib/documento.dash lo mira)
     # lo que declaran las reglas que cumple un elemento (_ganadoras_hechas), de este índice (ind_num): se queda
     # entre una vuelta y otra (tarea 76: un elemento que solo hereda algo nuevo no busca sus reglas otra vez)
@@ -1210,11 +1233,62 @@ func _estilo_usos(h: Hojas, sel: Selector)
             h.hermanos_arriba = true
         end
     end
+    # (la última parte unida a la de antes con + o ~; -1: ninguna)
+    ult_hermano = -1
+    k = 0
+    for parte in sel.partes
+        if parte.combinador == CSS_ADYACENTE or parte.combinador == CSS_HERMANO
+            ult_hermano = k
+        end
+        k = k + 1
+    end
     k = 0
     for parte in sel.partes
         rasgos = _estilo_rasgos(parte.simple)
+        # ¿lo que cambia en esta parte lo ven sus hermanos? Solo si el combinador de justo después es + o ~ (o hay
+        # uno dentro de sus paréntesis: ":is(.a + .b)"). Con ".x a + b", el b es hermano de un a de dentro del .x: lo
+        # cubren las claves de .x (antes, cualquier clase de un selector con + o ~ rehacía al padre con todo lo suyo, y
+        # la de <html>, el estilo entero: ".ve-not-available .a + .b" en Wikipedia, 2,4 s; tarea 80c)
+        a_hermanos = false
+        if con_hermanos
+            if k < ultima and (sel.partes[k + 1].combinador == CSS_ADYACENTE or sel.partes[k + 1].combinador == CSS_HERMANO)
+                a_hermanos = true
+            end
+            for ps in parte.simple.pseudo
+                if str_find(ps, "(") >= 0 and (str_find(ps, "+") >= 0 or str_find(ps, "~") >= 0)
+                    a_hermanos = true
+                end
+            end
+        end
+        # ¿esta parte depende de los hermanos de su elemento?
+        de_hermanos = parte.combinador == CSS_ADYACENTE or parte.combinador == CSS_HERMANO
+        for ps in parte.simple.pseudo
+            if ps == "first-child" or ps == "last-child" or ps == "only-child" or str_starts(ps, "nth-") or str_ends(ps, "-of-type")
+                de_hermanos = true
+            elif ps == "empty"
+                h.con_empty = true
+            elif str_find(ps, "(") >= 0
+                if str_find(ps, "+") >= 0 or str_find(ps, "~") >= 0 or str_find(ps, "nth-") >= 0 or str_find(ps, "child") >= 0 or str_find(ps, "type") >= 0
+                    de_hermanos = true
+                end
+                if str_find(ps, "empty") >= 0
+                    h.con_empty = true
+                end
+            end
+        end
+        if de_hermanos
+            ck = _clave(parte.simple)
+            if ck == "*"
+                ck = ""
+            end
+            if k == ultima
+                h.hk_propio[ck] = 1
+            else
+                h.hk_arriba[ck] = 1
+            end
+        end
         for r in rasgos
-            if con_hermanos
+            if a_hermanos
                 h.invalida_hermanos[r] = 1
             end
             if k < ultima
@@ -1222,8 +1296,32 @@ func _estilo_usos(h: Hojas, sel: Selector)
                     var claves: {String: Int} = {}
                     h.invalida[r] = claves
                 end
-                var claves_r: {String: Int} = h.invalida[r]
-                claves_r[clave] = 1
+                via = ""
+                if k + 1 < ultima and ult_hermano <= k
+                    via = _clave(sel.partes[k + 1].simple)
+                    if via == "*"
+                        via = ""
+                    end
+                end
+                if via != ""
+                    vk = r + " " + via
+                    if not h.via_claves.has(vk)
+                        var de_via: {String: Int} = {}
+                        h.via_claves[vk] = de_via
+                        if not h.via_de.has(r)
+                            var lv: [String] = []
+                            h.via_de[r] = lv
+                        end
+                        h.via_de[r].push(via)
+                    end
+                    var claves_v: {String: Int} = h.via_claves[vk]
+                    claves_v[clave] = 1
+                elif clave == "" and k == ultima - 1 and sel.partes[ultima].combinador == CSS_HIJO
+                    h.invalida_hijos[r] = 1
+                else
+                    var claves_r: {String: Int} = h.invalida[r]
+                    claves_r[clave] = 1
+                end
             end
         end
         if k < ultima
@@ -1274,6 +1372,245 @@ func _estilo_usos(h: Hojas, sel: Selector)
             if str_find(ps, "(") >= 0
                 _estilo_usos_texto(h, ps)
             end
+        end
+    end
+end
+
+# Tras rehacer las hojas porque el JavaScript metió alguna (lib/documento.dash): las --x que ya se guardaban siguen
+# guardándose (también las de los style, que apuntó estilo_aplicar), y las que nombran las hojas nuevas y las de antes
+# no quedan en vars_nuevas (tarea 80c)
+func estilo_vars_seguir(hojas: Hojas, antes: Hojas)
+    if hojas == nil or antes == nil or hojas == antes or hojas.vars_usadas == nil or antes.vars_usadas == nil
+        return
+    end
+    var nuevas: [String] = []
+    if antes.vars_nuevas != nil
+        for k in antes.vars_nuevas
+            nuevas.push(k)
+        end
+    end
+    for k in hojas.vars_usadas.keys()
+        if not antes.vars_usadas.has(k)
+            nuevas.push(k)
+        end
+    end
+    for k in antes.vars_usadas.keys()
+        hojas.vars_usadas[k] = 1
+    end
+    if nuevas.length == 0
+        return
+    end
+    hojas.vars_nuevas = nuevas
+    hojas.vars_nuevas_todo = antes.vars_nuevas_todo
+    var sels: [Selector] = []
+    if antes.vars_nuevas_sel != nil
+        for sel in antes.vars_nuevas_sel
+            sels.push(sel)
+        end
+    end
+    # las reglas de las hojas de antes que declaran alguna y no son de la raíz (las de las hojas nuevas no cuentan:
+    # sus elementos se rehacen ahora, ya con ellas, y si sus --x cambian, todo lo suyo)
+    for hoja in hojas.lista
+        de_antes = false
+        for v in antes.lista
+            if v == hoja
+                de_antes = true
+            end
+        end
+        if de_antes and not hojas.vars_nuevas_todo
+            for regla in hoja.reglas
+                if _regla_declara(regla, nuevas)
+                    for sel in regla.selectores
+                        si = sel.partes[sel.partes.length - 1].simple
+                        if si.etiqueta != "html" and not _pseudo_root(si)
+                            if sel.partes.length == 1 and si.etiqueta == "" and si.id == "" and si.clases.length == 0 and si.atributos.length == 0
+                                # ("*", ":where(...)": casi todos)
+                                hojas.vars_nuevas_todo = true
+                            end
+                            sels.push(sel)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if sels.length > 48
+        hojas.vars_nuevas_todo = true
+    end
+    hojas.vars_nuevas_sel = sels
+end
+
+# Las --x de nuevas (las hojas que metió el JavaScript las usan y nadie las guardaba: _declarar_entrada se salta las
+# que ningún var() nombra), puestas en <html> y en todo lo suyo sin rehacer su estilo: las reglas de antes no las usan,
+# así que el estilo de nadie cambia; las reglas nuevas se aplican después con ellas (antes se quedaban sin valor hasta
+# el siguiente estilo entero, que en Wikipedia llegaba con una clase de <html>: 1,6 s; tarea 80c). false (el estilo
+# entero) si las nombra un style. Las que declara una regla de antes que no es de la raíz (sels): sus elementos, con
+# todo lo suyo
+func _estilo_vars_bajar(doc: Nodo, hojas: Hojas, nuevas: [String], sels: [Selector]) -> Bool
+    if not _estilo_vars_raiz(doc, hojas, nuevas)
+        return false
+    end
+    # los que cumplen una regla de antes que declara alguna: con todo lo suyo
+    if sels != nil and sels.length > 0
+        for h in doc.hijos
+            if h.tipo == DOM_ELEMENTO and not _vars_declaran(h, hojas, sels)
+                return false
+            end
+        end
+    end
+    return true
+end
+
+func _vars_declaran(n: Nodo, hojas: Hojas, sels: [Selector]) -> Bool
+    for sel in sels
+        if estilo_cumple(n, sel)
+            return _estilo_subarbol(n, hojas)
+        end
+    end
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO and not _vars_declaran(h, hojas, sels)
+            return false
+        end
+    end
+    return true
+end
+
+func _estilo_vars_raiz(doc: Nodo, hojas: Hojas, nuevas: [String]) -> Bool
+    var html: Nodo = nil
+    for h in doc.hijos
+        if h.tipo == DOM_ELEMENTO and h.nombre == "html"
+            html = h
+        end
+    end
+    if html == nil or html.estilo == nil
+        return true
+    end
+    # <html> con las hojas de ahora, sin guardarlo (como estilo_calcular_uno): solo interesan sus --x
+    viejo = html.estilo
+    viejas = html.vars
+    antes = html.pseudo_antes
+    despues = html.pseudo_despues
+    her = html.her
+    vid = html.vid
+    rem = estilo_rem
+    apuntar = estilo_apuntar
+    marcar = estilo_marcar
+    estilo_apuntar = false
+    estilo_marcar = false
+    var sin_vars: {String: String} = {}
+    _estilo_propio(html, hojas, _estilo_raiz(), sin_vars)
+    ahora = html.vars
+    html.estilo = viejo
+    html.vars = viejas
+    html.pseudo_antes = antes
+    html.pseudo_despues = despues
+    html.her = her
+    html.vid = vid
+    estilo_rem = rem
+    estilo_apuntar = apuntar
+    estilo_marcar = marcar
+    var mas: {String: String} = {}
+    if ahora != nil
+        for k in nuevas
+            if ahora.has(k) and (viejas == nil or not viejas.has(k))
+                mas[k] = ahora[k]
+            end
+        end
+    end
+    if mas.length == 0
+        return _vars_sin_style(html, nuevas)
+    end
+    if not _vars_sin_style(html, nuevas)
+        return false
+    end
+    if viejas == nil or viejas.length == 0
+        # (sin ninguna hasta ahora: un diccionario nuevo, con su número)
+        var d: {String: String} = {}
+        html.vars = d
+        _vid_sig = _vid_sig + 1
+        html.vid = _vid_sig
+    end
+    for k in mas.keys()
+        html.vars[k] = mas[k]
+    end
+    _vars_bajar_en(html, mas)
+    if traza_activa
+        traza("" + mas.length + " --x nuevas de las hojas que metió el JavaScript, bajadas desde <html> sin rehacer estilos")
+    end
+    return true
+end
+
+func _regla_declara(regla: Regla, nombres: [String]) -> Bool
+    if regla.declaraciones == nil
+        if str_find(regla.texto, "--") < 0
+            return false
+        end
+        for k in nombres
+            i = str_find(regla.texto, k)
+            while i >= 0
+                # (una declaración: el nombre entero y luego ":", y no dentro de un var())
+                j = i + k.length
+                while j < regla.texto.length and str_code(regla.texto, j) == 32
+                    j = j + 1
+                end
+                if j < regla.texto.length and str_code(regla.texto, j) == 58
+                    return true
+                end
+                i = str_find_from(regla.texto, k, i + k.length)
+            end
+        end
+        return false
+    end
+    for d in regla.declaraciones
+        if str_starts(d.propiedad, "--")
+            for k in nombres
+                if d.propiedad == k
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+# ¿Ningún style de n ni de los suyos nombra una de esas --x?
+func _vars_sin_style(n: Nodo, nombres: [String]) -> Bool
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            if dom_tiene_atributo(h, "style")
+                st = dom_atributo(h, "style")
+                if str_find(st, "--") >= 0
+                    for k in nombres
+                        if str_find(st, k) >= 0
+                            return false
+                        end
+                    end
+                end
+            end
+            if not _vars_sin_style(h, nombres)
+                return false
+            end
+        end
+    end
+    return true
+end
+
+# Lo de dentro de n: quien no tenía ninguna --x, las de su padre (el mismo diccionario); quien comparte el del padre,
+# ya las tiene; quien tiene el suyo, las que le falten
+func _vars_bajar_en(n: Nodo, mas: {String: String})
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            if h.vars == nil or h.vars.length == 0
+                h.vars = n.vars
+                h.vid = n.vid
+            elif h.vars != n.vars
+                for k in mas.keys()
+                    if not h.vars.has(k)
+                        h.vars[k] = mas[k]
+                    end
+                end
+            end
+            _vars_bajar_en(h, mas)
         end
     end
 end
@@ -1504,7 +1841,10 @@ func estilo_seguir_indice(nuevas: Hojas, viejas: Hojas) -> Bool
         return false
     end
     nuevas.ind_num = viejas.ind_num
-    nuevas.gan_hechas = viejas.gan_hechas
+    # (con --x nuevas, lo que declaran las reglas se guardó sin ellas: de nuevo, en el suyo)
+    if nuevas.vars_nuevas == nil
+        nuevas.gan_hechas = viejas.gan_hechas
+    end
     return true
 end
 
@@ -1527,11 +1867,22 @@ func _estilo_indexar(h: Hojas)
     h.atributos_usados = au
     h.hermanos = 0
     h.hermanos_arriba = false
+    var hkp: {String: Int} = {}
+    h.hk_propio = hkp
+    var hka: {String: Int} = {}
+    h.hk_arriba = hka
+    h.con_empty = false
     h.con_has = false
     var anclas: [HasAncla] = []
     h.has_anclas = anclas
     var inv: {String: {String: Int}} = {}
     h.invalida = inv
+    var vd: {String: [String]} = {}
+    h.via_de = vd
+    var ih: {String: Int} = {}
+    h.invalida_hijos = ih
+    var vc: {String: {String: Int}} = {}
+    h.via_claves = vc
     var invh: {String: Int} = {}
     h.invalida_hermanos = invh
     var indice: {String: [Entrada]} = {}
@@ -2353,6 +2704,11 @@ func estilo_aplicar(doc: Nodo, hojas: Hojas)
     # (también las --x que nombra solo un atributo style: el de GitHub pone --pane-width-size:var(--pane-width-large)
     # y la hoja da --pane-width-large a un antepasado)
     _vars_inline(doc, hojas.vars_usadas)
+    var sin_nuevas: [String] = nil
+    hojas.vars_nuevas = sin_nuevas
+    var sin_sel: [Selector] = nil
+    hojas.vars_nuevas_sel = sin_sel
+    hojas.vars_nuevas_todo = false
     _antepasados_limpiar()
     _vars_usadas = hojas.vars_usadas
     _ganadoras_hechas = hojas.gan_hechas
@@ -2396,6 +2752,26 @@ func estilo_aplicar_partes(doc: Nodo, hojas: Hojas, toques: [Toque]) -> Bool
     _partes_pase = _partes_pase + 1
     _partes_cuantas = 0
     _partes_heredados = 0
+    var sin_pend: {String: Int} = {}
+    _html_claves = sin_pend
+    var sin_pend_v: {String: {String: Int}} = {}
+    _html_vias = sin_pend_v
+    if hojas.vars_nuevas != nil
+        pendientes = hojas.vars_nuevas
+        pend_sel = hojas.vars_nuevas_sel
+        todo = hojas.vars_nuevas_todo
+        var ya_no: [String] = nil
+        hojas.vars_nuevas = ya_no
+        var ya_no_sel: [Selector] = nil
+        hojas.vars_nuevas_sel = ya_no_sel
+        hojas.vars_nuevas_todo = false
+        if todo or not _estilo_vars_bajar(doc, hojas, pendientes, pend_sel)
+            if traza_activa
+                traza("estilo entero: las hojas nuevas usan " + pendientes.length + " --x que no se guardaban (" + pendientes[0] + "...) y no basta con bajarlas desde <html>")
+            end
+            return false
+        end
+    end
     # (los de <html> primero: si obligan al estilo entero, se sabe antes de rehacer por partes lo demás, que luego no
     # sirve; en Wikipedia, una clase en <html> tras los estilos de las hojas nuevas costaba 2-3 s de más; tarea 76c)
     var orden: [Toque] = []
@@ -2434,16 +2810,39 @@ func estilo_aplicar_partes(doc: Nodo, hojas: Hojas, toques: [Toque]) -> Bool
         t0_toque = time_ms()
         propios0 = _estilo_propios_n
         heredados0 = _estilo_heredados_n
+        _entero_por = ""
         bien_toque = _estilo_toque(t, hojas)
         t1_toque = time_ms()
-        if not bien_toque or not _estilo_has(t, hojas)
+        if bien_toque and not _estilo_has(t, hojas)
+            bien_toque = false
+            _entero_por = "un :has()"
+        end
+        if not bien_toque
             if traza_activa
-                traza("estilo entero: " + t.tipo + " " + t.nombre + " [" + t.antes + "] -> [" + t.despues + "] en " + t.nodo.nombre)
+                traza("estilo entero (" + _entero_por + "): " + t.tipo + " " + t.nombre + " [" + t.antes + "] -> [" + t.despues + "] en " + t.nodo.nombre)
             end
             return false
         end
         if traza_activa and time_ms() - t0_toque > 100
             traza("  " + (time_ms() - t0_toque) + " ms (:has " + (time_ms() - t1_toque) + "): " + t.tipo + " " + t.nombre + " en " + n.nombre + "." + dom_atributo(n, "class") + " (" + (_estilo_propios_n - propios0) + " con sus reglas, " + (_estilo_heredados_n - heredados0) + " solo heredan)")
+        end
+    end
+    # los que tienen una clave de las reglas de las clases que cambiaron en <html>: al final y una sola vez, sin lo
+    # que ya rehicieron con todo lo suyo los demás cambios (antes, con cada cambio de <html> y por delante: en
+    # Wikipedia, 98 cambios costaban 3,1 s por partes y 2,4 s el estilo entero)
+    if _html_claves.length > 0 or _html_vias.length > 0
+        t0_html = time_ms()
+        propios0 = _estilo_propios_n
+        _inv_vias = _html_vias
+        for h in doc.hijos
+            if h.tipo == DOM_ELEMENTO and h.nombre == "html"
+                _estilo_invalidar(h, hojas, _html_claves)
+            end
+        end
+        var ya_sin_vias: {String: {String: Int}} = nil
+        _inv_vias = ya_sin_vias
+        if traza_activa and time_ms() - t0_html > 100
+            traza("  " + (time_ms() - t0_html) + " ms: los de las clases de <html> (" + (_estilo_propios_n - propios0) + " con sus reglas)")
         end
     end
     if traza_activa
@@ -2453,6 +2852,74 @@ func estilo_aplicar_partes(doc: Nodo, hojas: Hojas, toques: [Toque]) -> Bool
 end
 
 var _partes_hechas: [Nodo] = nil
+# las claves de las reglas que nombran lo que cambió en <html> en esta vuelta (estilo_aplicar_partes las mira al final)
+var _html_claves: {String: Int} = {}
+var _html_vias: {String: {String: Int}} = {}
+# las vías del cambio que se está mirando (_estilo_toque): clave de paso -> claves de lo de dentro (nil: ninguna)
+var _inv_vias: {String: {String: Int}} = nil
+# el elemento del cambio que se está mirando, si una regla lo nombra justo antes de un "> *" final: sus hijos directos
+# cuentan como si tuvieran una clave
+var _inv_hijos_de: Nodo = nil
+
+# Las claves (y las vías de _inv_vias) de un cambio de <html>, a las del final
+func _html_apuntar(claves: {String: Int})
+    for ck in claves.keys()
+        _html_claves[ck] = 1
+    end
+    if _inv_vias != nil
+        for v in _inv_vias.keys()
+            if not _html_vias.has(v)
+                var nv: {String: Int} = {}
+                _html_vias[v] = nv
+            end
+            var de_v: {String: Int} = _inv_vias[v]
+            var en_v: {String: Int} = _html_vias[v]
+            for ck in de_v.keys()
+                en_v[ck] = 1
+            end
+        end
+    end
+end
+
+# Las claves que valen de h para dentro: las de fuera y, si h tiene una clave de paso, las de sus vías
+func _claves_bajo(h: Nodo, claves: {String: Int}) -> {String: Int}
+    if _inv_vias == nil or _inv_vias.length == 0
+        return claves
+    end
+    var r: {String: Int} = nil
+    if _inv_vias.has(h.nombre)
+        r = _claves_con(r, claves, _inv_vias[h.nombre])
+    end
+    id = dom_id(h)
+    if id != "" and _inv_vias.has("#" + id)
+        r = _claves_con(r, claves, _inv_vias["#" + id])
+    end
+    for c in dom_clases(h)
+        if _inv_vias.has("." + c)
+            r = _claves_con(r, claves, _inv_vias["." + c])
+        end
+    end
+    if r == nil
+        return claves
+    end
+    return r
+end
+
+func _claves_con(r: {String: Int}, claves: {String: Int}, mas: {String: Int}) -> {String: Int}
+    if r == nil
+        var nueva: {String: Int} = {}
+        for k in claves.keys()
+            nueva[k] = 1
+        end
+        r = nueva
+    end
+    for k in mas.keys()
+        r[k] = 1
+    end
+    return r
+end
+# (para la traza: por qué el último cambio no se pudo hacer por partes)
+var _entero_por: String = ""
 var _partes_pase: Int = 0
 var _partes_cuantas: Int = 0
 var _partes_heredados: Int = 0
@@ -2533,6 +3000,10 @@ end
 
 func _estilo_toque(t: Toque, hojas: Hojas) -> Bool
     n = t.nodo
+    var sin_vias: {String: {String: Int}} = nil
+    _inv_vias = sin_vias
+    var sin_nodo: Nodo = nil
+    _inv_hijos_de = sin_nodo
     if t.tipo == TOQUE_TODO
         return false
     end
@@ -2574,6 +3045,7 @@ func _estilo_toque(t: Toque, hojas: Hojas) -> Bool
                 if n.padre != nil and n.padre.nombre == "html"
                     return _estilo_subarbol(n, hojas)
                 end
+                _entero_por = r + " con + o ~"
                 return _estilo_subarbol(n.padre, hojas)
             end
         end
@@ -2591,23 +3063,68 @@ func _estilo_toque(t: Toque, hojas: Hojas) -> Bool
             if traza_activa and solo
                 traza("estilo de " + n.nombre + "." + dom_atributo(n, "class") + " con todo lo suyo: una regla sin clave detrás de " + rasgos[0])
             end
+            _entero_por = "una regla sin clave detrás"
             return _estilo_subarbol(n, hojas)
         end
+        # las vías: por cada clave de paso, las claves de lo que hay que rehacer de ahí para dentro
+        var vias: {String: {String: Int}} = {}
+        for r in rasgos
+            if hojas.via_de.has(r)
+                for v in hojas.via_de[r]
+                    if not vias.has(v)
+                        var nv: {String: Int} = {}
+                        vias[v] = nv
+                    end
+                    var de_v: {String: Int} = hojas.via_claves[r + " " + v]
+                    var en_v: {String: Int} = vias[v]
+                    for ck in de_v.keys()
+                        en_v[ck] = 1
+                    end
+                end
+            end
+        end
+        _inv_vias = vias
+        hijos_de = false
+        for r in rasgos
+            if hojas.invalida_hijos.has(r)
+                hijos_de = true
+            end
+        end
+        if hijos_de
+            _inv_hijos_de = n
+        end
         if solo
+            if traza_activa and n.nombre == "html"
+                _entero_por = "su estilo cambia:" + _estilo_dif_texto(_solo_viejo, n.estilo)
+            end
             # (su estilo cambió: los de dentro heredan otra cosa, pero solo buscan sus reglas otra vez los que tienen
             # una de las claves; html5test enseña su columna de resultados con un visibility que llega a 3600)
-            return _estilo_subarbol_hereda(n, hojas, claves)
+            bien_hereda = _estilo_subarbol_hereda(n, hojas, claves)
+            _inv_vias = sin_vias
+            _inv_hijos_de = sin_nodo
+            return bien_hereda
         end
-        if claves.length > 0
+        if claves.length > 0 or vias.length > 0 or hijos_de
+            if n.nombre == "html" and n.padre != nil and n.padre.tipo == DOM_DOCUMENTO and not hijos_de
+                # (los de <html>, al final: _html_claves y _html_vias)
+                _html_apuntar(claves)
+                _inv_vias = sin_vias
+                return true
+            end
             _estilo_cadena(n.padre, 1)
             _estilo_invalidar(n, hojas, claves)
             _estilo_cadena(n.padre, -1)
         end
+        _inv_vias = sin_vias
+        _inv_hijos_de = sin_nodo
         return true
     end
     if t.tipo == TOQUE_CONTENIDO or t.tipo == TOQUE_SALE
         # (los hijos nuevos se apuntan aparte: aquí solo cuentan :empty, :nth-child...)
         if hojas.hermanos == 2 and n.nombre != "html"
+            if t.tipo == TOQUE_SALE
+                return _estilo_hermanos(n, hojas)
+            end
             return _estilo_subarbol(n, hojas)
         end
         return true
@@ -2620,18 +3137,73 @@ func _estilo_toque(t: Toque, hojas: Hojas) -> Bool
             return true
         end
         if hojas.hermanos == 2 and not en_html
-            return _estilo_subarbol(n.padre, hojas)
+            return _estilo_hermanos(n.padre, hojas)
         end
-        if hojas.hermanos_arriba or _estilo_solo(n, hojas)
-            return _estilo_subarbol(n, hojas)
-        end
-        return true
+        return _estilo_hermano_uno(n, hojas)
     end
-    # TOQUE_ENTRA
+    # TOQUE_ENTRA: él con todo lo suyo, y de sus hermanos, los que dependen de ellos
     if hojas.hermanos == 2 and not en_html
-        return _estilo_subarbol(n.padre, hojas)
+        if not _estilo_subarbol(n, hojas)
+            return false
+        end
+        return _estilo_hermanos(n.padre, hojas)
     end
     return _estilo_subarbol(n, hojas)
+end
+
+# Los hijos de p tras entrar o salir uno: cada uno, si alguna regla lo hace depender de sus hermanos (una vez por
+# vuelta: cien <li> que entran en la misma lista la piden cien veces). Y p con todo lo suyo si acaba de vaciarse o de
+# dejar de estar vacío y hay algún :empty. false: todo
+func _estilo_hermanos(p: Nodo, hojas: Hojas) -> Bool
+    if p == nil or p.tipo != DOM_ELEMENTO
+        return true
+    end
+    if p.hh_pase == _partes_pase
+        return true
+    end
+    p.hh_pase = _partes_pase
+    q = p
+    while q != nil
+        if q.ph_pase == _partes_pase
+            return true
+        end
+        q = q.padre
+    end
+    if hojas.con_empty and p.hijos.length <= 1
+        return _estilo_subarbol(p, hojas)
+    end
+    for h in p.hijos
+        if h.tipo == DOM_ELEMENTO and not _estilo_hermano_uno(h, hojas)
+            return false
+        end
+    end
+    return true
+end
+
+# Un elemento al que le han cambiado los hermanos: con todo lo suyo si tiene una clave de hk_arriba ("li:first-child
+# a"); él solo si la tiene de hk_propio ("li:first-child"), y si su estilo cambia, lo que hereda lo de dentro; si no
+# tiene ninguna, nada
+func _estilo_hermano_uno(n: Nodo, hojas: Hojas) -> Bool
+    if n == nil or n.tipo != DOM_ELEMENTO or n.padre == nil or n.padre.tipo != DOM_ELEMENTO
+        return true
+    end
+    q = n
+    while q != nil
+        if q.ph_pase == _partes_pase
+            return true
+        end
+        q = q.padre
+    end
+    if hojas.hk_arriba.has("") or _estilo_tiene_clave(n, hojas.hk_arriba)
+        return _estilo_subarbol(n, hojas)
+    end
+    if hojas.hk_propio.has("") or _estilo_tiene_clave(n, hojas.hk_propio)
+        if _estilo_solo(n, hojas)
+            var sin_claves: {String: Int} = {}
+            return _estilo_subarbol_hereda(n, hojas, sin_claves)
+        end
+    end
+    return true
 end
 
 # Los :has() que puede cambiar t (tarea 38c7): el cambio en un elemento lo ven los de arriba (y, con + o ~ dentro,
@@ -2853,8 +3425,29 @@ end
 # heredan ahora. Con solo propiedades heredadas sencillas distintas (visibility, color...), una copia de su estilo con
 # ellas; y donde ya no cambia nada de lo que se hereda, abajo solo los que tienen una clave
 func _estilo_subarbol_hereda(n: Nodo, hojas: Hojas, claves: {String: Int}) -> Bool
-    # (no <html>: en Wikipedia, sus clases nombran casi toda la página y por partes, solapadas, costaba 7 s frente a 2
-    # del estilo entero; probado el 2026-11-17)
+    # <html>: solo cuando nada de lo que cambia en él se hereda (ni sus --x): entonces, los que tienen una clave, con
+    # todo lo suyo (Wikipedia quita la clase que le daba scroll-padding-top y era el estilo entero, 1,6 s; tarea
+    # 80c). Con algo heredado distinto, no: sus clases nombran casi toda la página y por partes, solapadas, costaba
+    # 7 s frente a 2 del estilo entero (probado el 2026-11-17)
+    if n != nil and n.tipo == DOM_ELEMENTO and n.nombre == "html" and n.padre != nil and n.padre.tipo == DOM_DOCUMENTO
+        if not _estilo_iguales(_solo_viejas, n.vars)
+            if traza_activa
+                _entero_por = _entero_por + "; sus --x cambian:" + _estilo_dif_texto(_solo_viejas, n.vars)
+            end
+            return false
+        end
+        dh = _estilo_dif_heredado(_solo_viejo, n.estilo)
+        if dh == nil or dh.length > 0
+            return false
+        end
+        _partes_cuantas = _partes_cuantas + 1
+        if _inv_hijos_de == n
+            _estilo_invalidar(n, hojas, claves)
+        else
+            _html_apuntar(claves)
+        end
+        return true
+    end
     if n == nil or n.tipo != DOM_ELEMENTO or n.nombre == "html" or n.padre == nil or n.padre.tipo != DOM_ELEMENTO
         return false
     end
@@ -2873,9 +3466,7 @@ func _estilo_subarbol_hereda(n: Nodo, hojas: Hojas, claves: {String: Int}) -> Bo
     end
     _estilo_cadena(n.padre, 1)
     if d != nil and d.length == 0
-        if claves.length > 0
-            _estilo_invalidar(n, hojas, claves)
-        end
+        _estilo_invalidar(n, hojas, claves)
     else
         _antepasados_cambiar(n, 1)
         for h in n.hijos
@@ -2895,14 +3486,21 @@ func _estilo_hereda_nodo(n: Nodo, hojas: Hojas, padre: {String: String}, padre_v
         return
     end
     ceder()
-    if _estilo_tiene_clave(n, claves)
+    if claves.has("")
+        # (dentro de una clave de paso con una regla sin clave al final: él con todo lo suyo)
         _partes_cuantas = _partes_cuantas + 1
         _estilo_nodo(n, hojas, padre, padre_vars)
         return
     end
+    abajo = _claves_bajo(n, claves)
     viejo = n.estilo
     viejas = n.vars
-    if d != nil and _estilo_baja_sencillo(n, hojas, d, padre)
+    if _estilo_tiene_clave(n, claves) or (_inv_hijos_de != nil and n.padre == _inv_hijos_de)
+        # (con sus reglas otra vez; lo de dentro sigue igual que con los demás: los que tengan una clave, con las
+        # suyas, y el resto con lo que hereda)
+        _partes_cuantas = _partes_cuantas + 1
+        _estilo_propio(n, hojas, padre, padre_vars)
+    elif d != nil and _estilo_baja_sencillo(n, hojas, d, padre)
         _partes_heredados = _partes_heredados + 1
     elif _estilo_heredar(n, hojas, padre, padre_vars)
         _partes_heredados = _partes_heredados + 1
@@ -2914,16 +3512,38 @@ func _estilo_hereda_nodo(n: Nodo, hojas: Hojas, padre: {String: String}, padre_v
         dn = _estilo_dif_heredado(viejo, n.estilo)
     end
     if dn != nil and dn.length == 0
-        if claves.length > 0
-            _estilo_invalidar(n, hojas, claves)
-        end
+        _estilo_invalidar(n, hojas, abajo)
         return
     end
     _antepasados_cambiar(n, 1)
     for h in n.hijos
-        _estilo_hereda_nodo(h, hojas, n.estilo, n.vars, claves, dn)
+        _estilo_hereda_nodo(h, hojas, n.estilo, n.vars, abajo, dn)
     end
     _antepasados_cambiar(n, -1)
+end
+
+# Para la traza: las propiedades distintas de a a b, con sus valores
+func _estilo_dif_texto(a: {String: String}, b: {String: String}) -> String
+    if a == nil or b == nil
+        return " (sin estilo)"
+    end
+    t = ""
+    for k in a.keys()
+        if not b.has(k)
+            t = t + " -" + k
+        elif b[k] != a[k]
+            t = t + " " + k + ": " + a[k] + " -> " + b[k]
+        end
+    end
+    for k in b.keys()
+        if not a.has(k)
+            t = t + " +" + k + ": " + b[k]
+        end
+    end
+    if t == ""
+        t = " (solo sus --x)"
+    end
+    return t
 end
 
 # Las propiedades que se heredan y son distintas de a a b
@@ -3069,14 +3689,47 @@ end
 
 # Debajo de n (ya en el filtro de antecesores con los suyos): los que tienen alguna de las claves, con todo lo suyo
 func _estilo_invalidar(n: Nodo, hojas: Hojas, claves: {String: Int})
+    if claves.length == 0 and (_inv_vias == nil or _inv_vias.length == 0) and _inv_hijos_de != n
+        return
+    end
     _antepasados_cambiar(n, 1)
     for h in n.hijos
         if h.tipo == DOM_ELEMENTO
-            if _estilo_tiene_clave(h, claves)
+            # (ya rehecho con todo lo suyo en esta vuelta, por otro cambio: no otra vez)
+            if h.ph_pase == _partes_pase
+                continue
+            end
+            if claves.has("")
+                # (dentro de una clave de paso con una regla sin clave al final: con todo lo suyo)
                 _partes_cuantas = _partes_cuantas + 1
                 _estilo_nodo(h, hojas, n.estilo, _estilo_vars_de(n))
+                h.ph_pase = _partes_pase
+                continue
+            end
+            abajo = _claves_bajo(h, claves)
+            if _estilo_tiene_clave(h, claves) or (_inv_hijos_de != nil and n == _inv_hijos_de)
+                # él solo: los de dentro que cambian de reglas también tienen una clave, y los demás solo cambian si
+                # cambia lo que heredan (antes, él con todo lo suyo: con una clase de <html> que nombra los <a> o los
+                # <li>, casi toda la página; tarea 80c)
+                _partes_cuantas = _partes_cuantas + 1
+                viejo = h.estilo
+                viejas = h.vars
+                _estilo_propio(h, hojas, n.estilo, _estilo_vars_de(n))
+                var dh: {String: Int} = nil
+                if _estilo_iguales(viejas, h.vars)
+                    dh = _estilo_dif_heredado(viejo, h.estilo)
+                end
+                if dh != nil and dh.length == 0
+                    _estilo_invalidar(h, hojas, abajo)
+                else
+                    _antepasados_cambiar(h, 1)
+                    for c in h.hijos
+                        _estilo_hereda_nodo(c, hojas, h.estilo, _estilo_vars_de(h), abajo, dh)
+                    end
+                    _antepasados_cambiar(h, -1)
+                end
             else
-                _estilo_invalidar(h, hojas, claves)
+                _estilo_invalidar(h, hojas, abajo)
             end
         end
     end

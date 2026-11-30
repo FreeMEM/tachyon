@@ -210,6 +210,71 @@ tarea, con el estilo de Dash.
       (lo encontró la tarea 11 con `--memcheck`).
 - [x] D16. **`for` sobre una lista prestada.** La liberaba al acabar (lo encontró la tarea 9).
 - [x] D15. **Carácter contra literal con escape.** `c == "\r"` comparaba punteros (lo pidió la tarea 5).
+- [x] D85. **Dash con AmiSSL 6 sola y con AmiSSL 5 sola** (encargo de jefe-dash, 2026-11-28; lo quiere el usuario antes
+      de que los programas de Dash propongan AmiSSL a quien no la tiene; va detrás de la 79). Hoy Dash la abre con el SDK 5.27:
+      OpenAmiSSLTags desde AMISSL_CURRENT_VERSION hasta AMISSL_V303 (_dash_tls_init de compiler/codegen.py y el
+      runtime directo, dashc). AmiSSL 6.1 sola no trae amissl_v362.library y un programa de Dash da "can't open AmiSSL (5.1
+      or later is needed)" (visto en el emulador). Objetivo: un programa de Dash funciona con la v6
+      sola y con la v5 sola, por los dos caminos (dash1 y dashc), probado en el emulador con cada versión. En un
+      worktree propio de ~/Projects/FreeMEMLang/.worktrees y por PR, avisando a jefe-dash al empezar, antes de
+      fusionar y al acabar.
+      Primeras notas (2026-11-29, solo leído): _dash_tls_init (codegen.py:15106) prueba OpenAmiSSLTags de la API del
+      SDK (5.27) hacia abajo hasta V303. En la máquina solo están AmiSSL 5.27 y su SDK (~/.cache/dash-amissl/dl); la
+      6.x y su SDK, de las publicaciones de jens-maus/amissl. Antes de nada, ver si la 6.x sirve alguna API de la 5
+      (entonces basta con pedirla) o no; si no, el código de TLS compilado dos veces (con las cabeceras del SDK 5 y
+      con las del 6: cada API tiene su tabla de funciones) y elegir al abrir cuál de las dos se usa.
+      Visto (2026-11-29): AmiSSL 6.1 es OpenSSL 4.1 y solo trae amissl_v41x.library (API AMISSL_V41x, la última del
+      SDK 6.1; ~/.cache/dash-amissl/dl y v61, v61os3): ninguna API de la 5, así que hace falta el doble código. dashc
+      saca su runtime del mismo C (dashc/runtime/build_lib.py, con DASH_AMISSL_SDK) y junta las librerías de C de
+      compiler/clibs.py: el TLS que llama a AmiSSL podría ser una de esas librerías, compilada dos veces (SDK 5.27 con
+      sus nombres _v3, SDK 6.1 con _v4) y elegida por punteros a función al abrir AmiSSL: así sirve a los dos caminos.
+      compiler/clibs.py ya tiene el molde (LIBRARIES: fuentes en runtime/<nombre>, defines propios, una marca en el C
+      generado que dice qué librería enlazar): dos entradas, tls3 y tls4, con las mismas fuentes y -I de cada SDK.
+      Hecho otro camino, más corto (2026-11-29, worktree amissl6 de FreeMEMLang, rama amissl6): las cabeceras del
+      SDK llaman a cada función con su sitio fijo (inline/amissl.h, LPn(0x2250, ...)), y las 42 que se usan cambian
+      de sitio entre la 5 y la 6. tools/amissl_doble.py saca del propio TLS del runtime (preprocesado con el SDK 5;
+      las macros dejan el nombre en sus variables, _SSL_new_re) las 69 funciones que usa, y escribe
+      runtime/amissl/dash_amissl.h: cada una, (_dash_tls_v4 ? sitio de la 6 : sitio de la 5). _dash_tls_init abre
+      primero la API de la 6 (AMISSL_V362 + 1) y, si no, de la 5.27 hacia abajo. SSL_set1_host y
+      X509_NAME_get_text_by_NID ya no están en la 6: X509_VERIFY_PARAM_set1_host y X509_NAME_get_index_by_NID con su
+      entrada, que están en las dos. Sirve a dash1 y a dashc (su runtime sale del mismo C: build_lib.py con -I de
+      runtime/amissl). get_amissl.sh con AMISSL_VERSION=6.1 (en x6/), emu_sys_amissl.sh con DASH_AMISSL_X=x6.
+      Probado en el emulador: los 14 tests de TLS de Dash (con los de net_bg y uno nuevo por el camino directo,
+      test_tls_zz_directo) con AmiSSL 5.27 sola y con 6.1 sola; test_https de Tachyon compilado con ese Dash, con las
+      dos; los 823 de Dash sin emulador. PR https://github.com/FreeMEM/dash/pull/229, fusionado por jefe-dash (main 135aec6).
+- [x] D88. **Un número en una concatenación sale con el valor de otro** (visto el 2026-11-29 con la tarea 80; dash1 y
+      dashc). `Print "10: " + siete() + " " + f(10)`, con f haciendo `"x" + i + "@" + k` en un bucle, saca "10: 2" y no
+      "10: 7". DashString_from_int escribe en un anillo de 16 búferes fijos y DashString_join_h recoge los punteros antes
+      de unir: si otro operando de la misma concatenación es una llamada con 16 conversiones o más, el búfer del primero
+      ya se ha reutilizado. En Tachyon, test_maqueta_mascara daba "borde transparente: 1" con la función devolviendo 0.
+      Arreglo: evaluar en orden a temporales los operandos con llamadas (o copiar el número a memoria propia) antes de
+      recoger los punteros, en dash1 y en dashc, con su test. Hecho: PR #231, fusionado (main 14ccd05; lo dijo el
+      usuario).
+- [x] D87. **Un tls_connect a algunos servidores HTTPS falla en un Amiga lento** (encargo de jefe-dash, 2026-11-29;
+      bloquea la regla de AmiSSL 6 de Mi equipo, el https de la caja de Linux y el fallo viejo "https desde un 68020 a
+      dash.freemem.space"). Visto: en FS-UAE sin JIT, a dash.freemem.space falla en ~11 s; a aminet y github va. No era el
+      SNI: sí sale (servidor local que dice el nombre que le llega). Con un intermediario: dash.freemem.space corta a los
+      5 s si no le llega el saludo, y el primer tls_connect lo manda a los 8-10 s del connect, que es lo que tarda en
+      arrancar AmiSSL (en la segunda conexión, 0,6 s); aminet y github esperan más. Además, AmiSSL 5.27 (OpenSSL 3.5)
+      ofrece X25519MLKEM768 (saludo de 1,5 KB, ~2 s más) y Cloudflare lo elige. (example.com falla también desde el PC:
+      no vale de caso.) Arreglo (rama tls-grupos de Dash): solo grupos clásicos (X25519, P-256, P-384), y net_connect a
+      443 u 8443 arranca AmiSSL antes de conectar en un programa con tls_* (puntero débil en dashc; un programa solo de
+      red queda igual). Sin JIT, con el caso real, van los cuatro. Test: test_tls_https y el 8443 en
+      test_tls_zz_directo, con un servidor que cuelga si el saludo no llega en 4 s (emu-net-tls-hurry). PR #230 de Dash,
+      probado con AmiSSL 5.27 y 6.1 (18 tests; el nuevo falla sin el arreglo), fusionado (main b039016).
+- [ ] D86. **Un tls_* por el camino directo deja colgados los siguientes programas con TLS del mismo arranque** (visto
+      el 2026-11-29 con la D85; ya pasa con el Dash de main). En FS-UAE, tras test_tls_directo (dashc), test_tls_resume,
+      _task y _trust no acaban (por separado, sí). Los de net_bg con dash-direct no lo hacen: será la limpieza de
+      AmiSSL al salir (_dash_tls_cleanup) en el camino directo. Por mirar en Dash, con su test.
+      Acotado (2026-11-29; parada por ahora, de acuerdo con jefe-dash; en FS-UAE con AmiSSL 5.27, varios programas en el
+      mismo arranque): pasan 4 TLS directos seguidos y uno de C; 7 directos con solo red y uno de C; un TLS directo
+      con el nombre mal o sin socket y uno de C; test_tls_directo con resume y test_tls detrás. Falla: tras un programa
+      con net_bg y TLS (test_net_bg_tls, de C, o test_net_bg_tls_trust, directo), un programa con TLS por el camino
+      directo deja algo mal y el siguiente con TLS no acaba dentro de tls_connect (test_net_bg_tls + un TLS directo
+      sencillo + uno de C: el de C se cuelga, el caso mínimo; con test_tls_directo, ese mismo ya no saca nada). Sin el de net_bg
+      delante no pasa, y con solo programas de C detrás de net_bg tampoco. No es que falte la limpieza: el mapa de
+      dashc (DASHC_MAPA=1) lleva _dash_netbg_cleanup, _dash_task_cleanup, _dash_tls_cleanup y _dash_net_cleanup. Lo
+      siguiente: ver dónde se para (la salida de Print se pierde si el programa se cuelga) y qué deja AmiSSL por tarea.
 - [x] D84. **La señal del puerto ARexx propio** (hecha por freememlang-af, PR #141, f9b09a9: rexx_signal(); 2026-11-09, tarea 63b, puerto ARexx como en Amelinium; plan aprobado
       por el usuario). rexx_port crea su MsgPort con su bit de señal, pero el bucle de MUI espera con
       mui_wait_event_signals(task_signal()) y no lo ve: con Tachyon quieto, una orden ARexx espera al siguiente
@@ -640,6 +705,45 @@ tarea, con el estilo de Dash.
       PROGDIR:Tachyon (Dash 2.20: mui_app_iconify, mui_app_iconified, mui_app_icon); (a) Navegar > Texto más grande,
       más pequeño y normal (Amiga +, - y 0), del 50 al 300 % con los pasos de Firefox, guardado en Tachyon.prefs
       (zoom_texto). La fuente por omisión queda para más adelante.
+- [ ] 80. **Pintar las webs más rápido (usuario, 2026-11-29: "ahora vamos a trabajar en optimizar y acelerar el
+      renderizado de las webs").** Va por delante de html5test (que queda en 376/588, meta 588). Medir siempre lo
+      mismo y sin red: las copias de tools/espejo.py (Wikipedia, html5test; más si hace falta: GitHub, amigaworld) en
+      el emulador RTG (sys32rtg38) con medir_visor --traza (fases: red, análisis, scripts, estilo, maqueta, pintado)
+      y --perfil (dónde se va el tiempo en Dash), varias pasadas porque varía. De la comparativa con Amelinium:
+      Wikipedia 12,4 s frente a 7,0 (perdemos); GitHub 16,2 frente a 29,7. Pistas ya apuntadas en la 76: el coste
+      por elemento del estilo y por caja de la maqueta (~0,5 ms), el preludio (1,7 s por página sin Tachyon.bc), el
+      JavaScript de MediaWiki, y los lotes enteros de estilo cuando cambian las clases de <html> (c3). Cada vuelta:
+      medir, atacar lo que más pesa, volver a medir y apuntar el antes y el después.
+      (80a, 2026-11-29) El estilo por elemento. Medido aparte (banco con la copia de Wikipedia, 1367 elementos):
+      1,55 s el estilo entero; de ello, buscar las reglas 560 ms, la cascada 95, _calcular 590 (1272 cálculos de 1367:
+      la memoria solo valía entre hermanos) y ::before/::after 200. Hecho: el estilo calculado se comparte entre todos los
+      elementos con las mismas reglas cuyo padre hereda lo mismo (Nodo.her, un número por los valores heredables, y
+      Nodo.vid por las --x: 496 cálculos); el filtro de antepasados con números en una lista y no un diccionario de
+      textos (~47 000 consultas por pasada); las pseudoclases preparadas una vez por selector (:not() ya leído); sin
+      buscar ::before/::after en los elementos que no salen en ninguna de sus reglas. Banco: 1,55 s -> 1,18 s. En el
+      navegador (2 pasadas cada uno): Wikipedia entera 23,1-23,3 s -> 22,1-22,4 s, quieta 37,8-38,0 -> 35,5-35,8;
+      GitHub (copia de tests/pages/gh_repo.html) 16,6 -> 14,9; html5test 4,5 -> 4,6 (lo suyo es JavaScript).
+      Reparto de Wikipedia tras 80a (traza): primer pintado a los 8,3 s = HTML 0,36 + preludio 2,3 (sin Tachyon.bc:
+      en las medidas el programa es siempre nuevo; en uso normal, solo la primera vez) + scripts 0,6 + hojas 0,5 +
+      estilo 1,6 + maqueta 2,4. Luego, hasta quieta: cinco maquetas enteras (2,4 + 1,1 + 2,2 + 0,9 + 2,4 s), estilos
+      enteros por clases de <html> (1,5 y 2,3 s) y por 1333 elementos que entran (1,5 s), y JavaScript (centralNotice
+      4 s, temporizadores 2,3 + 2,9 + 2,2 s). Lo siguiente, por lo que quita: (80b) maquetar sola una caja fuera del
+      flujo que entra (position absolute/fixed: el div.rt-overlay de las notas va al body y rehace la página entera);
+      (80c) con una clase nueva en <html>, rehacer solo lo que nombran las reglas con esa clase, no el estilo entero;
+      (80d) pintar antes de preparar el JavaScript cuando los scripts son async/defer.
+- [ ] 79. **Inspeccionar dentro de la ventana, como en Chrome (usuario, 2026-11-28: "mejorar el modo desarrollador,
+      que haga como en Chrome, que se divide la pantalla con su scroll y sus pestañas").** Hoy (tarea 65) Inspect abre
+      tachyon:inspeccionar en otra ventana, con todas las secciones en una sola página. Ahora: la ventana se parte; la
+      página arriba y, debajo de una barra que se arrastra (mui_balance), el panel con sus pestañas (Elementos,
+      Consola, Red, Aplicación, Memoria, Tiempos), su lienzo y su barra de desplazamiento propios; una línea para
+      evaluar en la Consola; cerrar el panel devuelve todo el sitio a la página. Todo lo que hace falta ya está en
+      Dash y en el .dashui (balance, grupos ocultos, canvas, scrollbar). Pasos: (a) el .dashui y el panel que se abre
+      y se cierra con Amiga-I, con su lienzo pintando la sección elegida (inspeccionar_html por secciones); (b) su
+      desplazamiento, los clics en el panel (elegir un elemento del árbol, las pestañas) y la Consola; (c) que se
+      refresque solo mientras la página cambia (sin coste con el panel cerrado); (d) capturas y test.
+      (2026-11-28) Hecho lo básico de (a)-(c): el panel, sus pestañas, su desplazamiento, elegir en el árbol, la Consola
+      y que se refresque solo. (79b) Marcar en la página el elemento elegido y elegirlo pulsando en la página.
+      (79c) Los estilos al lado del árbol. Queda: un test de la interfaz.
 - [ ] 76. **Lo que perdió Tachyon 0.9.8 frente a Amelinium 1.7.1 en la comparativa en vídeo (usuario, 2026-11-14; se
       apunta el 2026-11-16: "encontramos todo lo que había que mejorar para adelantar por la derecha a Amelinium").**
       Medido en Coffin (Amiberry, 68040 con JIT, RTG), cada uno grabado por separado; datos, tomas y fotos en
@@ -651,6 +755,8 @@ tarea, con el estilo de Dash.
           queda la maqueta entera que pide offsetHeight: ~220 ms frente a 93 a la velocidad del vídeo.)
           (2026-11-22) offsetHeight en el bucle de tests/pages/zz_bench_k4b.html (2400 <div>): de 4180 ms a 0 (ver la
           bitácora). Queda la maqueta del final, ya fuera del JavaScript: 2,8 s de 2400 inline-block en el RTG.
+          (2026-11-27) Esa maqueta, de 1796 a 1280 ms (2400 inline-block de ancho fijo): colocar cada uno miraba
+          todos los de antes. Lo que queda va repartido (~0,5 ms por caja: _val, _palabras_texto, _caja_leida...).
           (2026-11-17) Banco tests/pages/zz_bench_dom2.html (5000 vueltas, emulador RTG), de eb32e1e a hoy:
           childNodes[i] 2380 -> 100 ms, classList.add/remove 5360 -> 3420, style.x= 3100 -> 2260, setAttribute
           1020 -> 620, insertBefore 2460 -> 1920. Lo que más queda: classList (el Proxy de lt[0]: dos trampas por
@@ -687,6 +793,30 @@ tarea, con el estilo de Dash.
           parsing.tree no puede pasar en la copia (el espejo reescribe http://www.w3.org/... en engine.js).
           El perfil de JavaScript (-DJS_PERFIL) no sirve: 148 muestras en Wikipedia y un assert de QuickJS (atom <
           rt->atom_size) al volcarlo: por mirar.
+          (2026-11-28) 305 -> 320 en la copia: requestIdleCallback, translate, spellcheck, draggable, <iframe srcdoc>,
+          sandbox y relList.supports con dns-prefetch y preconnect. Lista de lo que falla con sus puntos: medir_visor
+          --js con los tr.missing y los value de scripts/9/data.js (ver la bitácora). Siguiente, para pasar los 334 de
+          Amelinium: Path2D (2), modos de mezcla del canvas (5), ruby (3: rp oculto y el rt encima), WebSocket (15),
+          EventSource (5); details (1) lo para el freno de medidas seguidas de documento_maquetar_por_js (tras 4
+          seguidas da la caja vieja); preload (1) pide traer la hoja y avisar con load (loadCSS).
+          (2026-11-28) 320 -> 331: el lienzo guarda lo opaco de cada píxel (getImageData y putImageData de verdad),
+          globalCompositeOperation (Porter-Duff, lighter, copy y los modos de mezcla separables; hue, saturation,
+          color y luminosity se aceptan y pintan como source-over), Path2D (con el "d" de SVG, sin arcos A),
+          drawFocusIfNeeded, ImageData, y <rp> oculto con <rt> pequeño y alzado tras su base (no encima). Siguiente:
+          WebSocket (15) y EventSource (5).
+          (2026-11-28) 331 -> 346, por encima de los 334 de Amelinium: WebSocket de verdad (ws: y wss:, el Origin de la
+          página, sin red local ni rastreadores; los marcos en el preludio). Siguiente: EventSource (5), details (1),
+          Beacon (2); lo grande (indexedDB 21, subtítulos 8) después.
+          (2026-11-28) 346 -> 351: EventSource, por el mismo camino que WebSocket (modo "sse" de los sockets de lib/jsdom.dash).
+          (2026-11-28, usuario) Meta: los 588 de html5test ("habrá que llegar a los 588"). Lo que pide hardware que
+          el Amiga no tiene (geolocalización, WebRTC, USB, Bluetooth, sensores, pagos, WebAuthn, WebXR, reconocimiento
+          de voz...) se pone con fallo honesto, como un navegador sin ese hardware: la API existe y contesta que no hay
+          aparato o permiso (decisión del usuario). Orden: lo que funciona de verdad primero (IndexedDB 25, Service
+          Workers 10, subtítulos 8, pantalla completa 5, avisos 5, voz con narrator.device 2, mandos con
+          lowlevel.library 2, módulos, Web Animations, CSP y lo de 1 punto); luego lo caro (WebGL por software, Web
+          Audio con AHI, Media Source); y las de fallo honesto. Algunas ya no las tiene ningún navegador (Web SQL,
+          ObjectRTC, addHitRegion): se miran al final.
+          (2026-11-29) 351 -> 376: IndexedDB (las 3 pruebas, 25 puntos).
       (c) Wikipedia (es.wikipedia.org/wiki/Commodore_Amiga): 12,4 s frente a 7,0.
       (c2, 2026-11-17) Lo grande de las páginas con JavaScript: cada cambio fuera de una caja de tamaño fijo (los
           límites de maqueta_rehacer) rehace estilo y maqueta enteros; en html5test, tres veces (~35 s en el emulador
@@ -696,6 +826,25 @@ tarea, con el estilo de Dash.
           dy, correr dy lo que va detrás en esa cadena (dibujos y cajas: _documento_mover_cajas), alargar dy los fondos
           y bordes de los antepasados y el alto de la página. Medir con la copia de html5test (tools/espejo.py) y con
           zz_bench_k4.html (cambiar clases: offsetHeight).
+          (2026-11-27) Primera parte hecha: un bloque en el flujo que cambia de alto ya no sube a los de fuera ni pide
+          la maqueta entera si todos los de fuera son bloques de alto automático, sin overflow ni absolutos, y nada
+          que no sea suyo cruza su caja (lib/maqueta.dash, _correr_puede y _correr). Banco tests/bench/c2.dash (300
+          apartados, 30 cambios del JavaScript): 52,7 s -> 2,4 s. Queda: html y body con height o min-height (100 %,
+          100vh: muy común), overflow en html o body (html5test: overflow-x: hidden), fondos con imagen, degradado o
+          esquinas redondas en los de fuera, flotantes de antes que la rodean, y bloques dentro de celdas de tabla
+          (html5test pone los resultados en tablas).
+          (2026-11-27) Segunda parte hecha: html y body (y cualquiera de fuera) con height en % sin un alto fijo fuera
+          (no cuenta), con un min-height que lo de dentro ya pasaba, con overflow (su recorte se alarga) o con alto
+          fijo (lo de dentro baja, él se queda). zz_bench_c2b.html: 52,8 s -> 2,6 s. Queda: fondos con imagen,
+          degradado o esquinas redondas en los de fuera, flotantes de antes que la rodean y bloques dentro de celdas de
+          tabla (html5test).
+          (2026-11-27) Tercera parte: medido con traza en la copia de html5test, sus cambios del JavaScript no tocan
+          bloques de celdas por separado (meten los resultados de una vez: maqueta entera, inevitable) y lo caro del
+          final era el #loading que pasa a display: none (7,0 s, 4,3 de maqueta entera). Un bloque en el flujo que pasa
+          a display: none ya se quita sin maquetar si sus márgenes no se juntan con nada (lib/maqueta.dash,
+          maqueta_quitar_puede): ese cambio, 7,0 s -> 3,1 s (queda el estilo, 2,6 s). Queda: fondos con imagen,
+          degradado o esquinas redondas en los de fuera, flotantes de antes que la rodean, bloques en celdas, un
+          bloque que sale del árbol (removeChild) y uno que pasa de display: none a verse.
       (c3, 2026-11-17) Wikipedia en el espejo (tools/espejo.py 40992), comparada con la versión de antes (A/B,
           $S/ab_wiki.sh): las hojas nuevas por partes bajan estilos y maquetas de 24,5-30 s a 21,4 s, pero el total
           sigue en ~41 s porque mandan dos lotes enteros: el JavaScript cambia la clase de <html> (preferencias de
@@ -7960,3 +8109,245 @@ Formato:
   volver a la página, el aviso otra vez; "Go back" vuelve a la de antes; una página http con hoja, script e imagen
   del servidor autofirmado sale sin ellos y sin aviso, con una línea por cada uno en la salida.
 - Batería: 207/207.
+
+### 2026-11-27 — Tarea 76a: la maqueta de 2400 inline-block
+- Banco: la maqueta de tests/pages/zz_bench_k4b.html (copiada de .worktrees/s1122; no va al repo) y la misma página sin
+  JavaScript con 600, 1200 y 2400 <div> inline-block de width: 46px (tests/bench/fases.dash con tres maquetas
+  seguidas, en el scratchpad). Emulador RTG. Crece casi lineal (~0,75 ms por caja), pero con --perfil el 18 % era
+  _contenido mismo: un inline-block con width va como flotante de la izquierda y, para colocar cada uno, se miraban
+  todos los de antes de la fila (2400 x 2400 / 2).
+- _contenido guarda aparte los flotantes que aún pueden tocar al siguiente (su fondo pasa de fila_y, que nunca baja en
+  la fila) y quita los demás cuando hay más de 8 muertos; flotantes sigue entero para las líneas, el pintado y clear.
+  tests/test_maqueta_flotantes_filas.dash: 26 inline-block de altos distintos en filas, con lo esperado sacado de la
+  regla de antes (mirando todos).
+- Menudencias del mismo perfil: _con_mascara, mascara_url y _caja_leida ya no montan una lista de nombres en cada
+  llamada; _color_leer recuerda lo ya leído (valor -> color y opacidad; se vacía pasados 1000).
+- Medido (RTG): tres maquetas de 2400, 5389 -> 3858 y 3827 ms (1796 -> ~1280 por maqueta, -29 %); 600, 1390 -> 1249.
+  El visor con zz_bench_k4b: maqueta 2045 -> 1507 y 1517 ms; memoria igual (10388 KB); estilo igual (232).
+- Lo que queda va repartido, ~0,5 ms por caja (_val 11 %, _palabras_texto 14 %, _caja_leida, _borde, _px...): sin un
+  punto caliente claro.
+- Emulador con el cerrojo /run/user/1000/dash-emu-red.lock (sin SendMessage a "dash" en esta vuelta).
+- Batería: 208/208.
+
+### 2026-11-27 — Tarea 76, c2 (primera parte): un bloque que cambia de alto, sin la maqueta entera
+- Antes, un cambio del JavaScript que alargaba o encogía un bloque en el flujo subía hasta tres cajas de fuera y, si
+  todas cambiaban de alto, pedía la maqueta entera. Banco nuevo: tests/bench/c2.dash sobre tests/pages/zz_bench_c2.html
+  (300 apartados; 30 cambios, cada uno añade una línea en un apartado y llama a documento_al_dia). Emulador RTG.
+- Ahora (lib/maqueta.dash, _correr_puede y _correr): el bloque se rehace solo; si su alto cambia dy y lo que ve su
+  padre es lo mismo, lo de después baja dy, los fondos y bordes de los lados de los de fuera se alargan dy, su borde de
+  abajo baja, y también las cajas del JavaScript, el alto de los de fuera en la lista de cajas que se maquetan solas y
+  el de la página (Pagina.alto_flujo). Solo si los de fuera son bloques de alto automático (sin height, min-height ni
+  max-height), sin overflow ni absolutos, y nada que no sea suyo cruza su caja. Lo absoluto: cuelga de arriba de su
+  contenedor (o, con top y bottom en auto, de arriba de su padre: así lo pone Tachyon) y baja solo si eso es de
+  después; si cuelga de abajo de uno de fuera, no se puede. Si no se puede, como antes (el de fuera o la entera).
+- La zona de repintado incluye lo de después (documento: maqueta_corrido_y y _dy).
+- De paso, maqueta_rehacer pone cada dibujo nuevo con los de su paso (fondos, flotantes, líneas): antes iban todos
+  donde su fondo y sus textos se pintaban antes que los de toda la página (con algo encima, otro orden).
+- Medido (RTG, dos pasadas A/B): 30 cambios 52,7 y 52,6 s -> 2,4 y 2,4 s (el peor, 1,8 s -> 0,1 s); la maqueta entera
+  igual (1,1 s); lo que queda es igual que con la maqueta entera (dibujos, orden y alto). Memoria: un Int más por Pagina.
+- tests/test_maqueta_correr.dash (crece, encoge, absolutos de antes, de después y colgados de abajo, overflow y
+  min-height de fuera, flotante de después; igual que la entera) y test_documento_flujo_solo (crece: ahora solo).
+- Queda (en la 76, c2): html y body con height o min-height, overflow en html o body (html5test), fondos con imagen,
+  degradado o esquinas redondas en los de fuera, flotantes de antes que la rodean y bloques dentro de celdas de tabla.
+- Emulador con el cerrojo; la sesión "dash" no estaba viva para avisarle de la batería (solo dashos-x86 y
+  dashos-aarch64).
+- Batería: 209/209.
+
+### 2026-11-27 — Tarea 76, c2 (segunda parte): html y body con alto, min-height y overflow
+- Banco: tests/pages/zz_bench_c2b.html, la de la primera parte con `html { overflow-x: hidden; height: 100% }` y
+  `body { min-height: 100vh; height: 100% }` (lo que llevan muchas páginas; html5test, el overflow-x). Antes, los 30
+  cambios pedían la maqueta entera: 52,8 s, ninguno solo.
+- lib/maqueta.dash, _correr_puede: el alto de cada uno de fuera se mira de fuera a dentro, como _bloque_en. Un height
+  en % sin un alto fijo fuera no cuenta (el de html y body, siempre). Un min-height en px, em o vh vale si lo de dentro
+  ya pasaba de él y sigue sin bajar de él (su caja y sus bordes y rellenos de la última maqueta); en % no cuenta. El
+  max-height en % tampoco. Un overflow de fuera alarga su recorte: lo que se queda con el borde de abajo de ese recorte
+  baja ese borde dy; lo que baja conserva el de arriba. Si ella misma recorta, su dibujo de referencia también (antes,
+  lo nuevo de un bloque con overflow que crecía se cortaba en su alto viejo). Un alto fijo fuera (height en px o vh,
+  o un % que sí cuenta) es el tope: lo de dentro de él baja; él, lo de fuera y la página se quedan; si recorta, o lleva
+  algo suyo debajo del bloque (su borde de abajo), no se puede.
+- maqueta_rehacer llama a _correr antes de poner a lo nuevo el recorte de su dibujo de referencia (ya alargado).
+- Medido (RTG): zz_bench_c2b 52,8 s -> 2,6 s (30 solos, igual que la maqueta entera); zz_bench_c2 igual (2,4 y 2,5 s).
+- tests/test_maqueta_correr.dash: la firma lleva también el recorte; casos nuevos (html y body al 100 %, min-height
+  100vh pasado y que manda, overflow en html, body y un div, overflow del propio bloque, body de alto fijo al crecer y
+  al encoger, y el borde de abajo del tope); "overflow fuera" y "min-height fuera" ya se hacen solos.
+- Queda (76, c2): fondos con imagen, degradado o esquinas redondas en los de fuera, flotantes de antes que la rodean y
+  bloques dentro de celdas de tabla (html5test).
+- Emulador con el cerrojo (lo compartían dashos-aarch64 y otra cola).
+- Batería: 209/209.
+
+### 2026-11-27 — Tarea 76, c2 (tercera parte): un bloque que pasa a display: none, sin la maqueta entera
+- Medido primero con traza en la copia de html5test (tools/espejo.py 40991 --sin-red; emulador RTG, MUI 3.8). Lo
+  pendiente de la c2 que el plan atribuía a html5test (bloques en celdas de tabla) no sale: los resultados entran de una
+  vez (5057 cambios, estilo 6,8 s y maqueta entera 6,2 s, inevitable). Lo caro del final: el #loading (min-height:
+  500px, relativo, con un absoluto animado dentro) pasa a display: none y la columna de resultados (8900 bloques)
+  sube: 7,0 s, 4,3 de maqueta entera ("maqueta_rehacer no puede": .page lleva la animación dentro).
+- Ahora (lib/maqueta.dash, maqueta_quitar_puede y maqueta_quitar; lib/documento.dash, _documento_sin_maqueta): un
+  bloque en el flujo (block o flow-root, static o relative sin top/bottom, sin float ni clear, con todos los de fuera
+  bloques) que pasa a display: none sin cambiar nada más que mueva se quita como si encogiera hasta 0: fuera sus
+  dibujos y sus límites, lo de después sube su alto (_correr_puede y _correr) y sus cajas se olvidan. Solo si sus
+  márgenes no se juntan con nada (0 a través de él, no vacío) y quitarlo no junta los de sus vecinos: el de abajo del
+  de antes o el de arriba del de después es 0 (los vacíos sin márgenes no cuentan; sin vecino, el borde del padre
+  cuenta si se junta con lo de dentro), y el padre no se queda vacío. Lo suyo tiene que caber en su caja. Uno por vez.
+  Después, las animaciones y las imágenes otra vez (_documento_vistas): la del #loading deja de repintar.
+- _correr_puede: lo de después en el flujo baja aunque asome por encima de su sitio (el 227 de html5test, un
+  inline-block de line-height: 145px en una línea de 40, salía como "algo de antes cruza su caja").
+- Con TRAZA, por qué no se quita (maqueta_quitar_no; también las salidas de _correr_puede, con el elemento).
+- tools/espejo.py --sin-red: lo que lleva un número al azar en la consulta (detect.js de whichbrowser, detect.html)
+  se sirve con lo guardado de la misma ruta: html5test se mide sin red.
+- Medido (RTG, html5test): ese último cambio 7,0 s (cuatro pasadas: 6989, 7022, 7046 y 6993 ms) -> 3,1 s (3095 ms; lo
+  que queda es el estilo del visibility, 2,6 s). Captura igual píxel a píxel que la de antes (305/588).
+- tests/test_documento_quitar.dash (15 casos: sin márgenes, como html5test, márgenes a los dos lados, del padre, el
+  único, un flotante de antes, en una celda, otro cambio a la vez...; cada uno igual que la maqueta entera y si va
+  por este camino). test_maqueta_correr y test_documento_flujo_solo siguen pasando.
+- Queda (76, c2): fondos con imagen, degradado o esquinas redondas en los de fuera, flotantes de antes que la rodean,
+  bloques en celdas, un bloque que sale del árbol (removeChild) y uno que pasa de display: none a verse.
+- Emulador con el cerrojo.
+- Batería: 210/210.
+
+### 2026-11-28 — Tarea 76b: html5test, lo pequeño de HTML (de 305 a 320)
+- Sesión de trabajo del área dash (jefe-dash), cuenta desarrollo; bucle relanzado (parado desde el 27/11). Puesta al día:
+  dev subida (727d38f..c89fbcc); worktrees seguridad y s1122, fusionados, quitados con sus ramas; traza-david se queda
+  (commits sin subir). Los fallos de seguridad del aviso del 31/10 ya estaban en la 0.11.1.
+- Lo que falla, con sus puntos: medir_visor --js con los id de los tr.missing de la página de resultados (a los 150 s)
+  cruzados con los value de scripts/9/data.js de la copia (tools/espejo.py https://html5test.co 40991 --sin-red; en
+  FS-UAE la dirección es 127.0.0.1, no 10.0.2.2). Lo grande que queda: indexedDB 21, geolocalización, WebGL, WebRTC
+  y ObjectRTC 15 cada uno, WebSocket 10+5, Service Workers 10, subtítulos 8.
+- Hecho (lib/jsdom_preludio.js): requestIdleCallback y cancelIdleCallback (una vuelta de temporizadores después, con
+  50 ms de plazo); translate y spellcheck (su atributo, heredado; spellcheck sí en lo que se escribe) y draggable (sí
+  en img y a con href); <iframe srcdoc> (su HTML manda sobre src, about:srcdoc, load; cambiarlo lo vuelve a cargar);
+  sandbox como DOMTokenList con las palabras de HTML (sin allow-scripts, un marco XHTML no ejecuta sus scripts; los
+  HTML nunca lo hacen); relList.supports con dns-prefetch y preconnect (avisos que se pueden no seguir; preload no).
+- Visto y no hecho: details (la prueba mide offsetHeight antes y después de open; suelto va bien, 21 -> 42, pero en
+  html5test el freno de documento_maquetar_por_js, 4 medidas seguidas, da la caja vieja); accessKeyLabel (Tachyon
+  no tiene accesskey).
+- Medido (RTG, MUI 3.8, copia sin red): 305 -> 320 de 588 (la cuenta con data.js, 302 -> 317 de 576).
+- tests/test_jsdom_html5_varios.dash nuevo; test_jsdom_rellist_supports, al día (dns-prefetch ya es true).
+- Batería: 210/211 (el que falla, rellist_supports, esperaba dns-prefetch false; corregido y pasado suelto).
+
+### 2026-11-28 — Tarea 76b: html5test, el lienzo y ruby (de 320 a 331)
+- Lo opaco de cada píxel del lienzo (src_c/tachyon.c, `opaco`, un byte por píxel junto al rgb, que sigue mezclado con
+  el color de detrás para pintarlo): getImageData saca el color quitando el de detrás (lo no pintado, 0,0,0,0) y
+  putImageData pone los píxeles tal cual, sin matriz. clearRect deja transparente. La mezcla translúcida redondea
+  (rgba(255,0,0,0.5) se lee 255,0,0,127; test_lienzo, 80007e -> 80007f).
+- globalCompositeOperation: source-over por el camino rápido de siempre; los demás, píxel a píxel (_lz_componer:
+  Porter-Duff con Fa y Fb, lighter, copy, y los modos de mezcla separables de Compositing 1). hue, saturation, color
+  y luminosity se aceptan y pintan como source-over. source-in, copy y los que borran fuera de la figura solo
+  cambian dentro de ella.
+- lib/jsdom_preludio.js: ImageData (con sus errores), createImageData, Path2D (sus órdenes, addPath, el "d" de SVG
+  con M L H V C S Q T Z; A como una línea), fill(path) y stroke(path) (rehacen el camino: el de antes se pierde),
+  drawFocusIfNeeded (el anillo si el elemento tiene el foco).
+- lib/estilo.dash: rp { display: none } y rt inline-block, a la mitad y alzado 1.2em tras su base (no encima).
+- Medido (RTG, MUI 3.8, copia sin red): 320 -> 331 de 588 (canvas.blending, path, focusring y ruby); nada roto.
+  Amelinium, 334.
+- tests/test_lienzo_pixeles.dash nuevo.
+- Batería: 212/212.
+
+### 2026-11-28 — Tarea 76b: html5test, WebSocket (de 331 a 346; Amelinium, 334)
+- lib/jsdom.dash (SocketJS, jsdom_ws_abrir/enviar/cerrar, jsdom_sockets_avanzar dentro de jsdom_peticiones_avanzar):
+  abre la conexión (wss: con TLS), manda el GET de Upgrade con Sec-WebSocket-Key, la versión 13, el Origin de la
+  página (el JavaScript no lo puede cambiar) y los subprotocolos; da al JavaScript las cabeceras de la respuesta y
+  luego los bytes tal cual (_jsdom_ws_llegada, src_c/tachyon.c: un ArrayBuffer, también con bytes 0). Como fetch:
+  una página de internet no llega a la red local y a un rastreador no se conecta. Sin cookies (por ahora).
+- lib/jsdom_preludio.js: WebSocket (constructor con sus SyntaxError, http(s): pasa a ws(s):), comprueba
+  Sec-WebSocket-Accept con el SHA-1 del preludio, Upgrade, Connection, el subprotocolo y que no haya extensiones;
+  marcos con máscara al enviar, fragmentos, ping -> pong, close con código y razón (el del servidor se contesta y se
+  espera su corte, 2 s; el propio, 5 s), binaryType blob o arraybuffer, bufferedAmount, CloseEvent.
+- src/dashweb.dash: con un socket vivo el tic no se duerme más de 50 ms.
+- tests/test_js_websocket.dash y tests/servers/ws.py (un servidor WebSocket hecho a mano) nuevos.
+- Medido (RTG, MUI 3.8, copia sin red): 331 -> 346 de 588 (communication.websocket.basic y binary); nada roto.
+- Batería: 213/213. Después, un agujero visto al preparar EventSource: __dashweb_ws_abrir lo puede llamar la página,
+  y con la dirección de cualquier web (sin 101) leía su respuesta sin CORS, y con un salto de línea en los
+  subprotocolos metía cabeceras. Ahora lib/jsdom.dash corta sin el "HTTP/1.1 101" (error "no upgrade") y no abre si
+  la dirección, los subprotocolos o la clave llevan caracteres de control ("bad request"); test_js_websocket lo
+  prueba llamándolo a mano. Pasados test_js_websocket, test_seguridad y test_js_fetch (no la batería entera: el
+  cambio solo toca los sockets).
+
+### 2026-11-28 — Tarea 76b: html5test, EventSource (de 346 a 351)
+- lib/jsdom.dash: jsdom_ws_abrir con modo "sse": un GET con Accept: text/event-stream, Cache-Control: no-cache, el
+  Last-Event-ID y el Origin; nada se envía después (jsdom_ws_enviar solo para WebSocket). De otro origen, las
+  cabeceras y el cuerpo solo llegan al JavaScript con Access-Control-Allow-Origin * o el de la página (si no, error
+  "bloqueado (CORS)"), como fetch; la red local y los rastreadores, igual que fetch.
+- lib/jsdom_preludio.js: los flujos de WebSocket y EventSource comparten __dashweb_ws (una función por id).
+  EventSource: comprueba 200 y text/event-stream (si no, CLOSED sin volver a intentarlo), sigue redirecciones (10),
+  deshace el troceado (chunked), decodifica UTF-8 a trozos (sin el BOM), parte en líneas (\r\n, \r o \n, también
+  entre trozos) y lleva data, event, id y retry; al cortarse, error, CONNECTING y otra conexión con Last-Event-ID
+  tras retry ms; close().
+- tests/test_js_eventsource.dash y tests/servers/sse.py nuevos (el servidor es de otro origen que la página).
+- Medido (RTG, MUI 3.8, copia sin red): 346 -> 351 de 588 (communication.eventSource); nada roto.
+- Batería: 214/214.
+
+### 2026-11-28 — Tarea 79a: Inspeccionar dentro de la ventana, como en Chrome
+- Lo pidió el usuario: "mejorar el modo desarrollador, que haga como en Chrome, que se divide la pantalla con su
+  scroll y sus pestañas". Amiga-U (y el menú) ya no abre otra ventana: la ventana se parte.
+- src/navegador.dashui: la fila de la página va en un vgroup con, debajo, una barra para arrastrar (insp_sep, balance)
+  y el panel (insp): seis pestañas (botones insp_t0-5, la elegida en negrita) y su "x", su lienzo (insp_lienzo) y su
+  barra (insp_barra), y una línea para evaluar (insp_js) que solo se ve en la Consola. Nada nuevo en Dash.
+- lib/inspeccionar.dash: inspeccionar_seccion_html (una sección sola, sin título ni formulario) e
+  inspeccionar_pestana; las secciones salen a funciones y la página tachyon:inspeccionar sigue igual.
+- src/dashweb.dash: insp_alternar, insp_rehacer (un Documento con documento_html, pintado como las páginas por
+  insp_pinta0-3), su desplazamiento (barra, rueda, flechas), insp_clic (un elemento del árbol se elige ahí mismo) e
+  insp_evaluar (lo evaluado sale debajo, como en Chrome); insp_al_dia en cada tic: otra página u otra pestaña lo
+  rehace, y cada 2 s lo que cambia solo (el árbol, solo si el JavaScript tocó el documento). Cerrado no cuesta nada.
+- La Consola evalúa también en una página sin scripts: lib/documento.dash documento_asegurar_js le pone el
+  JavaScript al usarla (antes no había motor y Return no hacía nada).
+- Probado en el emulador (RTG, MUI 3.8, con clicar): se abre con Amiga-U, el árbol se elige con un clic, la pestaña
+  Consola cambia y enseña su línea, y "12" + Return da "> 12" y "< 12"; capturas enviadas. test_inspeccionar, con
+  las secciones sueltas. Queda (79b-d): marcar en la página el elemento elegido, elegirlo pulsando en la página, los
+  estilos al lado como en Chrome, y un test de la interfaz.
+- Batería: 214/214.
+
+### 2026-11-28 — Tarea 79b: Inspeccionar, marcar el elemento en la página y elegirlo pulsando en ella
+- El elemento elegido en el árbol se recuadra en la página (src/dashweb.dash insp_marcar, al final de pinta_en: un
+  borde azul de 2 px por dentro y uno blanco por fuera, recortados a la vista; con su caja de la última maqueta,
+  jsdom_caja_valida, y lo fijo sin desplazamiento).
+- Un botón "Select" en el panel (la flecha de Chrome; texto 176 en los nueve catálogos): pulsado, el elemento bajo el
+  ratón se recuadra (insp_raton, desde raton) y un clic lo elige sin llegar a la página (insp_clic_pagina, al
+  principio de clic): pasa a Elementos y el árbol baja hasta su línea (insp_ir, insp_linea_elegida).
+  lib/inspeccionar.dash inspeccionar_ruta (la ruta de un elemento, la inversa de inspeccionar_nodo).
+- Probado en el emulador: Select, pulsar en "Sección 1" la recuadra en la página y el panel baja hasta su <h2>
+  elegido; con Select activo, el párrafo bajo el ratón se recuadra; Select con weight 60 para que quepan las siete
+  pestañas ("Application" salía cortada). Capturas enviadas.
+- Batería: 214/214.
+
+### 2026-11-29 — Tarea 79c: Inspeccionar, los estilos al lado del árbol
+- En Elementos, el elegido (su caja y su estilo calculado, ordenado) va a la derecha del árbol, como los estilos de
+  Chrome, con su lienzo y su barra propios y una barra para repartir el sitio (src/navegador.dashui: insp_sep2,
+  insp_lado con insp_estilos e insp_estilos_barra; solo se ven en Elementos). Antes salía debajo del árbol y había que
+  bajar para verlo. lib/inspeccionar.dash inspeccionar_elegido_html (en monoespaciada, como el árbol);
+  src/dashweb.dash insp_lado_rehacer, insp_lado_pinta0-3, su rueda y sus flechas.
+- Probado en el emulador: un clic en <h1> del árbol lo recuadra en la página y enseña su caja y su estilo a la
+  derecha; captura enviada. test_inspeccionar: el lado, y inspeccionar_ruta de vuelta. La lista ya no enseña
+  background-capas (un nombre de Tachyon, no de CSS).
+- Batería: 214/214 (sin ese último cambio de la lista; con él, test_inspeccionar).
+
+### 2026-11-29 — Tarea 76b: html5test, IndexedDB (de 351 a 376)
+- lib/jsdom_preludio.js: IndexedDB (Indexed Database API 3.0) en JavaScript: indexedDB.open con upgradeneeded y la
+  transacción versionchange (si se aborta, la base vuelve a como estaba), deleteDatabase, databases y cmp;
+  IDBDatabase (createObjectStore con keyPath y autoIncrement, deleteObjectStore, transaction, close,
+  versionchange a las otras conexiones), IDBTransaction (readonly, readwrite; se acaba sola cuando no le quedan
+  peticiones; abort deshace lo escrito con copias de cada almacén; commit), IDBObjectStore (put, add, get, getKey,
+  getAll, getAllKeys, count, delete, clear, cursores, createIndex, index, deleteIndex, cambiar el nombre),
+  IDBIndex (unique, multiEntry, get, getAll, count, cursores), IDBCursor e IDBCursorWithValue (continue con clave,
+  continuePrimaryKey, advance, update, delete; next, prev y sus unique), IDBKeyRange, IDBVersionChangeEvent. Las
+  claves, con su orden (número, Date, texto, binario, listas); los valores, en copia estructurada hecha a mano
+  (Date, RegExp, Map, Set, ArrayBuffer, las vistas, Blob, File, errores; ciclos). Las bases de cada origen se
+  guardan en lib/almacen.dash con la clave del origen y "#idb" (una entrada por base, en JSON) al acabar cada
+  transacción que escribe; cupo de 2 MB por origen.
+- tests/test_js_indexeddb.dash nuevo (primero probado en node con piezas falsas del DOM).
+- Medido (RTG, MUI 3.8, copia sin red): 351 -> 376 de 588 (storage.indexedDB.basic, blob y arraybuffer); nada roto.
+- Batería: 215/215.
+
+
+### 2026-11-29 — Tarea 80a: el estilo por elemento (Wikipedia 23,2 -> 22,2 s; GitHub 16,6 -> 14,9 s)
+- lib/estilo.dash: el estilo calculado se comparte entre los elementos con las mismas reglas cuyo padre hereda lo
+  mismo (Nodo.her, un número por los valores heredables; Nodo.vid, por las --x), no solo entre hermanos; el filtro de
+  antepasados con números y una lista (antes un diccionario de textos); las pseudoclases preparadas una vez por
+  selector (PseudoPrep en lib/css.dash: :not(), :is() ya leídos); ::before/::after solo en los elementos que salen
+  en alguna de sus reglas (Hojas.pe_claves); los números de las reglas fijos por hoja (HojaCSS.num_base) y
+  estilo_seguir_indice para las hojas que mete el JavaScript; en la traza, los toques de más de 100 ms.
+- Arreglado de paso: estilo_calcular_uno y la bajada sencilla ponen al día Nodo.her (test_documento_estilo_js).
+- Medido aparte (banco con la copia de Wikipedia): 1,55 -> 1,18 s el estilo entero. En el navegador, ver la 80.
+- Encontrado de paso un fallo de Dash, D88 (un número de una concatenación lo pisaba otra parte con llamadas): PR #231,
+  a la espera de fusionar. Por él, test_maqueta_mascara falla con el Dash de main (la batería da 214/215) y pasa con
+  el de la rama numeros-texto; el código de Tachyon está bien.
+- Hecha también la D87 (TLS, PR #230 fusionado).

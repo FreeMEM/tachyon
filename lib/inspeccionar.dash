@@ -24,6 +24,37 @@ func _insp_escapar(t: String) -> String
     return str_replace(str_replace(str_replace(str_replace(t, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;")
 end
 
+# La ruta de un elemento ("0.1.3", la de inspeccionar_nodo); "" si no está en doc (el panel de Inspeccionar, al
+# elegirlo pulsando en la página; tarea 79)
+func inspeccionar_ruta(doc: Nodo, n: Nodo) -> String
+    r = ""
+    while n != nil and n != doc
+        p = n.padre
+        if p == nil
+            return ""
+        end
+        i = 0
+        for h in p.hijos
+            if h == n
+                break
+            end
+            if h.tipo == DOM_ELEMENTO
+                i = i + 1
+            end
+        end
+        if r == ""
+            r = "" + i
+        else
+            r = "" + i + "." + r
+        end
+        n = p
+    end
+    if n != doc
+        return ""
+    end
+    return r
+end
+
 # El elemento de la ruta ("0.1.3": el hijo 0 del documento, su hijo 1...; contando solo elementos); nil si no está
 func inspeccionar_nodo(doc: Nodo, ruta: String) -> Nodo
     n = doc
@@ -133,7 +164,7 @@ end
 # La consola: lo último del registro de lib/js.dash, lo último abajo; como en Chrome, solo desde que se abrió la página
 # que se mira (la última línea "open " del registro; sin ella, todo). Antes salía lo de todas las páginas: en el vídeo 2,
 # la consola de amigaworld.net enseñaba los "out of memory" de YouTube (tarea 66)
-func _insp_consola(consola: String) -> String
+func _insp_consola(consola: String, con_formulario: Bool) -> String
     lineas = str_split(registro_texto(), "\n")
     desde = 0
     k = lineas.length - 1
@@ -164,6 +195,9 @@ func _insp_consola(consola: String) -> String
         t = "<p class=gris>" + tr(487, "Nothing yet.") + "</p>"
     end
     t = "<div class=consola>" + t + consola + "</div>"
+    if not con_formulario
+        return t
+    end
     t = t + "<form action=\"tachyon:inspeccionar\" method=get>&gt; <input name=js size=70> <input type=submit value=\"" + tr(488, "Run") + "\"></form>"
     return t
 end
@@ -316,7 +350,8 @@ func _insp_elegido(n: Nodo) -> String
         claves = _insp_ordenadas(n.estilo.keys())
         t = t + "<table>"
         for k in claves
-            if not str_starts(k, "--")
+            # (ni las variables de CSS ni background-capas, que es de Tachyon: guarda las capas de un fondo con varias)
+            if not str_starts(k, "--") and k != "background-capas"
                 t = t + "<tr><td>" + _insp_escapar(k) + "</td><td class=gris>" + _insp_escapar(n.estilo[k]) + "</td></tr>"
             end
         end
@@ -348,29 +383,89 @@ func _insp_tiempos(d: Documento) -> String
     return t + "</table>"
 end
 
-func inspeccionar_html(d: Documento, elegida: String, consola: String) -> String
-    h = "<html><head><title>" + tr(506, "Inspect") + "</title><style>"
-    h = h + "body { font-family: sans-serif; margin: 10px; font-size: 13px } h2 { color: #036; border-bottom: 1px solid #9ab; margin-top: 18px } "
+func _insp_estilo() -> String
+    h = "body { font-family: sans-serif; margin: 10px; font-size: 13px } h2 { color: #036; border-bottom: 1px solid #9ab; margin-top: 18px } "
     h = h + "td, th { padding: 1px 6px; vertical-align: top; text-align: left } .gris { color: #666 } .num { text-align: right } "
     h = h + ".error { color: #b00 } .atr { color: #94a } .val { color: #25a } .elegido { background: #dde8ff } "
-    h = h + ".consola { font-family: monospace; background: #f4f4f4; padding: 4px; margin-bottom: 4px } .elegido_info { background: #f4f4f4; padding: 6px; margin-top: 8px } "
-    h = h + "</style></head><body>"
-    h = h + "<h1>" + tr(506, "Inspect") + ": " + _insp_escapar(d.titulo) + "</h1><p class=gris>" + _insp_escapar(d.direccion) + "</p>"
-    h = h + "<p><a href=\"#consola\">" + tr(507, "Console") + "</a> | <a href=\"#elementos\">" + tr(508, "Elements") + "</a> | <a href=\"#red\">" + tr(509, "Network") + "</a>"
-    h = h + " | <a href=\"#memoria\">" + tr(510, "Memory") + "</a> | <a href=\"#aplicacion\">" + tr(511, "Application") + "</a> | <a href=\"#tiempos\">" + tr(512, "Timings") + "</a>"
-    h = h + " | <a href=\"tachyon:inspeccionar\">" + tr(513, "Refresh") + "</a></p>"
-    h = h + "<h2 id=consola>" + tr(507, "Console") + "</h2>" + _insp_consola(consola)
-    h = h + "<h2 id=elementos>" + tr(508, "Elements") + "</h2>"
+    return h + ".consola { font-family: monospace; background: #f4f4f4; padding: 4px; margin-bottom: 4px } .elegido_info { background: #f4f4f4; padding: 6px; margin-top: 8px } "
+end
+
+# Las secciones del panel, en el orden de sus pestañas (como Chrome: Elementos primero)
+const INSP_ELEMENTOS = 0
+const INSP_CONSOLA = 1
+const INSP_RED = 2
+const INSP_APLICACION = 3
+const INSP_MEMORIA = 4
+const INSP_TIEMPOS = 5
+
+# El nombre de cada pestaña del panel
+func inspeccionar_pestana(seccion: Int) -> String
+    if seccion == INSP_ELEMENTOS
+        return tr(508, "Elements")
+    elif seccion == INSP_CONSOLA
+        return tr(507, "Console")
+    elif seccion == INSP_RED
+        return tr(509, "Network")
+    elif seccion == INSP_APLICACION
+        return tr(511, "Application")
+    elif seccion == INSP_MEMORIA
+        return tr(510, "Memory")
+    end
+    return tr(512, "Timings")
+end
+
+func _insp_elementos(d: Documento, elegida: String, con_elegido: Bool) -> String
+    h = ""
     if d.doc != nil
         var cuenta: [Int] = [0]
         h = h + "<div style=\"font-family: monospace\">" + _insp_arbol(d.doc, "", 0, elegida, cuenta) + "</div>"
         if cuenta[0] > INSP_ELEMENTOS_MAX
             h = h + "<p class=gris>" + hueco(tr(514, "And %1 more: choose one to open its branch."), "" + (cuenta[0] - INSP_ELEMENTOS_MAX)) + "</p>"
         end
-        if elegida != ""
+        if elegida != "" and con_elegido
             h = h + _insp_elegido(inspeccionar_nodo(d.doc, elegida))
         end
     end
+    return h
+end
+
+# El elegido solo (su caja y su estilo calculado), para el lado de Elementos en el panel, como los estilos de Chrome
+func inspeccionar_elegido_html(d: Documento, elegida: String) -> String
+    h = "<html><head><title>" + tr(506, "Inspect") + "</title><style>" + _insp_estilo() + " body { margin: 4px } .elegido_info { margin-top: 0; font-family: monospace }</style></head><body>"
+    if d.doc != nil and elegida != ""
+        h = h + _insp_elegido(inspeccionar_nodo(d.doc, elegida))
+    end
+    return h + "</body></html>"
+end
+
+# Una sección sola, para el panel de Inspeccionar dentro de la ventana (tarea 79): sin título ni enlaces entre
+# secciones (son sus pestañas) ni el formulario de la consola (el panel tiene su línea para evaluar)
+func inspeccionar_seccion_html(d: Documento, seccion: Int, elegida: String, consola: String) -> String
+    h = "<html><head><title>" + tr(506, "Inspect") + "</title><style>" + _insp_estilo() + " body { margin: 4px }</style></head><body>"
+    if seccion == INSP_ELEMENTOS
+        h = h + _insp_elementos(d, elegida, false)
+    elif seccion == INSP_CONSOLA
+        h = h + _insp_consola(consola, false)
+    elif seccion == INSP_RED
+        h = h + _insp_red()
+    elif seccion == INSP_APLICACION
+        h = h + _insp_aplicacion(d)
+    elif seccion == INSP_MEMORIA
+        h = h + _insp_memoria(d)
+    else
+        h = h + _insp_tiempos(d)
+    end
+    return h + "</body></html>"
+end
+
+func inspeccionar_html(d: Documento, elegida: String, consola: String) -> String
+    h = "<html><head><title>" + tr(506, "Inspect") + "</title><style>" + _insp_estilo() + "</style></head><body>"
+    h = h + "<h1>" + tr(506, "Inspect") + ": " + _insp_escapar(d.titulo) + "</h1><p class=gris>" + _insp_escapar(d.direccion) + "</p>"
+    h = h + "<p><a href=\"#consola\">" + tr(507, "Console") + "</a> | <a href=\"#elementos\">" + tr(508, "Elements") + "</a> | <a href=\"#red\">" + tr(509, "Network") + "</a>"
+    h = h + " | <a href=\"#memoria\">" + tr(510, "Memory") + "</a> | <a href=\"#aplicacion\">" + tr(511, "Application") + "</a> | <a href=\"#tiempos\">" + tr(512, "Timings") + "</a>"
+    h = h + " | <a href=\"tachyon:inspeccionar\">" + tr(513, "Refresh") + "</a></p>"
+    h = h + "<h2 id=consola>" + tr(507, "Console") + "</h2>" + _insp_consola(consola, true)
+    h = h + "<h2 id=elementos>" + tr(508, "Elements") + "</h2>" + _insp_elementos(d, elegida, true)
     h = h + "<h2 id=red>" + tr(509, "Network") + "</h2>" + _insp_red()
     h = h + "<h2 id=memoria>" + tr(510, "Memory") + "</h2>" + _insp_memoria(d)
     h = h + "<h2 id=aplicacion>" + tr(511, "Application") + "</h2>" + _insp_aplicacion(d)

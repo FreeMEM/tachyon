@@ -81,6 +81,12 @@ const ID_ICONIFICAR = 38       # menú Proyecto (Amiga-I): las ventanas fuera y 
 const ID_DEPURACION = 36       # menú Herramientas: el registro de depuración de red, a un fichero (tarea 67)
 const ID_PEGAR = 37            # menú Proyecto (Amiga-V): pegar en la barra de direcciones o en el campo de la página (tarea 70)
 const ID_CERTIFICADOS = 54     # menú Herramientas: los certificados aceptados tras avisar (tachyon:certificados)
+const ID_INSP_PESTANA = 55     # + sección: las pestañas del panel de Inspeccionar (tarea 79)
+const ID_INSP_CERRAR = 61      # su "x"
+const ID_INSP_SCROLL = 62      # su barra de desplazamiento
+const ID_INSP_JS = 63          # la línea de su Consola (Return)
+const ID_INSP_ELEGIR = 64      # su botón de elegir un elemento pulsando en la página (la flecha de Chrome)
+const ID_INSP_LADO_SCROLL = 65 # la barra del lado de Elementos (el elegido: su caja y su estilo)
 # (al lado del programa: lo que se escribe ahí sigue aunque haya que reiniciar el Amiga, como no lo haría en RAM:)
 const DEPURACION_FICHERO = "PROGDIR:Tachyon-debug.txt"
 const MAX_PESTANAS = 8
@@ -90,6 +96,8 @@ const ID_RANGO = 12       # la barra, después de maquetar en el dibujo (el anch
 const ID_CERRADA = 100    # + número de ventana: su botón de cerrar
 const ID_RATON = 120      # + número de ventana: el ratón se movió sobre su página (o salió; D63, tarea 37f3)
 const ID_SOLTADO = 130    # + número de ventana: iconos del Workbench soltados en ella (tarea 60, D83)
+const ID_INSP_LIENZO = 140   # el lienzo del panel de Inspeccionar: un clic, la rueda o una tecla (tarea 79)
+const ID_INSP_LADO = 141     # el del lado de Elementos: la rueda o una tecla
 const ID_COMPLETA = 90    # la ventana del vídeo a pantalla completa: un clic o una tecla
 const ID_COMPLETA_CERRADA = 91
 
@@ -144,6 +152,22 @@ struct Ventana
     # sus pestañas (tarea 46): los campos de arriba son los de la de delante; las de detrás, guardados en la suya
     pestanas: [Pestana] = nil
     pestana: Int = 0
+    # el panel de Inspeccionar debajo de la página (tarea 79): abierto o no, su sección (INSP_*), el elemento elegido
+    # en el árbol, lo evaluado en su consola, su documento pintado, hasta dónde bajó y de qué página es
+    insp_abierto: Bool = false
+    insp_seccion: Int = 0
+    insp_nodo: String = ""
+    insp_consola: String = ""
+    insp: Documento = nil
+    insp_desde: Int = 0
+    insp_de: Documento = nil
+    insp_cuando: Int = 0       # time_ms de la última vez que se rehízo
+    insp_cambios: Int = -1     # jsdom_cambios de la página entonces (el árbol, solo si el JavaScript tocó algo)
+    insp_eligiendo: Bool = false   # el botón de elegir pulsado: el elemento bajo el ratón se marca y un clic lo elige
+    insp_encima: Nodo = nil        # el que está bajo el ratón mientras se elige
+    insp_ir: Bool = false          # al pintar el panel, bajar hasta el elegido del árbol
+    insp_lado: Documento = nil     # el lado de Elementos: el elegido con su caja y su estilo (como los estilos de Chrome)
+    insp_lado_desde: Int = 0
 end
 
 # Lo de una pestaña de detrás (lo mismo que en Ventana para la de delante); quieta: sin temporizadores ni carga
@@ -720,6 +744,9 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         return
     end
     pintar(w.actual.pagina, w.actual.im, w.desde, x, y, ancho, alto)
+    if w.insp_abierto
+        insp_marcar(w, x, y, ancho, alto)
+    end
     traza("pintada en " + (time_ms() - t0) + " ms")
 end
 
@@ -1538,7 +1565,8 @@ func programar()
                     espera = e
                 end
             end
-            if w.actual != nil and w.actual.js != 0 and jsdom_peticiones_pendientes(w.actual.js) > 0 and (espera < 0 or espera > 50)
+            # (y con un WebSocket abierto: lo que llegue, en seguida)
+            if w.actual != nil and w.actual.js != 0 and (jsdom_peticiones_pendientes(w.actual.js) > 0 or jsdom_sockets_vivos(w.actual.js) > 0) and (espera < 0 or espera > 50)
                 espera = 50
             end
             # una página con animaciones de CSS vivas (o recién maquetada: aún no se sabe): el siguiente fotograma
@@ -1807,6 +1835,10 @@ func raton(w: Ventana)
     if not w.abierta or w.actual == nil or w.carga != nil or w.actual.pagina == nil
         return
     end
+    if w.insp_eligiendo
+        insp_raton(w)
+        return
+    end
     if mui_canvas_pointer_inside(w.v.pagina)
         x = mui_canvas_pointer_x(w.v.pagina)
         y = mui_canvas_pointer_y(w.v.pagina)
@@ -1858,6 +1890,7 @@ func memoria_recortar()
 end
 
 func tic(w: Ventana)
+    insp_al_dia(w)
     cajas_a_su_hora(w)
     memoria_recortar()
     # (también mientras llegan sus scripts y respuestas, sin temporizadores)
@@ -1978,6 +2011,9 @@ end
 
 func clic(w: Ventana)
     if w.actual == nil or w.actual.pagina == nil
+        return
+    end
+    if insp_clic_pagina(w)
         return
     end
     n = maqueta_nodo_en_vista(w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
@@ -2202,6 +2238,437 @@ var dw_insp: Ventana = nil
 var dw_insp_consola: String = ""
 
 func inspeccionar(w: Ventana)
+    # (tarea 79: ahora es el panel debajo de la página, como en Chrome; tachyon:inspeccionar sigue valiendo a mano)
+    insp_alternar(w)
+end
+
+# === El panel de Inspeccionar dentro de la ventana (tarea 79) ===
+# La ventana se parte: la página arriba, una barra que se arrastra (insp_sep, mui_balance) y el panel con sus pestañas,
+# su lienzo y su barra de desplazamiento propios, y una línea para evaluar en la Consola. Lo que enseña es un
+# documento más (lib/inspeccionar.dash inspeccionar_seccion_html), pintado como las páginas. Cerrado no cuesta nada.
+
+func insp_alternar(w: Ventana)
+    w.insp_abierto = not w.insp_abierto
+    mui_set_visible(w.v.insp_sep, w.insp_abierto)
+    mui_set_visible(w.v.insp, w.insp_abierto)
+    if w.insp_abierto
+        insp_pestanas(w)
+        insp_rehacer(w, true)
+    else
+        if w.insp != nil
+            documento_liberar(w.insp)
+            var nada: Documento = nil
+            w.insp = nada
+        end
+        insp_lado_soltar(w)
+        var ninguna: Documento = nil
+        w.insp_de = ninguna
+        w.insp_eligiendo = false
+        var nadie: Nodo = nil
+        w.insp_encima = nadie
+    end
+    mui_canvas_redraw(w.v.pagina)
+end
+
+# El elemento que marca el panel en la página: el que está bajo el ratón mientras se elige, o el elegido en el árbol
+func insp_marcado(w: Ventana) -> Nodo
+    var nada: Nodo = nil
+    if not w.insp_abierto or w.actual == nil or w.actual.doc == nil
+        return nada
+    end
+    if w.insp_eligiendo
+        return w.insp_encima
+    end
+    if w.insp_nodo == ""
+        return nada
+    end
+    return inspeccionar_nodo(w.actual.doc, w.insp_nodo)
+end
+
+# Su caja en la página, con un borde azul de 2 px por dentro y otro claro por fuera (se ve sobre fondo claro y oscuro)
+func insp_marcar(w: Ventana, x: Int, y: Int, ancho: Int, alto: Int)
+    n = insp_marcado(w)
+    if n == nil or n.tipo != DOM_ELEMENTO or not jsdom_caja_valida(n, w.actual.doc) or n.caja_w <= 0 or n.caja_h <= 0
+        return
+    end
+    x0 = x + n.caja_x
+    y0 = y + n.caja_y
+    if not n.caja_fija
+        y0 = y0 - w.desde
+    end
+    x1 = x0 + n.caja_w - 1
+    y1 = y0 + n.caja_h - 1
+    if y1 < y or y0 > y + alto - 1 or x1 < x or x0 > x + ancho - 1
+        return
+    end
+    gfx_pen(color_pen(255, 255, 255))
+    insp_recuadro(x0 - 1, y0 - 1, x1 + 1, y1 + 1, x, y, ancho, alto)
+    gfx_pen(color_pen(26, 115, 232))
+    insp_recuadro(x0, y0, x1, y1, x, y, ancho, alto)
+    insp_recuadro(x0 + 1, y0 + 1, x1 - 1, y1 - 1, x, y, ancho, alto)
+end
+
+# Un recuadro de 1 px, recortado a la zona de la página
+func insp_recuadro(x0: Int, y0: Int, x1: Int, y1: Int, x: Int, y: Int, ancho: Int, alto: Int)
+    cx0 = x0
+    cy0 = y0
+    cx1 = x1
+    cy1 = y1
+    if cx0 < x
+        cx0 = x
+    end
+    if cy0 < y
+        cy0 = y
+    end
+    if cx1 > x + ancho - 1
+        cx1 = x + ancho - 1
+    end
+    if cy1 > y + alto - 1
+        cy1 = y + alto - 1
+    end
+    if cx0 > cx1 or cy0 > cy1
+        return
+    end
+    if y0 >= y
+        gfx_rect(cx0, y0, cx1, y0)
+    end
+    if y1 <= y + alto - 1
+        gfx_rect(cx0, y1, cx1, y1)
+    end
+    if x0 >= x
+        gfx_rect(x0, cy0, x0, cy1)
+    end
+    if x1 <= x + ancho - 1
+        gfx_rect(x1, cy0, x1, cy1)
+    end
+end
+
+# El elemento bajo el ratón en la página (subiendo de un texto a su elemento)
+func insp_elemento_en(w: Ventana, x: Int, y: Int) -> Nodo
+    n = maqueta_nodo_en_vista(w.actual.pagina, x, y, w.desde)
+    while n != nil and n.tipo != DOM_ELEMENTO
+        n = n.padre
+    end
+    return n
+end
+
+# Mientras se elige: el elemento bajo el ratón se marca
+func insp_raton(w: Ventana)
+    if not w.insp_abierto or not w.insp_eligiendo or w.actual == nil or w.actual.pagina == nil
+        return
+    end
+    var n: Nodo = nil
+    if mui_canvas_pointer_inside(w.v.pagina)
+        n = insp_elemento_en(w, mui_canvas_pointer_x(w.v.pagina), mui_canvas_pointer_y(w.v.pagina))
+    end
+    if n != w.insp_encima
+        w.insp_encima = n
+        mui_canvas_redraw(w.v.pagina)
+    end
+end
+
+# Un clic en la página mientras se elige: ese elemento pasa a ser el elegido, en Elementos y a la vista en el árbol
+# (el clic no llega a la página); true si lo tomó el panel
+func insp_clic_pagina(w: Ventana) -> Bool
+    if not w.insp_abierto or not w.insp_eligiendo or w.actual == nil or w.actual.pagina == nil
+        return false
+    end
+    n = insp_elemento_en(w, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina))
+    w.insp_eligiendo = false
+    var nadie: Nodo = nil
+    w.insp_encima = nadie
+    if n != nil
+        w.insp_nodo = inspeccionar_ruta(w.actual.doc, n)
+        w.insp_lado_desde = 0
+        w.insp_seccion = INSP_ELEMENTOS
+        w.insp_ir = true
+    end
+    insp_pestanas(w)
+    insp_rehacer(w, true)
+    mui_canvas_redraw(w.v.pagina)
+    return true
+end
+
+# El elegido del árbol del panel (su línea tiene class=elegido)
+func insp_linea_elegida(n: Nodo) -> Nodo
+    var nada: Nodo = nil
+    if n == nil
+        return nada
+    end
+    if n.tipo == DOM_ELEMENTO and dom_atributo(n, "class") == "elegido"
+        return n
+    end
+    for h in n.hijos
+        r = insp_linea_elegida(h)
+        if r != nil
+            return r
+        end
+    end
+    return nada
+end
+
+# Los nombres de las pestañas; la elegida, en negrita (los botones de MUI no se quedan hundidos)
+func insp_pestanas(w: Ventana)
+    esc = str_char(27)
+    for k in (0..5)
+        t = inspeccionar_pestana(k)
+        if k == w.insp_seccion
+            t = esc + "b" + t
+        end
+        mui_set_text(insp_boton(w, k), t)
+    end
+    t = tr(176, "Select")
+    if w.insp_eligiendo
+        t = esc + "b" + t
+    end
+    mui_set_text(w.v.insp_elegir, t)
+    mui_set_visible(w.v.insp_linea, w.insp_seccion == INSP_CONSOLA)
+    mui_set_visible(w.v.insp_sep2, w.insp_seccion == INSP_ELEMENTOS)
+    mui_set_visible(w.v.insp_lado, w.insp_seccion == INSP_ELEMENTOS)
+end
+
+func insp_boton(w: Ventana, k: Int) -> Int
+    if k == 0
+        return w.v.insp_t0
+    elif k == 1
+        return w.v.insp_t1
+    elif k == 2
+        return w.v.insp_t2
+    elif k == 3
+        return w.v.insp_t3
+    elif k == 4
+        return w.v.insp_t4
+    end
+    return w.v.insp_t5
+end
+
+# Vuelve a hacer el documento del panel con lo de ahora; arriba del todo si cambió de sección o de elemento
+func insp_rehacer(w: Ventana, arriba: Bool)
+    if not w.insp_abierto
+        return
+    end
+    if w.insp != nil
+        documento_liberar(w.insp)
+    end
+    var nada: Documento = nil
+    w.insp = nada
+    w.insp_de = w.actual
+    w.insp_cuando = time_ms()
+    if arriba
+        w.insp_desde = 0
+    end
+    if w.actual != nil
+        if w.actual.js != 0
+            w.insp_cambios = jsdom_cambios(w.actual.js)
+        end
+        w.insp = documento_html("tachyon:inspeccionar", inspeccionar_seccion_html(w.actual, w.insp_seccion, w.insp_nodo, w.insp_consola))
+    end
+    insp_lado_rehacer(w)
+    mui_canvas_redraw(w.v.insp_lienzo)
+end
+
+func insp_lado_soltar(w: Ventana)
+    if w.insp_lado != nil
+        documento_liberar(w.insp_lado)
+        var nada: Documento = nil
+        w.insp_lado = nada
+    end
+end
+
+# El lado de Elementos: el elegido, arriba del todo si cambió
+func insp_lado_rehacer(w: Ventana)
+    insp_lado_soltar(w)
+    if w.insp_abierto and w.insp_seccion == INSP_ELEMENTOS and w.actual != nil
+        w.insp_lado = documento_html("tachyon:inspeccionar", inspeccionar_elegido_html(w.actual, w.insp_nodo))
+    end
+    mui_canvas_redraw(w.v.insp_estilos)
+end
+
+func insp_lado_pinta0(x: Int, y: Int, ancho: Int, alto: Int)
+    insp_lado_pinta_en(0, x, y, ancho, alto)
+end
+
+func insp_lado_pinta1(x: Int, y: Int, ancho: Int, alto: Int)
+    insp_lado_pinta_en(1, x, y, ancho, alto)
+end
+
+func insp_lado_pinta2(x: Int, y: Int, ancho: Int, alto: Int)
+    insp_lado_pinta_en(2, x, y, ancho, alto)
+end
+
+func insp_lado_pinta3(x: Int, y: Int, ancho: Int, alto: Int)
+    insp_lado_pinta_en(3, x, y, ancho, alto)
+end
+
+func insp_lado_pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
+    if k >= dw_ventanas.length
+        return
+    end
+    w = dw_ventanas[k]
+    d = w.insp_lado
+    if d == nil
+        gfx_pen(color_pen(255, 255, 255))
+        gfx_rect(x, y, x + ancho - 1, y + alto - 1)
+        return
+    end
+    if d.pagina == nil or d.ancho != ancho or d.vh != alto
+        d.vh = alto
+        documento_maquetar(d, ancho)
+        mui_set_range(w.v.insp_estilos_barra, d.pagina.alto, alto)
+    end
+    if w.insp_lado_desde > d.pagina.alto - alto
+        w.insp_lado_desde = d.pagina.alto - alto
+    end
+    if w.insp_lado_desde < 0
+        w.insp_lado_desde = 0
+    end
+    mui_set_value(w.v.insp_estilos_barra, w.insp_lado_desde)
+    pintar(d.pagina, d.im, w.insp_lado_desde, x, y, ancho, alto)
+end
+
+func insp_pinta0(x: Int, y: Int, ancho: Int, alto: Int)
+    insp_pinta_en(0, x, y, ancho, alto)
+end
+
+func insp_pinta1(x: Int, y: Int, ancho: Int, alto: Int)
+    insp_pinta_en(1, x, y, ancho, alto)
+end
+
+func insp_pinta2(x: Int, y: Int, ancho: Int, alto: Int)
+    insp_pinta_en(2, x, y, ancho, alto)
+end
+
+func insp_pinta3(x: Int, y: Int, ancho: Int, alto: Int)
+    insp_pinta_en(3, x, y, ancho, alto)
+end
+
+func insp_pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
+    if k >= dw_ventanas.length
+        return
+    end
+    w = dw_ventanas[k]
+    if w.insp == nil
+        gfx_pen(color_pen(255, 255, 255))
+        gfx_rect(x, y, x + ancho - 1, y + alto - 1)
+        return
+    end
+    d = w.insp
+    if d.pagina == nil or d.ancho != ancho or d.vh != alto
+        d.vh = alto
+        documento_maquetar(d, ancho)
+        if w.insp_ir
+            w.insp_ir = false
+            e = insp_linea_elegida(d.doc)
+            if e != nil and jsdom_caja_valida(e, d.doc)
+                w.insp_desde = e.caja_y - alto / 3
+            end
+        end
+        insp_ajustar_barra(w)
+    end
+    if w.insp_desde > d.pagina.alto - alto
+        w.insp_desde = d.pagina.alto - alto
+    end
+    if w.insp_desde < 0
+        w.insp_desde = 0
+    end
+    pintar(d.pagina, d.im, w.insp_desde, x, y, ancho, alto)
+end
+
+func insp_ajustar_barra(w: Ventana)
+    if w.insp == nil or w.insp.pagina == nil
+        return
+    end
+    alto = mui_height(w.v.insp_lienzo)
+    mui_set_range(w.v.insp_barra, w.insp.pagina.alto, alto)
+    mui_set_value(w.v.insp_barra, w.insp_desde)
+end
+
+# Un clic en el panel: un elemento del árbol (sus enlaces son tachyon:inspeccionar?nodo=ruta) se elige
+func insp_clic(w: Ventana)
+    if w.insp == nil or w.insp.pagina == nil
+        return
+    end
+    n = maqueta_nodo_en_vista(w.insp.pagina, mui_canvas_mouse_x(w.v.insp_lienzo), mui_canvas_mouse_y(w.v.insp_lienzo), w.insp_desde)
+    while n != nil and not (n.tipo == DOM_ELEMENTO and n.nombre == "a")
+        n = n.padre
+    end
+    if n == nil
+        return
+    end
+    h = dom_atributo(n, "href")
+    q = str_find(h, "nodo=")
+    if q < 0
+        return
+    end
+    r = h[q + 5:]
+    f = str_find(r, "#")
+    if f >= 0
+        r = r[:f]
+    end
+    w.insp_nodo = r
+    w.insp_lado_desde = 0
+    desde = w.insp_desde
+    insp_rehacer(w, false)
+    w.insp_desde = desde
+    mui_canvas_redraw(w.v.pagina)
+end
+
+# Lo de la línea de la Consola, evaluado en la página; sale debajo, como en Chrome
+func insp_evaluar(w: Ventana)
+    v = str_trim(mui_get_text(w.v.insp_js))
+    if v == "" or w.actual == nil
+        return
+    end
+    documento_asegurar_js(w.actual)
+    if w.actual.js == 0
+        return
+    end
+    r = js_evaluar(w.actual.js, v, "consola")
+    e = js_error(w.actual.js)
+    clase = ""
+    if e != ""
+        r = e
+        clase = " class=error"
+    end
+    w.insp_consola = w.insp_consola + "<div>&gt; " + inspeccionar_escapar(v) + "</div><div" + clase + ">&lt; " + inspeccionar_escapar(r) + "</div>"
+    mui_set_text(w.v.insp_js, "")
+    if documento_al_dia(w.actual)
+        ajustar_barra(w)
+        mui_canvas_redraw(w.v.pagina)
+    end
+    insp_rehacer(w, false)
+    # (lo último, a la vista)
+    w.insp_desde = 1000000
+    mui_canvas_redraw(w.v.insp_lienzo)
+    activar(w.v.window, w.v.insp_js)
+end
+
+# En cada tic, con el panel abierto: otra página (otra pestaña, otra carga), o cada 2 s lo que cambia solo (la consola,
+# la red, la memoria, los tiempos; el árbol solo si el JavaScript tocó el documento)
+func insp_al_dia(w: Ventana)
+    if not w.insp_abierto
+        return
+    end
+    if w.insp_de != w.actual
+        w.insp_nodo = ""
+        insp_rehacer(w, true)
+        return
+    end
+    if time_ms() - w.insp_cuando < 2000 or w.actual == nil
+        return
+    end
+    if w.insp_seccion == INSP_ELEMENTOS or w.insp_seccion == INSP_APLICACION
+        if w.actual.js == 0 or jsdom_cambios(w.actual.js) == w.insp_cambios
+            w.insp_cuando = time_ms()
+            return
+        end
+    end
+    desde = w.insp_desde
+    insp_rehacer(w, false)
+    w.insp_desde = desde
+end
+
+func inspeccionar_otra_ventana(w: Ventana)
     if w.actual == nil or str_starts(w.actual.direccion, "tachyon:inspeccionar")
         return
     end
@@ -2439,8 +2906,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.12.0-alfa"
-@version "Tachyon 0.12.0-alfa"
+const DASHWEB_VERSION = "0.13.0-alfa"
+@version "Tachyon 0.13.0-alfa"
 
 func texto_version(v: String) -> String
     esc = str_char(27)
@@ -2730,16 +3197,28 @@ func nueva_ventana(direccion: String) -> Ventana
     if k == 0
         mui_canvas_on_draw(v.pagina, pinta0)
         mui_canvas_on_draw(v.led, led0)
+        mui_canvas_on_draw(v.insp_lienzo, insp_pinta0)
+        mui_canvas_on_draw(v.insp_estilos, insp_lado_pinta0)
     elif k == 1
         mui_canvas_on_draw(v.pagina, pinta1)
         mui_canvas_on_draw(v.led, led1)
+        mui_canvas_on_draw(v.insp_lienzo, insp_pinta1)
+        mui_canvas_on_draw(v.insp_estilos, insp_lado_pinta1)
     elif k == 2
         mui_canvas_on_draw(v.pagina, pinta2)
         mui_canvas_on_draw(v.led, led2)
+        mui_canvas_on_draw(v.insp_lienzo, insp_pinta2)
+        mui_canvas_on_draw(v.insp_estilos, insp_lado_pinta2)
     else
         mui_canvas_on_draw(v.pagina, pinta3)
         mui_canvas_on_draw(v.led, led3)
+        mui_canvas_on_draw(v.insp_lienzo, insp_pinta3)
+        mui_canvas_on_draw(v.insp_estilos, insp_lado_pinta3)
     end
+    mui_canvas_on_input(v.insp_lienzo, ID_INSP_LIENZO)
+    mui_canvas_buffered(v.insp_lienzo, true)
+    mui_canvas_on_input(v.insp_estilos, ID_INSP_LADO)
+    mui_canvas_buffered(v.insp_estilos, true)
     mui_canvas_on_input(v.pagina, ID_PAGINA)
     mui_canvas_on_move(v.pagina, ID_RATON + k)
     # la página se pinta aparte y llega a la ventana de una vez: no se ve redibujarse
@@ -3171,6 +3650,68 @@ Main
                 elif atajo > 0
                     ev = atajo
                 end
+            end
+            if ev >= ID_INSP_PESTANA and ev < ID_INSP_PESTANA + 6
+                w.insp_seccion = ev - ID_INSP_PESTANA
+                insp_pestanas(w)
+                insp_rehacer(w, true)
+                continue
+            end
+            if ev == ID_INSP_ELEGIR
+                w.insp_eligiendo = not w.insp_eligiendo
+                var nadie: Nodo = nil
+                w.insp_encima = nadie
+                insp_pestanas(w)
+                mui_canvas_redraw(w.v.pagina)
+                continue
+            end
+            if ev == ID_INSP_CERRAR
+                if w.insp_abierto
+                    insp_alternar(w)
+                end
+                continue
+            end
+            if ev == ID_INSP_SCROLL
+                w.insp_desde = mui_get_value(w.v.insp_barra)
+                mui_canvas_redraw(w.v.insp_lienzo)
+                continue
+            end
+            if ev == ID_INSP_JS
+                insp_evaluar(w)
+                continue
+            end
+            if ev == ID_INSP_LADO_SCROLL
+                if w.insp_lado_desde != mui_get_value(w.v.insp_estilos_barra)
+                    w.insp_lado_desde = mui_get_value(w.v.insp_estilos_barra)
+                    mui_canvas_redraw(w.v.insp_estilos)
+                end
+                continue
+            end
+            if ev == ID_INSP_LADO
+                rueda = mui_canvas_wheel(w.v.insp_estilos)
+                tecla = mui_canvas_key(w.v.insp_estilos)
+                if rueda != 0
+                    mui_set_value(w.v.insp_estilos_barra, mui_get_value(w.v.insp_estilos_barra) - rueda * 30)
+                elif tecla == 0x4D
+                    mui_set_value(w.v.insp_estilos_barra, mui_get_value(w.v.insp_estilos_barra) + 20)
+                elif tecla == 0x4C
+                    mui_set_value(w.v.insp_estilos_barra, mui_get_value(w.v.insp_estilos_barra) - 20)
+                end
+                continue
+            end
+            if ev == ID_INSP_LIENZO
+                rueda = mui_canvas_wheel(w.v.insp_lienzo)
+                tecla = mui_canvas_key(w.v.insp_lienzo)
+                if rueda != 0
+                    mui_set_value(w.v.insp_barra, mui_get_value(w.v.insp_barra) - rueda * 30)
+                elif tecla == 0x4D
+                    mui_set_value(w.v.insp_barra, mui_get_value(w.v.insp_barra) + 20)
+                elif tecla == 0x4C
+                    mui_set_value(w.v.insp_barra, mui_get_value(w.v.insp_barra) - 20)
+                elif tecla < 0 and mui_canvas_button(w.v.insp_lienzo) == 1
+                    insp_clic(w)
+                end
+                continue
             end
             if ev >= ID_PESTANA and ev < ID_PESTANA + MAX_PESTANAS
                 elegir_pestana(w, ev - ID_PESTANA)

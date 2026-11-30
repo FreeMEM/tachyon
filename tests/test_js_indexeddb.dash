@@ -1,0 +1,26 @@
+# Test: IndexedDB (tarea 76b; html5test, 25 puntos): deleteDatabase y open con upgradeneeded, almacenes con keyPath y
+# autoIncrement, un índice, add que choca (ConstraintError, con preventDefault no aborta), Date, Map, ArrayBuffer y Blob
+# guardados, get, getAll de un índice con IDBKeyRange, un cursor hacia atrás, count, abort que deshace un clear, cmp, y
+# volver a abrir la base guardada.
+# memcheck
+# expect-out: up 0->1 / abierta v1 gente,suelto / dup ConstraintError / get1 ana true 5 / edad20-26 luis,eva / count 3 / cursor 3:eva 2:luis 1:ana / tras abortar 3 / cmp -1 1 / reabierta v1
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    doc = dom_desde_html5("<html><body><p>x</p></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    jsdom_lugar(js, "http://x.com/a.html")
+    js_evaluar(js, "var fin = ''; var log = []; var r = indexedDB.deleteDatabase('t'); r.onsuccess = function () {   var o = indexedDB.open('t', 1);   o.onupgradeneeded = function (e) {     var db = o.result;     log.push('up ' + e.oldVersion + '->' + e.newVersion);     var s = db.createObjectStore('gente', {keyPath: 'id', autoIncrement: true});     s.createIndex('edad', 'edad');     db.createObjectStore('suelto');   };   o.onsuccess = function () {     var db = o.result;     log.push('abierta v' + db.version + ' ' + Array.from(db.objectStoreNames).join(','));     var tx = db.transaction(['gente', 'suelto'], 'readwrite');     var s = tx.objectStore('gente');     s.add({nombre: 'ana', edad: 30, f: new Date(5)});     s.add({nombre: 'luis', edad: 20, m: new Map([[1, 'a']])});     s.put({nombre: 'eva', edad: 25});     tx.objectStore('suelto').put(new ArrayBuffer(4), 'ab');     tx.objectStore('suelto').put(new Blob(['xy']), 'bl');     var a = s.add({id: 1, nombre: 'dup'});     a.onerror = function (e) { log.push('dup ' + a.error.name); e.preventDefault(); };     tx.oncomplete = function () {       var t2 = db.transaction('gente');       var g1 = t2.objectStore('gente').get(1);       g1.onsuccess = function () { log.push('get1 ' + g1.result.nombre + ' ' + (g1.result.f instanceof Date) + ' ' + g1.result.f.getTime()); };       var ix = t2.objectStore('gente').index('edad').getAll(IDBKeyRange.bound(20, 26));       ix.onsuccess = function () { log.push('edad20-26 ' + ix.result.map(function (x) { return x.nombre; }).join(',')); };       var c = t2.objectStore('gente').openCursor(null, 'prev'), vistos = [];       c.onsuccess = function () { var cur = c.result; if (cur) { vistos.push(cur.key + ':' + cur.value.nombre); cur.continue(); } else log.push('cursor ' + vistos.join(' ')); };       var n = t2.objectStore('gente').count();       n.onsuccess = function () { log.push('count ' + n.result); };       t2.oncomplete = function () {         var t3 = db.transaction('gente', 'readwrite');         t3.objectStore('gente').clear();         t3.oncomplete = function () { log.push('no deberia'); };         t3.onabort = function () {           var t4 = db.transaction('gente');           var n2 = t4.objectStore('gente').count();           n2.onsuccess = function () {             log.push('tras abortar ' + n2.result);             log.push('cmp ' + indexedDB.cmp([1, 'a'], [1, 'b']) + ' ' + indexedDB.cmp('a', 5));             db.close();             var o2 = indexedDB.open('t');             o2.onsuccess = function () { log.push('reabierta v' + o2.result.version); fin = log.join(' / '); };           };         };         t3.abort();       };     };   }; }; ", "t.js")
+    vueltas = 0
+    while js_evaluar(js, "String(fin != '')", "t.js") != "true" and vueltas < 2000
+        jsdom_temporizadores(js)
+        time_delay(1)
+        vueltas = vueltas + 1
+    end
+    Print js_evaluar(js, "fin", "t.js")
+    js_liberar(js)
+end

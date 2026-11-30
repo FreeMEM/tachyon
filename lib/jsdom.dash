@@ -1096,7 +1096,7 @@ func jsdom_peticiones_avanzar(js: Int) -> Int
     if hechas > 0
         _jsdom_peticiones_empezar(js)
     end
-    return hechas
+    return hechas + jsdom_sockets_avanzar(js)
 end
 
 func jsdom_peticiones_pendientes(js: Int) -> Int
@@ -1122,6 +1122,263 @@ func jsdom_peticiones_cancelar(js: Int)
         end
         i = i + 1
     end
+    i = 0
+    while i < jsdom_sockets.length
+        if jsdom_sockets[i].js == js
+            red_cerrar(jsdom_sockets[i].con)
+            jsdom_sockets.remove(i)
+            continue
+        end
+        i = i + 1
+    end
+end
+
+# === WebSocket (tarea 76b) ===
+# El protocolo (los marcos, la máscara, ping y close, comprobar Sec-WebSocket-Accept) va en el preludio; aquí, la
+# conexión: se abre (ws: o wss:, con TLS), se manda la petición de Upgrade con el Origin de la página (que el
+# JavaScript no puede cambiar) y, si el servidor contesta, sus cabeceras y luego los bytes tal cual
+# (_jsdom_ws_llegada). Como fetch: una página de internet no llega a la red local, y a un rastreador no se conecta.
+
+struct SocketJS
+    js: Int
+    id: Int
+    con: Conexion
+    fase: Int = 0          # 0 abriéndose, 1 esperando la respuesta al Upgrade, 2 abierto
+    peticion: String = ""
+    sse: Bool = false      # EventSource: un GET de text/event-stream que no se cierra, no un Upgrade
+    pagina: String = ""    # el origen de la página (EventSource de otro origen: Access-Control-Allow-Origin)
+end
+
+var jsdom_sockets: [SocketJS] = []
+
+@extern("jsdom") func _jsdom_ws_llegada(js: Int, id: Int, tipo: String, buf: Int, n: Int, texto: String)
+
+# (desde __dashweb_ws_abrir) url: ws:// o wss:// ya comprobada por el preludio; protocolos: "a, b" o ""; modo "sse":
+# EventSource (url http:// o https://, protocolos: el Last-Event-ID o "")
+@export func jsdom_ws_abrir(js: Int, id: Int, url: String, protocolos: String, clave: String, modo: String)
+    sse = modo == "sse"
+    u = url_parse(url)
+    pagina = ""
+    if _jsdom_origenes.has("" + js)
+        pagina = _jsdom_origenes["" + js]
+    end
+    pu = url_parse(pagina)
+    motivo = ""
+    if not _jsdom_sin_control(url) or not _jsdom_sin_control(protocolos) or not _jsdom_sin_control(clave)
+        # (__dashweb_ws_abrir lo puede llamar la página: nada de saltos de línea que metan otras cabeceras)
+        motivo = "bad request"
+    elif (not sse and u.esquema != "ws" and u.esquema != "wss") or (sse and u.esquema != "http" and u.esquema != "https") or u.host == ""
+        motivo = "bad url"
+    elif (pu.esquema == "http" or pu.esquema == "https") and not url_red_local(pu) and url_red_local(u)
+        motivo = "bloqueado (red local)"
+    elif URL_RASTREO_BLOQUEAR and ((not sse and url_rastreador("http" + url[2:])) or (sse and url_rastreador(url)))
+        motivo = "bloqueado (rastreo)"
+    end
+    if motivo != ""
+        _jsdom_ws_llegada(js, id, "error", 0, 0, motivo)
+        return
+    end
+    tls = u.esquema == "wss" or u.esquema == "https"
+    puerto = u.puerto
+    if puerto < 0
+        puerto = 80
+        if tls
+            puerto = 443
+        end
+    end
+    ruta = u.ruta
+    if ruta == ""
+        ruta = "/"
+    end
+    if u.tiene_consulta
+        ruta = ruta + "?" + u.consulta
+    end
+    host = u.host
+    if u.puerto >= 0
+        host = host + ":" + u.puerto
+    end
+    t = "GET " + ruta + " HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: " + HTTP_AGENTE
+    if sse
+        t = t + "\r\nAccept: text/event-stream\r\nCache-Control: no-cache"
+        if protocolos != ""
+            t = t + "\r\nLast-Event-ID: " + protocolos
+        end
+    else
+        t = t + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + clave + "\r\nSec-WebSocket-Version: 13"
+        if protocolos != ""
+            t = t + "\r\nSec-WebSocket-Protocol: " + protocolos
+        end
+    end
+    if pagina != ""
+        t = t + "\r\nOrigin: " + pagina
+    end
+    s = SocketJS(js, id, red_abrir_empezar(u.host, puerto, tls, 20000))
+    s.peticion = t + "\r\n\r\n"
+    s.sse = sse
+    s.pagina = pagina
+    if sse and pagina != "" and url_origen(u) == pagina
+        s.pagina = ""
+    end
+    jsdom_sockets.push(s)
+end
+
+# ¿Puede el JavaScript ver lo que sigue a esta respuesta? Un WebSocket, solo tras el 101 del Upgrade; un EventSource de
+# otro origen, si el servidor lo permite (Access-Control-Allow-Origin: * o el de la página), como fetch
+func _jsdom_socket_permitido(s: SocketJS, cab: String) -> Bool
+    if not s.sse
+        return str_starts(cab, "HTTP/1.1 101 ")
+    end
+    if s.pagina == ""
+        return true
+    end
+    for linea in str_split(cab, "\r\n")
+        p = str_find(linea, ":")
+        if p > 0 and str_lower(str_trim(linea[:p])) == "access-control-allow-origin"
+            v = str_trim(linea[p + 1:])
+            return v == "*" or v == s.pagina
+        end
+    end
+    return false
+end
+
+func _jsdom_sin_control(t: String) -> Bool
+    i = 0
+    while i < t.length
+        if str_code(t, i) < 32 or str_code(t, i) == 127
+            return false
+        end
+        i = i + 1
+    end
+    return true
+end
+
+func _jsdom_socket(js: Int, id: Int) -> Int
+    i = 0
+    while i < jsdom_sockets.length
+        if jsdom_sockets[i].js == js and jsdom_sockets[i].id == id
+            return i
+        end
+        i = i + 1
+    end
+    return -1
+end
+
+# (desde __dashweb_ws_enviar) n bytes del búfer b, ya en marcos
+@export func jsdom_ws_enviar(js: Int, id: Int, b: Int, n: Int)
+    i = _jsdom_socket(js, id)
+    if i >= 0 and jsdom_sockets[i].fase == 2 and not jsdom_sockets[i].sse
+        red_enviar_bufer(jsdom_sockets[i].con, b, n)
+    end
+end
+
+# (desde __dashweb_ws_cerrar) se corta la conexión, sin avisar más al JavaScript
+@export func jsdom_ws_cerrar(js: Int, id: Int)
+    i = _jsdom_socket(js, id)
+    if i >= 0
+        red_cerrar(jsdom_sockets[i].con)
+        jsdom_sockets.remove(i)
+    end
+end
+
+# Cuántos sockets tiene abiertos o abriéndose ese motor (el tic de dashweb no se duerme mientras)
+func jsdom_sockets_vivos(js: Int) -> Int
+    n = 0
+    for s in jsdom_sockets
+        if s.js == js
+            n = n + 1
+        end
+    end
+    return n
+end
+
+# Avanza los sockets de ese motor; cuántos avisos dio al JavaScript
+func jsdom_sockets_avanzar(js: Int) -> Int
+    avisos = 0
+    i = 0
+    while i < jsdom_sockets.length
+        s = jsdom_sockets[i]
+        if s.js != js
+            i = i + 1
+            continue
+        end
+        c = s.con
+        if s.fase == 0
+            r = red_abrir_avanzar(c)
+            if r < 0
+                jsdom_sockets.remove(i)
+                _jsdom_ws_llegada(js, s.id, "error", 0, 0, c.error)
+                avisos = avisos + 1
+                continue
+            end
+            if r == 0
+                i = i + 1
+                continue
+            end
+            red_enviar(c, s.peticion)
+            s.fase = 1
+        end
+        n = red_recibir_ya(c)
+        if s.fase == 1
+            # (las cabeceras de la respuesta, hasta la línea vacía)
+            fin = -1
+            k = c.ini
+            while k + 3 < c.fin
+                if buffer_get_byte(c.buf, k) == 13 and buffer_get_byte(c.buf, k + 1) == 10 and buffer_get_byte(c.buf, k + 2) == 13 and buffer_get_byte(c.buf, k + 3) == 10
+                    fin = k
+                    break
+                end
+                k = k + 1
+            end
+            if fin >= 0 and not _jsdom_socket_permitido(s, str_from_buffer(c.buf, c.ini, fin - c.ini))
+                # (sin el 101 del Upgrade no llega nada más al JavaScript: la página podría llamar a
+                # __dashweb_ws_abrir con la dirección de cualquier web y leer su respuesta sin CORS)
+                jsdom_sockets.remove(i)
+                red_cerrar(c)
+                motivo = "no upgrade"
+                if s.sse
+                    motivo = "bloqueado (CORS)"
+                end
+                _jsdom_ws_llegada(js, s.id, "error", 0, 0, motivo)
+                avisos = avisos + 1
+                continue
+            end
+            if fin >= 0
+                cab = str_from_buffer(c.buf, c.ini, fin - c.ini)
+                c.ini = fin + 4
+                s.fase = 2
+                _jsdom_ws_llegada(js, s.id, "cabeceras", 0, 0, cab)
+                avisos = avisos + 1
+                # (el JavaScript pudo cerrarlo al ver las cabeceras)
+                if _jsdom_socket(js, s.id) < 0
+                    continue
+                end
+            elif n < 0 or c.fin - c.ini > 16384
+                jsdom_sockets.remove(i)
+                _jsdom_ws_llegada(js, s.id, "error", 0, 0, "no handshake")
+                avisos = avisos + 1
+                continue
+            end
+        end
+        if s.fase == 2 and c.fin > c.ini
+            m = c.fin - c.ini
+            p0 = c.buf + c.ini
+            c.ini = c.fin
+            _jsdom_ws_llegada(js, s.id, "datos", p0, m, "")
+            avisos = avisos + 1
+            if _jsdom_socket(js, s.id) < 0
+                continue
+            end
+        end
+        if n < 0
+            jsdom_sockets.remove(i)
+            red_cerrar(c)
+            _jsdom_ws_llegada(js, s.id, "cerrado", 0, 0, "")
+            avisos = avisos + 1
+            continue
+        end
+        i = i + 1
+    end
+    return avisos
 end
 
 # ¿Tiene n una caja de la última maqueta de doc? (lib/maqueta.dash la pone en sus campos caja_*)

@@ -32,6 +32,15 @@ struct SelSimple
     atributos: [SelAtributo]
     pseudo: [String]
     pseudo_elemento: String
+    # (lib/estilo.dash: las pseudoclases ya miradas, la primera vez que se comprueban; nil sin mirar)
+    pprep: [PseudoPrep] = nil
+end
+
+# Una pseudoclase de un selector, preparada: su código (lib/estilo.dash) y, en :not(), :is()..., su lista ya leída
+struct PseudoPrep
+    texto: String
+    cod: Int
+    sels: [Selector] = nil
 end
 
 # Una parte de un selector y cómo se une a la anterior (0 en la primera)
@@ -147,6 +156,9 @@ struct HojaCSS
     # sus url() ya son completas
     orden0: Int = 0
     con_capas: Bool = false
+    # el número de su primera regla en los índices de lib/estilo.dash (0: aún ninguno): fijo para ella aunque el
+    # JavaScript meta otras hojas delante (tarea 80)
+    num_base: Int = 0
     absolutas: Bool = false
 end
 

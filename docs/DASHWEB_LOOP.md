@@ -759,13 +759,23 @@ tarea, con el estilo de Dash.
       _ancho_flotante depende de fuera de su caja. No es de la 80c (los estilos salen iguales), pero con más pasadas
       por partes se ve. De momento, las pasadas que antes eran de estilo entero siguen sin conservar
       (estilo_partes_ancho). (80g) Por mirar en lib/maqueta.dash: quitará además una maqueta entera de ~2 s.
+      (80g, 2026-11-30) Hecha. Al medir un ancho por lo dibujado, lo de un absoluto de dentro no cuenta
+      (_ancho_flotante_medir lo sabe por el nodo de cada dibujo), pero el resumen de lo ya medido (_medida_de) sí lo
+      contaba, y al sacarlo de lo guardado va a nombre del padre de la caja: un <nav> con un botón y un menú en
+      absoluto medía el ancho del menú según qué se hubiera guardado antes. Ahora el resumen tampoco cuenta lo de un
+      absoluto (Nodo.sg_abs, junto a las sangrías). Sin estilo_partes_ancho: lo medido se conserva en todas las
+      pasadas por partes. Cambia también la primera maqueta de Wikipedia, a mejor: el botón de buscar queda junto
+      a los de la derecha (antes, suelto en medio) y el marco de la foto ya no se sale 8 px de su columna.
+      Medido, dos tandas alternas del código de la 0.13.0 y del de ahora (80c y 80g; RTG, MUI 3.8, 256 MB, copia sin
+      red, sin Tachyon.bc): primer pintado 8,2-8,3 s igual; entera 22,3 y 22,5 -> 20,9 y 21,0 s; quieta 35,6 y 35,6
+      -> 31,7 y 31,6 s; las seis pasadas de después de la carga, 15,4 -> 11,6 s.
       Para medir como en el uso normal: medir_visor --semillas Tachyon.bc (de una pasada con --guardar): el preludio
       pasa de 2,3 s a 0,3. Solo vale mientras no se recompila build/pegamento-lib (lo hace cualquier cambio en un
       .dash): entonces, restar 2,0 s a las medidas sin él. Con él: primer pintado 6,3 s.
       Lo que manda ahora (perfil por rutina, tests/bench con el estilo entero de la copia): cada elemento cuesta
       ~1 ms de estilo, y dos tercios se van en el runtime de Dash (dl_dict_slot 11 %, textos ~30 %, objetos y
       listas ~12 %; el código de Tachyon, el 20 %). En la carga entera (38 s ocupados): QuickJS 30 %, expresiones
-      regulares 6 %, runtime de Dash 31 %, código de Tachyon 13 %. Siguiente: (80g); (80e) perfil de la maqueta
+      regulares 6 %, runtime de Dash 31 %, código de Tachyon 13 %. Siguiente: (80e) perfil de la maqueta
       (2,4 s el primer pintado, 1 ms por bloque; flex y los anchos de flotantes se maquetan varias veces); (80b) y
       (80d) siguen; (80f) el hash de las claves de diccionario que no son literales se calcula en cada búsqueda
       (D89, a pedir a Dash: guardarlo en el texto).
@@ -8433,3 +8443,21 @@ Formato:
 - Medido: ver la 80c en el plan. html5test: 376 o 375 según la pasada, también con el código de antes: la prueba de
   details depende del tiempo (ya apuntado en la 76b).
 - Batería: los de estilo, documento y jsdom; la entera, pendiente de la próxima versión.
+
+### 2026-11-30 — Tarea 80g: lo de un absoluto no cuenta en el resumen de lo medido
+- lib/maqueta.dash: _medida_de deja fuera de lo que cuenta para un ancho (izq y der) los dibujos de un absoluto o
+  fijo de dentro de la caja medida, y los de ella misma si lo es (_sangrias dice además si alguna caja de la cadena
+  es absoluta: _sangria_abs, con Nodo.sg_abs guardado por maqueta como sg_izq y sg_der). Antes solo lo sabía
+  _ancho_flotante_medir, por el nodo de cada dibujo; con el resumen sacado de lo guardado (_medida_poner, a nombre
+  del padre) el absoluto contaba.
+- Era lo que corría el logo de Wikipedia con el estilo por partes (ver la 80c): tras tocar algo del menú, el <nav>
+  medía 161 px en vez de 32. lib/documento.dash vuelve a conservar lo medido siempre que el estilo va por partes, y
+  lib/estilo.dash pierde estilo_partes_ancho y con_hermanos_todos.
+- tests/test_maqueta_absoluto_medida.dash nuevo: sin el arreglo, tocar el botón y maquetar otra vez conservando lo
+  medido da 192 en vez de 32.
+- Capturas a los 80 s: amigaworld y la copia de GitHub, idénticas a las de la 0.13.0; Wikipedia cambia: el marco de
+  la foto acaba donde la columna, como en Chromium con la misma copia (tools/comparar_chrome.py --solo-chrome); el
+  botón de buscar pasa de estar suelto en medio a ir junto a los de la derecha, que no se pudo comparar (Chromium
+  sin ventana no pinta los iconos de la copia). html5test, 377.
+- Medido: ver la 80g en el plan.
+- Batería: los de maqueta (41/41 con el nuevo), Acid (3/3), estilo_partes y documento (16/16).

@@ -204,7 +204,6 @@ struct Hojas
     # sin clave al final era el elemento con todo lo suyo: en Wikipedia, el cuerpo del artículo, 673 elementos)
     invalida_hijos: {String: Int} = nil
     invalida_hermanos: {String: Int} = nil     # los de la parte de justo antes de un + o ~
-    con_hermanos_todos: {String: Int} = nil    # los que salen en cualquier parte de un selector con + o ~
     con_hover: Bool = false                     # algún selector nombra :hover (lib/documento.dash lo mira)
     # lo que declaran las reglas que cumple un elemento (_ganadoras_hechas), de este índice (ind_num): se queda
     # entre una vuelta y otra (tarea 76: un elemento que solo hereda algo nuevo no busca sus reglas otra vez)
@@ -1289,9 +1288,6 @@ func _estilo_usos(h: Hojas, sel: Selector)
             end
         end
         for r in rasgos
-            if con_hermanos
-                h.con_hermanos_todos[r] = 1
-            end
             if a_hermanos
                 h.invalida_hermanos[r] = 1
             end
@@ -1889,8 +1885,6 @@ func _estilo_indexar(h: Hojas)
     h.via_claves = vc
     var invh: {String: Int} = {}
     h.invalida_hermanos = invh
-    var cht: {String: Int} = {}
-    h.con_hermanos_todos = cht
     var indice: {String: [Entrada]} = {}
     var universales: [Entrada] = []
     var indice_pe: {String: [Entrada]} = {}
@@ -2758,7 +2752,6 @@ func estilo_aplicar_partes(doc: Nodo, hojas: Hojas, toques: [Toque]) -> Bool
     _partes_pase = _partes_pase + 1
     _partes_cuantas = 0
     _partes_heredados = 0
-    estilo_partes_ancho = false
     var sin_pend: {String: Int} = {}
     _html_claves = sin_pend
     var sin_pend_v: {String: {String: Int}} = {}
@@ -2925,12 +2918,6 @@ func _claves_con(r: {String: Int}, claves: {String: Int}, mas: {String: Int}) ->
     end
     return r
 end
-# El último estilo_aplicar_partes hizo por partes algo que antes de la tarea 80c era el estilo entero (una clase de
-# <html> que cambia su estilo o que va en un selector con + o ~, o hojas con --x nuevas): lib/documento.dash no
-# conserva entonces lo medido en la maqueta anterior, como cuando el estilo era entero. Con lo medido guardado, la
-# cabecera de Wikipedia salía distinta que maquetada de nuevo (el desplegable del menú, 161 px en vez de 32: algo de
-# lo guardado depende de fuera de su caja; por mirar en lib/maqueta.dash)
-var estilo_partes_ancho: Bool = false
 # (para la traza: por qué el último cambio no se pudo hacer por partes)
 var _entero_por: String = ""
 var _partes_pase: Int = 0
@@ -3060,9 +3047,6 @@ func _estilo_toque(t: Toque, hojas: Hojas) -> Bool
                 end
                 _entero_por = r + " con + o ~"
                 return _estilo_subarbol(n.padre, hojas)
-            end
-            if n.nombre == "html" and hojas.con_hermanos_todos.has(r)
-                estilo_partes_ancho = true
             end
         end
         solo = _estilo_solo(n, hojas)
@@ -3456,7 +3440,6 @@ func _estilo_subarbol_hereda(n: Nodo, hojas: Hojas, claves: {String: Int}) -> Bo
         if dh == nil or dh.length > 0
             return false
         end
-        estilo_partes_ancho = true
         _partes_cuantas = _partes_cuantas + 1
         if _inv_hijos_de == n
             _estilo_invalidar(n, hojas, claves)

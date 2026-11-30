@@ -1,0 +1,50 @@
+# Test: lo de un absoluto no cuenta para el ancho de los de fuera tampoco cuando lo medido sale de lo guardado (tarea
+# 80g). El desplegable del menú de Wikipedia: un flex en fila con un <nav> cuyo <div> lleva un botón de 32 px y, en
+# absoluto, el menú. Al medir, el resumen de lo ya medido (_medida_de) contaba lo del absoluto, y al sacarlo de lo
+# guardado va a nombre de su padre, que ya no dice que venía de un absoluto: tras tocar algo del menú y maquetar otra
+# vez conservando lo medido (como hace lib/documento.dash con el estilo por partes), el <nav> medía el ancho del menú
+# y lo de después se corría. Lo de después del <nav> empieza en 32 las dos veces.
+# memcheck
+# expect-out: primera 32, otra vez 32, tocando el botón 32
+# expect-out: dentro de otro flex 32, otra vez 32
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+func donde(p: Pagina, texto: String) -> Int
+    for x in p.dibujos
+        if x.tipo == D_TEXTO and x.texto == texto
+            return x.x
+        end
+    end
+    return -1
+end
+
+Main
+    css = "body { margin: 0 } .fila { display: flex } .caja { position: relative } .boton { display: inline-block; width: 32px; height: 10px }"
+    css = css + " .menu { position: absolute; top: 100%; left: 0; width: max-content; max-width: 300px } .menu p { margin: 0 }"
+    h = "<!DOCTYPE html><html><head><style>" + css + "</style></head><body><div class=fila><nav><div class=caja><span class=boton id=b></span>"
+    h = h + "<div class=menu><p id=t>una frase bastante larga</p><p>otra</p></div></div></nav><a>DESPUES</a></div></body></html>"
+    d = dom_desde_html5(h)
+    estilo_aplicar(d, estilo_hojas(d, "http://x/"))
+    p = maquetar(d, 600)
+    r = "primera " + donde(p, "DESPUES")
+    dom_tocar(dom_por_id(d, "t"))
+    maqueta_conservar = true
+    p = maquetar(d, 600)
+    r = r + ", otra vez " + donde(p, "DESPUES")
+    dom_tocar(dom_por_id(d, "b"))
+    maqueta_conservar = true
+    p = maquetar(d, 600)
+    Print r + ", tocando el botón " + donde(p, "DESPUES")
+    # lo mismo con la fila dentro de otro flex (su ancho también sale de lo medido)
+    h2 = "<!DOCTYPE html><html><head><style>" + css + " .fuera { display: flex }</style></head><body><div class=fuera><div class=fila><nav><div class=caja>"
+    h2 = h2 + "<span class=boton></span><div class=menu><p id=t>una frase bastante larga</p><p>otra</p></div></div></nav><a>DESPUES</a></div><i>fin</i></div></body></html>"
+    d2 = dom_desde_html5(h2)
+    estilo_aplicar(d2, estilo_hojas(d2, "http://x/"))
+    p2 = maquetar(d2, 600)
+    r2 = "dentro de otro flex " + donde(p2, "DESPUES")
+    dom_tocar(dom_por_id(d2, "t"))
+    maqueta_conservar = true
+    p2 = maquetar(d2, 600)
+    Print r2 + ", otra vez " + donde(p2, "DESPUES")
+end

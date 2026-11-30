@@ -288,7 +288,7 @@ func jsdom_preludio_js() -> String
     j = j + "var camino = [];\n"
     j = j + "for (var n = nodo.parentNode; n; n = n.parentNode) camino.push(n);\n"
     j = j + "if (nodo === g || camino.length && camino[camino.length - 1].nodeType == 9 || nodo.nodeType == 9) {\n"
-    j = j + "if (nodo !== g) camino.push(g);\n"
+    j = j + "if (nodo !== g && ev.type != 'load') camino.push(g);\n"
     j = j + "}\n"
     j = j + "ev._camino = [nodo].concat(camino);\n"
     j = j + "var t = ev.type;\n"

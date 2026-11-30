@@ -8461,3 +8461,15 @@ Formato:
   sin ventana no pinta los iconos de la copia). html5test, 377.
 - Medido: ver la 80g en el plan.
 - Batería: los de maqueta (41/41 con el nuevo), Acid (3/3), estilo_partes y documento (16/16).
+
+### 2026-11-30 — Menéame se quedaba cargando para siempre con la CPU a tope (lo contó el usuario)
+- Visto en la copia de meneame.net (tools/espejo.py, máquina RTG con MUI 3.8): a los 49 s dejaba de avanzar y la
+  pila se quedaba en el mismo sitio hasta el final; acababa en "InternalError: interrupted" dentro de escuchar.
+- Causa: el load de cada <img> llegaba a window en la captura. web-vitals (en el fuse.js de los anuncios) pone
+  addEventListener('load', ..., true) en window y, si la página no está completa cuando le llega, lo vuelve a poner
+  con otra función: los oyentes se doblaban con cada imagen.
+- Arreglo (lib/jsdom_preludio.js, despachar): un load que no es de window no sube a window, como dice el DOM (el padre
+  de un documento es null con load). El documento sí lo ve en la captura.
+- tests/test_documento_img_load.dash: un load de window en captura no ve el de la imagen; el del documento, sí.
+- Medido con la copia: entera en 115 s y "Ready" (antes, nunca). Pasan documento_img_load, jsdom_eventos (2) y
+  jsdom_load_peticion; la batería entera no se ha pasado.

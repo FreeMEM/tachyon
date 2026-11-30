@@ -1,10 +1,11 @@
 # Test: los <img> avisan al JavaScript (tarea 64, YouTube deja sus miniaturas sin enseñar hasta su load): load con
 # complete y naturalWidth/naturalHeight de la imagen de verdad; error en la que no existe; antes, complete false y
-# naturalWidth 0; sin src, complete true. El aviso no se repite.
+# naturalWidth 0; sin src, complete true. El aviso no se repite. El load de la imagen no llega a window ni en captura
+# (Menéame se colgaba: web-vitals volvía a poner su load de window con cada uno), y al documento sí.
 # emu-server: http.py 40856
 # memcheck
 # expect-out: antes: false 0 true
-# expect-out: después: a load true 8x4, b error true 0 | veces 1
+# expect-out: después: a load true 8x4, b error true 0 | veces 1 | ventana 0 | documento 1
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/documento.dash"
@@ -21,6 +22,9 @@ Main
     h = h + "var a = document.getElementById('a'), b = document.getElementById('b');"
     h = h + "a.onload = function () { veces++; log.push('a load ' + a.complete + ' ' + a.naturalWidth + 'x' + a.naturalHeight); };"
     h = h + "b.onerror = function () { log.push('b error ' + b.complete + ' ' + b.naturalWidth); };"
+    h = h + "var ventana = 0, documento = 0;"
+    h = h + "addEventListener('load', function (e) { if (e.target !== window) ventana++; }, true);"
+    h = h + "document.addEventListener('load', function (e) { if (e.target === a) documento++; }, true);"
     h = h + "var antes = a.complete + ' ' + a.naturalWidth + ' ' + document.getElementById('c').complete;</script></body>"
     d = documento_html("http://127.0.0.1:40856/pages/x.html", h)
     vueltas = 0
@@ -31,7 +35,7 @@ Main
     end
     documento_imagenes(d)
     Print "antes: " + js_evaluar(d.js, "antes", "t.js")
-    Print "después: " + js_evaluar(d.js, "log.sort().join(', ') + ' | veces ' + veces", "t.js")
+    Print "después: " + js_evaluar(d.js, "log.sort().join(', ') + ' | veces ' + veces + ' | ventana ' + ventana + ' | documento ' + documento", "t.js")
     documento_liberar(d)
     W.close
 end

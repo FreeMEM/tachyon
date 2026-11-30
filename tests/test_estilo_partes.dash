@@ -2,8 +2,14 @@
 # una variable de CSS que cambia en un antecesor) se rehace solo lo que cuelga de los nodos cambiados, y el
 # resultado es el mismo que rehaciendo todo. Con un :has() en las hojas también se puede (test_estilo_has_partes); con
 # una clase en <html> que no cambia su estilo, también, y da lo mismo que todo (tarea 76c: antes <html> contaba siempre
-# como cambiado); si cambia el suyo (su margin), no. Un transform en el atributo style no rehace los de dentro; un color sí (aunque gane .z li)
-# (tarea 37e3).
+# como cambiado); si cambia el suyo en algo que no se hereda (su margin), también (tarea 80c), y en algo que se hereda
+# (su color), no. Un transform en el atributo style no rehace los de dentro; un color sí (aunque gane .z li)
+# (tarea 37e3). Tarea 80c: con ".x a + b", la clase x de <html> no es el estilo entero (el b es hermano de un a de
+# dentro); un elemento que entra rehace solo a los hermanos que dependen de ellos (li:nth-child, li:last-child y lo
+# de dentro de un li:first-child), no al padre con todo lo suyo; y las --x que usa una hoja que mete el JavaScript y
+# nadie guardaba bajan desde <html> sin rehacer estilos. Con ".x #cab a", la clase x solo rehace los <a> de dentro
+# de un #cab (la clave de paso), no los demás <a> de dentro del .x; con ".y > :not(.k)", solo los hijos directos (y lo
+# que heredan los de dentro).
 # memcheck
 # expect-out: toques 7, por partes true
 # expect-out: p1 red p2 blue nuevo green l1 black v #654321 o none
@@ -12,7 +18,13 @@
 # expect-out: iguales true
 # expect-out: transform: hijo igual true, translateY(5px) | color: hijo igual false, l1 orange
 # expect-out: con :has true; una clase que nadie nombra en body true
-# expect-out: html: .h por partes true, q red, iguales true; con .m (su margin) false
+# expect-out: html: .h por partes true, q red, iguales true; con .m (su margin) true, iguales true; con .c (su color) false
+# expect-out: html.x con a + b: por partes true, b green, iguales true
+# expect-out: entra un li: por partes true, n1 red n2 blue n3 red, último n3 bold, dentro green, sin tocar true, iguales true
+# expect-out: sale un li: por partes true, n2 red, iguales true
+# expect-out: una --x nueva: por partes true, v #123456, iguales true
+# expect-out: ".x #cab a": por partes true, dentro red, fuera sin tocar true, iguales true
+# expect-out: ".y > :not(.k)": por partes true, hijo blue nieto blue k black, iguales true
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/jsdom.dash"
@@ -79,7 +91,7 @@ Main
     var t2: [Toque] = [Toque(TOQUE_ENTRA, dom_por_id(doc2, "d"), "", "", "")]
     var t4: [Toque] = [Toque(TOQUE_ATRIBUTO, dom_buscar(doc, "body"), "class", "", "js nada")]
     Print "con :has " + estilo_aplicar_partes(doc2, hojas2, t2) + "; una clase que nadie nombra en body " + estilo_aplicar_partes(doc, hojas, t4)
-    doc3 = dom_desde_html("<style>.h p { color: red } .m { margin: 2px }</style><body><p id=q>q</p></body>")
+    doc3 = dom_desde_html("<style>.h p { color: red } .m { margin: 2px } .c { color: blue }</style><body><p id=q>q</p></body>")
     hojas3 = estilo_hojas(doc3, "file:///z.html")
     estilo_aplicar(doc3, hojas3)
     raiz = dom_buscar(doc3, "html")
@@ -92,5 +104,87 @@ Main
     igual5 = f5 == foto(doc3)
     jsdom_poner_atributo(raiz, "class", "h m")
     var t6: [Toque] = [Toque(TOQUE_ATRIBUTO, raiz, "class", "h", "h m")]
-    Print "html: .h por partes " + p5 + ", q " + c5 + ", iguales " + igual5 + "; con .m (su margin) " + estilo_aplicar_partes(doc3, hojas3, t6)
+    p6 = estilo_aplicar_partes(doc3, hojas3, t6)
+    f6 = foto(doc3)
+    estilo_aplicar(doc3, hojas3)
+    igual6 = f6 == foto(doc3)
+    jsdom_poner_atributo(raiz, "class", "h m c")
+    var t7: [Toque] = [Toque(TOQUE_ATRIBUTO, raiz, "class", "h m", "h m c")]
+    Print "html: .h por partes " + p5 + ", q " + c5 + ", iguales " + igual5 + "; con .m (su margin) " + p6 + ", iguales " + igual6 + "; con .c (su color) " + estilo_aplicar_partes(doc3, hojas3, t7)
+    # ".x a + b": la clase de <html> está antes de un espacio, no de un +: los b de dentro por su clave, sin estilo entero
+    doc4 = dom_desde_html("<style>.x a + b { color: green } i ~ u { color: red }</style><body><p><a>a</a><b id=b>b</b></p><p><i>i</i><u>u</u></p></body>")
+    hojas4 = estilo_hojas(doc4, "file:///w.html")
+    estilo_aplicar(doc4, hojas4)
+    raiz4 = dom_buscar(doc4, "html")
+    jsdom_poner_atributo(raiz4, "class", "x")
+    var t8: [Toque] = [Toque(TOQUE_ATRIBUTO, raiz4, "class", "", "x")]
+    p8 = estilo_aplicar_partes(doc4, hojas4, t8)
+    f8 = foto(doc4)
+    c8 = color(doc4, "b")
+    estilo_aplicar(doc4, hojas4)
+    Print "html.x con a + b: por partes " + p8 + ", " + c8 + ", iguales " + (f8 == foto(doc4))
+    # un <li> que entra al final: los li:nth-child y el li:last-child cambian solos; lo de dentro de li:first-child, con
+    # él; el <p> hermano de la lista (sin ninguna clave de hermanos) ni se mira
+    h5 = "<style>li:nth-child(odd) { color: red } li:nth-child(even) { color: blue } li:last-child { font-weight: bold } li:first-child em { color: green }</style>"
+    h5 = h5 + "<body><div id=caja><p id=fuera><span id=s>s</span></p><ul id=u><li id=n1><em id=e>e</em></li><li id=n2>dos</li></ul></div></body>"
+    doc5 = dom_desde_html(h5)
+    hojas5 = estilo_hojas(doc5, "file:///v.html")
+    estilo_aplicar(doc5, hojas5)
+    js5 = js_nuevo()
+    jsdom_preparar(js5, doc5)
+    es5 = dom_por_id(doc5, "s").estilo
+    js_evaluar(js5, "var li = document.createElement('li'); li.id = 'n3'; li.textContent = 'tres'; document.getElementById('u').appendChild(li);", "x")
+    p9 = estilo_aplicar_partes(doc5, hojas5, doc5.toques)
+    f9 = foto(doc5)
+    t9 = color(doc5, "n1") + " " + color(doc5, "n2") + " " + color(doc5, "n3") + ", último n3 " + dom_por_id(doc5, "n3").estilo["font-weight"] + ", dentro " + dom_por_id(doc5, "e").estilo["color"] + ", sin tocar " + (dom_por_id(doc5, "s").estilo == es5)
+    estilo_aplicar(doc5, hojas5)
+    Print "entra un li: por partes " + p9 + ", " + t9 + ", iguales " + (f9 == foto(doc5))
+    doc5.toques = nada
+    js_evaluar(js5, "document.getElementById('u').removeChild(document.getElementById('n1'));", "x")
+    p10 = estilo_aplicar_partes(doc5, hojas5, doc5.toques)
+    f10 = foto(doc5)
+    t10 = color(doc5, "n2")
+    estilo_aplicar(doc5, hojas5)
+    Print "sale un li: por partes " + p10 + ", " + t10 + ", iguales " + (f10 == foto(doc5))
+    js_liberar(js5)
+    # una hoja nueva usa var(--k), que :root declaraba y nadie guardaba (ningún var() la nombraba): baja desde <html>
+    doc6 = dom_desde_html("<style>:root { --k: #123456; --otra: 1px } p { color: black }</style><body><div><p id=v class=v>v</p></div></body>")
+    hojas6 = estilo_hojas(doc6, "file:///u.html")
+    estilo_aplicar(doc6, hojas6)
+    st = dom_nodo(DOM_ELEMENTO, "style", "")
+    dom_agregar(st, dom_nodo(DOM_TEXTO, "", ".v { color: var(--k) }"))
+    dom_agregar(dom_buscar(doc6, "head"), st)
+    nuevas6 = estilo_hojas_otra_vez(doc6, "file:///u.html", hojas6)
+    estilo_indexar(nuevas6)
+    estilo_vars_seguir(nuevas6, hojas6)
+    estilo_seguir_indice(nuevas6, hojas6)
+    var t11: [Toque] = [Toque(TOQUE_ENTRA, st, "", "", ""), Toque(TOQUE_ATRIBUTO, dom_por_id(doc6, "v"), "style", "", "")]
+    p11 = estilo_aplicar_partes(doc6, nuevas6, t11)
+    f11 = foto(doc6)
+    c11 = color(doc6, "v")
+    estilo_aplicar(doc6, nuevas6)
+    Print "una --x nueva: por partes " + p11 + ", " + c11 + ", iguales " + (f11 == foto(doc6))
+    # una clave de paso y los hijos directos
+    h7 = "<style>.x #cab a { color: red } .y > :not(.k) { color: blue }</style><body><div id=c><p id=cab><a id=a1>uno</a></p><p><a id=a2>dos</a></p></div>"
+    h7 = h7 + "<div id=g><p id=hijo><em id=nieto>n</em></p><p id=k class=k>k</p></div></body>"
+    doc7 = dom_desde_html(h7)
+    hojas7 = estilo_hojas(doc7, "file:///t.html")
+    estilo_aplicar(doc7, hojas7)
+    e2 = dom_por_id(doc7, "a2").estilo
+    caja7 = dom_por_id(doc7, "c")
+    jsdom_poner_atributo(caja7, "class", "x")
+    var t12: [Toque] = [Toque(TOQUE_ATRIBUTO, caja7, "class", "", "x")]
+    p12 = estilo_aplicar_partes(doc7, hojas7, t12)
+    f12 = foto(doc7)
+    t12b = "dentro " + dom_por_id(doc7, "a1").estilo["color"] + ", fuera sin tocar " + (dom_por_id(doc7, "a2").estilo == e2)
+    estilo_aplicar(doc7, hojas7)
+    Print "\".x #cab a\": por partes " + p12 + ", " + t12b + ", iguales " + (f12 == foto(doc7))
+    g7 = dom_por_id(doc7, "g")
+    jsdom_poner_atributo(g7, "class", "y")
+    var t13: [Toque] = [Toque(TOQUE_ATRIBUTO, g7, "class", "", "y")]
+    p13 = estilo_aplicar_partes(doc7, hojas7, t13)
+    f13 = foto(doc7)
+    t13b = "hijo " + dom_por_id(doc7, "hijo").estilo["color"] + " nieto " + dom_por_id(doc7, "nieto").estilo["color"] + " k " + dom_por_id(doc7, "k").estilo["color"]
+    estilo_aplicar(doc7, hojas7)
+    Print "\".y > :not(.k)\": por partes " + p13 + ", " + t13b + ", iguales " + (f13 == foto(doc7))
 end

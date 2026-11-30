@@ -1082,6 +1082,7 @@ func _documento_al_dia(d: Documento) -> Bool
             if af != nil
                 hojas_nuevas = false
                 estilo_indexar(d.hojas)
+                estilo_vars_seguir(d.hojas, viejas_h)
                 if estilo_seguir_indice(d.hojas, viejas_h) and traza_activa
                     traza("hojas otra vez: las de antes siguen con su índice")
                 end
@@ -1220,7 +1221,8 @@ func _documento_al_dia(d: Documento) -> Bool
         end
     end
     if d.ancho > 0
-        maqueta_conservar = parte
+        # (lo que antes de la tarea 80c era el estilo entero sigue sin conservar lo medido: estilo_partes_ancho)
+        maqueta_conservar = parte and not estilo_partes_ancho
         d.pagina = maquetar(d.doc, d.ancho)
         _documento_vistas(d)
     end

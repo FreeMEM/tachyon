@@ -737,6 +737,38 @@ tarea, con el estilo de Dash.
       flujo que entra (position absolute/fixed: el div.rt-overlay de las notas va al body y rehace la página entera);
       (80c) con una clase nueva en <html>, rehacer solo lo que nombran las reglas con esa clase, no el estilo entero;
       (80d) pintar antes de preparar el JavaScript cuando los scripts son async/defer.
+      (80c, 2026-11-30) Hecha. En Wikipedia el estilo entero salía dos veces tras la carga, y ninguna hacía falta:
+      (1) <html> perdía scroll-padding-top al quitarle una clase: ahora, si lo que cambia en <html> no se hereda, solo
+      los que nombran las reglas con esa clase; (2) ".ve-not-available a + b" contaba como "con + o ~" y una clase
+      de <html> así era todo: solo cuenta la parte de justo antes del + o ~; (3) las hojas que mete el JavaScript
+      usaban --x que nadie guardaba (se quedaban sin valor hasta el siguiente estilo entero): ahora bajan desde
+      <html> sin rehacer estilos. Y lo que, ya por partes, rehacía casi toda la página: (4) un elemento que entra o
+      sale rehacía a su padre con todo lo suyo si las hojas tenían un ~ o un :nth-child en cualquier sitio (un <div>
+      al final de <body>: 1338 elementos, 1,4 s): ahora solo los hermanos con una clave de las partes que dependen de
+      los hermanos; (5) los que tienen una clave de las reglas de una clase de más arriba se rehacían con todo lo
+      suyo: ahora ellos solos, y lo de dentro solo si cambia lo que heredan; (6) ".x #cab a" rehacía todos los <a>
+      de dentro del .x: ahora solo los de dentro de un #cab (clave de paso); (7) ".x > :not(.y)" era el .x con todo
+      lo suyo: ahora sus hijos directos; (8) lo que arrastran las clases de <html>, una vez y al final de la vuelta.
+      Medido (RTG, MUI 3.8, 256 MB, copia sin red, sin Tachyon.bc, antes y después en la misma tanda): entera 22,3 ->
+      20,9 s; quieta 35,4 -> 33,0 s; las seis pasadas de estilo y maqueta de después de la carga, de 15,3 a 13,0 s
+      (la de 85 cambios, de 3,5 a 2,1 s; ninguna queda más lenta por partes que entera). Capturas a los 80 s de
+      Wikipedia, amigaworld y la copia de GitHub, idénticas píxel a píxel a las de la 0.13.0.
+      Cuidado con lo medido: con el estilo por partes, lib/documento.dash conserva lo medido en la maqueta anterior
+      (maqueta_conservar), y en la cabecera de Wikipedia eso da otra maqueta que empezando de cero (el desplegable
+      del menú, 161 px de ancho en vez de 32, y el logo corrido): algo de lo guardado en _bloque_de o
+      _ancho_flotante depende de fuera de su caja. No es de la 80c (los estilos salen iguales), pero con más pasadas
+      por partes se ve. De momento, las pasadas que antes eran de estilo entero siguen sin conservar
+      (estilo_partes_ancho). (80g) Por mirar en lib/maqueta.dash: quitará además una maqueta entera de ~2 s.
+      Para medir como en el uso normal: medir_visor --semillas Tachyon.bc (de una pasada con --guardar): el preludio
+      pasa de 2,3 s a 0,3. Solo vale mientras no se recompila build/pegamento-lib (lo hace cualquier cambio en un
+      .dash): entonces, restar 2,0 s a las medidas sin él. Con él: primer pintado 6,3 s.
+      Lo que manda ahora (perfil por rutina, tests/bench con el estilo entero de la copia): cada elemento cuesta
+      ~1 ms de estilo, y dos tercios se van en el runtime de Dash (dl_dict_slot 11 %, textos ~30 %, objetos y
+      listas ~12 %; el código de Tachyon, el 20 %). En la carga entera (38 s ocupados): QuickJS 30 %, expresiones
+      regulares 6 %, runtime de Dash 31 %, código de Tachyon 13 %. Siguiente: (80g); (80e) perfil de la maqueta
+      (2,4 s el primer pintado, 1 ms por bloque; flex y los anchos de flotantes se maquetan varias veces); (80b) y
+      (80d) siguen; (80f) el hash de las claves de diccionario que no son literales se calcula en cada búsqueda
+      (D89, a pedir a Dash: guardarlo en el texto).
 - [ ] 79. **Inspeccionar dentro de la ventana, como en Chrome (usuario, 2026-11-28: "mejorar el modo desarrollador,
       que haga como en Chrome, que se divide la pantalla con su scroll y sus pestañas").** Hoy (tarea 65) Inspect abre
       tachyon:inspeccionar en otra ventana, con todas las secciones en una sola página. Ahora: la ventana se parte; la
@@ -8372,3 +8404,32 @@ Formato:
   (Tachyon.gz 4e4e8c59...). La web y Aminet, sin tocar: falta el sí del usuario.
 - Visto en el humo, por mirar: en la copia de GitHub (tests/pages/gh_repo.html) el menú de la cabecera sale
   desplegado y tapa la página. No es de la 80a: con 44bb7c8 la captura es idéntica píxel a píxel.
+
+### 2026-11-30 — Tarea 80c: el estilo por partes con clases de <html>, elementos que entran y --x nuevas
+- lib/estilo.dash. (1) _estilo_subarbol_hereda acepta <html> cuando nada de lo que cambia en él se hereda (ni sus
+  --x). (2) _estilo_usos: invalida_hermanos solo con los rasgos de la parte de justo antes de un + o ~ (o con uno
+  dentro de sus paréntesis). (3) estilo_vars_seguir (lo llama lib/documento.dash al rehacer las hojas): las --x que
+  ya se guardaban siguen guardándose (también las de los style), y las nuevas quedan en Hojas.vars_nuevas;
+  estilo_aplicar_partes las baja desde <html> (_estilo_vars_raiz, _vars_bajar_en: el mismo diccionario para quien
+  comparte el del padre, las que falten para quien tiene el suyo) y rehace con todo lo suyo a los que cumplen una
+  regla de antes que las declara sin ser de la raíz (vars_nuevas_sel; más de 48 selectores o uno universal, el
+  estilo entero); estilo_seguir_indice no hereda gan_hechas si hay --x nuevas. (4) Hojas.hk_propio, hk_arriba y
+  con_empty; _estilo_hermanos (una vez por padre y vuelta: Nodo.hh_pase) y _estilo_hermano_uno, para TOQUE_ENTRA,
+  TOQUE_SALE y TOQUE_VECINO. (5) _estilo_invalidar y _estilo_hereda_nodo: el que tiene una clave, él solo con
+  _estilo_propio, y lo de dentro como los demás. (6) Hojas.via_de y via_claves, y _claves_bajo: las claves de paso.
+  (7) Hojas.invalida_hijos. (8) _html_claves y _html_vias: lo de las clases de <html>, al final de
+  estilo_aplicar_partes. En la traza, el motivo de cada estilo entero.
+- Era un fallo además de lentitud: una hoja del JavaScript con var(--x) de :root que ninguna hoja de antes usaba
+  pintaba sin ese valor hasta el siguiente estilo entero.
+- Encontrado al comparar capturas (el logo de Wikipedia salía corrido): lo medido que la maqueta conserva de una
+  pasada a otra da otro resultado que una maqueta de cero en el desplegable del menú. Los estilos eran iguales en
+  las dos versiones (comparados con getComputedStyle de toda la cabecera); desactivar (3), (4) o (5) no lo quitaba.
+  Esquivado: estilo_partes_ancho (lib/documento.dash no conserva lo medido en las pasadas que antes eran de estilo
+  entero). El fallo de fondo queda como 80g.
+- tests/test_estilo_partes.dash: la clase de <html> que cambia su margin ya va por partes (antes se esperaba que no) y
+  da lo mismo que el estilo entero; con su color, no; ".x a + b"; un <li> que entra y otro que sale con
+  li:nth-child, li:last-child y "li:first-child em" (y el <span> de un hermano sin claves no se toca); una --x
+  nueva; ".x #cab a" (los <a> de fuera del #cab no se tocan) y ".y > :not(.k)".
+- Medido: ver la 80c en el plan. html5test: 376 o 375 según la pasada, también con el código de antes: la prueba de
+  details depende del tiempo (ya apuntado en la 76b).
+- Batería: los de estilo, documento y jsdom; la entera, pendiente de la próxima versión.

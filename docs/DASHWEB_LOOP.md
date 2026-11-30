@@ -11,7 +11,13 @@ Arranque (desde cualquier directorio):
 **Después (usuario, 2026-10-24): "que se vea bien la web de youtube sería un puntazo": la 38 va la siguiente, tras
 publicar la 0.7.2; luego la 53 (las webs de chat).**
 
-**Encargo vigente (usuario, 2026-11-17): "ahora tenemos que conseguir que Tachyon sea absurdamente más rápido que
+**Encargo vigente (usuario, 2026-11-30): "optimizar mucho más Tachyon. Tenemos que conseguir doblar en velocidad a
+Amelinium en todo".** Manda sobre lo de abajo: la tarea 80 (y lo de velocidad de la 76), midiendo contra los tiempos de
+Amelinium de ~/.cache/video-comparativa/datos.json. Metas (la mitad de su tiempo en el vídeo): Wikipedia 3,5 s (él
+7,0; Tachyon 0.9.8, 12,4), GitHub 14,9 (él 29,7; Tachyon 16,2), JavaScript total 3,8 (él 7,6; Tachyon 8,4), arranque
+0,95 (él 1,9; Tachyon 2,0). El bucle lo lleva desde hoy otra sesión (cuenta ftapias), que para al 20 % semanal.
+
+**Encargo anterior (usuario, 2026-11-17): "ahora tenemos que conseguir que Tachyon sea absurdamente más rápido que
 Amelinium, y que funcione el html5test".** Manda sobre todo lo de abajo: la tarea 76 (cada punto que perdió en la
 comparativa en vídeo, y medir contra los tiempos de Amelinium de ~/.cache/video-comparativa/datos.json) y html5test.co
 dando su puntuación (copia guardada y servida desde el PC, como en la 62). WPT, después.
@@ -8351,3 +8357,18 @@ Formato:
   a la espera de fusionar. Por él, test_maqueta_mascara falla con el Dash de main (la batería da 214/215) y pasa con
   el de la rama numeros-texto; el código de Tachyon está bien.
 - Hecha también la D87 (TLS, PR #230 fusionado).
+
+### 2026-11-30 — La 0.13.0-alfa, y el bucle cambia de sesión
+- El usuario pasó el trabajo de la sesión "tachyon" (cuenta de desarrollo, al 91 % semanal) a otra sesión, en la
+  cuenta ftapias: sigue el bucle ahí y para cuando esa cuenta llegue al 20 % semanal. Encargo nuevo, arriba: doblar
+  en velocidad a Amelinium en todo.
+- La 0.13.0-alfa (el usuario, 29-11: "Y lanza release"): batería 215/215 (6581 s); tools/paquete.sh, con la firma
+  comprobada con la clave pública; actualización de verdad desde el Tachyon.gz de la 0.12.0 publicada (RTG, MUI 3.8,
+  GitHub de mentira con redirección y Tachyon.gz.sig): el instalado, idéntico al nuevo, 9 catálogos y el .old es la
+  0.12.0; humo con MUI 3.8 (256 MB), sin avisos: Wikipedia (copia) entera en 22,1 s y quieta en 35,1, amigaworld 5,9,
+  html5test 4,5 con 376 puntos y la copia de GitHub 14,3.
+- Publicada: PR #36 (main 236e15b), etiqueta v0.13.0-alfa y versión normal (como la 0.12.0) con 12 ficheros
+  (tachyon.lha, Tachyon.gz, Tachyon.gz.sig y los 9 catálogos); el SHA-256 de lo bajado, igual que lo local
+  (Tachyon.gz 4e4e8c59...). La web y Aminet, sin tocar: falta el sí del usuario.
+- Visto en el humo, por mirar: en la copia de GitHub (tests/pages/gh_repo.html) el menú de la cabecera sale
+  desplegado y tapa la página. No es de la 80a: con 44bb7c8 la captura es idéntica píxel a píxel.

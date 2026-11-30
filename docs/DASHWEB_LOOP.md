@@ -1042,7 +1042,12 @@ tarea, con el estilo de Dash.
       sin anunciar: "adelante") y, si no hay nada, decir qué falta y dónde buscarlo;
       una OS 3.2 recién instalada no trae ninguno; (e) menos memoria al arrancar (3,4 MB; con la 61); (f) imprimir
       (necesita printer.device en Dash); (g) gestor de contraseñas cifrado con contraseña maestra (AES y derivar la
-      clave con AmiSSL: necesita Dash); (h) PDF: primero abrirlo con un visor del sistema; pdf.js no es viable en
+      clave con AmiSSL: necesita Dash). El usuario (2026-11-30): "déjalo, pero advierte de los riesgos de lo que ocurre
+      en Amiga". Al guardar la primera y en la ayuda, decir en llano que AmigaOS no separa la memoria de los programas:
+      mientras el depósito está abierto, cualquier programa del Amiga puede leerlo; protege el fichero (un disco o una
+      imagen copiados), no frente a un programa malicioso en la misma máquina. Para reducirlo: descifrar solo la de la
+      web que se visita, borrar de la memoria lo descifrado tras usarlo y cerrar el depósito tras unos minutos sin uso.
+      Cifrar también las cookies con la misma clave (hoy van sin cifrar en disco); (h) PDF: primero abrirlo con un visor del sistema; pdf.js no es viable en
       QuickJS sobre 68k; (i) radio por internet (minimp3 y sonido continuo por AHI/Paula en Dash; solo 68060/PiStorm).
       Nada hacia fuera sin el visto bueno del usuario; la tabla comparativa de la web es de la sesión telegram.
 - [ ] 62. **Las demás baterías de pruebas, cuando acabe WPT (usuario, 2026-11-07: "Cuando terminemos con wpt, vamos a

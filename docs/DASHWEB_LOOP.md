@@ -722,8 +722,9 @@ tarea, con el estilo de Dash.
       (2026-12-01) Hecha (a): Ko-fi mete el texto del post en una raíz de sombra (attachShadow) y Tachyon no pintaba
       el Shadow DOM; ahora sí (sombra en lugar de los hijos, <slot>, hojas propias con :host, eventos compuestos que
       salen por el anfitrión). La foto del post se quedaba en 16x19: la vista del <img> sin tamaño se apuntaba antes
-      de llegar (lo vio freememlang-46). Queda del Shadow DOM: ::slotted(), el modo lectura no mira dentro de las
-      sombras, y un cambio dentro de una sombra rehace el estilo entero (el estilo por partes no sabe de sus hojas).
+      de llegar (lo vio freememlang-46). Después (el usuario: "haz antes el arreglo y luego publica"), el estilo por
+      partes de lo de dentro de una sombra, ::slotted() y el modo lectura dentro de las sombras. Queda: lo de antes de
+      ::slotted() (":host ::slotted(p)" se toma como "::slotted(p)") y :host-context() con un cambio fuera del anfitrión.
       Hechas (b) y (c); ver la bitácora. Lo de las escritas a mano en la barra, no: los navegadores las
       abren en la pestaña que se ve (Amiga-T para una nueva).
 - [ ] 80. **Pintar las webs más rápido (usuario, 2026-11-29: "ahora vamos a trabajar en optimizar y acelerar el
@@ -8603,3 +8604,17 @@ Formato:
 - Ko-fi en el emulador (RTG, 256 MB): el post entero, con su tabla y su foto; entera en 67 s.
 - Queda: ::slotted(); el modo lectura no mira dentro de las sombras; el estilo por partes con cambios dentro de una
   sombra.
+
+### 2026-12-01 — Tarea 81a, segunda parte: estilo por partes en las sombras, ::slotted() y el modo lectura
+- El usuario preguntó qué quería decir "rehace el estilo de toda la página" y pidió arreglarlo antes de publicar, con
+  ::slotted() y el modo lectura.
+- lib/estilo.dash: un cambio dentro de una sombra (o en un anfitrión) ya no pide el estilo entero: se rehace el
+  anfitrión con todo lo suyo y su sombra, con las hojas de donde está (_estilo_anfitrion_partes). Lo que hereda y
+  cambia fuera baja también a las sombras (_estilo_sombra_hereda). Las hojas de una sombra se ponen al día antes de su
+  anfitrión (:host y ::slotted() salen de ellas).
+- ::slotted(sel): lo de dentro del paréntesis, en Hojas.slotted_entradas, lo prueban los hijos del anfitrión que van
+  en un <slot> (dom_asignado). Lo de antes (":host ::slotted(p)") no se mira.
+- lib/lectura.dash: el modo lectura sigue lo que se pinta (dom_vistos) y cuenta el texto de dentro de las sombras; lo
+  de arriba de una sombra puntúa para su anfitrión. En Ko-fi saca el post entero.
+- tests/test_sombra.dash: ::slotted(), por partes (menos de 40 elementos rehechos de 60), lo heredado de fuera y el
+  modo lectura.

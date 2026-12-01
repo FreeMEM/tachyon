@@ -3,16 +3,22 @@
 # demás al que no tiene name); los que no van a ningún slot no se pintan. Las hojas de la sombra solo valen dentro
 # (y :host, :host(.g) para el anfitrión), y las de la página no entran; lo de dentro hereda del anfitrión. Un cambio
 # dentro de la sombra se ve tras el estilo por partes. Para el JavaScript, la raíz no tiene padre; un evento compuesto
-# (un clic) sale por el anfitrión y los de fuera lo ven venir de él; uno sin composed no sale.
+# (un clic) sale por el anfitrión y los de fuera lo ven venir de él; uno sin composed no sale. ::slotted() vale
+# para los hijos que van en un <slot>. Un cambio dentro de la sombra o en el anfitrión se rehace por partes (no
+# el estilo entero), y lo que hereda de fuera llega dentro. El modo lectura encuentra un artículo dentro de una sombra.
 # memcheck
 # expect-out: estilo: blue 0 | green | flex 9px | dentro purple
 # expect-out: cajas: si si si no si | orden si
-# expect-out: host: 4px | nuevo: blue si
+# expect-out: slotted: underline bold normal
+# expect-out: host: 4px | nuevo: blue si | por partes si
+# expect-out: hereda: italic italic
 # expect-out: js: null true false true true
 # expect-out: eventos: h:h dp:dp doc:h
+# expect-out: lectura: true true false
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/documento.dash"
+import "../lib/lectura.dash"
 
 func buscar(n: Nodo, id: String) -> Nodo
     if n.tipo == DOM_ELEMENTO and dom_atributo(n, "id") == id
@@ -44,6 +50,16 @@ func ev(d: Documento, codigo: String) -> String
     return r
 end
 
+func muchos() -> String
+    r = ""
+    i = 0
+    while i < 40
+        r = r + "<i>r</i>"
+        i = i + 1
+    end
+    return r
+end
+
 func ml(n: Nodo) -> String
     if n.estilo.has("margin-left")
         return n.estilo["margin-left"]
@@ -59,8 +75,8 @@ func pintado(d: Documento, n: Nodo) -> String
 end
 
 Main
-    h = "<head><style>p { color: green } .x { margin-left: 5px } #h { color: purple }</style></head><body><div id=h><span slot=a id=sa>SA</span><p id=lp>LIBRE</p></div><div id=c><b id=oculto>NO</b></div>"
-    h = h + "<script>var h = document.getElementById('h'), r = h.attachShadow({mode: 'open'}); r.innerHTML = '<style>p { color: red } :host { display: flex; margin-left: 9px } :host(.g) { margin-top: 4px } .x { color: blue }</style><p id=dp class=x>DENTRO</p><slot name=a></slot><div id=dd><slot></slot><span id=dt>t</span></div>'; var c = document.getElementById('c').attachShadow({mode: 'closed'}); c.innerHTML = '<i id=ci>SOLO</i>';</script></body>"
+    h = "<head><style>p { color: green } .x { margin-left: 5px } #h { color: purple }</style></head><body><div id=h><span slot=a id=sa>SA</span><p id=lp>LIBRE</p></div><div id=c><span id=oculto>NO</span></div><div id=resto>" + muchos() + "</div>"
+    h = h + "<script>var h = document.getElementById('h'), r = h.attachShadow({mode: 'open'}); r.innerHTML = '<style>p { color: red } :host { display: flex; margin-left: 9px } :host(.g) { margin-top: 4px } .x { color: blue } ::slotted(p) { text-decoration: underline } ::slotted(span) { font-weight: bold }</style><p id=dp class=x>DENTRO</p><slot name=a></slot><div id=dd><slot></slot><span id=dt>t</span></div>'; var c = document.getElementById('c').attachShadow({mode: 'closed'}); c.innerHTML = '<i id=ci>SOLO</i>';</script></body>"
     d = documento_html("http://x/", h)
     documento_maquetar(d, 400)
     dp = buscar(d.doc, "dp")
@@ -75,12 +91,33 @@ Main
         orden = "si"
     end
     Print s + " | orden " + orden
+    Print "slotted: " + lp.estilo["text-decoration"] + " " + sa.estilo["font-weight"] + " " + buscar(d.doc, "oculto").estilo["font-weight"]
+    # (el primer cambio tras la primera maqueta hace el estilo entero: el índice de las hojas era de otro ancho)
+    ev(d, "document.getElementById('resto').className = 'z'")
+    documento_al_dia(d)
+    antes = estilo_rehechos()
     ev(d, "h.className = 'g'; r.getElementById('dt').className = 'x'; var n = document.createElement('em'); n.id = 'ne'; n.textContent = 'nuevo'; r.appendChild(n);")
     documento_al_dia(d)
+    partes = "no"
+    if estilo_rehechos() - antes < 40
+        partes = "si"
+    end
     documento_maquetar(d, 400)
     ne = buscar(d.doc, "ne")
-    Print "host: " + hh.estilo["margin-top"] + " | nuevo: " + dt.estilo["color"] + " " + pintado(d, ne)
+    Print "host: " + hh.estilo["margin-top"] + " | nuevo: " + dt.estilo["color"] + " " + pintado(d, ne) + " | por partes " + partes
+    antes = estilo_rehechos()
+    ev(d, "document.body.style.fontStyle = 'italic'")
+    documento_al_dia(d)
+    Print "hereda: " + dt.estilo["font-style"] + " " + buscar(d.doc, "ci").estilo["font-style"]
     Print "js: " + ev(d, "var dp = r.getElementById('dp'); r.parentNode + ' ' + (r.host === h) + ' ' + h.contains(dp) + ' ' + (dp.getRootNode() === r) + ' ' + dp.isConnected")
     Print "eventos: " + ev(d, "var vis = [], e2 = r.getElementById('dp'); document.addEventListener('click', function (e) { vis.push('doc:' + e.target.id); }); document.addEventListener('x', function (e) { vis.push('docx'); }); h.addEventListener('click', function (e) { vis.push('h:' + (e.target === h ? 'h' : e.target.id)); }, true); e2.addEventListener('click', function (e) { vis.push('dp:' + e.target.id); }); e2.dispatchEvent(new MouseEvent('click', {bubbles: true, composed: true})); e2.dispatchEvent(new Event('x', {bubbles: true})); vis.join(' ')")
     documento_liberar(d)
+    # (el modo lectura: el artículo está en una sombra, como en Ko-fi)
+    largo = "Un párrafo bastante largo, con comas, para que cuente como texto del artículo, y otra coma más. "
+    h2 = "<body><div id=menu><a href=/a>Inicio</a> <a href=/b>Otra</a></div><div id=art></div><script>document.getElementById('art').attachShadow({mode: 'open'}).innerHTML = '<div><p>" + largo + "UNO</p><p>" + largo + "DOS</p><p>" + largo + "TRES</p></div>';</script></body>"
+    d2 = documento_html("http://x/", h2)
+    documento_maquetar(d2, 400)
+    l = lectura_html(d2.doc, "http://x/", "T")
+    Print "lectura: " + (str_find(l, "UNO</p>") > 0) + " " + (str_find(l, "TRES</p>") > 0) + " " + (str_find(l, "Inicio") > 0)
+    documento_liberar(d2)
 end

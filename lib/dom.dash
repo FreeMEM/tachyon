@@ -262,6 +262,19 @@ func _dom_slot(s: Nodo, r: [Nodo])
     end
 end
 
+# ¿n, hijo de un anfitrión, va en un <slot> de su sombra? (el de su atributo slot; sin él, el <slot> sin name)
+func dom_asignado(n: Nodo) -> Bool
+    a = n.padre
+    if a == nil or a.sombra == nil
+        return false
+    end
+    nombre = ""
+    if n.tipo == DOM_ELEMENTO
+        nombre = dom_atributo(n, "slot")
+    end
+    return _dom_primer_slot(a.sombra, nombre) != nil
+end
+
 func _dom_primer_slot(n: Nodo, nombre: String) -> Nodo
     for h in n.hijos
         if h.tipo == DOM_ELEMENTO

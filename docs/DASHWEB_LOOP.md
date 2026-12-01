@@ -8525,3 +8525,15 @@ Formato:
   pasar el ratón (opacity: 0 con una transición).
 - Tests: test_jsdom_custom (sombras y cola), test_estilo_hereda (all y -webkit-box), test_maqueta_texto3 (pre-wrap y
   nowrap); maqueta 41/41, flex 2/2, y jsdom, estilo, acid, documento y youtube: 95/95 (85 sin servidor y 10 con él).
+
+### 2026-12-01 — La 0.13.2-alfa
+- El usuario: "sí" a publicar la 0.13.2 con lo de YouTube (y la 80e, que ya estaba en dev).
+- Batería 215/216 (6602 s), con el código de la versión (461198a) y Dash main bb8a7bc; el que falló, test_http, era
+  otra vez el puerto 40851 ocupado por otra sesión de Claude: con una copia en el 40879, pasa. Se pasó antes que la de
+  freememlang-46 (Rendimiento de Tachyon frente a Amelinium), que paró la suya para dejar los puertos.
+- tools/paquete.sh; firma comprobada con la clave pública de lib/actualizar.dash. No se repitió la prueba de
+  actualización desde la versión anterior.
+- Publicada: PR #38 (main c6f1df5), etiqueta v0.13.2-alfa y versión normal con los 12 ficheros; lo bajado, igual que
+  lo local (Tachyon.gz beb65c8f...); /releases/latest da la 0.13.2. La web y Aminet, sin tocar.
+- Sigue por mirar en YouTube: los vídeos 5 y 6 del carrusel bajan a otra fila, y los tres puntos de cada vídeo se ven
+  siempre (YouTube los oculta con opacity 0 hasta pasar el ratón).

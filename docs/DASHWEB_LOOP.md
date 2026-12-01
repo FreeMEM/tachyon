@@ -8503,3 +8503,25 @@ Formato:
 - Lo medido, en el plan (80e). La mejora es clara en la primera maqueta (-8 %) y en el banco sin JavaScript (-15 %);
   en la carga entera queda dentro del ruido.
 - Tests: maqueta 41/41, acid 3/3, documento 16/16, estilo 20/20, flex 2/2, absolut 7/7. La batería entera no.
+
+### 2026-12-01 — YouTube: la cabecera de un canal tres veces y el nombre enorme (lo contó el usuario, con una captura)
+- Copia del canal del usuario (tools/espejo.py https://www.youtube.com, /@franciscotapias), máquina RTG, MUI 3.8.
+- La cabecera tres veces: el connectedCallback de tp-yt-app-header-layout saca y vuelve a meter a la cabecera dos
+  veces mientras Tachyon aún recorría la lista de elementos de la inserción de fuera, que luego le daba otro
+  connectedCallback seguido: YouTube la pintaba de nuevo sin quitar la de antes. Ahora las reacciones de
+  customElements van a la cola de cada elemento y se vacían en orden, como dice el DOM (ce_encolar y ce_vaciar en
+  lib/jsdom_preludio.js): la cabecera recibe C D C D C. De paso, lo de dentro de una sombra (abierta o cerrada)
+  entra y sale con su anfitrión (ce_todos recorre las sombras; __sombra en el anfitrión).
+- El nombre enorme: su <h1> (.dynamicTextViewModelH1 { all: unset }) se quedaba con el 2em de los <h1>. lib/estilo.dash
+  entiende all: initial, inherit y unset (cada propiedad que usa Tachyon, menos direction y unicode-bidi).
+- Los títulos de los vídeos, montados unos sobre otros: display: -webkit-box (vertical: bloque; con
+  -webkit-line-clamp, alto de N líneas; horizontal: flex) y white-space: pre-wrap, que iba como pre y no partía las
+  líneas (con break-word, se cortaban por cualquier letra). Y en la maqueta no se corta la línea antes de un
+  inline-block, una imagen o un control cuyo sitio tiene nowrap.
+- Visto: una cabecera, el nombre a 36 px, los títulos en dos líneas cortadas entre palabras, la flecha del carrusel.
+  La página, entera en 171 s (antes 220).
+- Queda: la fila de vídeos baja a otra fila (un inline-block con width va flotando; meterlo en la línea con nowrap
+  estrechaba la columna entera al medir); y los tres puntos de cada vídeo se ven, cuando YouTube los esconde hasta
+  pasar el ratón (opacity: 0 con una transición).
+- Tests: test_jsdom_custom (sombras y cola), test_estilo_hereda (all y -webkit-box), test_maqueta_texto3 (pre-wrap y
+  nowrap); maqueta 41/41, flex 2/2, y jsdom, estilo, acid, documento y youtube: 95/95 (85 sin servidor y 10 con él).

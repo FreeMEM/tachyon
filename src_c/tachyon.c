@@ -2980,6 +2980,15 @@ static JSValue _jsdom_img_suelta_js(JSContext *ctx, JSValueConst this_val, int a
     return JS_UNDEFINED;
 }
 
+/* __dashweb_sombra(anfitrión, raíz): attachShadow() cuelga la raíz de sombra (un fragmento) de su anfitrión, que la
+   pinta en lugar de sus hijos (jsdom_sombra; tarea 81a) */
+static JSValue _jsdom_sombra_js(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _Dash_Nodo *a = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
+    _Dash_Nodo *r = argc > 1 ? _jsdom_nodo(ctx, argv[1]) : NULL;
+    if (a && r) jsdom_sombra(a, r);
+    return JS_UNDEFINED;
+}
+
 /* milliseconds since the program started (Dash's time_ms) */
 static JSValue _jsdom_reloj(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     return JS_NewInt32(ctx, _dash_time_ms());
@@ -3481,6 +3490,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_galletas", JS_NewCFunction(m->ctx, _jsdom_galletas, "__dashweb_galletas", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_caja", JS_NewCFunction(m->ctx, _jsdom_caja, "__dashweb_caja", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_img_suelta", JS_NewCFunction(m->ctx, _jsdom_img_suelta_js, "__dashweb_img_suelta", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_sombra", JS_NewCFunction(m->ctx, _jsdom_sombra_js, "__dashweb_sombra", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_vista", JS_NewCFunction(m->ctx, _jsdom_vista, "__dashweb_vista", 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_pedir", JS_NewCFunction(m->ctx, _jsdom_pedir, "__dashweb_pedir", 5));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_abrir", JS_NewCFunction(m->ctx, _jsdom_ws_abrir, "__dashweb_ws_abrir", 5));

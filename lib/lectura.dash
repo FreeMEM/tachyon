@@ -47,16 +47,44 @@ func _lectura_comas(t: String) -> Int
     return n
 end
 
+# Lo de dentro de n como se pinta: con Shadow DOM, lo de su sombra y sus <slot> (dom_vistos; tarea 81a: el texto de
+# un post de Ko-fi está en una sombra)
+func _lectura_hijos(n: Nodo) -> [Nodo]
+    if dom_hay_sombras
+        return dom_vistos(n)
+    end
+    return n.hijos
+end
+
+# El texto de n como se pinta (dom_texto, también lo de las sombras)
+func _lectura_texto(n: Nodo) -> String
+    if not dom_hay_sombras
+        return dom_texto(n)
+    end
+    if n.tipo == DOM_TEXTO
+        return n.texto
+    end
+    t = ""
+    for h in _lectura_hijos(n)
+        if h.tipo == DOM_TEXTO
+            t = t + h.texto
+        elif h.tipo == DOM_ELEMENTO and h.nombre != "script" and h.nombre != "style"
+            t = t + _lectura_texto(h)
+        end
+    end
+    return t
+end
+
 # Las letras de dentro que están en enlaces, de todas
 func _lectura_enlaces(n: Nodo) -> Int
     if n.tipo != DOM_ELEMENTO
         return 0
     end
     if n.nombre == "a"
-        return dom_texto(n).length
+        return _lectura_texto(n).length
     end
     r = 0
-    for h in n.hijos
+    for h in _lectura_hijos(n)
         r = r + _lectura_enlaces(h)
     end
     return r
@@ -64,12 +92,12 @@ end
 
 # Reparte los puntos de los párrafos de dentro de n entre sus padres y abuelos (candidatos y puntos, a la par)
 func _lectura_puntuar(n: Nodo, candidatos: [Nodo], puntos: [Int])
-    for h in n.hijos
+    for h in _lectura_hijos(n)
         if h.tipo != DOM_ELEMENTO or _lectura_fuera(h)
             continue
         end
         if h.nombre == "p" or h.nombre == "pre" or h.nombre == "td"
-            t = str_trim(dom_texto(h))
+            t = str_trim(_lectura_texto(h))
             if t.length >= LECTURA_MINIMO
                 p = 10 + _lectura_comas(t) * 10 + t.length / 10
                 if t.length >= 300
@@ -86,6 +114,10 @@ func _lectura_puntuar(n: Nodo, candidatos: [Nodo], puntos: [Int])
 end
 
 func _lectura_sumar(n: Nodo, p: Int, candidatos: [Nodo], puntos: [Int])
+    if n != nil and dom_es_sombra(n)
+        # (lo de arriba de una sombra cuenta para su anfitrión)
+        n = n.padre
+    end
     if n == nil
         return
     end
@@ -100,7 +132,7 @@ func _lectura_sumar(n: Nodo, p: Int, candidatos: [Nodo], puntos: [Int])
 end
 
 func _lectura_juntar(n: Nodo, nombre: String, l: [Nodo])
-    for h in n.hijos
+    for h in _lectura_hijos(n)
         if h.tipo == DOM_ELEMENTO
             if h.nombre == nombre
                 l.push(h)
@@ -118,7 +150,7 @@ func _lectura_articulo(n: Nodo) -> Nodo
         var l: [Nodo] = []
         _lectura_juntar(n, nombre, l)
         for a in l
-            t = dom_texto(a).length
+            t = _lectura_texto(a).length
             if t > largo
                 mejor = a
                 largo = t
@@ -143,7 +175,7 @@ func lectura_bloque(doc: Nodo) -> Nodo
     var mejor: Nodo = nil
     mp = 0
     for i in (0..candidatos.length - 1)
-        t = dom_texto(candidatos[i]).length
+        t = _lectura_texto(candidatos[i]).length
         p = puntos[i]
         if t > 0
             p = p * (t - _lectura_enlaces(candidatos[i])) / t
@@ -187,7 +219,7 @@ func _lectura_escribir(n: Nodo, base: Url) -> String
         return "<img src=\"" + _lectura_escapar(s) + "\" alt=\"" + _lectura_escapar(dom_atributo(n, "alt")) + "\">"
     end
     dentro = ""
-    for h in n.hijos
+    for h in _lectura_hijos(n)
         dentro = dentro + _lectura_escribir(h, base)
     end
     if nm == "a"

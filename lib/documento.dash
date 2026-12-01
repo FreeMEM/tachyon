@@ -747,7 +747,9 @@ func _documento_vistas(d: Documento)
     imagenes_posicion(d.im, "", 0, true)
     for dib in d.pagina.dibujos
         if dib.tipo == D_IMAGEN or dib.tipo == D_FONDO
-            imagenes_vista(d.im, dib.texto, dib.ancho, dib.alto)
+            if dib.tipo == D_FONDO or imagenes_vista_vale(dib.nodo)
+                imagenes_vista(d.im, dib.texto, dib.ancho, dib.alto)
+            end
             imagenes_posicion(d.im, dib.texto, dib.y, false)
         end
     end
@@ -1954,6 +1956,12 @@ func _documento_mover_cajas(doc: Nodo, n: Nodo, dx: Int, dy: Int)
     for h in n.hijos
         _documento_mover_cajas(doc, h, dx, dy)
     end
+    # (y lo de su sombra; tarea 81a)
+    if n.sombra != nil
+        for h in n.sombra.hijos
+            _documento_mover_cajas(doc, h, dx, dy)
+        end
+    end
 end
 
 # Lo que cambió el JavaScript antes del estilo entero ya no hace falta apuntarlo
@@ -1977,6 +1985,12 @@ func _documento_avisar_imagenes(d: Documento, n: Nodo, avisos: {String: String})
     end
     for h in n.hijos
         _documento_avisar_imagenes(d, h, avisos)
+    end
+    # (y lo de su sombra; tarea 81a)
+    if n.sombra != nil
+        for h in n.sombra.hijos
+            _documento_avisar_imagenes(d, h, avisos)
+        end
     end
 end
 

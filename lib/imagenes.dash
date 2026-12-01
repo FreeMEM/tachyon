@@ -349,6 +349,12 @@ func _imagenes_pedir_en(im: Imagenes, n: Nodo, base: Url)
     for h in n.hijos
         _imagenes_pedir_en(im, h, base)
     end
+    # (y lo de su sombra; tarea 81a)
+    if n.sombra != nil
+        for h in n.sombra.hijos
+            _imagenes_pedir_en(im, h, base)
+        end
+    end
 end
 
 # Avanza las descargas y las decodificaciones sin esperar; cuántas imágenes llegaron ahora (su tamaño ya
@@ -602,6 +608,20 @@ func _imagen_llegada(im: Imagenes, doc: Nodo, p: Pedida, img: Int) -> Bool
     return true
 end
 
+# ¿El tamaño al que se ve n en la maqueta es el suyo? No si es un <img> sin width y height (ni ancho y alto en su CSS)
+# cuya imagen aún no ha llegado: está en su caja de espera (16x16, o lo que deje su max-width), y la imagen se
+# reducía a eso al llegar y ya no crecía (la foto de un post de Ko-fi, 780x942, se quedaba en 16x19; lo vio
+# freememlang-46, tarea 81a)
+func imagenes_vista_vale(n: Nodo) -> Bool
+    if n == nil or n.tipo != DOM_ELEMENTO or n.nombre != "img"
+        return true
+    end
+    if _imagen_estilo_fija(n)
+        return true
+    end
+    return dom_atributo(n, "width") != "" and dom_atributo(n, "height") != ""
+end
+
 # El tamaño al que se ve una imagen en la página (el mayor, si sale varias veces)
 func imagenes_vista(im: Imagenes, src: String, ancho: Int, alto: Int)
     if im.vistas == nil
@@ -727,6 +747,12 @@ func _imagenes_tamano_de(im: Imagenes, n: Nodo, src: String, img: Int)
     for h in n.hijos
         _imagenes_tamano_de(im, h, src, img)
     end
+    # (y lo de su sombra; tarea 81a)
+    if n.sombra != nil
+        for h in n.sombra.hijos
+            _imagenes_tamano_de(im, h, src, img)
+        end
+    end
 end
 
 func imagenes_cargar(im: Imagenes, doc: Nodo, base: String)
@@ -758,6 +784,12 @@ func _imagenes_recorrer(im: Imagenes, n: Nodo, base: Url)
     end
     for h in n.hijos
         _imagenes_recorrer(im, h, base)
+    end
+    # (y lo de su sombra; tarea 81a)
+    if n.sombra != nil
+        for h in n.sombra.hijos
+            _imagenes_recorrer(im, h, base)
+        end
     end
 end
 

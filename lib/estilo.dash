@@ -209,6 +209,16 @@ struct Hojas
     # entre una vuelta y otra (tarea 76: un elemento que solo hereda algo nuevo no busca sus reglas otra vez)
     gan_hechas: {String: {String: Candidata}} = nil
     ind_num: Int = 0
+    # Shadow DOM (tarea 81a): las reglas con :host en su última parte (las prueba el anfitrión, con las de fuera)
+    host_entradas: [Entrada] = nil
+    # y las de ::slotted(sel): lo de dentro del paréntesis, para los hijos del anfitrión que van en un <slot>
+    slotted_entradas: [Entrada] = nil
+    base: String = ""                  # la dirección de la página (las <link> de las sombras son relativas a ella)
+    # (las del documento) las hojas de cada raíz de sombra: Nodo.sombra_i es su número + 1; con la firma de sus
+    # <style> y <link> cuando se hicieron (si cambia, se hacen otra vez)
+    sombras: [Hojas] = nil
+    sombras_raiz: [Nodo] = nil
+    sombras_firma: [String] = nil
 end
 
 var _estilo_ind_num: Int = 0
@@ -299,6 +309,7 @@ func _estilo_hojas(doc: Nodo, base: String, traidas: {String: String}, antes: Ho
     end
     var usadas: {String: String} = {}
     h.traidas_usadas = usadas
+    h.base = base
     css_capas_reiniciar()
     _estilo_recoger(h, doc, url_parse(base))
     h.previas = nil
@@ -616,7 +627,7 @@ end
 func _cumple_pseudo(n: Nodo, p: String) -> Bool
     # (las de la posición entre hermanos, solo con un elemento por padre: la raíz no es :first-child; Acid3, tarea 41c)
     if str_ends(p, "-child") or str_ends(p, "-of-type") or str_starts(p, "nth-")
-        if n.padre == nil or n.padre.tipo != DOM_ELEMENTO
+        if n.padre == nil or (n.padre.tipo != DOM_ELEMENTO and not dom_es_sombra(n.padre))
             return false
         end
     end
@@ -833,6 +844,10 @@ func css_pseudo_conocida(p: String) -> Bool
         # (con el ratón encima: Nodo.raton, que pone lib/documento.dash)
         return true
     end
+    if p == "host" or str_starts(p, "host(") or str_starts(p, "host-context(")
+        # (el anfitrión de una sombra, con las hojas de ella; fuera, nada: Shadow DOM, tarea 81a)
+        return true
+    end
     if p == "first-child" or p == "last-child" or p == "only-child" or p == "link" or p == "any-link" or p == "root" or p == "empty"
         return true
     end
@@ -985,6 +1000,10 @@ const PSEUDO_ROOT = 5
 const PSEUDO_NOT = 6
 const PSEUDO_IS = 7
 const PSEUDO_ONLY_CHILD = 8
+const PSEUDO_HOST = 9          # :host, :host(sel), :host-context(sel) (tarea 81a)
+
+# El anfitrión de la sombra cuyas hojas se están aplicando (lo único que cumple :host); nil fuera de una sombra
+var _sombra_anfitrion: Nodo = nil
 
 func _pseudo_preparar(lista: [String]) -> [PseudoPrep]
     var r: [PseudoPrep] = []
@@ -1002,6 +1021,12 @@ func _pseudo_preparar(lista: [String]) -> [PseudoPrep]
             pp.cod = PSEUDO_LINK
         elif p == "root"
             pp.cod = PSEUDO_ROOT
+        elif p == "host" or str_starts(p, "host(") or str_starts(p, "host-context(")
+            pp.cod = PSEUDO_HOST
+            q = str_find(p, "(")
+            if q > 0
+                pp.sels = _selectores_de(p[q + 1:p.length - 1])
+            end
         elif str_starts(p, "not(")
             pp.cod = PSEUDO_NOT
             pp.sels = _selectores_de(p[4:p.length - 1])
@@ -1033,12 +1058,36 @@ func _cumple_pseudo_prep(n: Nodo, pp: PseudoPrep) -> Bool
         return false
     elif c == PSEUDO_HOVER
         return n.raton
+    elif c == PSEUDO_HOST
+        if n != _sombra_anfitrion or n == nil
+            return false
+        end
+        if pp.sels == nil
+            return true
+        end
+        contexto = str_starts(pp.texto, "host-context(")
+        a = n
+        while a != nil and a.tipo == DOM_ELEMENTO
+            for sel in pp.sels
+                if estilo_cumple(a, sel)
+                    return true
+                end
+            end
+            if not contexto
+                return false
+            end
+            a = a.padre
+            if a != nil and a.tipo == DOM_FRAGMENTO
+                a = a.padre
+            end
+        end
+        return false
     elif c == PSEUDO_LINK
         return n.nombre == "a" and dom_tiene_atributo(n, "href")
     elif c == PSEUDO_ROOT
         return n.padre != nil and n.padre.tipo == DOM_DOCUMENTO
     elif c == PSEUDO_FIRST_CHILD or c == PSEUDO_LAST_CHILD or c == PSEUDO_ONLY_CHILD
-        if n.padre == nil or n.padre.tipo != DOM_ELEMENTO
+        if n.padre == nil or (n.padre.tipo != DOM_ELEMENTO and not dom_es_sombra(n.padre))
             return false
         end
         if c == PSEUDO_FIRST_CHILD
@@ -1062,10 +1111,17 @@ func _cumple_desde(n: Nodo, sel: Selector, i: Int) -> Bool
     end
     if parte.combinador == CSS_HIJO
         p = n.padre
+        if p != nil and p.tipo == DOM_FRAGMENTO
+            # (de una sombra solo se sale a su anfitrión, y solo con :host; Shadow DOM, tarea 81a)
+            return p.padre != nil and _simple_host(sel.partes[i - 1].simple) and _cumple_desde(p.padre, sel, i - 1)
+        end
         return p != nil and _cumple_desde(p, sel, i - 1)
     elif parte.combinador == CSS_DESCENDIENTE
         p = n.padre
         while p != nil
+            if p.tipo == DOM_FRAGMENTO
+                return p.padre != nil and _simple_host(sel.partes[i - 1].simple) and _cumple_desde(p.padre, sel, i - 1)
+            end
             if _cumple_desde(p, sel, i - 1)
                 return true
             end
@@ -1084,6 +1140,16 @@ func _cumple_desde(n: Nodo, sel: Selector, i: Int) -> Bool
             a = _anterior_elemento(a)
         end
         return false
+    end
+    return false
+end
+
+# ¿Lleva :host (o :host(), :host-context())?
+func _simple_host(s: SelSimple) -> Bool
+    for p in s.pseudo
+        if str_starts(p, "host")
+            return true
+        end
     end
     return false
 end
@@ -1888,6 +1954,8 @@ func _estilo_indexar(h: Hojas)
     var indice: {String: [Entrada]} = {}
     var universales: [Entrada] = []
     var indice_pe: {String: [Entrada]} = {}
+    var del_host: [Entrada] = nil
+    var del_slot: [Entrada] = nil
     # (cada regla, con un número fijo de su hoja: la base de la hoja y su sitio en ella, cuente o no con este ancho;
     # así las de una hoja salen igual aunque el JavaScript meta otras hojas delante: estilo_seguir_indice)
     for k in (0..h.lista.length - 1)
@@ -1910,6 +1978,22 @@ func _estilo_indexar(h: Hojas)
                 numero = numero + 1
                 _estilo_usos(h, sel)
                 pe = _pseudo_elemento_de(sel)
+                ult_pe = sel.partes[sel.partes.length - 1].simple.pseudo_elemento
+                if str_starts(ult_pe, "slotted(") and ult_pe.length > 9
+                    # (::slotted(sel), en las hojas de una sombra: solo lo de dentro, que prueban los hijos del anfitrión
+                    # que van en un <slot>; lo de antes, como ":host ::slotted(p)", no se mira)
+                    dentro = css_selector(str_trim(ult_pe[8:ult_pe.length - 1]))
+                    if dentro != nil and dentro.partes.length == 1 and estilo_puede_cumplirse(dentro)
+                        es = Entrada(dentro, regla, h.autor[k])
+                        es.num = numero
+                        if del_slot == nil
+                            var ds: [Entrada] = []
+                            del_slot = ds
+                        end
+                        del_slot.push(es)
+                    end
+                    continue
+                end
                 if pe != ""
                     e = Entrada(sel, regla, h.autor[k])
                     _entrada_antes(e, sel)
@@ -1927,6 +2011,13 @@ func _estilo_indexar(h: Hojas)
                     e.num = numero
                     ultima = sel.partes[sel.partes.length - 1].simple
                     clave = _clave(ultima)
+                    if ultima.pseudo.length > 0 and _simple_host(ultima)
+                        if del_host == nil
+                            var dh: [Entrada] = []
+                            del_host = dh
+                        end
+                        del_host.push(e)
+                    end
                     # (:root solo lo cumple la raíz: las hojas de GitHub traen ~100 y se probaban en cada elemento)
                     if clave == "" and _pseudo_root(ultima)
                         clave = ":root"
@@ -1950,6 +2041,8 @@ func _estilo_indexar(h: Hojas)
     h.indice = indice
     h.universales = universales
     h.indice_pe = indice_pe
+    h.host_entradas = del_host
+    h.slotted_entradas = del_slot
     var pc: {String: Int} = {}
     h.pe_todos = false
     for k in indice_pe.keys()
@@ -2756,13 +2849,160 @@ func estilo_aplicar(doc: Nodo, hojas: Hojas)
     var sin_sel: [Selector] = nil
     hojas.vars_nuevas_sel = sin_sel
     hojas.vars_nuevas_todo = false
+    if dom_hay_sombras
+        _sombras_preparar(doc, hojas)
+    end
     _antepasados_limpiar()
     _vars_usadas = hojas.vars_usadas
     _ganadoras_hechas = hojas.gan_hechas
     raiz = _estilo_raiz()
     var sin_vars: {String: String} = {}
+    var nadie: Nodo = nil
+    _sombra_anfitrion = nadie
+    _hojas_doc = hojas
     for h in doc.hijos
         _estilo_nodo(h, hojas, raiz, sin_vars)
+    end
+end
+
+# === Shadow DOM (tarea 81a) ===
+# Cada raíz de sombra tiene sus hojas (la del navegador y sus <style> y <link>): las del documento no entran en ella
+# ni las suyas salen, salvo :host, que prueba el anfitrión. Lo de dentro hereda del anfitrión.
+
+# (las hojas del documento que se está haciendo: las de sus sombras van en ellas)
+var _hojas_doc: Hojas = nil
+
+# Las hojas de cada sombra de doc, hechas otra vez si cambiaron sus <style> o <link> (o las del documento son otras);
+# las --x que usan se guardan también en los de fuera, que las heredan
+func _sombras_preparar(doc: Nodo, hojas: Hojas)
+    if hojas.sombras == nil
+        var l: [Hojas] = []
+        hojas.sombras = l
+        var r: [Nodo] = []
+        hojas.sombras_raiz = r
+        var f: [String] = []
+        hojas.sombras_firma = f
+    end
+    _sombras_buscar(doc, hojas)
+end
+
+func _sombras_buscar(n: Nodo, hojas: Hojas)
+    if n.sombra != nil
+        sh = _sombra_hojas(n.sombra, hojas)
+        if sh != nil and sh.vars_usadas != nil and hojas.vars_usadas != nil
+            for k in sh.vars_usadas.keys()
+                hojas.vars_usadas[k] = 1
+            end
+        end
+        for h in n.sombra.hijos
+            _sombras_buscar(h, hojas)
+        end
+    end
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            _sombras_buscar(h, hojas)
+        end
+    end
+end
+
+# Las hojas de la raíz de sombra r (en las del documento hojas), hechas si hace falta
+func _sombra_hojas(r: Nodo, hojas: Hojas) -> Hojas
+    var nada: Hojas = nil
+    if hojas == nil or hojas.sombras == nil
+        return nada
+    end
+    firma = _estilo_firma(r, "")
+    i = r.sombra_i - 1
+    if i >= 0 and i < hojas.sombras.length and hojas.sombras_raiz[i] == r
+        if hojas.sombras_firma[i] == firma and hojas.sombras[i].indice != nil and hojas.sombras[i].indice_ancho == css_vista_ancho()
+            return hojas.sombras[i]
+        end
+        sh = _estilo_hojas(r, hojas.base, _sombra_traidas(hojas), hojas.sombras[i])
+        _estilo_indexar(sh)
+        hojas.sombras[i] = sh
+        hojas.sombras_firma[i] = firma
+        return sh
+    end
+    sh = _estilo_hojas(r, hojas.base, _sombra_traidas(hojas), nada)
+    _estilo_indexar(sh)
+    hojas.sombras.push(sh)
+    hojas.sombras_raiz.push(r)
+    hojas.sombras_firma.push(firma)
+    r.sombra_i = hojas.sombras.length
+    return sh
+end
+
+func _sombra_traidas(hojas: Hojas) -> {String: String}
+    if hojas.traidas == nil
+        var t: {String: String} = {}
+        hojas.traidas = t
+    end
+    return hojas.traidas
+end
+
+# Lo de la sombra de n con sus hojas sh (tras n y sus hijos de fuera)
+func _estilo_sombra(n: Nodo, sh: Hojas)
+    if sh == nil
+        return
+    end
+    # (lo que hereda lo de dentro: el estilo del anfitrión, también en el fragmento, que el estilo por partes mira)
+    n.sombra.estilo = n.estilo
+    n.sombra.vars = n.vars
+    antes = _sombra_anfitrion
+    antes_gan = _ganadoras_hechas
+    _sombra_anfitrion = n
+    _ganadoras_hechas = sh.gan_hechas
+    for h in n.sombra.hijos
+        _estilo_nodo(h, sh, n.estilo, n.vars)
+    end
+    _sombra_anfitrion = antes
+    _ganadoras_hechas = antes_gan
+end
+
+# Por partes (estilo_aplicar_partes): el anfitrión a con todo lo suyo y su sombra, con las hojas de donde está (las
+# del documento, o las de la sombra que lo tiene dentro); false si no se puede (entonces, el estilo entero)
+func _estilo_anfitrion_partes(a: Nodo) -> Bool
+    if a.padre == nil or a.nombre == "html"
+        return false
+    end
+    # ya hecho en esta vuelta (él o uno de fuera)
+    p = a
+    while p != nil
+        if p.ph_pase == _partes_pase
+            return true
+        end
+        p = p.padre
+    end
+    if a.padre.estilo == nil
+        return false
+    end
+    fuera = dom_anfitrion(a)
+    hojas = _hojas_doc
+    if fuera != nil
+        hojas = _sombra_hojas(fuera.sombra, _hojas_doc)
+    end
+    if hojas == nil
+        return false
+    end
+    a.ph_pase = _partes_pase
+    _partes_hechas.push(a)
+    _partes_cuantas = _partes_cuantas + 1
+    antes_anf = _sombra_anfitrion
+    antes_gan = _ganadoras_hechas
+    _sombra_anfitrion = fuera
+    _ganadoras_hechas = hojas.gan_hechas
+    _estilo_cadena(a.padre, 1)
+    _estilo_nodo(a, hojas, a.padre.estilo, _estilo_vars_de(a.padre))
+    _estilo_cadena(a.padre, -1)
+    _sombra_anfitrion = antes_anf
+    _ganadoras_hechas = antes_gan
+    return true
+end
+
+# Lo que hereda cambió en el anfitrión n: su sombra otra vez (lo de dentro hereda de él)
+func _estilo_sombra_hereda(n: Nodo)
+    if dom_hay_sombras and n.sombra != nil and _hojas_doc != nil
+        _estilo_sombra(n, _sombra_hojas(n.sombra, _hojas_doc))
     end
 end
 
@@ -2794,6 +3034,9 @@ func estilo_aplicar_partes(doc: Nodo, hojas: Hojas, toques: [Toque]) -> Bool
     _antepasados_limpiar()
     _vars_usadas = hojas.vars_usadas
     _ganadoras_hechas = hojas.gan_hechas
+    _hojas_doc = hojas
+    var nadie_anf: Nodo = nil
+    _sombra_anfitrion = nadie_anf
     var hechos: [Nodo] = []
     _partes_hechas = hechos
     _partes_pase = _partes_pase + 1
@@ -2840,6 +3083,23 @@ func estilo_aplicar_partes(doc: Nodo, hojas: Hojas, toques: [Toque]) -> Bool
         end
         if arriba != doc
             continue
+        end
+        # (Shadow DOM: un cambio dentro de una sombra, o en un anfitrión, rehace el anfitrión con todo lo suyo y su
+        # sombra; las reglas de las hojas de la sombra no están en las del documento, que guían lo demás)
+        if dom_hay_sombras
+            anf = n
+            if n.sombra == nil
+                anf = dom_anfitrion(n)
+            end
+            if anf != nil
+                if not _estilo_anfitrion_partes(anf)
+                    if traza_activa
+                        traza("estilo entero: un cambio en una sombra que no se sabe rehacer por partes")
+                    end
+                    return false
+                end
+                continue
+            end
         end
         # un style (o lo que entra) que nombra una --x que las hojas no: sus antepasados no la guardaron, entero
         nueva = false
@@ -3519,6 +3779,7 @@ func _estilo_subarbol_hereda(n: Nodo, hojas: Hojas, claves: {String: Int}) -> Bo
         for h in n.hijos
             _estilo_hereda_nodo(h, hojas, n.estilo, _estilo_vars_de(n), claves, d)
         end
+        _estilo_sombra_hereda(n)
         _antepasados_cambiar(n, -1)
     end
     _estilo_cadena(n.padre, -1)
@@ -3566,6 +3827,7 @@ func _estilo_hereda_nodo(n: Nodo, hojas: Hojas, padre: {String: String}, padre_v
     for h in n.hijos
         _estilo_hereda_nodo(h, hojas, n.estilo, n.vars, abajo, dn)
     end
+    _estilo_sombra_hereda(n)
     _antepasados_cambiar(n, -1)
 end
 
@@ -3831,10 +4093,18 @@ func _estilo_nodo(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: {S
         return
     end
     ceder()
+    # (un anfitrión: las hojas de su sombra al día antes, que su :host y los ::slotted() de sus hijos salen de ellas)
+    var sh: Hojas = nil
+    if n.sombra != nil and _hojas_doc != nil
+        sh = _sombra_hojas(n.sombra, _hojas_doc)
+    end
     _estilo_propio(n, hojas, padre, padre_vars)
     _antepasados_cambiar(n, 1)
     for h in n.hijos
         _estilo_nodo(h, hojas, n.estilo, n.vars)
+    end
+    if sh != nil
+        _estilo_sombra(n, sh)
     end
     _antepasados_cambiar(n, -1)
 end
@@ -3874,6 +4144,23 @@ func _estilo_propio(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: 
     for c in dom_clases(n)
         if hojas.indice.has("." + c)
             _cumplidas(n, hojas.indice["." + c], cumplidas)
+        end
+    end
+    # (un anfitrión: las reglas :host de las hojas de su sombra; tarea 81a)
+    if n.sombra != nil and _hojas_doc != nil and n.sombra.sombra_i > 0 and _hojas_doc.sombras != nil and n.sombra.sombra_i <= _hojas_doc.sombras.length
+        sh = _hojas_doc.sombras[n.sombra.sombra_i - 1]
+        if sh.host_entradas != nil
+            antes_anf = _sombra_anfitrion
+            _sombra_anfitrion = n
+            _cumplidas(n, sh.host_entradas, cumplidas)
+            _sombra_anfitrion = antes_anf
+        end
+    end
+    # (un hijo de un anfitrión que va en un <slot>: las reglas ::slotted() de las hojas de su sombra)
+    if dom_hay_sombras and n.padre != nil and n.padre.sombra != nil and _hojas_doc != nil and n.padre.sombra.sombra_i > 0 and _hojas_doc.sombras != nil and n.padre.sombra.sombra_i <= _hojas_doc.sombras.length
+        shs = _hojas_doc.sombras[n.padre.sombra.sombra_i - 1]
+        if shs.slotted_entradas != nil and dom_asignado(n)
+            _cumplidas(n, shs.slotted_entradas, cumplidas)
         end
     end
     var ganadoras: {String: Candidata} = nil

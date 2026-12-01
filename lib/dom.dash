@@ -120,6 +120,11 @@ struct Nodo
     # (un documento) las <img> con src que el JavaScript creó y no metió en él (new Image()): se cargan igual y
     # reciben load o error, como en los navegadores (html5test esperaba los de webp, avif... sin fin; tarea 76b)
     sueltas: [Nodo] = nil
+    # Shadow DOM (tarea 81a): el de un elemento con attachShadow(), su raíz de sombra (un fragmento cuyo padre es él,
+    # sin estar entre sus hijos: así los cambios de dentro llegan al documento y los enlaces encuentran su <a>). Al
+    # pintar, lo de la sombra va en lugar de sus hijos, y cada <slot> con los hijos que le tocan (dom_vistos)
+    sombra: Nodo = nil
+    sombra_i: Int = 0        # (la raíz: su número en las hojas de las sombras de lib/estilo.dash; 0 sin hojas aún)
     caja_bloque: Int = 0     # = caja_pase si la puso la maqueta de su bloque (si no, la unión de sus dibujos)
     caja_x: Int = 0
     caja_y: Int = 0
@@ -170,6 +175,108 @@ end
 
 # ¿Algún texto de algún documento tiene unicode? (si no, el JavaScript no mira nada más)
 var dom_hay_unicode: Bool = false
+
+# Hay alguna raíz de sombra (attachShadow; tarea 81a): sin ninguna, dom_vistos son los hijos sin más
+var dom_hay_sombras: Bool = false
+
+# ¿n es una raíz de sombra? (un fragmento con padre: el elemento de su attachShadow)
+func dom_es_sombra(n: Nodo) -> Bool
+    return n.tipo == DOM_FRAGMENTO and n.padre != nil
+end
+
+# Lo que se pinta dentro de n (el árbol "aplanado" de Shadow DOM): sus hijos; si tiene sombra, los de la sombra; y
+# en lugar de cada <slot> de una sombra, los hijos del anfitrión que le tocan (los de slot="su name"; los demás, al
+# <slot> sin name), o lo de dentro del <slot> si no le toca ninguno
+func dom_vistos(n: Nodo) -> [Nodo]
+    if not dom_hay_sombras
+        return n.hijos
+    end
+    l = n.hijos
+    if n.sombra != nil
+        l = n.sombra.hijos
+    end
+    hay = false
+    for h in l
+        if h.tipo == DOM_ELEMENTO and h.nombre == "slot"
+            hay = true
+            break
+        end
+    end
+    if not hay
+        return l
+    end
+    var r: [Nodo] = []
+    for h in l
+        if h.tipo == DOM_ELEMENTO and h.nombre == "slot"
+            _dom_slot(h, r)
+        else
+            r.push(h)
+        end
+    end
+    return r
+end
+
+# El anfitrión de la sombra en que está n (nil si no está en una)
+func dom_anfitrion(n: Nodo) -> Nodo
+    p = n.padre
+    while p != nil
+        if p.tipo == DOM_FRAGMENTO
+            return p.padre
+        end
+        p = p.padre
+    end
+    var nada: Nodo = nil
+    return nada
+end
+
+func _dom_slot(s: Nodo, r: [Nodo])
+    a = dom_anfitrion(s)
+    if a == nil or a.sombra == nil
+        for h in s.hijos
+            r.push(h)
+        end
+        return
+    end
+    nombre = dom_atributo(s, "name")
+    # (solo el primer <slot> con ese nombre de la sombra recibe; los de después, lo suyo)
+    if _dom_primer_slot(a.sombra, nombre) != s
+        for h in s.hijos
+            r.push(h)
+        end
+        return
+    end
+    antes = r.length
+    for h in a.hijos
+        if h.tipo == DOM_ELEMENTO
+            if dom_atributo(h, "slot") == nombre
+                r.push(h)
+            end
+        elif h.tipo == DOM_TEXTO and nombre == ""
+            r.push(h)
+        end
+    end
+    if r.length == antes
+        for h in s.hijos
+            r.push(h)
+        end
+    end
+end
+
+func _dom_primer_slot(n: Nodo, nombre: String) -> Nodo
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            if h.nombre == "slot" and dom_atributo(h, "name") == nombre
+                return h
+            end
+            x = _dom_primer_slot(h, nombre)
+            if x != nil
+                return x
+            end
+        end
+    end
+    var nada: Nodo = nil
+    return nada
+end
 
 # (el value es del campo, no del atributo, en los input donde se escribe: el modo "value" de HTML; en los demás,
 # hidden, botones, checkbox y radio, value es el atributo)

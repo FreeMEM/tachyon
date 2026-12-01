@@ -294,7 +294,25 @@ end
 end
 
 @export func jsdom_padre(n: Nodo) -> Nodo
+    # (una raíz de sombra no tiene padre para el JavaScript; el suyo es su anfitrión, para pintar: dom_es_sombra)
+    if n.tipo == DOM_FRAGMENTO
+        var nada: Nodo = nil
+        return nada
+    end
     return n.padre
+end
+
+# attachShadow() (tarea 81a): r, el fragmento que hace de raíz de sombra, queda colgado de anfitrion (dom_vistos lo
+# pinta en lugar de sus hijos); el cambio se apunta para que se rehaga su estilo y su maqueta
+@export func jsdom_sombra(anfitrion: Nodo, r: Nodo)
+    if anfitrion == nil or r == nil or r.tipo != DOM_FRAGMENTO or anfitrion.tipo != DOM_ELEMENTO
+        return
+    end
+    dom_hay_sombras = true
+    anfitrion.sombra = r
+    r.padre = anfitrion
+    dom_tocar(anfitrion)
+    dom_apuntar(anfitrion, TOQUE_CONTENIDO, "#sombra", "", "")
 end
 
 # Los hijos (solo los elementos, o todos)
@@ -400,7 +418,7 @@ end
 @export func jsdom_hermano(n: Nodo, despues: Bool, solo_elementos: Bool) -> Nodo
     var nada: Nodo = nil
     p = n.padre
-    if p == nil
+    if p == nil or n.tipo == DOM_FRAGMENTO
         return nada
     end
     k = p.hijos.length
@@ -502,6 +520,10 @@ end
     while p != nil
         if p == a
             return true
+        end
+        # (no se sale de una sombra: lo de dentro no está dentro de su anfitrión para contains())
+        if p.tipo == DOM_FRAGMENTO
+            return false
         end
         p = p.padre
     end

@@ -199,6 +199,30 @@ func _hex_entero(t: String) -> Int
     return r
 end
 
+# Lo que se pinta dentro de n: sus hijos, o con Shadow DOM lo de su sombra y sus <slot> (dom_vistos; tarea 81a)
+func _vistos(n: Nodo) -> [Nodo]
+    if dom_hay_sombras
+        return dom_vistos(n)
+    end
+    return n.hijos
+end
+
+# ¿b está en una sombra, o dentro de un anfitrión (lo que va en un <slot>)? Su sitio al pintar no es el de su padre:
+# no se rehace solo (_maqueta_rehacer)
+func _en_sombra(b: Nodo) -> Bool
+    if not dom_hay_sombras
+        return false
+    end
+    a = b
+    while a != nil
+        if a.tipo == DOM_FRAGMENTO or (a != b and a.sombra != nil)
+            return true
+        end
+        a = a.padre
+    end
+    return false
+end
+
 # Los hijos de n con su ::before delante y su ::after detrás (lib/estilo.dash)
 func _hijos(n: Nodo) -> [Nodo]
     # (un <details> cerrado solo enseña su primer <summary>; lo demás, también el texto suelto, no: HTML lo esconde en
@@ -213,14 +237,19 @@ func _hijos(n: Nodo) -> [Nodo]
         end
         return solo
     end
+    # (con Shadow DOM, lo de su sombra y lo que va en sus <slot>: dom_vistos; tarea 81a)
+    hijos = n.hijos
+    if dom_hay_sombras
+        hijos = dom_vistos(n)
+    end
     if n.pseudo_antes == nil and n.pseudo_despues == nil
-        return n.hijos
+        return hijos
     end
     var r: [Nodo] = []
     if n.pseudo_antes != nil
         r.push(n.pseudo_antes)
     end
-    for h in n.hijos
+    for h in hijos
         r.push(h)
     end
     if n.pseudo_despues != nil
@@ -689,7 +718,7 @@ func _alto_abs(n: Nodo, dentro: Bool, tope: Int) -> Int
             t = n.caja_y + n.caja_h
         end
     end
-    for h in n.hijos
+    for h in _vistos(n)
         b = _alto_abs(h, dentro, t)
         if b > abajo
             abajo = b
@@ -708,7 +737,7 @@ func _numerar(n: Nodo)
         _orden_arbol = _orden_arbol + 1
         n.pseudo_antes.orden = _orden_arbol
     end
-    for h in n.hijos
+    for h in _vistos(n)
         if h.tipo == DOM_ELEMENTO
             _numerar(h)
         end
@@ -2394,7 +2423,7 @@ func _caja_en_linea(n: Nodo) -> Bool
         if (n.estilo.has("width") and n.estilo["width"] != "auto") or (n.estilo.has("height") and n.estilo["height"] != "auto")
             return true
         end
-        for h in n.hijos
+        for h in _vistos(n)
             if _es_bloque(h) and not _oculto(h)
                 return true
             end
@@ -8091,7 +8120,7 @@ func _limite_olvidar(n: Nodo)
     n.cl_pase = 0
     n.caja_pase = 0
     n.caja_bloque = 0
-    for h in n.hijos
+    for h in _vistos(n)
         if h.tipo == DOM_ELEMENTO
             _limite_olvidar(h)
         end
@@ -8114,7 +8143,7 @@ func _maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
     maqueta_bloques = 0
     maqueta_corrido_dy = 0
     l = _limite_en(p, b)
-    if l == nil or l.ref == nil
+    if l == nil or l.ref == nil or _en_sombra(b)
         return nada
     end
     # (su caja de antes, para lo de después si cambia de alto: _limite_olvidar la invalida)
@@ -8639,7 +8668,7 @@ func _correr_cajas(doc: Nodo, b: Nodo, n: Nodo, dy: Int)
     if n.caja_pase == doc.caja_pase and not n.caja_fija
         n.caja_y = n.caja_y + dy
     end
-    for h in n.hijos
+    for h in _vistos(n)
         _correr_cajas(doc, b, h, dy)
     end
     if n.pseudo_antes != nil

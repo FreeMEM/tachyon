@@ -719,7 +719,12 @@ tarea, con el estilo de Dash.
       .md) se abre encima de la página que se ve. Pide al menos una opción para abrirla en una pestaña nueva, o que
       sea lo de serie para las de fuera y las escritas a mano. (c) "Abrir en pestaña nueva" en el menú del botón
       derecho sobre un enlace (ya tiene "Guardar enlace", ID_GUARDAR_ENLACE).
-      (2026-12-01) Hechas (b) y (c); ver la bitácora. Lo de las escritas a mano en la barra, no: los navegadores las
+      (2026-12-01) Hecha (a): Ko-fi mete el texto del post en una raíz de sombra (attachShadow) y Tachyon no pintaba
+      el Shadow DOM; ahora sí (sombra en lugar de los hijos, <slot>, hojas propias con :host, eventos compuestos que
+      salen por el anfitrión). La foto del post se quedaba en 16x19: la vista del <img> sin tamaño se apuntaba antes
+      de llegar (lo vio freememlang-46). Queda del Shadow DOM: ::slotted(), el modo lectura no mira dentro de las
+      sombras, y un cambio dentro de una sombra rehace el estilo entero (el estilo por partes no sabe de sus hojas).
+      Hechas (b) y (c); ver la bitácora. Lo de las escritas a mano en la barra, no: los navegadores las
       abren en la pestaña que se ve (Amiga-T para una nueva).
 - [ ] 80. **Pintar las webs más rápido (usuario, 2026-11-29: "ahora vamos a trabajar en optimizar y acelerar el
       renderizado de las webs").** Va por delante de html5test (que queda en 376/588, meta 588). Medir siempre lo
@@ -797,6 +802,11 @@ tarea, con el estilo de Dash.
       dos tandas alternas): primer maquetado 2,34 y 2,49 -> 2,23 y 2,15 s; las siete maquetas, 14,0 y 14,6 -> 14,1 y
       13,2 s; entera 20,9 y 21,9 -> 21,5 y 21,0 (dentro del ruido); capturas a los 85 s idénticas píxel a píxel.
       Lo que queda de la maqueta: flex y los anchos de flotantes se maquetan varias veces.
+      (2026-12-01, dato de freememlang-46, con Dash main y tests/bench/fases.dash en la RTG) Perfil del estilo y la
+      maqueta de Wikipedia: _val, 242 262 llamadas y 4,9 % propio, y de esas búsquedas sale la mayor parte de
+      dl_dict_slot (11 %); _calcular_lento 5,6 % propio (1671 llamadas); _palabras_texto 3,7 %; _estilo_propio 33,5 %
+      en total. En el runtime ya probó a acelerar la búsqueda del diccionario sin efecto (las claves salen del CSS).
+      Lo que más daría: menos llamadas a _val, guardando por elemento el valor ya resuelto.
 - [ ] 79. **Inspeccionar dentro de la ventana, como en Chrome (usuario, 2026-11-28: "mejorar el modo desarrollador,
       que haga como en Chrome, que se divide la pantalla con su scroll y sus pestañas").** Hoy (tarea 65) Inspect abre
       tachyon:inspeccionar en otra ventana, con todas las secciones en una sola página. Ahora: la ventana se parte; la
@@ -8563,3 +8573,33 @@ Formato:
   va en la misma pestaña. Sin prueba automática (no hay de ARexx ni de menús).
 - Queda, del DefBrowser.db: Tachyon no tiene SHOW ni TOFRONT en su puerto, así que la ventana no sale delante al
   llegar una dirección.
+
+### 2026-12-01 — Tarea 81a: Shadow DOM (Ko-fi no cargaba entera; lo contó Ferrán García)
+- https://ko-fi.com/post/Sculptor-for-Amiga-W8B12BF4YC: se veía el principio y el final del post, sin lo de en medio.
+  Ko-fi mete el texto con attachShadow() y shadowRoot.innerHTML, y Tachyon guardaba la raíz de sombra como un
+  fragmento suelto que no se pintaba. El usuario: "Hazlo entero".
+- lib/dom.dash: Nodo.sombra (la raíz, un fragmento cuyo padre es el anfitrión sin estar en sus hijos: los cambios de
+  dentro llegan al documento y los enlaces encuentran su <a>), dom_vistos (lo de la sombra en lugar de los hijos, y en
+  cada <slot> los hijos del anfitrión que le tocan, o lo suyo), dom_anfitrion, dom_hay_sombras (sin sombras, nada
+  cambia). lib/jsdom.dash y src_c/tachyon.c: __dashweb_sombra desde attachShadow; para el JavaScript la raíz sigue sin
+  padre, y contains() no sale de una sombra. El preludio: getElementById en la raíz, y los eventos compuestos (ratón,
+  teclado) salen por el anfitrión, con target el anfitrión para los de fuera.
+- lib/estilo.dash: cada raíz de sombra con sus hojas (la del navegador y sus <style> y <link>), en las del documento
+  (Hojas.sombras); las de fuera no entran ni las suyas salen (un selector no sale de la sombra salvo a :host). :host,
+  :host(sel) y :host-context(sel) para el anfitrión. Lo de dentro hereda del anfitrión; las --x que usan las hojas de
+  dentro se guardan también fuera. Un cambio dentro de una sombra pide el estilo entero.
+- lib/maqueta.dash: _hijos con dom_vistos; _numerar, _alto_abs, _limite_olvidar, _correr_cajas igual; lo de dentro de
+  una sombra o de un anfitrión no se rehace solo (_maqueta_rehacer). lib/imagenes.dash y lib/documento.dash: las
+  imágenes de dentro se piden, se avisan y se miden.
+- La foto del post se quedaba en 16x19 (lo vio freememlang-46; pasaba en cualquier web): un <img> sin width ni height
+  cuya imagen aún no había llegado apuntaba como vista su caja de espera, y la imagen se reducía a eso al llegar.
+  Ahora esa vista no se apunta (imagenes_vista_vale). Antes, freememlang-46 creyó que era el JPEG progresivo y
+  arregló en Dash (PR #235) la memoria de los progresivos en máquinas de 8 MB, que también fallaban.
+- tests/test_sombra.dash (nuevo): estilo, slots, :host, cajas, cambios por partes, JavaScript y eventos.
+- Tests: estilo 20/20, jsdom 55/55, documento 16/16, acid 3/3, flex 2/2, absolut 7/7, selector 2/2, svg 6/6, imagen
+  6/6, maqueta 41/41 (cuatro se pasaron de tiempo con el emulador ocupado; solos, pasan). La batería entera no.
+- Velocidad (copia de Wikipedia, RTG, dos rondas, contra dev sin el cambio): estilo 1,15 s igual; maqueta 1,21-1,23
+  frente a 1,22-1,23 s, la misma huella de dibujos.
+- Ko-fi en el emulador (RTG, 256 MB): el post entero, con su tabla y su foto; entera en 67 s.
+- Queda: ::slotted(); el modo lectura no mira dentro de las sombras; el estilo por partes con cambios dentro de una
+  sombra.

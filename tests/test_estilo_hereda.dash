@@ -1,12 +1,16 @@
 # Test: font-size: inherit (y unset) toma el del padre; antes daba 0 px (tarea 42e: en el aviso de Didomi de xataka.com,
 # con "#didomi-host a, #didomi-host p, #didomi-host span { font-size: inherit }", títulos y enlaces salían diminutos).
-# initial: medium (16 px).
+# initial: medium (16 px). all: unset en un <h1> (YouTube, el nombre de un canal) quita su 2em, su bloque, su margen y
+# su negrita (la heredada, normal); all: initial, 16 px. display: -webkit-box (vertical, como bloque; con
+# -webkit-line-clamp: 2, alto de dos líneas) y en horizontal, como flex (YouTube, los títulos de los vídeos).
 # memcheck
 # expect-out: t fs=18px lh=1.5
 # expect-out: s fs=18px lh=1.5
 # expect-out: p fs=15px lh=1.5
 # expect-out: a fs=15px lh=1.5
 # expect-out: unset: 15px | initial: 16px
+# expect-out: caja vieja: block 40px hidden | flex | inline-block
+# expect-out: all: 36px inline false normal | initial: 16px inline
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 import "../lib/documento.dash"
 
@@ -34,4 +38,17 @@ Main
     doc2 = dom_desde_html5("<!DOCTYPE html><html><body style='font-size:15px'><p><span id=u style='font-size:unset'>u</span><span id=i style='font-size:initial'>i</span></p></body></html>")
     estilo_aplicar(doc2, estilo_hojas(doc2, "http://x/"))
     Print "unset: " + busca(doc2, "u").estilo["font-size"] + " | initial: " + busca(doc2, "i").estilo["font-size"]
+    doc3 = dom_desde_html5("<!DOCTYPE html><html><head><style>.k { all: unset } .m { all: initial }</style></head><body><div style='font-size:36px'><h1 class=k id=k>x</h1><span class=m id=m>y</span></div></body></html>")
+    estilo_aplicar(doc3, estilo_hojas(doc3, "http://x/"))
+    k = busca(doc3, "k").estilo
+    m = busca(doc3, "m").estilo
+    fw = "-"
+    if k.has("font-weight")
+        fw = k["font-weight"]
+    end
+    doc4 = dom_desde_html5("<!DOCTYPE html><html><head><style>.t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 20px } .h { display: -webkit-box } .i { display: -webkit-inline-box; -webkit-box-orient: vertical }</style></head><body><a class=t id=t>x</a><div class=h id=h>y</div><span class=i id=i>z</span></body></html>")
+    estilo_aplicar(doc4, estilo_hojas(doc4, "http://x/"))
+    t = busca(doc4, "t").estilo
+    Print "caja vieja: " + t["display"] + " " + t["max-height"] + " " + t["overflow"] + " | " + busca(doc4, "h").estilo["display"] + " | " + busca(doc4, "i").estilo["display"]
+    Print "all: " + k["font-size"] + " " + k["display"] + " " + k.has("margin-top") + " " + fw + " | initial: " + m["font-size"] + " " + m["display"]
 end

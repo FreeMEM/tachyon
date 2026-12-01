@@ -779,6 +779,14 @@ tarea, con el estilo de Dash.
       (2,4 s el primer pintado, 1 ms por bloque; flex y los anchos de flotantes se maquetan varias veces); (80b) y
       (80d) siguen; (80f) el hash de las claves de diccionario que no son literales se calcula en cada búsqueda
       (D89, a pedir a Dash: guardarlo en el texto).
+      (80e, 2026-11-30) Hecha, en parte. El perfil de la maqueta de Wikipedia: los menús desplegables ocultos (absolutos)
+      se maquetaban enteros en cada medida de las cajas flex de fuera. Al medir (_midiendo) ya no se maquetan los
+      absolutos: no cuentan para el ancho ni el alto de nadie (80g) y de lo medido no queda nada suyo. Banco
+      (tests/bench/zz_maqueta.dash, fuera del repo: la maqueta sin JavaScript de la copia, tres veces): 1,70 -> 1,46 s,
+      bloques 2687 -> 2127, medidas 1041 -> 502, la misma huella de dibujos. En el navegador (RTG, MUI 3.8, 256 MB,
+      dos tandas alternas): primer maquetado 2,34 y 2,49 -> 2,23 y 2,15 s; las siete maquetas, 14,0 y 14,6 -> 14,1 y
+      13,2 s; entera 20,9 y 21,9 -> 21,5 y 21,0 (dentro del ruido); capturas a los 85 s idénticas píxel a píxel.
+      Lo que queda de la maqueta: flex y los anchos de flotantes se maquetan varias veces.
 - [ ] 79. **Inspeccionar dentro de la ventana, como en Chrome (usuario, 2026-11-28: "mejorar el modo desarrollador,
       que haga como en Chrome, que se divide la pantalla con su scroll y sus pestañas").** Hoy (tarea 65) Inspect abre
       tachyon:inspeccionar en otra ventana, con todas las secciones en una sola página. Ahora: la ventana se parte; la
@@ -1042,7 +1050,12 @@ tarea, con el estilo de Dash.
       sin anunciar: "adelante") y, si no hay nada, decir qué falta y dónde buscarlo;
       una OS 3.2 recién instalada no trae ninguno; (e) menos memoria al arrancar (3,4 MB; con la 61); (f) imprimir
       (necesita printer.device en Dash); (g) gestor de contraseñas cifrado con contraseña maestra (AES y derivar la
-      clave con AmiSSL: necesita Dash); (h) PDF: primero abrirlo con un visor del sistema; pdf.js no es viable en
+      clave con AmiSSL: necesita Dash). El usuario (2026-11-30): "déjalo, pero advierte de los riesgos de lo que ocurre
+      en Amiga". Al guardar la primera y en la ayuda, decir en llano que AmigaOS no separa la memoria de los programas:
+      mientras el depósito está abierto, cualquier programa del Amiga puede leerlo; protege el fichero (un disco o una
+      imagen copiados), no frente a un programa malicioso en la misma máquina. Para reducirlo: descifrar solo la de la
+      web que se visita, borrar de la memoria lo descifrado tras usarlo y cerrar el depósito tras unos minutos sin uso.
+      Cifrar también las cookies con la misma clave (hoy van sin cifrar en disco); (h) PDF: primero abrirlo con un visor del sistema; pdf.js no es viable en
       QuickJS sobre 68k; (i) radio por internet (minimp3 y sonido continuo por AHI/Paula en Dash; solo 68060/PiStorm).
       Nada hacia fuera sin el visto bueno del usuario; la tabla comparativa de la web es de la sesión telegram.
 - [ ] 62. **Las demás baterías de pruebas, cuando acabe WPT (usuario, 2026-11-07: "Cuando terminemos con wpt, vamos a
@@ -8473,3 +8486,42 @@ Formato:
 - tests/test_documento_img_load.dash: un load de window en captura no ve el de la imagen; el del documento, sí.
 - Medido con la copia: entera en 115 s y "Ready" (antes, nunca). Pasan documento_img_load, jsdom_eventos (2) y
   jsdom_load_peticion; la batería entera no se ha pasado.
+
+### 2026-11-30 — La 0.13.1-alfa
+- El usuario: "lanza la batería y prepara la versión", y "cuando pase, publícala". Con el arreglo de Menéame, la 80c y
+  la 80g (no la 80e, a medias en la copia de trabajo).
+- Batería 215/216 (6628 s); el que falló, test_http, era el puerto 40851 ocupado por otra sesión de Claude (518-visor,
+  un servidor interno): con una copia en el 40879, pasa. tools/paquete.sh; firma comprobada con la clave pública (la
+  misma que lleva lib/actualizar.dash). No se repitió la prueba de actualización desde la versión anterior.
+- Publicada: PR #37 (main ed00e01), etiqueta v0.13.1-alfa y versión normal con los 12 ficheros; lo bajado, igual que
+  lo local (Tachyon.gz f47bad2a...). La web y Aminet, sin tocar.
+- Por mirar (el usuario, captura): en YouTube, la cabecera de un canal sale tres veces y el nombre enorme, saliéndose.
+
+### 2026-11-30 — Tarea 80e: al medir no se maquetan los absolutos (lo pidió el usuario)
+- La empezó la sesión de anoche (el cambio de lib/maqueta.dash, _bloque_en, quedó sin commit al apagar); la acaba
+  otra sesión por encargo del usuario ("termina la 80e cuando publiques la versión").
+- Lo medido, en el plan (80e). La mejora es clara en la primera maqueta (-8 %) y en el banco sin JavaScript (-15 %);
+  en la carga entera queda dentro del ruido.
+- Tests: maqueta 41/41, acid 3/3, documento 16/16, estilo 20/20, flex 2/2, absolut 7/7. La batería entera no.
+
+### 2026-12-01 — YouTube: la cabecera de un canal tres veces y el nombre enorme (lo contó el usuario, con una captura)
+- Copia del canal del usuario (tools/espejo.py https://www.youtube.com, /@franciscotapias), máquina RTG, MUI 3.8.
+- La cabecera tres veces: el connectedCallback de tp-yt-app-header-layout saca y vuelve a meter a la cabecera dos
+  veces mientras Tachyon aún recorría la lista de elementos de la inserción de fuera, que luego le daba otro
+  connectedCallback seguido: YouTube la pintaba de nuevo sin quitar la de antes. Ahora las reacciones de
+  customElements van a la cola de cada elemento y se vacían en orden, como dice el DOM (ce_encolar y ce_vaciar en
+  lib/jsdom_preludio.js): la cabecera recibe C D C D C. De paso, lo de dentro de una sombra (abierta o cerrada)
+  entra y sale con su anfitrión (ce_todos recorre las sombras; __sombra en el anfitrión).
+- El nombre enorme: su <h1> (.dynamicTextViewModelH1 { all: unset }) se quedaba con el 2em de los <h1>. lib/estilo.dash
+  entiende all: initial, inherit y unset (cada propiedad que usa Tachyon, menos direction y unicode-bidi).
+- Los títulos de los vídeos, montados unos sobre otros: display: -webkit-box (vertical: bloque; con
+  -webkit-line-clamp, alto de N líneas; horizontal: flex) y white-space: pre-wrap, que iba como pre y no partía las
+  líneas (con break-word, se cortaban por cualquier letra). Y en la maqueta no se corta la línea antes de un
+  inline-block, una imagen o un control cuyo sitio tiene nowrap.
+- Visto: una cabecera, el nombre a 36 px, los títulos en dos líneas cortadas entre palabras, la flecha del carrusel.
+  La página, entera en 171 s (antes 220).
+- Queda: la fila de vídeos baja a otra fila (un inline-block con width va flotando; meterlo en la línea con nowrap
+  estrechaba la columna entera al medir); y los tres puntos de cada vídeo se ven, cuando YouTube los esconde hasta
+  pasar el ratón (opacity: 0 con una transición).
+- Tests: test_jsdom_custom (sombras y cola), test_estilo_hereda (all y -webkit-box), test_maqueta_texto3 (pre-wrap y
+  nowrap); maqueta 41/41, flex 2/2, y jsdom, estilo, acid, documento y youtube: 95/95 (85 sin servidor y 10 con él).

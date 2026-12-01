@@ -1,7 +1,9 @@
 # Test: CSS Text 3 (tarea 31o) con la fuente de 8 px: white-space: nowrap deja las cuatro palabras en una línea
 # (sin él, cuatro líneas); overflow-wrap: break-word parte una palabra de 26 letras en líneas de 40 px (5 letras);
 # text-overflow: ellipsis en una caja de 60 px que recorta deja "aaaa..."; text-shadow: 1px 2px 0 red pone una
-# copia roja del texto un px a la derecha y dos más abajo.
+# copia roja del texto un px a la derecha y dos más abajo. white-space: pre-wrap parte en los blancos como el normal
+# (cuatro líneas) y corta en los saltos (dos); con break-word, sin partir palabras que caben (YouTube). Tres
+# inline-block de 32 px en 50 px: con nowrap, una fila; sin él, tres.
 # memcheck
 # expect-out: nowrap 1
 # expect-out: normal 4
@@ -10,6 +12,8 @@
 # expect-out: sombra 1 2
 # expect-out: clip 16753920 0
 # expect-out: sangria 20 true
+# expect-out: prewrap 4 2 2
+# expect-out: cajas 1 3
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/maqueta.dash"
@@ -40,6 +44,11 @@ Main
     h = h + "<div id=e style='text-shadow:1px 2px 0 red'>sombra</div>"
     h = h + "<div id=f style='background:linear-gradient(135deg, #fff 0%, #ffa500 50%, #fff 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text'>titulo</div>"
     h = h + "<div id=g style='text-indent:20px'>uno</div><div id=h style='text-indent:-9999px;text-align:center'>oculto</div>"
+    h = h + "<div id=i style='width:50px;white-space:pre-wrap'>aaa bbb ccc ddd</div>"
+    h = h + "<div id=j style='width:200px;white-space:pre-wrap'>aaa bbb\nccc</div>"
+    h = h + "<div id=k style='width:60px;white-space:pre-wrap;word-break:break-word'>aaaaaa bbbbbb</div>"
+    h = h + "<div style='width:50px;white-space:nowrap'><span id=l style='display:inline-block'>xxxx</span> <span id=l style='display:inline-block'>yyyy</span> <span id=l style='display:inline-block'>zzzz</span></div>"
+    h = h + "<div style='width:50px'><span id=n style='display:inline-block'>xxxx</span> <span id=n style='display:inline-block'>yyyy</span> <span id=n style='display:inline-block'>zzzz</span></div>"
     h = h + "</body></html>"
     doc = dom_desde_html(h)
     estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
@@ -92,4 +101,6 @@ Main
         end
     end
     Print "sangria " + xg + " " + (xh + 100 < 0)
+    Print "prewrap " + lineas(p, "i") + " " + lineas(p, "j") + " " + lineas(p, "k")
+    Print "cajas " + lineas(p, "l") + " " + lineas(p, "n")
 end

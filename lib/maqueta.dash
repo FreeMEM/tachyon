@@ -1509,13 +1509,18 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         ow = m.pagina.ancho
         oh = css_alto_vista()
     end
-    for h in _absolutos_de(n)
-        if es_caja or _val(h.estilo, "position", "absolute") == "fixed"
-            _absoluto(m, h, ox, oy, ow, oh, opl, opt)
-        else
-            _abs_pend.push(h)
-            _abs_px.push(x + ml + bl + pl)
-            _abs_py.push(y + mt + bt + pt)
+    # (al medir no se maquetan: no cuentan para el ancho ni para el alto de nadie, y de lo medido solo queda eso; los
+    # menús desplegables ocultos de Wikipedia se maquetaban enteros en cada medida de las cajas flex de fuera: el 29 %
+    # de su maqueta; tarea 80e)
+    if _midiendo == 0
+        for h in _absolutos_de(n)
+            if es_caja or _val(h.estilo, "position", "absolute") == "fixed"
+                _absoluto(m, h, ox, oy, ow, oh, opl, opt)
+            else
+                _abs_pend.push(h)
+                _abs_px.push(x + ml + bl + pl)
+                _abs_py.push(y + mt + bt + pt)
+            end
         end
     end
     if es_caja and _abs_pend.length > pend_inicio
@@ -4852,7 +4857,41 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     base = font_baseline()
     espacio_ancho = font_text_width(" ")
     lh = estilo_alto_linea(_val(e, "line-height", "normal"), tam)
-    if e["white-space"] == "pre" or e["white-space"] == "pre-wrap"
+    ws = e["white-space"]
+    if ws == "pre-wrap" or ws == "pre-line" or ws == "break-spaces"
+        # pre-wrap (y pre-line, break-spaces): los saltos de línea cortan, pero una línea larga se parte en los blancos
+        # como el texto normal. Antes pre-wrap iba como pre, sin partir: los títulos de los vídeos de YouTube
+        # (yt-core-attributed-string, pre-wrap) eran una sola palabra y break-word los cortaba por cualquier letra.
+        # Sin salto, el texto normal tal cual; con saltos, cada trozo así y un salto entre ellos (los blancos
+        # seguidos se juntan en uno: lo de pre-wrap que no se respeta)
+        if str_find(texto_dom, "\n") < 0
+            ws = "normal"
+        else
+            var e2: {String: String} = {}
+            for k in e.keys()
+                e2[k] = e[k]
+            end
+            e2["white-space"] = "normal"
+            var sin_nodo: Nodo = nil
+            inicio = 0
+            p = str_find(texto_dom, "\n")
+            while p >= 0
+                if p > inicio
+                    _palabras_texto(m, texto_dom[inicio:p], e2, piezas, enlace, elemento, sin_nodo)
+                end
+                salto = Pieza("", 0, alto, base, f, estilo, color, false, enlace, 0, true, false)
+                salto.lh = lh
+                piezas.push(salto)
+                inicio = p + 1
+                p = str_find_from(texto_dom, "\n", inicio)
+            end
+            if inicio < texto_dom.length
+                _palabras_texto(m, texto_dom[inicio:], e2, piezas, enlace, elemento, sin_nodo)
+            end
+            return
+        end
+    end
+    if ws == "pre"
         # cada línea tal cual; los saltos de línea cortan
         inicio = 0
         p = str_find(texto, "\n")
@@ -5110,7 +5149,7 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
                 bajo = _hbajo
             end
         end
-        if linea.length > 0 and ocupado + hueco + p.ancho > lw - sangria and ocupado + hueco + p.ancho - _cuelga(p) > lw - sangria
+        if linea.length > 0 and ocupado + hueco + p.ancho > lw - sangria and ocupado + hueco + p.ancho - _cuelga(p) > lw - sangria and not _sin_corte_antes(p)
             # (el blanco del final de una palabra cuelga fuera de la línea: no cuenta para ver si cabe)
             # se corta antes de la última pieza no pegada: las pegadas pasan juntas a la siguiente
             k = linea.length
@@ -5173,6 +5212,26 @@ func _partir_palabras(e: {String: String}) -> Bool
     o = _val(e, "overflow-wrap", _val(e, "word-wrap", "normal"))
     w = _val(e, "word-break", "normal")
     return o == "break-word" or o == "anywhere" or w == "break-all" or w == "break-word"
+end
+
+# Si antes de esta pieza no se puede cortar la línea: su sitio tiene white-space: nowrap (o pre). Para el texto, su
+# elemento; para lo que va entero en la línea (un inline-block, una imagen, un control), su padre. Antes solo el texto
+# lo miraba. (Un inline-block con width o con bloques dentro aún va flotando a la izquierda y baja de fila: así la fila
+# de vídeos de un canal de YouTube; meterlo en la línea estrechaba la columna entera al medir)
+func _sin_corte_antes(p: Pieza) -> Bool
+    var n: Nodo = nil
+    if p.caja != nil
+        n = p.caja.padre
+    elif p.nodo != nil and (p.imagen or p.control or p.icono or p.video)
+        n = p.nodo.padre
+    else
+        n = p.nodo
+    end
+    if n == nil or n.tipo != DOM_ELEMENTO or n.estilo == nil
+        return false
+    end
+    w = _val(n.estilo, "white-space", "normal")
+    return w == "nowrap" or w == "pre"
 end
 
 # Las piezas con las palabras de texto más anchas que la línea partidas en trozos que caben

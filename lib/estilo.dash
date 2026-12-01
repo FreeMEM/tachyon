@@ -2173,6 +2173,41 @@ end
 
 # Las declaraciones de una regla con los atajos partidos (margin en margin-top..., border, background,
 # font...), en el mismo orden: se hace una vez por regla, no en cada elemento
+# Las propiedades que toca all (las que Tachyon usa: las de la hoja del navegador y las demás de la caja y el texto)
+var _props_all_lista: [String] = nil
+
+func _props_all() -> [String]
+    if _props_all_lista == nil
+        _props_all_lista = ["display", "position", "top", "right", "bottom", "left", "float", "clear", "z-index",
+            "width", "height", "min-width", "min-height", "max-width", "max-height", "box-sizing",
+            "margin-top", "margin-right", "margin-bottom", "margin-left",
+            "padding-top", "padding-right", "padding-bottom", "padding-left",
+            "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+            "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
+            "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
+            "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
+            "border-collapse", "border-spacing", "outline-width", "outline-style", "outline-color", "outline-offset",
+            "color", "background-color", "background-image", "background-position", "background-size",
+            "background-repeat", "background-clip", "background-origin", "background-attachment",
+            "font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-variant", "line-height",
+            "text-align", "text-decoration", "text-decoration-line", "text-decoration-color", "text-decoration-style",
+            "text-indent", "text-transform", "text-shadow", "text-overflow", "white-space", "letter-spacing",
+            "word-spacing", "word-break", "overflow-wrap", "word-wrap", "vertical-align", "list-style-type",
+            "list-style-position", "list-style-image", "visibility", "opacity", "overflow", "overflow-x", "overflow-y",
+            "cursor", "content", "quotes", "counter-reset", "counter-increment", "transform", "transform-origin",
+            "box-shadow", "filter", "clip", "clip-path", "object-fit", "object-position",
+            "flex-direction", "flex-wrap", "flex-grow", "flex-shrink", "flex-basis", "order", "justify-content",
+            "align-items", "align-self", "align-content", "justify-items", "justify-self", "row-gap", "column-gap",
+            "grid-template-columns", "grid-template-rows", "grid-template-areas", "grid-auto-flow",
+            "grid-auto-columns", "grid-auto-rows", "grid-column-start", "grid-column-end", "grid-row-start",
+            "grid-row-end", "table-layout", "caption-side", "empty-cells", "pointer-events",
+            "user-select", "resize", "appearance", "-webkit-appearance", "-webkit-line-clamp", "-webkit-box-orient",
+            "-webkit-text-fill-color", "aspect-ratio", "mask-image", "-webkit-mask-image", "isolation",
+            "mix-blend-mode", "will-change", "contain", "tab-size", "hyphens", "column-count", "column-width"]
+    end
+    return _props_all_lista
+end
+
 func _expandir(decl: [Declaracion]) -> [Declaracion]
     var r: [Declaracion] = []
     for d in decl
@@ -2198,6 +2233,18 @@ var estilo_raro: Bool = false
 func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp: Int, orden: Int)
     p = _logica_tamano(d.propiedad)
     v = d.valor
+    if p == "all"
+        # all: su valor (initial, inherit o unset) en cada propiedad, menos direction, unicode-bidi y las --x. Sin él,
+        # el <h1> del nombre de un canal de YouTube (.dynamicTextViewModelH1 { all: unset }) se quedaba con el 2em de
+        # los <h1> y salía al doble. revert y revert-layer devuelven lo de la hoja del navegador: como no declarar nada
+        vl = str_lower(str_trim(v))
+        if vl == "initial" or vl == "inherit" or vl == "unset"
+            for k in _props_all()
+                _declarar(ganadoras, Declaracion(k, vl, d.importante), autor, esp, orden)
+            end
+        end
+        return
+    end
     # una longitud sin unidad (que no sea 0) no vale en modo estándar: la declaración no cuenta (Acid2: .parser {
     # width: 200 }; tarea 41a)
     if not estilo_raro and v.length > 0 and str_code(v, v.length - 1) >= 48 and str_code(v, v.length - 1) <= 57 and _de_longitud(p) and _sin_unidad(v)
@@ -4443,8 +4490,64 @@ func _calcular_lento(ganadoras: {String: Candidata}, padre: {String: String}, pa
             e["font-size"] = "" + _tamano_con_zoom(tam, estilo_px(padre["font-size"], 0, 0)) + "px"
         end
     end
+    if e.has("display") and e["display"].length > 0 and str_code(e["display"], 0) == 45
+        _caja_vieja(e)
+    end
     _calc_vars = vars
     return e
+end
+
+# display: -webkit-box, la caja flexible vieja (y -moz-box, -webkit-inline-box): en vertical, como un bloque; en
+# horizontal, como flex. Con -webkit-line-clamp: N, como en los navegadores, su alto se queda en N líneas. Sin ella, los
+# títulos de los vídeos de YouTube (.ytLockupMetadataViewModelTitle: -webkit-box, vertical, 2 líneas) salían en una
+# sola línea de 600 px, montados unos sobre otros
+func _caja_vieja(e: {String: String})
+    d = str_lower(str_trim(e["display"]))
+    if d != "-webkit-box" and d != "-moz-box" and d != "-webkit-inline-box" and d != "-moz-inline-box"
+        return
+    end
+    en_linea = str_find(d, "inline") >= 0
+    orient = ""
+    if e.has("-webkit-box-orient")
+        orient = str_lower(str_trim(e["-webkit-box-orient"]))
+    end
+    if orient == "vertical" or orient == "block-axis"
+        if en_linea
+            e["display"] = "inline-block"
+        else
+            e["display"] = "block"
+        end
+        if e.has("-webkit-line-clamp")
+            lineas = estilo_px(e["-webkit-line-clamp"], 0, 0)
+            if lineas > 0
+                tam = estilo_px(_val_o(e, "font-size", "16px"), 0, 0)
+                lh = estilo_alto_linea(_val_o(e, "line-height", "normal"), tam)
+                if lh < 0
+                    lh = tam * 12 / 10
+                end
+                alto = lineas * lh
+                if e.has("max-height")
+                    mh = str_lower(str_trim(e["max-height"]))
+                    if mh != "none" and mh != "" and estilo_px(mh, tam, 0) > 0 and estilo_px(mh, tam, 0) < alto
+                        alto = estilo_px(mh, tam, 0)
+                    end
+                end
+                e["max-height"] = "" + alto + "px"
+                e["overflow"] = "hidden"
+            end
+        end
+    elif en_linea
+        e["display"] = "inline-flex"
+    else
+        e["display"] = "flex"
+    end
+end
+
+func _val_o(e: {String: String}, k: String, si_no: String) -> String
+    if e.has(k)
+        return e[k]
+    end
+    return si_no
 end
 
 # var(--nombre, respaldo): el valor de la propiedad personalizada, o el respaldo (también anidado)

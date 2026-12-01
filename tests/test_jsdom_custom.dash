@@ -1,7 +1,10 @@
 # Test: customElements de serie (tarea 38c9b): define mejora los que ya hay, createElement y new dan el elemento
 # hecho, las reacciones (connectedCallback, disconnectedCallback, attributeChangedCallback) llegan una vez por cambio,
 # lo de dentro de un <template> no se mejora, y whenDefined, get, getName y upgrade. Con él, YouTube no carga el
-# polyfill de customElements, que con ShadyDOM recorría dos veces lo de dentro de una sombra.
+# polyfill de customElements, que con ShadyDOM recorría dos veces lo de dentro de una sombra. Lo de dentro de una sombra
+# (abierta o cerrada) entra y sale con su anfitrión. Las reacciones van a la cola de cada elemento: si el
+# connectedCallback de un contenedor saca y vuelve a meter a un hijo, el hijo recibe C D C y no D C C (YouTube pintaba
+# la cabecera de un canal tres veces).
 # memcheck
 # expect-out: ya: C1 hola | 1 true true false
 # expect-out: nuevos: k C1 | D1 C1 | D1 | C1
@@ -9,6 +12,8 @@
 # expect-out: innerHTML: x-a C11 dentro sin template 0 | D11
 # expect-out: registro: true x-a undefined null SyntaxError NotSupportedError
 # expect-out: espera: x-b true 1
+# expect-out: sombra: C21 C22 | D21 D22 | C21 C22 | D22 C22
+# expect-out: anidado: C D C | dentro 1
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/documento.dash"
@@ -34,5 +39,8 @@ Main
     Print "registro: " + ev(d, "var e1 = '', e2 = ''; try { customElements.define('nombre', class extends HTMLElement {}); } catch (e) { e1 = e.name; } try { customElements.define('x-a', class extends HTMLElement {}); } catch (e) { e2 = e.name; } (customElements.get('x-a') === XA) + ' ' + customElements.getName(XA) + ' ' + customElements.get('x-z') + ' ' + customElements.getName(function () {}) + ' ' + e1 + ' ' + e2")
     ev(d, "var espera = ''; customElements.whenDefined('x-b').then(function (c) { espera = c.nombre + ' ' + (c === customElements.get('x-b')); }); var q = document.createElement('x-b'); p.appendChild(q); class XB extends HTMLElement { constructor() { super(); this.v = 1; } } XB.nombre = 'x-b'; customElements.define('x-b', XB);")
     Print "espera: " + ev(d, "espera + ' ' + q.v")
+    Print "sombra: " + ev(d, "n = 20; var h = document.createElement('div'), sa = h.attachShadow({mode: 'open'}), h2 = document.createElement('span'), sc = h2.attachShadow({mode: 'closed'}); var e1 = document.createElement('x-a'), e2 = document.createElement('x-a'); sa.appendChild(e1); sa.appendChild(h2); sc.appendChild(e2); out(); p.appendChild(h); var r = out(); h.remove(); r += ' | ' + out(); p.appendChild(h); r += ' | ' + out(); document.body.appendChild(h2); r + ' | ' + out()")
+    ev(d, "class XL extends HTMLElement { connectedCallback() { var h = this.firstChild; if (!h || this.hecho) return; this.hecho = 1; this.removeChild(h); this.appendChild(h); } } customElements.define('x-lay', XL); class XH extends HTMLElement { connectedCallback() { L('C'); } disconnectedCallback() { L('D'); } } customElements.define('x-h', XH);")
+    Print "anidado: " + ev(d, "out(); var f = document.createDocumentFragment(), l = document.createElement('x-lay'), dv = document.createElement('div'); dv.appendChild(document.createElement('x-h')); l.appendChild(dv); f.appendChild(l); p.appendChild(f); out() + ' | dentro ' + l.querySelectorAll('x-h').length")
     documento_liberar(d)
 end

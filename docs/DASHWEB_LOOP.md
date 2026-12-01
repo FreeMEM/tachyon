@@ -711,6 +711,14 @@ tarea, con el estilo de Dash.
       PROGDIR:Tachyon (Dash 2.20: mui_app_iconify, mui_app_iconified, mui_app_icon); (a) Navegar > Texto más grande,
       más pequeño y normal (Amiga +, - y 0), del 50 al 300 % con los pasos de Firefox, guardado en Tachyon.prefs
       (zoom_texto). La fuente por omisión queda para más adelante.
+- [ ] 81. **Avisos de Ferrán García en el grupo Dash Amiga (los pasó freememlang-46 el 2026-12-01).** Van con su
+      nombre (regla de reconocimiento). (a) 2026-11-28: https://ko-fi.com/post/Sculptor-for-Amiga-W8B12BF4YC no carga
+      entera: se ve el principio y el final, falta lo de en medio, y "se queda pillado descargando 7 imágenes que
+      faltan y de ahí no pasa". AmiFire la muestra, y rápido; Amelinium tampoco. (b) 2026-11-29: con Tachyon de
+      navegador por omisión (DefBrowser 1.3 ya lo trae, idea suya), una dirección que llega de fuera (un enlace de un
+      .md) se abre encima de la página que se ve. Pide al menos una opción para abrirla en una pestaña nueva, o que
+      sea lo de serie para las de fuera y las escritas a mano. (c) "Abrir en pestaña nueva" en el menú del botón
+      derecho sobre un enlace (ya tiene "Guardar enlace", ID_GUARDAR_ENLACE).
 - [ ] 80. **Pintar las webs más rápido (usuario, 2026-11-29: "ahora vamos a trabajar en optimizar y acelerar el
       renderizado de las webs").** Va por delante de html5test (que queda en 376/588, meta 588). Medir siempre lo
       mismo y sin red: las copias de tools/espejo.py (Wikipedia, html5test; más si hace falta: GitHub, amigaworld) en

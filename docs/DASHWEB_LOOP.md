@@ -8618,3 +8618,13 @@ Formato:
   de arriba de una sombra puntúa para su anfitrión. En Ko-fi saca el post entero.
 - tests/test_sombra.dash: ::slotted(), por partes (menos de 40 elementos rehechos de 60), lo heredado de fuera y el
   modo lectura.
+
+### 2026-12-01 — La 0.13.3-alfa
+- El usuario: "haz antes el arreglo y luego publica" (sin prueba previa de Ferrán García); luego, también ::slotted() y
+  el modo lectura dentro de las sombras.
+- Batería 216/217 (6674 s) con el código de la versión (2fd9edf); test_http falló otra vez por el puerto 40851
+  ocupado por otra sesión; con una copia en el 40879, pasa.
+- tools/paquete.sh; firma comprobada con la clave pública de lib/actualizar.dash. No se repitió la prueba de
+  actualización desde la versión anterior.
+- Publicada: PR #39 (main 76b9825), etiqueta v0.13.3-alfa y versión normal con los 12 ficheros; lo bajado, igual que
+  lo local (Tachyon.gz 7ba49d6f...); es la "Latest". La web y Aminet, sin tocar.

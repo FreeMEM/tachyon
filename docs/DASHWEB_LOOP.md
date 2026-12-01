@@ -719,6 +719,8 @@ tarea, con el estilo de Dash.
       .md) se abre encima de la página que se ve. Pide al menos una opción para abrirla en una pestaña nueva, o que
       sea lo de serie para las de fuera y las escritas a mano. (c) "Abrir en pestaña nueva" en el menú del botón
       derecho sobre un enlace (ya tiene "Guardar enlace", ID_GUARDAR_ENLACE).
+      (2026-12-01) Hechas (b) y (c); ver la bitácora. Lo de las escritas a mano en la barra, no: los navegadores las
+      abren en la pestaña que se ve (Amiga-T para una nueva).
 - [ ] 80. **Pintar las webs más rápido (usuario, 2026-11-29: "ahora vamos a trabajar en optimizar y acelerar el
       renderizado de las webs").** Va por delante de html5test (que queda en 376/588, meta 588). Medir siempre lo
       mismo y sin red: las copias de tools/espejo.py (Wikipedia, html5test; más si hace falta: GitHub, amigaworld) en
@@ -8545,3 +8547,19 @@ Formato:
   lo local (Tachyon.gz beb65c8f...); /releases/latest da la 0.13.2. La web y Aminet, sin tocar.
 - Sigue por mirar en YouTube: los vídeos 5 y 6 del carrusel bajan a otra fila, y los tres puntos de cada vídeo se ven
   siempre (YouTube los oculta con opacity 0 hasta pasar el ratón).
+
+### 2026-12-01 — Tarea 81b y 81c: las direcciones de otros programas y "Abrir enlace en pestaña nueva" (Ferrán García)
+- El usuario: "sí a todo". DefBrowser 1.4 (Aminet comm/www, de Renaud Schweingruber) manda a Tachyon OPEN "%u" para
+  abrir y también para abrir en ventana nueva (su DefBrowser.db: Open y OpenNew), por openurl.library.
+- ARexx: OPEN y OPENURL, en una pestaña nueva (nueva_pestana); GOTOURL, como en IBrowse, en la que se ve. Herramientas >
+  "Abrir en pestaña nueva los enlaces de otros programas" (marcado de serie; Tachyon.prefs externas_pestana=no lo
+  quita, y entonces OPEN va también a la que se ve).
+- Menú del botón derecho: "Abrir enlace en pestaña nueva" (enlace_en_pestana, como guardar_enlace: el enlace del
+  punto donde se pulsó el botón derecho, aunque el puntero esté ya sobre el menú).
+- Textos 531 a 534 en el .cd y los nueve .ct.
+- Probado en la máquina RTG (sys32rtg38) con tools/medir_visor.py: OPEN abre una segunda pestaña y GOTOURL navega en
+  ella; el menú del botón derecho sobre el enlace de enlaces.html, eligiendo con el puntero fuera del enlace, abre
+  js.html en otra pestaña y deja Enlaces en la suya; con la opción quitada desde el menú (externas_pestana=no), OPEN
+  va en la misma pestaña. Sin prueba automática (no hay de ARexx ni de menús).
+- Queda, del DefBrowser.db: Tachyon no tiene SHOW ni TOFRONT en su puerto, así que la ventana no sale delante al
+  llegar una dirección.

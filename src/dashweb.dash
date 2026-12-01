@@ -73,6 +73,8 @@ const ID_PESTANA_MAS = 48      # el "+" de la barra
 const ID_NUEVA_PESTANA = 49    # menú Proyecto (Amiga-T)
 const ID_CERRAR_PESTANA = 50   # (Amiga-W)
 const ID_PANTALLA = 51         # menú Herramientas: en su propia pantalla (la próxima vez que se abra)
+const ID_ENLACE_PESTANA = 66   # el del botón derecho: el enlace donde se pulsó, en una pestaña nueva (tarea 81c)
+const ID_EXTERNAS_PESTANA = 67 # menú Herramientas: las direcciones de otros programas (ARexx OPEN), en pestaña nueva
 const ID_INSPECCIONAR = 35     # menú Herramientas: Inspeccionar la página (Amiga-U; tarea 65; era Amiga-I)
 const ID_TEXTO_MAS = 39        # menú Navegar: el texto más grande (Amiga-+; issue #18, PerspexSphinx)
 const ID_TEXTO_MENOS = 52      # (Amiga--)
@@ -1211,6 +1213,22 @@ end
 
 # "Guardar enlace como..." (tarea 57; Ferrán García lo pidió para bajarse los .readme de Aminet, como AmiFire): el
 # enlace donde se pulsó el botón derecho, al gestor de descargas tal cual (sin abrirlo ni interpretarlo)
+# El enlace donde se pulsó el botón derecho, en una pestaña nueva (tarea 81c; lo pidió Ferrán García)
+func enlace_en_pestana(w: Ventana)
+    destino = ""
+    if w.actual != nil and w.actual.pagina != nil
+        n = maqueta_nodo_en_vista(w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
+        if n != nil
+            destino = documento_enlace(w.actual, n)
+        end
+    end
+    if destino == ""
+        dw_estado(w, tr(163, "There's no link there"))
+        return
+    end
+    nueva_pestana(w, destino)
+end
+
 func guardar_enlace(w: Ventana)
     destino = ""
     if w.actual != nil and w.actual.pagina != nil
@@ -3189,6 +3207,7 @@ func nueva_ventana(direccion: String) -> Ventana
         mui_window_screen(v.window, dw_pantalla)
     end
     mui_set_value(v.propia_pantalla, preferencia(FICHERO_PREFERENCIAS, "pantalla") == "si")
+    mui_set_value(v.externas_pestana, preferencia(FICHERO_PREFERENCIAS, "externas_pestana") != "no")
     mui_set_value(v.depuracion_red, traza_fichero != "")
     w = Ventana(v, k)
     var sin_pasos: [String] = []
@@ -3275,7 +3294,8 @@ end
 
 # La ventana que está usando el usuario (la activa); si no hay, la primera abierta
 # El puerto ARexx (tarea 63b, como en Amelinium): ADDRESS TACHYON. Órdenes, sin mirar mayúsculas: OPEN dirección
-# (también OPENURL y GOTOURL), NEWTAB [dirección], GETURL, GETTITLE, BACK, FORWARD, RELOAD, STOP, HOME, READER (el
+# (también OPENURL; las dos, en una pestaña nueva si no se quitó en Herramientas, tarea 81b), GOTOURL dirección (en
+# la pestaña que se ve), NEWTAB [dirección], GETURL, GETTITLE, BACK, FORWARD, RELOAD, STOP, HOME, READER (el
 # modo lectura), VERSION y QUIT.
 # GETURL, GETTITLE y VERSION dan RESULT (OPTIONS RESULTS en el script); lo que no conoce, RC 10. Van a la ventana
 # activa; su señal (rexx_signal, D84) despierta el bucle aunque Tachyon esté quieto. (MUI abre también el suyo,
@@ -3354,7 +3374,14 @@ func arexx_atender()
             rexx_reply(10, "")
             return
         end
-        navegar(w, resto)
+        # OPEN y OPENURL son las de otros programas (DefBrowser y openurl.library mandan OPEN "%u"): en una pestaña
+        # nueva, salvo que se quite en Herramientas (tarea 81b; lo pidió Ferrán García). GOTOURL, como en IBrowse,
+        # siempre en la que se ve
+        if verbo != "GOTOURL" and preferencia(FICHERO_PREFERENCIAS, "externas_pestana") != "no"
+            nueva_pestana(w, resto)
+        else
+            navegar(w, resto)
+        end
     elif verbo == "NEWTAB"
         nueva_pestana(w, resto)
     elif verbo == "GETURL"
@@ -3784,6 +3811,9 @@ Main
             if ev == ID_GUARDAR_ENLACE
                 guardar_enlace(w)
             end
+            if ev == ID_ENLACE_PESTANA
+                enlace_en_pestana(w)
+            end
             if ev == ID_ABRIR_FICHERO
                 abrir_fichero(w)
             end
@@ -3940,6 +3970,21 @@ Main
                 for o in dw_ventanas
                     if o.abierta
                         mui_set_value(o.v.propia_pantalla, si)
+                    end
+                end
+            end
+            if ev == ID_EXTERNAS_PESTANA
+                si = mui_get_value(w.v.externas_pestana) != 0
+                if si
+                    preferencia_poner(FICHERO_PREFERENCIAS, "externas_pestana", "si")
+                    dw_estado(w, tr(533, "Links from other programs will open in a new tab"))
+                else
+                    preferencia_poner(FICHERO_PREFERENCIAS, "externas_pestana", "no")
+                    dw_estado(w, tr(534, "Links from other programs will open over the current page"))
+                end
+                for o in dw_ventanas
+                    if o.abierta
+                        mui_set_value(o.v.externas_pestana, si)
                     end
                 end
             end

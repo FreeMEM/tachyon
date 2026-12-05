@@ -348,7 +348,8 @@ static int _jm_hay(size_t n) {
 #define _JM_CHICO 0x80000000UL
 #define _JM_CHARCO_CHICO (64UL * 1024)
 #define _JM_SOLO_CHICO (16UL * 1024)
-typedef struct { APTR grande, chico; } _JmPools;
+/* (estado: el JSMallocState de su motor, el último que pasó QuickJS; js_memoria lee de ahí lo que lleva) */
+typedef struct { APTR grande, chico; JSMallocState *estado; } _JmPools;
 static APTR _jm_pool_crear(void) {
     _JmPools *p = (_JmPools *)AllocVec(sizeof(_JmPools), MEMF_ANY | MEMF_CLEAR);
     if (!p) return NULL;
@@ -420,6 +421,7 @@ static void *_jm_malloc(JSMallocState *s, size_t n) {
     p[0] = n | (chico ? _JM_CHICO : 0);
     s->malloc_count++;
     s->malloc_size += n + _JM_CABECERA;
+    ((_JmPools *)s->opaque)->estado = s;
     return (char *)p + _JM_CABECERA;
 }
 static void _jm_free(JSMallocState *s, void *q) {
@@ -999,6 +1001,11 @@ LONG js_memoria(LONG js)
     _JsMotor *m = (_JsMotor *)js;
     JSMemoryUsage u;
     if (!m) return 0;
+#ifndef _JS_GUARDAS
+    /* (lo que lleva su JSMallocState: JS_ComputeMemoryUsage recorre todos los objetos, y con YouTube eran un 7 % del
+       tiempo desplazando la página, cada vez que acababan de llegar sus imágenes) */
+    if (m->pool && ((_JmPools *)m->pool)->estado) return (LONG)((_JmPools *)m->pool)->estado->malloc_size;
+#endif
     JS_ComputeMemoryUsage(m->rt, &u);
     return (LONG)u.malloc_size;
 }

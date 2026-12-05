@@ -243,8 +243,12 @@ end
                 _documento_por_js_seguidas = _documento_por_js_seguidas + 1
             elif pronto
                 # (algo recién metido, medido con la caja de antes, 0x0: el diálogo de cookies de YouTube se centraba
-                # así en la esquina y no se movía más; tras la próxima maqueta, resize, y quien midió mide otra vez)
-                d.medida_vieja = true
+                # así en la esquina y no se movía más; tras la próxima maqueta, resize, y quien midió mide otra vez.
+                # Lo que no se ve, display: none, mide 0 con maqueta o sin ella: sin resize, que el diálogo se
+                # recolocaba con cada uno y volvía a medir lo escondido, sin parar)
+                if jsdom_visible(n)
+                    d.medida_vieja = true
+                end
                 return false
             end
             antes = documento_aplazar
@@ -1387,7 +1391,9 @@ func _documento_sin_maqueta(d: Documento, toques: [Toque], cambios: [EstiloCambi
         if _documento_en_svg(t.nodo)
             continue
         end
-        if t.tipo == TOQUE_CONTENIDO and not _documento_texto_igual(d, t.nodo, false)
+        # (un texto dentro de lo que no se ve, display: none: no mueve nada; el reloj escondido del reproductor de
+        # YouTube rehacía la maqueta entera unas 30 veces por segundo)
+        if t.tipo == TOQUE_CONTENIDO and not _documento_sin_caja(t.nodo) and not _documento_texto_igual(d, t.nodo, false)
             return _lig_no("un texto que cambia de forma", t.nodo)
         end
         # (uno que entró y ya salió, como el <script> de un JSONP: no llegó a tener estilo ni dibujos; tarea 76)

@@ -3901,10 +3901,16 @@ Main
                     desplazar(w, 20)
                 elif tecla == 0x4C
                     desplazar(w, -20)
-                elif tecla == 0x40
+                elif tecla == 0x40 or tecla == 0x49
+                    # (espacio o Av Pág, que no tiene el teclado del Amiga pero sí el de un PC o un Mac)
                     desplazar(w, mui_height(w.v.pagina) - 20)
-                elif tecla == 0x41
+                elif tecla == 0x41 or tecla == 0x48
                     desplazar(w, 20 - mui_height(w.v.pagina))
+                elif tecla == 0x70
+                    # (Inicio y Fin: al principio y al final de la página; la barra no pasa de sus límites)
+                    desplazar(w, -mui_get_value(w.v.barra))
+                elif tecla == 0x71 and w.actual != nil
+                    desplazar(w, w.actual.pagina.alto)
                 elif mui_canvas_button(w.v.pagina) == 1
                     clic(w)
                 end

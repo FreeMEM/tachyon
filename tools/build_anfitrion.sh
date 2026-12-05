@@ -15,6 +15,9 @@ SIS=${1:-linux-x64}
 CC=${CC:-cc}
 AR=${AR:-ar}
 CF="-O2 -fwrapv -fno-strict-aliasing -w"
+# (en Linux, las funciones de libm que una glibc nueva rehízo, con su versión de antes: que arranque también en
+# Ubuntu 22.04, Debian 12 o Raspberry Pi OS, no solo con la glibc de este PC; Dash 3.0 E12d)
+case $SIS in linux-*) CF="$CF $(python3 "$DASH/tools/anfitrion.py" --glibc-viejo "$SIS")";; esac
 Q=$R/third_party/quickjs
 H=$R/third_party/hubbub
 

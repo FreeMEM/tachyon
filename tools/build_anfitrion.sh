@@ -37,8 +37,10 @@ $CC $CF -I"$R/third_party/stb" -c "$R/third_party/stb/stb_image_impl.c" -o "$B/o
 $CC $CF -I"$R/third_party/stb" -c "$R/third_party/stb/stb_truetype_impl.c" -o "$B/o/stb_truetype.o"
 $CC $CF -I"$R/third_party/nanosvg" -c "$R/third_party/nanosvg/nanosvg_impl.c" -o "$B/o/nanosvg.o"
 W=$R/third_party/libwebp
+# (solo su C, como en el Amiga: sin __SSE2__ ni NEON, que libwebp toma del procesador y pediría sus ficheros de SSE2
+# y NEON, que aquí no están; por el directo de Dash no enlazaba)
 for f in "$W"/src/dec/*.c "$W"/src/dsp/*.c "$W"/src/utils/*.c; do
-    $CC $CF -I"$W" -c "$f" -o "$B/o/webp_$(basename "$f" .c).o"
+    $CC $CF -U__SSE2__ -U__SSE4_1__ -U__ARM_NEON -U__ARM_NEON__ -I"$W" -c "$f" -o "$B/o/webp_$(basename "$f" .c).o"
 done
 BR=$R/third_party/brotli
 for f in "$BR"/common/*.c "$BR"/dec/*.c; do

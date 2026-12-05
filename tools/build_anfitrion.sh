@@ -38,9 +38,16 @@ $CC $CF -I"$R/third_party/stb" -c "$R/third_party/stb/stb_truetype_impl.c" -o "$
 $CC $CF -I"$R/third_party/nanosvg" -c "$R/third_party/nanosvg/nanosvg_impl.c" -o "$B/o/nanosvg.o"
 W=$R/third_party/libwebp
 # (solo su C, como en el Amiga: sin __SSE2__ ni NEON, que libwebp toma del procesador y pediría sus ficheros de SSE2
-# y NEON, que aquí no están; por el directo de Dash no enlazaba)
+# y NEON, que aquí no están; por el directo de Dash no enlazaba). En ARM64 pone NEON por __aarch64__: con
+# HAVE_CONFIG_H y un config.h vacío (sin WEBP_HAVE_NEON), no
+WCF=""
+case $SIS in *arm64)
+    mkdir -p "$B/cfg/src/webp"
+    : > "$B/cfg/src/webp/config.h"
+    WCF="-DHAVE_CONFIG_H -I$B/cfg";;
+esac
 for f in "$W"/src/dec/*.c "$W"/src/dsp/*.c "$W"/src/utils/*.c; do
-    $CC $CF -U__SSE2__ -U__SSE4_1__ -U__ARM_NEON -U__ARM_NEON__ -I"$W" -c "$f" -o "$B/o/webp_$(basename "$f" .c).o"
+    $CC $CF $WCF -U__SSE2__ -U__SSE4_1__ -U__ARM_NEON -U__ARM_NEON__ -I"$W" -c "$f" -o "$B/o/webp_$(basename "$f" .c).o"
 done
 BR=$R/third_party/brotli
 for f in "$BR"/common/*.c "$BR"/dec/*.c; do

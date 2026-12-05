@@ -1,0 +1,29 @@
+# Test: un texto que cambia dentro de lo que no se ve (display: none) no rehace la maqueta: el reloj escondido del
+# reproductor de YouTube la rehacía entera unas 30 veces por segundo y Tachyon no quedaba nunca libre. Si en la misma
+# vuelta lo de fuera se enseña, sí hay maqueta, y el texto sale con su caja.
+# memcheck
+# expect-out: oculto: true | otra vez: true | enseñado: false true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    h = "<body style='margin:0'><div id=c style='display:none'><div id=t>0:00</div></div><p id=p>hola</p><script>var c = document.getElementById('c'); var t = document.getElementById('t'); var p = document.getElementById('p');</script></body>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 300)
+    # (el primer cambio tras maquetar a otro ancho rehace el índice de las hojas: estilo entero)
+    js_evaluar(d.js, "p.style.transform = 'translateY(0px)'", "t.js")
+    documento_al_dia(d)
+    p = d.pagina
+    js_evaluar(d.js, "t.textContent = '0:01'", "t.js")
+    documento_al_dia(d)
+    r = "oculto: " + (d.pagina == p)
+    js_evaluar(d.js, "t.textContent = '10:02'", "t.js")
+    documento_al_dia(d)
+    r = r + " | otra vez: " + (d.pagina == p)
+    js_evaluar(d.js, "t.textContent = '10:03'; c.style.display = 'block'", "t.js")
+    documento_al_dia(d)
+    t = dom_por_id(d.doc, "t")
+    Print r + " | enseñado: " + (d.pagina == p) + " " + (t.caja_h > 0)
+    documento_liberar(d)
+end

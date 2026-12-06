@@ -650,7 +650,7 @@ func imagenes_pedir_fuentes(im: Imagenes, caras: [CaraFuente])
     iconos = 0
     for c in caras
         src = css_fuente_src(c.src)
-        if src == "" or im.por_src.has(src) or str_find(str_lower(c.familia), "awesome") >= 0
+        if src == "" or im.por_src.has(src) or (str_find(str_lower(c.familia), "awesome") >= 0 and os_name() == "AmigaOS")
             continue
         end
         # (las de iconos van aparte, hasta 4: en Xataka las 8 de letras dejaban fuera la de los favicons)
@@ -681,8 +681,9 @@ func imagenes_pedir_fuentes(im: Imagenes, caras: [CaraFuente])
 end
 
 # Las fuentes de iconos: sus letras están fuera de Latin-1 (lib/fuente_web.dash lee de la 32 a la 255) y cada icono
-# se hace aparte (fuente_web_icono). Font Awesome no se baja (700 KB): sus iconos más comunes los dibuja dashweb
-# (lib/pintor.dash, D_ICONO). Las demás sí (las de Xataka, 36 KB; tarea 42g).
+# se hace aparte (fuente_web_icono). En el Amiga, Font Awesome no se baja (700 KB): sus iconos más comunes los dibuja
+# dashweb (lib/pintor.dash, D_ICONO). Fuera del Amiga (os_name, Dash 3.0) sí, con todos sus iconos. Las demás, siempre
+# (las de Xataka, 36 KB; tarea 42g).
 func imagenes_fuente_de_iconos(familia: String) -> Bool
     f = str_lower(familia)
     for nombre in ["awesome", "icon", "dashicons", "genericons", "glyph", "fontello", "icomoon", "material symbols", "remixicon", "themify", "feather", "eicons"]

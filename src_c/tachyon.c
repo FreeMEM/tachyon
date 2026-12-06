@@ -2,7 +2,9 @@
    programas). Lo compila tools/build_pegamento.sh; los .dash lo llaman con @extern. */
 #include <exec/types.h>
 #include <exec/memory.h>
+#ifdef __amigaos__
 #include <exec/execbase.h>
+#endif
 #include <dos/dos.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
@@ -10,6 +12,18 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include "dash_tipos.h"
+/* Lo que pasa a Dash como un Int (el motor de JavaScript, un lienzo y sus píxeles, un análisis de HTML): en el
+   escritorio de 64 bits (Dash 3.0), en la memoria de los búferes de Dash, por debajo de 2 GB, para que quepa. En el
+   Amiga, la libc de siempre */
+#ifdef __amigaos__
+#define _BAJO_CALLOC(n) calloc(1, (n))
+#define _BAJO_FREE(p) free(p)
+#else
+void *dash_plat_buffer_alloc(unsigned long bytes);
+void dash_plat_buffer_free(void *p);
+#define _BAJO_CALLOC(n) dash_plat_buffer_alloc((unsigned long)(n))
+#define _BAJO_FREE(p) dash_plat_buffer_free(p)
+#endif
 
 /* ==== lib/js.dash ==== */
 #include <quickjs.h>
@@ -42,7 +56,11 @@ static void _traza_c_linea(const char *t) {
     Write(f, (APTR)t, strlen(t));
     Close(f);
 }
+#ifdef __amigaos__
 extern void (*js_amiga_decir)(const char *);
+#else
+void (*js_amiga_decir)(const char *) = NULL;    /* (la QuickJS del escritorio no la tiene: aquí, sin uso) */
+#endif
 static void _js_decir(const char *t);
 void tachyon_traza_c(const char *fichero) {
     if (!fichero || _traza_c[0]) return;
@@ -52,6 +70,9 @@ void tachyon_traza_c(const char *fichero) {
 static void _js_decir(const char *t) { BPTR o = Output(); if (o) Write(o, (APTR)t, strlen(t)); _registro(t); _traza_c_linea(t); }
 /* a la salida y al registro */
 static void _js_poner(const char *t) { PutStr((CONST_STRPTR)t); _registro(t); }
+#ifndef __amigaos__
+#define __stdargs                   /* (en el escritorio, Dash 3.0: no hay convenciones de llamada del Amiga) */
+#endif
 __stdargs void __assert_func(const char *f, int l, const char *fn, const char *e) {
     char b[200];
     sprintf(b, "dashweb: assert de QuickJS en %.60s:%d (%.40s): %.60s\n", f ? f : "?", l, fn ? fn : "?", e ? e : "?");
@@ -82,9 +103,13 @@ static size_t _js_memoria_tope(void) {
     return (size_t)tope & ~(size_t)1;
 }
 static size_t _js_pila_tope(void) {
+#ifdef __amigaos__
     struct Task *yo = FindTask(NULL);
     ULONG pila = (ULONG)yo->tc_SPUpper - (ULONG)yo->tc_SPLower;
     return pila > 128 * 1024 ? pila - 64 * 1024 : 64 * 1024;
+#else
+    return 4UL * 1024 * 1024;       /* (en el escritorio, Dash 3.0: la pila del sistema, de 8 MB o más) */
+#endif
 }
 typedef struct _JsMotorS {
     JSRuntime *rt;
@@ -109,11 +134,16 @@ static int _js_gc_siempre = 0;
 static LONG _js_tope = JS_SEGUNDOS;
 static ULONG _js_desde = 0;
 static int _js_cortado = 0;
+#ifdef __amigaos__
 static ULONG _js_ms(void) {
     struct DateStamp ds;
     DateStamp(&ds);
     return ((ULONG)ds.ds_Days * 1440UL * 60UL + (ULONG)ds.ds_Minute * 60UL) * 1000UL + (ULONG)ds.ds_Tick * 20UL;
 }
+#else
+unsigned long long dash_plat_now_us(void);
+static ULONG _js_ms(void) { return (ULONG)(dash_plat_now_us() / 1000); }
+#endif
 /* (each way into the JavaScript calls it: from then on the limit counts) */
 static int _js_avisado = 0;
 /* more time for a big script: 20 s per MB past the first (YouTube's 10.8 MB takes ~47 s just to parse in the emulated
@@ -291,11 +321,16 @@ static const JSMallocFunctions _jg_funciones = { _jg_malloc, _jg_free, _jg_reall
    +68 y ese long es un puntero de exec; ponerlo a 0 daba el Recoverable Alert 0100000F (AN_BadFreeAddr) en una PiStorm
    con CaffeineOS (lo contó JaviTecH) */
 static void _jm_sano(APTR pool) {
+#ifndef __amigaos__
+    (void)pool;                     /* (en el escritorio, Dash 3.0, los charcos no son los de exec) */
+}
+#else
     struct Node *h = (struct Node *)((struct MinList *)pool)->mlh_Head;
     if (h->ln_Succ && h->ln_Type == NT_MEMORY
         && (UBYTE *)((struct MemHeader *)h)->mh_Lower == (UBYTE *)h + sizeof(struct MemHeader) + 4)
         *(ULONG *)((UBYTE *)h + sizeof(struct MemHeader)) = 0;
 }
+#endif
 static ULONG _jm_reserva = 0, _jm_desde = 0;
 static int _jm_hay(size_t n) {
     if (_jm_reserva == 0) {
@@ -632,14 +667,14 @@ void js_perfil_volcar(LONG js, LONG cuantas)
 }
 LONG js_nuevo(void)
 {
-    _JsMotor *m = (_JsMotor *)calloc(1, sizeof(_JsMotor));
+    _JsMotor *m = (_JsMotor *)_BAJO_CALLOC(sizeof(_JsMotor));
     JSValue global, console;
     if (!m) return 0;
 #ifdef _JS_GUARDAS
     m->rt = JS_NewRuntime2(&_jg_funciones, NULL);
 #else
     m->pool = _jm_pool_crear();
-    if (!m->pool) { free(m); return 0; }
+    if (!m->pool) { _BAJO_FREE(m); return 0; }
     m->rt = JS_NewRuntime2(&_jm_funciones, m->pool);
 #endif
     if (m->rt) {
@@ -661,7 +696,7 @@ LONG js_nuevo(void)
     if (!m->ctx) {
         if (m->rt) JS_FreeRuntime(m->rt);
         if (m->pool) _jm_pool_borrar(m->pool);
-        free(m);
+        _BAJO_FREE(m);
         return 0;
     }
     global = JS_GetGlobalObject(m->ctx);
@@ -997,7 +1032,7 @@ void js_liberar(LONG js)
     JS_FreeRuntime(m->rt);
     if (m->pool) _jm_pool_borrar(m->pool);
     free(m->error);
-    free(m);
+    _BAJO_FREE(m);
 }
 
 /* ==== lib/lienzo.dash ==== */
@@ -1079,12 +1114,12 @@ static void _lz_tam(_Lienzo *l, LONG w, LONG h) {
     l->div = w * h > LZ_GRANDE ? 2 : 1;
     l->bw = (w + l->div - 1) / l->div;
     l->bh = (h + l->div - 1) / l->div;
-    if (l->rgb) free(l->rgb);
+    if (l->rgb) _BAJO_FREE(l->rgb);
     if (l->opaco) free(l->opaco);
     n = l->bw * l->bh;
-    l->rgb = (UBYTE *)malloc(n * 3);
+    l->rgb = (UBYTE *)_BAJO_CALLOC(n * 3);
     l->opaco = (UBYTE *)calloc(n, 1);
-    if (!l->opaco && l->rgb) { free(l->rgb); l->rgb = NULL; }
+    if (!l->opaco && l->rgb) { _BAJO_FREE(l->rgb); l->rgb = NULL; }
     if (l->rgb) {
         r = (UBYTE)(l->fondo >> 16); g = (UBYTE)(l->fondo >> 8); b = (UBYTE)l->fondo;
         for (i = 0, p = l->rgb; i < n; i++) { *p++ = r; *p++ = g; *p++ = b; }
@@ -1094,7 +1129,7 @@ static void _lz_tam(_Lienzo *l, LONG w, LONG h) {
 }
 
 static _Lienzo *_lz_nuevo(APTR nodo, LONG w, LONG h, ULONG fondo) {
-    _Lienzo *l = (_Lienzo *)calloc(1, sizeof(_Lienzo));
+    _Lienzo *l = (_Lienzo *)_BAJO_CALLOC(sizeof(_Lienzo));
     if (!l) return NULL;
     l->nodo = nodo;
     l->fondo = fondo & 0xFFFFFF;
@@ -1108,12 +1143,12 @@ static void _lz_liberar(_Lienzo *l) {
     _Lienzo **p;
     if (!l) return;
     for (p = &_lienzos; *p; p = &(*p)->sig) if (*p == l) { *p = l->sig; break; }
-    if (l->rgb) free(l->rgb);
+    if (l->rgb) _BAJO_FREE(l->rgb);
     if (l->opaco) free(l->opaco);
     if (l->px) free(l->px);
     if (l->py) free(l->py);
     if (l->nuevo) free(l->nuevo);
-    free(l);
+    _BAJO_FREE(l);
 }
 
 /* === Colores: "#rgb", "#rrggbb", "#rrggbbaa", rgb()/rgba() (con % o decimales), transparent y unos nombres === */
@@ -3961,11 +3996,11 @@ static void _h5_liberar_todo(_H5 *h) {
     }
     free(h->n);
     free(h->doctype);
-    free(h);
+    _BAJO_FREE(h);
 }
 LONG _h5_analizar(STRPTR texto, LONG utf8)
 {
-    _H5 *h = (_H5 *)calloc(1, sizeof(_H5));
+    _H5 *h = (_H5 *)_BAJO_CALLOC(sizeof(_H5));
     hubbub_parser *p = NULL;
     hubbub_tree_handler th;
     hubbub_parser_optparams o;

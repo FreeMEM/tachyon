@@ -2223,6 +2223,9 @@ func historia_del_js(w: Ventana)
             mui_set_text(w.v.url, arg)
             apuntar(w, arg)
             d.pason = w.visto
+            # (otra página sin recargar: "entera en" cuenta desde aquí; contaba desde la primera carga, y una
+            # búsqueda de YouTube de 1,6 s salía como de 55 s)
+            w.empezada = time_ms()
         elif op == "replace"
             d.direccion = arg
             mui_set_text(w.v.url, arg)
@@ -2924,8 +2927,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.13.3-alfa"
-@version "Tachyon 0.13.3-alfa"
+const DASHWEB_VERSION = "0.13.4-alfa"
+@version "Tachyon 0.13.4-alfa"
 
 func texto_version(v: String) -> String
     esc = str_char(27)

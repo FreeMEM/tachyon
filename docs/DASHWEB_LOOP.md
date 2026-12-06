@@ -8628,3 +8628,12 @@ Formato:
   actualización desde la versión anterior.
 - Publicada: PR #39 (main 76b9825), etiqueta v0.13.3-alfa y versión normal con los 12 ficheros; lo bajado, igual que
   lo local (Tachyon.gz 7ba49d6f...); es la "Latest". La web y Aminet, sin tocar.
+
+### 2026-12-06 — La 0.13.4-alfa
+- El usuario: "publica nueva versión", tras el arreglo de YouTube al 85 % de CPU (afa590f, sesión rapido-tachyon).
+- Batería 217/218 (6679 s) con el código de la versión (6214f9e) y el Dash de main (25478ab); test_http falló por el
+  puerto 40851 ocupado por un proceso de Claude; con una copia en el 40951, pasa.
+- tools/paquete.sh rehecho tras la batería (la batería reconstruía las librerías a la vez que el primer paquete);
+  firma comprobada con la clave pública de lib/actualizar.dash. No se repitió la prueba de actualización.
+- Publicada: PR #40 (main f2623ec), etiqueta v0.13.4-alfa y versión normal con los 12 ficheros; lo bajado, igual que
+  lo local (Tachyon.gz 09481d18...); es la "Latest". La web y Aminet, sin tocar.

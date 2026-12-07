@@ -6589,17 +6589,27 @@ func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) ->
     var antes_w: String = ""
     var antes_bs: String = ""
     con_w = ce.has("width") and ce["width"] != "auto"
+    var antes_h: String = ""
     if con_w
         antes_w = ce["width"]
         if ce.has("box-sizing")
             antes_bs = ce["box-sizing"]
         end
         ce["width"] = "" + w + "px"
+        # (su height era del contenido: con border-box, con sus bordes y su relleno; si no, la celda de height: 80px
+        # con bordes medía 80 en total; WPT blocks-025, la referencia)
+        if antes_bs != "border-box" and ce.has("height") and ce["height"] != "auto" and not str_ends(ce["height"], "%")
+            antes_h = ce["height"]
+            ce["height"] = "" + (_px(ce, "height", 0) + _borde(ce, "top") + _borde(ce, "bottom") + _px(ce, "padding-top", ancho) + _px(ce, "padding-bottom", ancho)) + "px"
+        end
         ce["box-sizing"] = "border-box"
     end
     alto = _flex_maquetar(m, fh, w, ancho, -1, h)
     if con_w
         ce["width"] = antes_w
+        if antes_h != ""
+            ce["height"] = antes_h
+        end
         if antes_bs != ""
             ce["box-sizing"] = antes_bs
         else

@@ -3576,6 +3576,9 @@ var _flot_fuera: [Flotante] = nil
 # pegados a la izquierda, los de la derecha a la derecha; nunca más arriba que el anterior), como en
 # CSS; lo que no flota va debajo de ellos (como con clear: el texto aún no los rodea) y el bloque
 # crece hasta abarcarlos (como clearfix).
+# (lo que se maqueta ahora en líneas va tras un bloque: sin text-indent)
+var _sin_sangria: Bool = false
+
 func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     ancho_previo = m.ancho_linea
     m.ancho_linea = ancho
@@ -3649,6 +3652,7 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     end
     ih = -1
     hueco_pend = 0
+    tras_bloque = false
     for h in lista
         ih = ih + 1
         enl = enlace_base
@@ -3675,7 +3679,9 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
         lado = _flota(h)
         if lado != ""
             if piezas.length > 0
+                _sin_sangria = tras_bloque
                 dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
+                _sin_sangria = false
                 cy = cy + dy
                 piezas.clear()
                 if dy > 0
@@ -3788,7 +3794,9 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 hueco_pend = 0
             end
             if piezas.length > 0
+                _sin_sangria = tras_bloque
                 dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
+                _sin_sangria = false
                 cy = cy + dy
                 piezas.clear()
                 if dy > 0
@@ -3797,6 +3805,9 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                     pend_neg = 0
                 end
             end
+            # (el texto que siga a un bloque ya no lleva text-indent: es de la primera línea del bloque; WPT
+            # block-in-inline-first-line-002)
+            tras_bloque = true
             por_debajo = _pasa_por_debajo(h) and _todos_reales(flotantes)
             # con clear, su borde de arriba no queda más arriba que el fondo de los flotantes (el margen no se
             # suma a eso: es la holgura de 9.5.2); lo que es un contexto aparte va debajo, con su margen
@@ -3915,7 +3926,9 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
         piezas.push(Pieza("", hueco_pend, 0, 0, 0, 0, 0, false, enlace_base, 0, false, false))
     end
     if piezas.length > 0
+        _sin_sangria = tras_bloque
         dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
+        _sin_sangria = false
         cy = cy + dy
         if dy > 0
             margen_previo = 0
@@ -5285,7 +5298,9 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             # del borde de un elemento en línea, igual: pegado a él no se quitaba al principio de la línea, WPT
             # block-in-inline-insert-001, la referencia)
             m.blanco = espacio_ancho
-        elif not ultima.salto
+        elif not ultima.salto and not str_ends(ultima.texto, " ")
+            # (los blancos seguidos de varios textos son uno: CSS 2.1 16.6.1; con dos, la línea no cabía en su ancho
+            # justo, WPT block-in-inline-first-line-002)
             ultima.texto = ultima.texto + " "
             ultima.ancho = ultima.ancho + espacio_ancho
         end
@@ -5348,7 +5363,7 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
     # text-indent: la primera línea empieza tanto más a la derecha (o a la izquierda, si es negativo: -9999px
     # esconde el texto de un logo que se pinta como fondo) y tiene ese ancho menos
     sangria = 0
-    if e.has("text-indent") and e["text-indent"] != "0" and e["text-indent"] != "0px"
+    if not _sin_sangria and e.has("text-indent") and e["text-indent"] != "0" and e["text-indent"] != "0px"
         sangria = estilo_px(e["text-indent"], estilo_px(_val(e, "font-size", "16px"), 0, 0), ancho)
     end
     # cada línea, de lx (desde x) y lw de ancho: menos al lado de un flotante

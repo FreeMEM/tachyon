@@ -613,7 +613,9 @@ static char *_js_excepcion(JSContext *ctx) {
 /* A promise rejected with nobody to catch it (as browsers do, to the output): without this the errors of
    async code (React, Turbopack's chunk loading) were lost. Like browsers, it is said after the jobs (a promise
    rejected and caught right away, fetch(...).catch(...), is not a rejection without a catch): _js_rechazos_decir */
-#define _JS_RECHAZOS 16
+/* (256: con 16, al llenarse se decían todas, también las que iban a capturarse en el siguiente trabajo; YouTube
+   rechaza a la vez unas 80 búsquedas de iconos en la caché que luego captura, y salían 80 "undefined") */
+#define _JS_RECHAZOS 256
 static void *_js_rech_p[_JS_RECHAZOS];
 static char *_js_rech_t[_JS_RECHAZOS];
 static int _js_rech_n = 0;

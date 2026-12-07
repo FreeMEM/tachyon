@@ -14,6 +14,11 @@ el .js; las de global= sin window, no).
 
 Escribe cada fichero (subpruebas que pasan / total, y el estado del harness) y el total como wpt.fyi: subpruebas que
 pasan / subpruebas. Con --guardar, docs/wpt/js_<carpeta>.txt con el resumen y las subpruebas que fallan.
+
+Con --nativo, sin emulador: el corredor se compila para Linux x86-64 con Dash 3 ($DASH3, por defecto el worktree
+dash3 de FreeMEMLang; ./dash --linux) y corre aquí mismo, sin ventana (SDL_VIDEO_DRIVER=offscreen), con un puerto
+libre y su propia lista: se pueden lanzar varios a la vez. --exe reusa un corredor ya compilado. Con --guardar va a
+docs/wpt/linux/. El producto es el Amiga: lo de aquí es para iterar, y cada tanda se confirma en el emulador.
 """
 import argparse
 import http.server
@@ -28,6 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DASH = Path(os.environ.get("DASH", Path.home() / "Projects" / "FreeMEMLang"))
 WPT = Path(os.environ.get("WPT", Path.home() / ".cache" / "dashweb" / "wpt"))
 PUERTO = 40881
+DASH3 = Path(os.environ.get("DASH3", Path.home() / "Projects" / "FreeMEMLang" / ".worktrees" / "dash3"))
 sys.path.insert(0, str(DASH / "tools"))
 sys.path.insert(0, str(ROOT / "tools"))
 from emu_run import run_programs          # noqa: E402
@@ -285,11 +291,22 @@ def main():
     ap.add_argument("--guardar", action="store_true")
     ap.add_argument("--salida", action="store_true", help="también lo demás que escribe el emulador (para ver un cuelgue)")
     ap.add_argument("--maquina", default="rtg", choices=sorted(MAQUINAS))
+    ap.add_argument("--nativo", action="store_true", help="en Linux x86-64 (Dash 3), sin emulador")
+    ap.add_argument("--exe", help="con --nativo: el corredor ya compilado")
+    ap.add_argument("--trozos", type=int, default=8, help="con --nativo: cuántos corredores a la vez (8)")
     a = ap.parse_args()
+    global PUERTO
     todas = pruebas(a.carpeta)
     lote = todas[a.desde:a.desde + a.maximo]
     print(f"{len(todas)} pruebas de testharness en {a.carpeta}; estas: {len(lote)}", flush=True)
-    (WPT / "dashweb-lista-js.txt").write_text("".join(p + "\n" for p in lote))
+    # (en nativo, la carpeta en --trozos listas que corren a la vez, cada una con su corredor)
+    trozos = max(1, min(a.trozos, len(lote))) if a.nativo else 1
+    listas = []
+    for t in range(trozos):
+        nombre = f"dashweb-lista-js-{os.getpid()}-{t}.txt" if a.nativo else "dashweb-lista-js.txt"
+        (WPT / nombre).write_text("".join(p + "\n" for p in lote[t::trozos]))
+        listas.append(nombre)
+    lista = listas[0]
 
     class Servidor(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *x, **k):
@@ -384,25 +401,67 @@ def main():
                 self.wfile.write(env)
                 return
             super().do_GET()
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", PUERTO), Servidor)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0 if a.nativo else PUERTO), Servidor)
+    PUERTO = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    exe = Path("/tmp") / f"wpt_testharness_{os.getpid()}"
+    exe = Path(a.exe) if a.exe else Path("/tmp") / f"wpt_testharness_{os.getpid()}"
     try:
-        r = subprocess.run([str(DASH / "dash"), "--fpu", str(ROOT / "tools" / "wpt_testharness.dash"), "-o", str(exe)],
-                           cwd=ROOT, capture_output=True, text=True)
-        if r.returncode != 0:
-            sys.exit(r.stdout + r.stderr)
-        out = run_programs([str(exe)], timeout=120 + 70 * len(lote), kickstart=os.environ.get("DASH_KICKSTART_32"),
-                           extra_config="bsdsocket_library = 1\n" + MAQUINAS[a.maquina],
-                           system=os.path.expanduser("~/.cache/dash-emu/sys32rtg38"),
-                           args=[f"http://127.0.0.1:{PUERTO}/ dashweb-lista-js.txt"])[0]
+        if a.nativo:
+            if not a.exe:
+                r = subprocess.run([str(DASH3 / "dash"), "--linux", str(ROOT / "tools" / "wpt_testharness.dash"),
+                                    "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)
+                if r.returncode != 0:
+                    sys.exit(r.stdout + r.stderr)
+            procs = [subprocess.Popen([str(exe), f"http://127.0.0.1:{PUERTO}/", l], cwd=ROOT, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, env=dict(os.environ, SDL_VIDEO_DRIVER="offscreen"))
+                     for l in listas]
+            salidas = []
+            for pr in procs:
+                try:
+                    o, _ = pr.communicate(timeout=120 + 70 * len(lote) // trozos)
+                    o = o.decode("latin-1")
+                    if pr.returncode != 0:
+                        o += f"\n(el corredor acabó con {pr.returncode})"
+                except subprocess.TimeoutExpired:
+                    pr.kill()
+                    o = pr.communicate()[0].decode("latin-1") + "\n(timeout)"
+                salidas.append(o)
+            # (en el orden de la carpeta: cada fichero con sus subpruebas, que van delante de su WPT FILE)
+            bloques = {}
+            for o in salidas:
+                actual = []
+                for l in o.replace("\r", "").splitlines():
+                    actual.append(l)
+                    m = re.match(r"WPT FILE (\S+) ", l)
+                    if m:
+                        bloques[m.group(1)] = actual
+                        actual = []
+            orden = list(lote) + sorted(k for k in bloques if k not in set(lote))
+            salida = "\n".join(l for p in orden for l in bloques.get(p, []))
+            if all("WPT FIN" in o for o in salidas):
+                salida += "\nWPT FIN"
+            else:
+                salida += "\n" + "\n".join(o[-800:] for o in salidas if "WPT FIN" not in o)
+        else:
+            r = subprocess.run([str(DASH / "dash"), "--fpu", str(ROOT / "tools" / "wpt_testharness.dash"), "-o",
+                                str(exe)], cwd=ROOT, capture_output=True, text=True)
+            if r.returncode != 0:
+                sys.exit(r.stdout + r.stderr)
+            salida = run_programs([str(exe)], timeout=120 + 70 * len(lote),
+                                  kickstart=os.environ.get("DASH_KICKSTART_32"),
+                                  extra_config="bsdsocket_library = 1\n" + MAQUINAS[a.maquina],
+                                  system=os.path.expanduser("~/.cache/dash-emu/sys32rtg38"),
+                                  args=[f"http://127.0.0.1:{PUERTO}/ {lista}"])[0].output or ""
     finally:
         srv.shutdown()
-        if exe.exists():
+        if exe.exists() and not a.exe:
             exe.unlink()
+        if a.nativo:
+            for l in listas:
+                (WPT / l).unlink(missing_ok=True)
     if a.salida:
-        print((out.output or "")[-4000:])
-    lineas = [l for l in (out.output or "").replace("\r", "").splitlines() if l.startswith("WPT ")]
+        print(salida[-4000:])
+    lineas = [l for l in salida.replace("\r", "").splitlines() if l.startswith("WPT ")]
     ficheros = [l for l in lineas if l.startswith("WPT FILE ")]
     pasan = total = 0
     for l in ficheros:
@@ -415,9 +474,9 @@ def main():
     print("\n".join(ficheros))
     print(resumen)
     if not any(l == "WPT FIN" for l in lineas):
-        print("aviso: no acabó (timeout del emulador o se colgó)")
+        print("aviso: no acabó (timeout del emulador o se colgó)" + ("\n" + salida[-1500:] if a.nativo else ""))
     if a.guardar:
-        dest = ROOT / "docs" / "wpt" / ("js_" + a.carpeta.replace("/", "_") + ".txt")
+        dest = ROOT / "docs" / "wpt" / ("linux" if a.nativo else "") / ("js_" + a.carpeta.replace("/", "_") + ".txt")
         dest.parent.mkdir(parents=True, exist_ok=True)
         fallan = [l for l in lineas if l.startswith("WPT SUB ") and not l.startswith("WPT SUB PASS ")]
         dest.write_text(resumen + "\n\n" + "\n".join(ficheros) + "\n\n" + "\n".join(fallan) + "\n")

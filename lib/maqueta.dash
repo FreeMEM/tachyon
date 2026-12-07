@@ -3411,7 +3411,16 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     _medido = h
     midiendo_max = _midiendo_max
     _midiendo_max = ancho >= FLEX_GRANDE
+    # (si una línea suya que llega a su borde derecho no cabe, lo de dentro es más ancho que el sitio: ocupa todo el
+    # sitio, no lo más ancho de lo maquetado; CSS 2.1 10.3.5, shrink-to-fit; WPT inline-block-width-001a)
+    corte_borde = _corte_borde
+    hubo_corte = _hubo_corte
+    _corte_borde = ancho - _px(e, "margin-right", ancho) - _borde(e, "right") - _px(e, "padding-right", ancho)
+    _hubo_corte = false
     _bloque_de(m, h, 0, 0, ancho, ancho)
+    cortado = _hubo_corte and ancho > 1 and ancho < FLEX_GRANDE
+    _corte_borde = corte_borde
+    _hubo_corte = hubo_corte
     _midiendo_max = midiendo_max
     _medido = medido
     _midiendo = _midiendo - 1
@@ -3592,6 +3601,9 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     if lleno < mn
         lleno = mn
     end
+    if cortado and lleno + caja + extra < ancho
+        return ancho
+    end
     return lleno + caja + extra
 end
 
@@ -3628,6 +3640,10 @@ func _min_ancho(e: {String: String}, contenedor: Int, caja: Int) -> Int
     end
     return mn
 end
+
+# El borde derecho de las líneas de lo que _ancho_flotante_medir mide (-1: nada) y si alguna que llega a él se cortó
+var _corte_borde: Int = -1
+var _hubo_corte: Bool = false
 
 # Un flotante ya colocado
 struct Flotante
@@ -4841,8 +4857,10 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     # (el blanco de antes, antes de maquetarla aparte, que lo pone a 0)
     blanco = m.blanco
     w = _ancho_flotante(m, n, m.ancho_linea)
-    # (con width, el suyo aunque no quepa: desborda y lo que sigue va a otra línea; WPT inline-block-width-002b)
-    if w > m.ancho_linea and (_val(n.estilo, "width", "auto") == "auto" or str_ends(n.estilo["width"], "%"))
+    # (con width, el suyo aunque no quepa: desborda y lo que sigue va a otra línea; WPT inline-block-width-002b. Sin
+    # width, lo de dentro más ancho que la línea (un bloque de width fijo) también desborda, si cabe en la ventana; WPT
+    # inline-block-width-002a)
+    if w > m.ancho_linea and (_val(n.estilo, "width", "auto") == "auto" or str_ends(n.estilo["width"], "%")) and (w > estilo_vw or str_ends(_val(n.estilo, "width", "auto"), "%"))
         w = m.ancho_linea
     end
     antes = m.pagina.dibujos.length
@@ -5569,6 +5587,10 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
                 end
             end
             if k > 0
+                if _midiendo > 0 and x + lx + lw == _corte_borde
+                    # (una línea que llega al borde de lo que se mide y no cabe: no encoge; _ancho_flotante_medir)
+                    _hubo_corte = true
+                end
                 var resto: [Pieza] = []
                 while linea.length > k
                     resto.insert(0, linea.pop())

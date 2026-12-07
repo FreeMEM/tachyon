@@ -3603,17 +3603,30 @@ void _jsdom_responder(LONG js, LONG id, LONG estado, STRPTR razon, STRPTR cabece
 {
     _JsMotor *m = (_JsMotor *)js;
     JSValue a[8];
-    LONG n = cuerpo ? strlen((char *)cuerpo) : 0;
+    LONG n = cuerpo ? strlen((char *)cuerpo) : 0, k, j;
+    const char *d = cuerpo ? (const char *)cuerpo : "";
+    char *des = NULL;
     int i;
     if (!m || !m->extra) return;
+    /* (el cuerpo llega escapado, lib/red.dash red_texto_escapado: el 0 es 1 2 y el 1, 1 1; aquí, sus bytes) */
+    if (n > 0 && memchr(d, 1, n) && (des = (char *)malloc(n)) != NULL) {
+        for (j = 0, k = 0; j < n; j++) {
+            unsigned char c = (unsigned char)d[j];
+            if (c == 1 && j + 1 < n) { j++; c = d[j] == 2 ? 0 : 1; }
+            des[k++] = (char)c;
+        }
+        d = des;
+        n = k;
+    }
     a[0] = JS_NewInt32(m->ctx, id);
     a[1] = JS_NewInt32(m->ctx, estado);
     a[2] = _jsdom_cadena(m->ctx, razon);
     a[3] = _jsdom_cadena(m->ctx, cabeceras);
     a[4] = _jsdom_cadena(m->ctx, url);
-    a[5] = JS_NewStringLen(m->ctx, cuerpo ? (const char *)cuerpo : "", n);
-    a[6] = JS_NewArrayBufferCopy(m->ctx, (const uint8_t *)(cuerpo ? (const char *)cuerpo : ""), n);
+    a[5] = JS_NewStringLen(m->ctx, d, n);
+    a[6] = JS_NewArrayBufferCopy(m->ctx, (const uint8_t *)d, n);
     a[7] = _jsdom_cadena(m->ctx, error);
+    if (des) free(des);
     JS_FreeValue(m->ctx, _jsdom_llamar(m->ctx, "__dashweb_respuesta", 8, a));
     for (i = 0; i < 8; i++) JS_FreeValue(m->ctx, a[i]);
 }

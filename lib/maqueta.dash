@@ -1252,10 +1252,16 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         w = _px(e, "width", contenedor)
         # (el de una tabla es el de su caja con los bordes, como en los navegadores: una de width 100% y borde de 1 px
         # salía 2 px más ancha; Web Platform Tests block-formatting-contexts-001; tarea 41b)
-        if (e.has("box-sizing") and e["box-sizing"] == "border-box") or e["display"] == "table" or e["display"] == "inline-table"
+        es_tabla = e["display"] == "table" or e["display"] == "inline-table"
+        if (e.has("box-sizing") and e["box-sizing"] == "border-box") or es_tabla
             w = w - bl - br - pl - pr
         end
-        if (w > 0 or (w == 0 and _es_cero(e["width"]))) and w <= interior
+        if es_tabla and w <= 0
+            # (más estrecha que sus bordes: la tabla crece hasta lo que piden sus columnas; con 0 era auto, todo el
+            # sitio; WPT separated-border-model-004d)
+            w = 0
+        end
+        if (w > 0 or (w == 0 and (_es_cero(e["width"]) or es_tabla))) and w <= interior
             # margin: auto a los dos lados centra; solo a la izquierda, o en RTL sin auto a la derecha, va a la
             # derecha (CSS 2.1 10.3.3: lo que sobra, al margen izquierdo; con el contenedor en RTL se ignora el izquierdo: WPT
             # block-in-inline-margins-002a)
@@ -1291,8 +1297,13 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     # una tabla sin width encoge a su contenido (CSS 2.1 17.5.2; el <ul> de Acid2, display: table, dejaba ver su fondo
     # rojo a lo ancho), también una <table> (su fondo salía a todo el ancho: WPT separated-border-model-007), y con
     # margin: auto a los dos lados (o align=center) se centra
-    if (e["display"] == "table" or e["display"] == "inline-table") and _val(e, "width", "auto") == "auto" and n != _medido
+    # (también una de width más estrecho que sus bordes: crece hasta lo que piden sus columnas, WPT
+    # separated-border-model-004d)
+    if (e["display"] == "table" or e["display"] == "inline-table") and (_val(e, "width", "auto") == "auto" or interior == 0) and n != _medido
         wt = _ancho_flotante(m, n, ancho) - ml - mr - bl - br - pl - pr
+        if interior == 0 and wt > 0
+            interior = ancho
+        end
         if wt > 0 and wt < interior
             if e.has("margin-left") and e.has("margin-right") and e["margin-left"] == "auto" and e["margin-right"] == "auto"
                 ml = (ancho - wt - bl - br - pl - pr) / 2
@@ -3385,8 +3396,10 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     medir_pc = e.has("width") and str_ends(e["width"], "%") and (ancho <= 1 or ancho >= FLEX_GRANDE)
     if e.has("width") and e["width"] != "auto" and not medir_pc
         w = _px(e, "width", ancho)
-        if w > 0
-            if (e.has("box-sizing") and e["box-sizing"] == "border-box") or e["display"] == "table" or e["display"] == "inline-table"
+        es_tabla = e["display"] == "table" or e["display"] == "inline-table"
+        if w > 0 and not (es_tabla and w <= caja)
+            # (una tabla más estrecha que sus bordes se mide: crece hasta sus columnas; WPT separated-border-model-004d)
+            if (e.has("box-sizing") and e["box-sizing"] == "border-box") or es_tabla
                 w = w - caja
             end
             if w < mn

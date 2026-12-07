@@ -293,10 +293,13 @@ def main():
     ap.add_argument("--maquina", default="rtg", choices=sorted(MAQUINAS))
     ap.add_argument("--nativo", action="store_true", help="en Linux x86-64 (Dash 3), sin emulador")
     ap.add_argument("--exe", help="con --nativo: el corredor ya compilado")
+    ap.add_argument("--solo", help="solo las pruebas cuyo nombre contiene este texto")
     ap.add_argument("--trozos", type=int, default=8, help="con --nativo: cuántos corredores a la vez (8)")
     a = ap.parse_args()
     global PUERTO
     todas = pruebas(a.carpeta)
+    if a.solo:
+        todas = [p for p in todas if a.solo in Path(p).name]
     lote = todas[a.desde:a.desde + a.maximo]
     print(f"{len(todas)} pruebas de testharness en {a.carpeta}; estas: {len(lote)}", flush=True)
     # (en nativo, la carpeta en --trozos listas que corren a la vez, cada una con su corredor)
@@ -309,6 +312,9 @@ def main():
     lista = listas[0]
 
     class Servidor(http.server.SimpleHTTPRequestHandler):
+        # (los tipos de wptserve: .xml es application/xml; el de Python, por /etc/mime.types, decía text/xml)
+        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".xml": "application/xml"}
+
         def __init__(self, *x, **k):
             super().__init__(*x, directory=str(WPT), **k)
 

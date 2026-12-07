@@ -3431,6 +3431,12 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
                 # (con los márgenes, bordes y rellenos de sus cajas de dentro de h)
                 if decoracion
                     _sangrias(d.nodo.padre, h)
+                    # (y sus márgenes: la caja dibujada es la del borde; un bloque de width 80 con margin 10 en un
+                    # inline-block medía 20 de menos; WPT block-non-replaced-width-001)
+                    if d.nodo.tipo == DOM_ELEMENTO and (d.nodo.estilo.has("margin-left") or d.nodo.estilo.has("margin-right"))
+                        dx0 = dx0 - _px(d.nodo.estilo, "margin-left", ancho)
+                        dx1 = dx1 + _px(d.nodo.estilo, "margin-right", ancho)
+                    end
                 else
                     _sangrias(d.nodo, h)
                 end

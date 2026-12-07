@@ -1241,7 +1241,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if (e.has("box-sizing") and e["box-sizing"] == "border-box") or e["display"] == "table" or e["display"] == "inline-table"
             w = w - bl - br - pl - pr
         end
-        if w > 0 and w <= interior
+        if (w > 0 or (w == 0 and _es_cero(e["width"]))) and w <= interior
             # margin: auto a los dos lados centra; solo a la izquierda, o en RTL sin auto a la derecha, va a la
             # derecha (CSS 2.1 10.3.3: lo que sobra, al margen izquierdo; con el contenedor en RTL se ignora el izquierdo: WPT
             # block-in-inline-margins-002a)
@@ -3299,6 +3299,34 @@ func _en_flex_o_grid(n: Nodo) -> Bool
     end
     d = _val(p.estilo, "display", "inline")
     return d == "flex" or d == "inline-flex" or d == "grid" or d == "inline-grid"
+end
+
+# Una longitud que es cero (0, +0, -0.0, 0px, 0%...): width: 0 es cero, no auto (lo que no se entiende también da 0
+# en _px; WPT normal-flow min-width-006)
+func _es_cero(v: String) -> Bool
+    n = v.length
+    i = 0
+    if i < n and (str_code(v, i) == 43 or str_code(v, i) == 45)
+        i = i + 1
+    end
+    ceros = 0
+    while i < n and (str_code(v, i) == 48 or str_code(v, i) == 46)
+        if str_code(v, i) == 48
+            ceros = ceros + 1
+        end
+        i = i + 1
+    end
+    if ceros == 0
+        return false
+    end
+    while i < n
+        c = str_code(v, i)
+        if not ((c >= 97 and c <= 122) or c == 37)
+            return false
+        end
+        i = i + 1
+    end
+    return true
 end
 
 # h está entre los hijos de p (no es una caja anónima de la maqueta, que tiene padre pero no está en sus hijos)

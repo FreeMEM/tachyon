@@ -5682,6 +5682,11 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     end
     desplaza = 0
     alinea = e["text-align"]
+    # (el blanco del final de la línea cuelga: no cuenta al alinear a la derecha o al centro; WPT
+    # block-in-inline-align-001)
+    if alinea != "left" and alinea != "start"
+        total = total - _cuelga(linea[linea.length - 1])
+    end
     # al medir un ancho (lo que ocupa de izquierda a derecha), una línea alineada a la derecha va a la izquierda: con
     # otra a la izquierda en otro hijo mediría el ancho entero (los ojos de Acid2). Las centradas, no (con ellas, la
     # ficha de Wikipedia, una tabla flotante, salía del ancho entero)

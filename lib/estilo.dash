@@ -5562,6 +5562,14 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         return r
     end
     nombre = n.nombre
+    # dir="rtl" o "ltr": direction (HTML 15.3.1; WPT block-in-inline-align-001)
+    dir = dom_atributo(n, "dir")
+    if dir != ""
+        dir = str_lower(str_trim(dir))
+        if dir == "rtl" or dir == "ltr"
+            _pista(r, "direction", dir)
+        end
+    end
     # (los de un <canvas> no: son el tamaño de su lienzo, el natural; la página lo cambia al medirlo y la bola Boing de
     # dash.freemem.space, 4/3 de su ancho, se quedaba en el alto que le dio la primera vez; HTML 15.4.3)
     if nombre == "table" or nombre == "td" or nombre == "th" or nombre == "col" or nombre == "colgroup" or nombre == "hr" or nombre == "iframe" or nombre == "embed" or nombre == "object"

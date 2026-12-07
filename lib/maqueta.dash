@@ -1196,6 +1196,14 @@ func _caja_leida(n: Nodo, contenedor: Int) -> [Int]
     # (sin una lista de los ocho nombres en cada llamada: va una vez por bloque; tarea 76a)
     n.cl_pct = _pct_en(e, "margin-top") or _pct_en(e, "margin-bottom") or _pct_en(e, "margin-left") or _pct_en(e, "margin-right") or _pct_en(e, "padding-top") or _pct_en(e, "padding-bottom") or _pct_en(e, "padding-left") or _pct_en(e, "padding-right")
     var c: [Int] = [_px(e, "margin-top", contenedor), _px(e, "margin-bottom", contenedor), _px(e, "margin-left", contenedor), _px(e, "margin-right", contenedor), _borde(e, "top"), _borde(e, "bottom"), _borde(e, "left"), _borde(e, "right"), _px(e, "padding-top", contenedor), _px(e, "padding-bottom", contenedor), _px(e, "padding-left", contenedor), _px(e, "padding-right", contenedor)]
+    if (c[0] != 0 or c[1] != 0 or c[2] != 0 or c[3] != 0) and e.get("display", "") == "table-cell"
+        # (una celda no tiene márgenes, CSS 2.1 17.5: los de un <p> con display: table-cell no cuentan; WPT
+        # caption-position-001)
+        c[0] = 0
+        c[1] = 0
+        c[2] = 0
+        c[3] = 0
+    end
     n.cl = c
     n.cl_pase = _maqueta_pase
     n.cl_cont = contenedor

@@ -1431,6 +1431,12 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         imagen_fondo = _dibujo(D_FONDO, x + ml + bl, y + mt + bt, interior + pl + pr, 0, 0)
         imagen_fondo.texto = css_url(e["background-image"])
         imagen_fondo.nodo = n
+        # se coloca en la caja del relleno pero se ve también debajo del borde (background-clip: border-box, el de
+        # siempre): los cuatro bordes, un byte cada uno (como los radios de D_REDONDO), para el pintor (WPT
+        # table-backgrounds-bs-cell-001)
+        if (bt > 0 or br > 0 or bb > 0 or bl > 0) and _val(e, "background-clip", "border-box") == "border-box"
+            imagen_fondo.radio = _byte127(bt) * 16777216 + _byte127(br) * 65536 + _byte127(bb) * 256 + _byte127(bl)
+        end
         m.pagina.dibujos.push(imagen_fondo)
     end
     # la máscara teñida (mask-image; estilo 1: el pintor toma mask-size, mask-position y mask-repeat), en la caja
@@ -7007,6 +7013,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         bajo = celdas
     end
     if cols.length > 0
+        _celdas_tabla = celdas
         _fondos_columnas(m, cols, grupos, ncols, xs, anchos, y0, altos, espv, bajo, ys)
     end
     # el fondo de cada grupo de filas (thead, tbody, tfoot), debajo del de sus filas (CSS 2.1 17.5.1; WPT
@@ -7029,6 +7036,9 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 m.pagina.dibujos.push(fondo)
             end
         end
+        if g != nil and g != t and g.tipo == DOM_ELEMENTO
+            _imagen_bajo_celdas(m, celdas, xs, ys, altos, anchos, espv, r, r2, 0, ncols - 1, g)
+        end
         r = r2 + 1
     end
     for r in (0..filas.length - 1)
@@ -7044,6 +7054,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             fondo.nodo = filas[r]
             m.pagina.dibujos.push(fondo)
         end
+        _imagen_bajo_celdas(m, celdas, xs, ys, altos, anchos, espv, r, r, 0, ncols - 1, filas[r])
     end
     # a su sitio, con vertical-align
     for cel in celdas
@@ -7618,6 +7629,60 @@ func _fondo_bajo_celdas(m: Maquetador, celdas: [Celda], xs: [Int], ys: [Int], al
     end
 end
 
+# La imagen de fondo de una fila, un grupo de filas, una columna o un grupo de columnas (filas f0..f1, columnas c0..c1):
+# colocada en su caja (de la primera celda a la última) y pintada solo debajo de sus celdas, una por celda con su
+# recorte (CSS 2.1 17.5.1; WPT table-backgrounds-bs-row-001 y los de rowgroup, column y colgroup)
+var _celdas_tabla: [Celda] = nil   # (las de la tabla de _fondos_columnas, para sus imágenes de fondo)
+
+# (un número de 0 a 127, para guardar cuatro en un Int)
+func _byte127(v: Int) -> Int
+    if v < 0
+        return 0
+    elif v > 127
+        return 127
+    end
+    return v
+end
+
+func _imagen_bajo_celdas(m: Maquetador, celdas: [Celda], xs: [Int], ys: [Int], altos: [Int], anchos: [Int], espv: Int, f0: Int, f1: Int, c0: Int, c1: Int, nodo: Nodo)
+    e = nodo.estilo
+    if not e.has("background-image")
+        return
+    end
+    dir = css_url(e["background-image"])
+    if dir == "" or f1 >= ys.length or c1 >= xs.length or c1 >= anchos.length
+        return
+    end
+    ax = xs[c0]
+    ay = ys[f0]
+    aw = xs[c1] + anchos[c1] - ax
+    ah = ys[f1] + altos[f1] - ay
+    if aw <= 0 or ah <= 0
+        return
+    end
+    for cel in celdas
+        if cel.fila >= f0 and cel.fila <= f1 and cel.col >= c0 and cel.col <= c1
+            area = espv * (cel.filas - 1)
+            for i in (cel.fila..cel.fila + cel.filas - 1)
+                if i < altos.length
+                    area = area + altos[i]
+                end
+            end
+            _cat_fondo = true
+            d = _dibujo(D_FONDO, ax, ay, aw, ah, 0)
+            _cat_fondo = false
+            d.texto = dir
+            d.nodo = nodo
+            d.recorte = true
+            d.rx0 = xs[cel.col]
+            d.ry0 = ys[cel.fila]
+            d.rx1 = xs[cel.col] + cel.ancho - 1
+            d.ry1 = ys[cel.fila] + area - 1
+            m.pagina.dibujos.push(d)
+        end
+    end
+end
+
 func _fondos_columnas(m: Maquetador, cols: [Nodo], grupos: [Nodo], ncols: Int, xs: [Int], anchos: [Int], y: Int, altos: [Int], espv: Int, bajo: [Celda], ys: [Int])
     alto = espv * (altos.length - 1)
     for a in altos
@@ -7655,6 +7720,13 @@ func _fondos_columnas(m: Maquetador, cols: [Nodo], grupos: [Nodo], ncols: Int, x
                 _cat_fondo = false
                 fondo.nodo = n
                 m.pagina.dibujos.push(fondo)
+            end
+            if ce.has("background-image") and not (capa == 0 and i > 0 and grupos[i - 1] == n)
+                i3 = i
+                while capa == 0 and i3 + 1 < ncols and i3 + 1 < grupos.length and grupos[i3 + 1] == n
+                    i3 = i3 + 1
+                end
+                _imagen_bajo_celdas(m, _celdas_tabla, xs, ys, altos, anchos, espv, 0, altos.length - 1, i, i3, n)
             end
         end
     end

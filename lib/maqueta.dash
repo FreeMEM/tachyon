@@ -5376,7 +5376,9 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
     vacia = true
     for p in piezas
         if p.salto
+            _linea_ultima = true
             cy = cy + _poner_linea(m, linea, x + lx + sangria, cy, lw - sangria, e, p.alto)
+            _linea_ultima = false
             sangria = 0
             linea.clear()
             vacia = true
@@ -5445,7 +5447,9 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
         ocupado = ocupado + hueco + p.ancho
     end
     if linea.length > 0
+        _linea_ultima = true
         cy = cy + _poner_linea(m, linea, x + lx + sangria, cy, lw - sangria, e, 0)
+        _linea_ultima = false
     end
     return cy - y
 end
@@ -5533,6 +5537,9 @@ end
 
 # Una línea: alto y línea base de lo más alto, alineación, y las palabras seguidas con el mismo
 # aspecto juntas en un solo texto (pintar texto es lo que más cuesta)
+# (la línea que se pone es la última de su tramo o va antes de un salto forzado: text-align-last)
+var _linea_ultima: Bool = false
+
 func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: {String: String}, alto_vacia: Int) -> Int
     if linea.length == 0
         return alto_vacia
@@ -5682,6 +5689,10 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     end
     desplaza = 0
     alinea = e["text-align"]
+    # (la última línea, o la de antes de un salto forzado: text-align-last; WPT block-in-inline-align-last-001)
+    if _linea_ultima and e.has("text-align-last") and e["text-align-last"] != "auto"
+        alinea = e["text-align-last"]
+    end
     # (el blanco del final de la línea cuelga: no cuenta al alinear a la derecha o al centro; WPT
     # block-in-inline-align-001)
     if alinea != "left" and alinea != "start"

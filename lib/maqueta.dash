@@ -3456,7 +3456,9 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
         _sangria_corte = c
     end
     derecha = 0
-    izquierda = ancho
+    # (no ancho: al medir lo mínimo, a 1, lo que empieza en x = relleno de la celda medía relleno - 1 de más; WPT
+    # table-backgrounds-bs-*)
+    izquierda = FLEX_GRANDE * 4
     var ultimo_nodo: Nodo = nil
     ultimo_fuera = false
     var ultimo_flot: Nodo = nil
@@ -6993,12 +6995,19 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     end
     var ys: [Int] = []
     py = cy + espv
-    if cols.length > 0
-        _fondos_columnas(m, cols, grupos, ncols, xs, anchos, py, altos, espv)
-    end
+    y0 = py
     for r in (0..filas.length - 1)
         ys.push(py)
         py = py + altos[r] + espv
+    end
+    # (con border-spacing, los fondos de columnas, grupos y filas van solo debajo de sus celdas, no en el espacio de
+    # entre ellas: CSS 2.1 17.5.1; WPT table-backgrounds-bs-*)
+    var bajo: [Celda] = nil
+    if esp > 0 or espv > 0
+        bajo = celdas
+    end
+    if cols.length > 0
+        _fondos_columnas(m, cols, grupos, ncols, xs, anchos, y0, altos, espv, bajo, ys)
     end
     # el fondo de cada grupo de filas (thead, tbody, tfoot), debajo del de sus filas (CSS 2.1 17.5.1; WPT
     # table-header-group-001)
@@ -7010,18 +7019,24 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             r2 = r2 + 1
         end
         if g != nil and g != t and g.tipo == DOM_ELEMENTO and g.estilo.has("background-color") and css_alfa(g.estilo["background-color"]) > 0
-            _cat_fondo = true
-            fondo = _dibujo(D_RECT, x + esp, ys[r], px - x - esp, ys[r2] + altos[r2] - ys[r], css_color_opaco(g.estilo["background-color"]))
-            _cat_fondo = false
-            fondo.nodo = g
-            m.pagina.dibujos.push(fondo)
+            if bajo != nil
+                _fondo_bajo_celdas(m, bajo, xs, ys, altos, espv, r, r2, 0, ncols - 1, css_color_opaco(g.estilo["background-color"]), g)
+            else
+                _cat_fondo = true
+                fondo = _dibujo(D_RECT, x + esp, ys[r], px - x - esp, ys[r2] + altos[r2] - ys[r], css_color_opaco(g.estilo["background-color"]))
+                _cat_fondo = false
+                fondo.nodo = g
+                m.pagina.dibujos.push(fondo)
+            end
         end
         r = r2 + 1
     end
     for r in (0..filas.length - 1)
         # el fondo de la fila, debajo de sus celdas
         fe = filas[r].estilo
-        if fe.has("background-color") and css_alfa(fe["background-color"]) > 0
+        if fe.has("background-color") and css_alfa(fe["background-color"]) > 0 and bajo != nil
+            _fondo_bajo_celdas(m, bajo, xs, ys, altos, espv, r, r, 0, ncols - 1, css_color_opaco(fe["background-color"]), filas[r])
+        elif fe.has("background-color") and css_alfa(fe["background-color"]) > 0
             # (con los fondos de los bloques: los iconos flotantes de las celdas de amigaworld.net quedaban debajo)
             _cat_fondo = true
             fondo = _dibujo(D_RECT, x + esp, ys[r], px - x - esp * 2 + esp, altos[r], css_color_opaco(fe["background-color"]))
@@ -7585,7 +7600,25 @@ func _anchos_fijos(m: Maquetador, celdas: [Celda], cols: [Nodo], ncols: Int, dis
 end
 
 # El fondo de los <colgroup> y <col> con background-color, debajo de las filas y las celdas (CSS 2.1 17.5.1)
-func _fondos_columnas(m: Maquetador, cols: [Nodo], grupos: [Nodo], ncols: Int, xs: [Int], anchos: [Int], y: Int, altos: [Int], espv: Int)
+# El fondo de una fila, un grupo o una columna debajo de cada celda que empieza en sus filas (f0..f1) y columnas
+# (c0..c1), del tamaño de la celda
+func _fondo_bajo_celdas(m: Maquetador, celdas: [Celda], xs: [Int], ys: [Int], altos: [Int], espv: Int, f0: Int, f1: Int, c0: Int, c1: Int, color: Int, nodo: Nodo)
+    for cel in celdas
+        if cel.fila >= f0 and cel.fila <= f1 and cel.col >= c0 and cel.col <= c1
+            area = espv * (cel.filas - 1)
+            for i in (cel.fila..cel.fila + cel.filas - 1)
+                area = area + altos[i]
+            end
+            _cat_fondo = true
+            fondo = _dibujo(D_RECT, xs[cel.col], ys[cel.fila], cel.ancho, area, color)
+            _cat_fondo = false
+            fondo.nodo = nodo
+            m.pagina.dibujos.push(fondo)
+        end
+    end
+end
+
+func _fondos_columnas(m: Maquetador, cols: [Nodo], grupos: [Nodo], ncols: Int, xs: [Int], anchos: [Int], y: Int, altos: [Int], espv: Int, bajo: [Celda], ys: [Int])
     alto = espv * (altos.length - 1)
     for a in altos
         alto = alto + a
@@ -7606,7 +7639,17 @@ func _fondos_columnas(m: Maquetador, cols: [Nodo], grupos: [Nodo], ncols: Int, x
                 continue
             end
             ce = n.estilo
-            if ce.has("background-color") and css_alfa(ce["background-color"]) > 0
+            if ce.has("background-color") and css_alfa(ce["background-color"]) > 0 and bajo != nil
+                # (un grupo de columnas: todas las suyas; WPT table-backgrounds-bs-colgroup-001)
+                i2 = i
+                while capa == 0 and i2 + 1 < ncols and i2 + 1 < grupos.length and grupos[i2 + 1] == n
+                    i2 = i2 + 1
+                end
+                if capa == 0 and i > 0 and grupos[i - 1] == n
+                    continue
+                end
+                _fondo_bajo_celdas(m, bajo, xs, ys, altos, espv, 0, altos.length - 1, i, i2, css_color_opaco(ce["background-color"]), n)
+            elif ce.has("background-color") and css_alfa(ce["background-color"]) > 0
                 _cat_fondo = true
                 fondo = _dibujo(D_RECT, xs[i], y, anchos[i], alto, css_color_opaco(ce["background-color"]))
                 _cat_fondo = false

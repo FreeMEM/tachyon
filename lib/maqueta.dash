@@ -1545,10 +1545,10 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     if alto_ratio >= 0 and alto < alto_ratio
         alto = alto_ratio
     end
-    # max-height y después min-height, que gana si chocan (CSS 2.1 10.7); en % solo con el alto del padre fijo, y
-    # eso aún no: se quedan sin efecto
-    if e.has("max-height") and e["max-height"] != "none" and not str_ends(e["max-height"], "%")
-        maximo = _px(e, "max-height", 0)
+    # max-height y después min-height, que gana si chocan (CSS 2.1 10.7); en %, del alto del contenedor si es fijo
+    # (_alto_definido, ya el suyo otra vez); si no, sin efecto (WPT normal-flow min-height-094, max-height-090)
+    if e.has("max-height") and e["max-height"] != "none" and (_alto_definido >= 0 or not str_ends(e["max-height"], "%"))
+        maximo = _px(e, "max-height", _alto_definido)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             maximo = maximo - bt - bb - pt - pb
         end
@@ -1556,8 +1556,8 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             alto = maximo
         end
     end
-    if e.has("min-height") and not str_ends(e["min-height"], "%")
-        minimo = _px(e, "min-height", 0)
+    if e.has("min-height") and (_alto_definido >= 0 or not str_ends(e["min-height"], "%"))
+        minimo = _px(e, "min-height", _alto_definido)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             minimo = minimo - bt - bb - pt - pb
         end

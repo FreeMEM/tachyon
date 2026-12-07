@@ -6323,6 +6323,19 @@ func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: In
         end
         ry = yb - font_baseline() - _px(e, "padding-top", m.ancho_linea) - bt
         rh = font_height() + _px(e, "padding-top", m.ancho_linea) + _px(e, "padding-bottom", m.ancho_linea) + bt + bb
+        # (una letra de mapa de bits más baja que su tamaño, la de 8 px a 16, con un line-height dado: el fondo, hasta
+        # el tamaño o el line-height, lo menor; con normal, el de la letra, como sus líneas; WPT blocks-018 e
+        # inline-block-zorder-004)
+        if font_height() < tam and _val(e, "line-height", "normal") != "normal"
+            hasta = estilo_alto_linea(e["line-height"], tam)
+            if hasta > tam
+                hasta = tam
+            end
+            if hasta > font_height()
+                ry = ry - (hasta - font_height()) / 2
+                rh = rh + hasta - font_height()
+            end
+        end
         rx = x0s[k]
         rw = x1s[k] - x0s[k]
         if e.has("background-color") and css_alfa(e["background-color"]) > 0

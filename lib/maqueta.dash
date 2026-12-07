@@ -474,7 +474,15 @@ func _px(e: {String: String}, prop: String, cien: Int) -> Int
     if _sin_letra(v)
         return estilo_px(v, 16, cien)
     end
-    return estilo_px(v, estilo_px(e["font-size"], 0, 0), cien)
+    em = estilo_px(e["font-size"], 0, 0)
+    if str_ends(v, "ex") and fuentes_web != nil
+        # ex: la altura de la x de la fuente, si es de la web y la dice (Ahem: 0,8 em); si no, medio em
+        x = fuente_web_ex(e.get("font-family", ""))
+        if x > 0
+            return estilo_px(v, em * x / 500, cien)
+        end
+    end
+    return estilo_px(v, em, cien)
 end
 
 # ¿Un valor que se pasa a px sin la letra? "12px", "50%", "0", "auto" (sin calc ni em/ch/ex)

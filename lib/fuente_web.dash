@@ -136,3 +136,77 @@ func _fuente_web_fichero(familias: String, peso: Int, estilo: String) -> String
     end
     return ""
 end
+
+# === La altura de la x (la unidad ex; WPT normal-flow width-080...) ===
+
+# fichero -> la altura de la x en milésimas del em (0: no se sabe)
+var _fuentes_web_ex: {String: Int} = nil
+
+# La altura de la x de la fuente de la web de un font-family, en milésimas del em; 0 si no es una fuente de la web o
+# su fichero no la dice (entonces ex es medio em, como hasta ahora)
+func fuente_web_ex(familias: String) -> Int
+    fichero = _fuente_web_fichero(familias, 400, "normal")
+    if fichero == ""
+        return 0
+    end
+    if _fuentes_web_ex == nil
+        var h: {String: Int} = {}
+        _fuentes_web_ex = h
+    end
+    if not _fuentes_web_ex.has(fichero)
+        _fuentes_web_ex[fichero] = _ttf_ex(fichero)
+    end
+    return _fuentes_web_ex[fichero]
+end
+
+func _u16(b: Int, i: Int) -> Int
+    return (buffer_get_byte(b, i) << 8) | buffer_get_byte(b, i + 1)
+end
+
+# sxHeight de la tabla OS/2 (versión 2 o más) entre unitsPerEm de head; 0 si no es un TTF/OTF sin comprimir (un WOFF)
+func _ttf_ex(fichero: String) -> Int
+    f = file_open(fichero, 1005)
+    if f == 0
+        return 0
+    end
+    b = buffer_alloc(512)
+    r = 0
+    if file_read(f, b, 12) == 12 and str_from_buffer(b, 0, 4) != "wOFF" and str_from_buffer(b, 0, 4) != "wOF2"
+        tablas = _u16(b, 4)
+        if tablas > 31
+            tablas = 31
+        end
+        os2 = 0
+        cabeza = 0
+        if file_read(f, b, tablas * 16) == tablas * 16
+            i = 0
+            while i < tablas
+                tag = str_from_buffer(b, i * 16, 4)
+                pos = (_u16(b, i * 16 + 8) << 16) | _u16(b, i * 16 + 10)
+                if tag == "OS/2"
+                    os2 = pos
+                elif tag == "head"
+                    cabeza = pos
+                end
+                i = i + 1
+            end
+        end
+        if os2 > 0 and cabeza > 0
+            file_seek(f, cabeza + 18, 0 - 1)
+            upem = 0
+            if file_read(f, b, 2) == 2
+                upem = _u16(b, 0)
+            end
+            file_seek(f, os2, 0 - 1)
+            if upem > 0 and file_read(f, b, 88) == 88 and _u16(b, 0) >= 2
+                alto = _u16(b, 86)
+                if alto > 0 and alto < 32768
+                    r = alto * 1000 / upem
+                end
+            end
+        end
+    end
+    file_close(f)
+    buffer_free(b)
+    return r
+end

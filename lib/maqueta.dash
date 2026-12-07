@@ -182,6 +182,8 @@ struct Pieza
     sub_grosor: Int = 1      # -1: sin subrayar. Lo dibuja la maqueta (el estilo de la fuente del Amiga no vale para
     sub_sep: Int = 1         # las fuentes web ni tiene color propio; los enlaces de dash.freemem.space, naranja de 2 px)
     va: Int = 0              # vertical-align de una imagen o un inline-block: 0 en la línea base, 1 top, 2 bottom
+    lado: Int = 0            # el hueco de margen, borde y relleno de un elemento en línea: 1 el de delante, 2 el de detrás
+    desde: Nodo = nil        # en uno de varios juntos (_aplanar): lo primero (o lo último) de dentro de ellos; nodo, el de fuera
 end
 
 # Un número en hexadecimal ("e60a"); 0 si no lo es
@@ -3663,6 +3665,8 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     # derecha detrás del último, como en el resto de los elementos en línea; WPT block-in-inline-insert-012 a 017)
     var huecos_izq: [Int] = nil
     var huecos_der: [Int] = nil
+    var abre: [Nodo] = nil
+    var cierra: [Nodo] = nil
     for h in lista
         if _en_linea_con_bloques(h)
             var l2: [Nodo] = []
@@ -3670,12 +3674,16 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             var p2: [{String: String}] = []
             var hi2: [Int] = []
             var hd2: [Int] = []
-            _aplanar(n, n.estilo, enlace_base, l2, e2, p2, hi2, hd2, ancho)
+            var ab2: [Nodo] = []
+            var ci2: [Nodo] = []
+            _aplanar(n, n.estilo, enlace_base, l2, e2, p2, hi2, hd2, ancho, ab2, ci2)
             lista = l2
             enlaces = e2
             padres = p2
             huecos_izq = hi2
             huecos_der = hd2
+            abre = ab2
+            cierra = ci2
             break
         end
     end
@@ -3703,6 +3711,10 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     end
     ih = -1
     hueco_pend = 0
+    # (de quién es el hueco pendiente y qué lado: Pieza.lado)
+    var hueco_nodo: Nodo = nil
+    var hueco_desde: Nodo = nil
+    hueco_lado = 0
     tras_bloque = false
     for h in lista
         ih = ih + 1
@@ -3713,6 +3725,11 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             ep = padres[ih]
         end
         if huecos_izq != nil
+            if hueco_pend == 0 and huecos_izq[ih] > 0
+                hueco_nodo = abre[ih]
+                hueco_lado = 1
+                hueco_desde = h
+            end
             hueco_pend = hueco_pend + huecos_izq[ih]
         end
         if _oculto(h) or _fuera_del_flujo(h)
@@ -3723,7 +3740,16 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 h.est_y = cy
                 h.est_x = x + ancho
             end
-            # (el hueco de delante pasa al siguiente: el primer hijo de un <span> partido puede ser un <script>)
+            # (el hueco de delante pasa al siguiente: el primer hijo de un <span> partido puede ser un <script>; y el
+            # de detrás también, si es el último: WPT block-in-inline-insert-014)
+            if huecos_der != nil and huecos_der[ih] > 0
+                if hueco_pend == 0
+                    hueco_nodo = cierra[ih]
+                    hueco_lado = 2
+                    hueco_desde = h
+                end
+                hueco_pend = hueco_pend + huecos_der[ih]
+            end
             continue
         end
         _enlace_bloque = enl
@@ -3841,7 +3867,7 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             # no es vacía (CSS 2.1 9.4.2: un elemento en línea con borde, relleno o margen); WPT
             # block-in-inline-insert-006)
             if hueco_pend > 0
-                piezas.push(Pieza("", hueco_pend, 0, 0, 0, 0, 0, false, enl, 0, false, false))
+                piezas.push(_pieza_hueco(hueco_pend, enl, hueco_nodo, hueco_lado, hueco_desde))
                 hueco_pend = 0
             end
             if piezas.length > 0
@@ -3941,7 +3967,7 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
         else
             i0 = piezas.length
             if hueco_pend > 0
-                piezas.push(Pieza("", hueco_pend, 0, 0, 0, 0, 0, false, enl, 0, false, false))
+                piezas.push(_pieza_hueco(hueco_pend, enl, hueco_nodo, hueco_lado, hueco_desde))
             end
             _piezas(m, h, ep, piezas, enl)
             if hueco_pend > 0 and piezas.length > i0 + 1
@@ -3956,12 +3982,15 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             hueco_pend = 0
             if huecos_der != nil and huecos_der[ih] > 0
                 if piezas.length > i0
-                    hd = Pieza("", huecos_der[ih], 0, 0, 0, 0, 0, false, enl, 0, false, false)
+                    hd = _pieza_hueco(huecos_der[ih], enl, cierra[ih], 2, h)
                     hd.pegada = true
                     piezas.push(hd)
                 else
                     # (lo último era blanco suelto, que no deja nada: el hueco, delante de lo siguiente)
                     hueco_pend = huecos_der[ih]
+                    hueco_nodo = cierra[ih]
+                    hueco_lado = 2
+                    hueco_desde = h
                 end
             end
         end
@@ -3970,11 +3999,14 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             hueco_pend = 0
             if huecos_der != nil
                 hueco_pend = huecos_der[ih]
+                hueco_nodo = cierra[ih]
+                hueco_lado = 2
+                hueco_desde = h
             end
         end
     end
     if hueco_pend > 0
-        piezas.push(Pieza("", hueco_pend, 0, 0, 0, 0, 0, false, enlace_base, 0, false, false))
+        piezas.push(_pieza_hueco(hueco_pend, enlace_base, hueco_nodo, hueco_lado, hueco_desde))
     end
     if piezas.length > 0
         _sin_sangria = tras_bloque
@@ -3996,6 +4028,15 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     _enlace_bloque = enlace_base
     m.ancho_linea = ancho_previo
     return cy - y
+end
+
+# Un hueco de margen, borde y relleno de un elemento en línea (n, el elemento; lado: 1 delante, 2 detrás)
+func _pieza_hueco(ancho: Int, enlace: String, n: Nodo, lado: Int, desde: Nodo) -> Pieza
+    p = Pieza("", ancho, 0, 0, 0, 0, 0, false, enlace, 0, false, false)
+    p.nodo = n
+    p.lado = lado
+    p.desde = desde
+    return p
 end
 
 # El enlace en que va lo que se maqueta como bloque dentro de un <a> partido (_contenido)
@@ -4023,7 +4064,8 @@ end
 
 # Los hijos de p, con los de los elementos en línea que tienen bloques dentro en su lugar (y su enlace y el estilo
 # de su padre para el texto)
-func _aplanar(p: Nodo, e: {String: String}, enlace: String, lista: [Nodo], enlaces: [String], padres: [{String: String}], huecos_izq: [Int], huecos_der: [Int], ancho: Int)
+# (abre y cierra: el elemento del hueco de delante y del de detrás de cada uno, para pintar su fondo y su borde)
+func _aplanar(p: Nodo, e: {String: String}, enlace: String, lista: [Nodo], enlaces: [String], padres: [{String: String}], huecos_izq: [Int], huecos_der: [Int], ancho: Int, abre: [Nodo], cierra: [Nodo])
     for h in _hijos(p)
         if _en_linea_con_bloques(h)
             enl = enlace
@@ -4031,7 +4073,7 @@ func _aplanar(p: Nodo, e: {String: String}, enlace: String, lista: [Nodo], enlac
                 enl = dom_atributo(h, "href")
             end
             i0 = lista.length
-            _aplanar(h, h.estilo, enl, lista, enlaces, padres, huecos_izq, huecos_der, ancho)
+            _aplanar(h, h.estilo, enl, lista, enlaces, padres, huecos_izq, huecos_der, ancho, abre, cierra)
             he = h.estilo
             if lista.length > i0 and (he.has("margin-left") or he.has("padding-left") or he.has("border-left-style") or he.has("margin-right") or he.has("padding-right") or he.has("border-right-style"))
                 lado_i = _px(he, "margin-left", ancho) + _borde(he, "left") + _px(he, "padding-left", ancho)
@@ -4045,6 +4087,12 @@ func _aplanar(p: Nodo, e: {String: String}, enlace: String, lista: [Nodo], enlac
                 u = lista.length - 1
                 huecos_izq[i0] = huecos_izq[i0] + lado_i
                 huecos_der[u] = huecos_der[u] + lado_d
+                if lado_i > 0
+                    abre[i0] = h
+                end
+                if lado_d > 0
+                    cierra[u] = h
+                end
             end
         else
             lista.push(h)
@@ -4052,6 +4100,8 @@ func _aplanar(p: Nodo, e: {String: String}, enlace: String, lista: [Nodo], enlac
             padres.push(e)
             huecos_izq.push(0)
             huecos_der.push(0)
+            abre.push(nil)
+            cierra.push(nil)
         end
     end
 end
@@ -4727,7 +4777,7 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     end
     # margen, borde y relleno a los lados de un elemento en línea: un hueco pegado delante de lo suyo y otro detrás
     # (antes no contaban: el texto de los botones de html5test, <span> con margin-left: 10px, salía pegado al borde;
-    # tarea 76). Su fondo y su borde aún no se pintan
+    # tarea 76). Su fondo y su borde, _fondos_linea
     izq = 0
     der = 0
     if e.has("margin-left") or e.has("padding-left") or e.has("border-left-style") or e.has("margin-right") or e.has("padding-right") or e.has("border-right-style")
@@ -4738,6 +4788,7 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     if izq > 0
         hi = Pieza("", izq, 0, 0, 0, 0, 0, false, destino, 0, false, false)
         hi.nodo = n
+        hi.lado = 1
         piezas.push(hi)
     end
     for h in _hijos(n)
@@ -4758,6 +4809,7 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         hd = Pieza("", der, 0, 0, 0, 0, 0, false, destino, 0, false, false)
         hd.nodo = n
         hd.pegada = true
+        hd.lado = 2
         piezas.push(hd)
     end
 end
@@ -5512,6 +5564,24 @@ end
 
 # Lo que ocupa el blanco del final de una pieza de texto ("palabra "), que al final de la línea no cuenta (CSS Text 3,
 # 4.1.3: los espacios del final cuelgan); 0 si no acaba en blanco
+# Lo mismo, de lo que mide la pieza: su ancho menos el del texto sin el blanco (el blanco puede ser el de otra letra)
+func _cuelga_en(p: Pieza) -> Int
+    if p.fuente == 0 or p.caja != nil or not str_ends(p.texto, " ")
+        return 0
+    end
+    t = p.texto
+    while t.length > 0 and str_ends(t, " ")
+        t = t[:t.length - 1]
+    end
+    font_use(p.fuente)
+    font_style(p.estilo)
+    r = p.ancho - font_text_width(t) - p.espaciado * t.length
+    if r < 0
+        return 0
+    end
+    return r
+end
+
 func _cuelga(p: Pieza) -> Int
     if p.fuente == 0 or p.caja != nil or not str_ends(p.texto, " ")
         return 0
@@ -5767,8 +5837,20 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     var actual: Dibujo = nil
     var sombra: Dibujo = nil
     inicio = m.pagina.dibujos.length
+    # (la x de cada pieza, si algún elemento en línea tiene fondo o borde: _fondos_linea)
+    var xs: [Int] = nil
+    for p in linea
+        if _pieza_pintada(p)
+            var xs0: [Int] = []
+            xs = xs0
+            break
+        end
+    end
     for p in linea
         cx = cx + p.espacio
+        if xs != nil
+            xs.push(cx)
+        end
         pbase = p.base
         if p.va == 1
             pbase = base + uno
@@ -5930,7 +6012,264 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     if desplaza + total > ancho and _val(e, "text-overflow", "clip") == "ellipsis" and (_val(e, "overflow", "visible") != "visible" or _val(e, "overflow-x", "visible") != "visible")
         _puntos(m, inicio, x + ancho)
     end
+    if xs != nil
+        _fondos_linea(m, linea, xs, inicio, y + base + uno)
+    end
     return alto
+end
+
+# Los fondos y bordes de los elementos en línea (CSS 2.1 8.5 y 10.6.1): en cada línea, la caja de cada trozo de un
+# elemento: de lado a lado lo suyo en la línea (desde su relleno, sin el margen; el borde y el relleno de la izquierda
+# solo en el trozo que empieza, y los de la derecha en el que acaba) y de alto el de su letra con el relleno y el borde
+# de arriba y abajo, que no cuentan para el alto de la línea. El fondo, debajo de lo de la línea; los bordes, encima.
+# Antes no se pintaban: <mark>, un <code> con fondo, un enlace con fondo y relleno, salían sin nada
+func _pinta_en_linea(n: Nodo) -> Bool
+    e = n.estilo
+    if not (e.has("background-color") or e.has("border-top-style") or e.has("border-bottom-style") or e.has("border-left-style") or e.has("border-right-style"))
+        return false
+    end
+    # (los reemplazados, no: una imagen, un iframe, un lienzo, un vídeo o un control tienen su caja)
+    nm = n.nombre
+    if nm == "img" or nm == "iframe" or nm == "canvas" or nm == "video" or nm == "audio" or nm == "svg" or nm == "object" or nm == "embed" or nm == "input" or nm == "select" or nm == "textarea" or nm == "button"
+        return false
+    end
+    if e.has("background-color") and css_alfa(e["background-color"]) > 0
+        return true
+    end
+    return e.has("border-top-style") or e.has("border-bottom-style") or e.has("border-left-style") or e.has("border-right-style")
+end
+
+# Dónde va n en la lista de _fondos_linea (si no está, se pone)
+func _fl_indice(els: [Nodo], n: Nodo, x0s: [Int], x1s: [Int], empieza: [Bool], acaba: [Bool]) -> Int
+    k = 0
+    while k < els.length and els[k] != n
+        k = k + 1
+    end
+    if k == els.length
+        els.push(n)
+        x0s.push(1000000)
+        x1s.push(-1000000)
+        empieza.push(false)
+        acaba.push(false)
+    end
+    return k
+end
+
+# El elemento en línea de una pieza (o el inline-block) y los de fuera, hasta su bloque
+func _pieza_en_linea(p: Pieza) -> Nodo
+    n = p.nodo
+    if p.caja != nil
+        n = p.caja.padre
+    end
+    if n != nil and n.tipo != DOM_ELEMENTO
+        n = n.padre
+    end
+    return n
+end
+
+func _pieza_pintada(p: Pieza) -> Bool
+    n = _pieza_en_linea(p)
+    while n != nil and n.tipo == DOM_ELEMENTO
+        _k(n)
+        if n.k_disp != KD_INLINE
+            return false
+        end
+        if _pinta_en_linea(n)
+            return true
+        end
+        n = n.padre
+    end
+    return false
+end
+
+func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: Int)
+    var els: [Nodo] = []
+    var x0s: [Int] = []
+    var x1s: [Int] = []
+    var empieza: [Bool] = []
+    var acaba: [Bool] = []
+    # (el blanco del final de la línea cuelga: no entra en la caja; ni el de delante de los huecos que van detrás de
+    # lo último: "<span>Tres </span>" acaba en la "s")
+    ult = linea.length - 1
+    while ult >= 0 and _solo_hueco(linea[ult])
+        ult = ult - 1
+    end
+    colgado = 0
+    i = 0
+    while i < linea.length
+        p = linea[i]
+        if i > ult and ult >= 0
+            colgado = colgado + p.espacio
+        end
+        n = _pieza_en_linea(p)
+        if p.desde != nil and p.lado > 0 and p.nodo != nil
+            # (un hueco de varios: cada uno, de fuera adentro el de delante y de dentro afuera el de detrás, con su
+            # parte; y los de más fuera, enteros)
+            var cadena: [Nodo] = []
+            c = p.desde.padre
+            while c != nil and c != p.nodo
+                cadena.push(c)
+                c = c.padre
+            end
+            cadena.push(p.nodo)
+            off = xs[i] - colgado
+            j = 0
+            while j < cadena.length
+                ce = cadena[j]
+                if p.lado == 1
+                    ce = cadena[cadena.length - 1 - j]
+                end
+                ee = ce.estilo
+                ml_c = _px(ee, "margin-left", m.ancho_linea)
+                mr_c = _px(ee, "margin-right", m.ancho_linea)
+                bi_c = _borde(ee, "left") + _px(ee, "padding-left", m.ancho_linea)
+                bd_c = _borde(ee, "right") + _px(ee, "padding-right", m.ancho_linea)
+                if _val(ee, "direction", "ltr") == "rtl"
+                    # (de derecha a izquierda, delante es el lado derecho: _aplanar)
+                    t = ml_c
+                    ml_c = mr_c
+                    mr_c = t
+                    t = bi_c
+                    bi_c = bd_c
+                    bd_c = t
+                end
+                if ce.tipo == DOM_ELEMENTO and _pinta_en_linea(ce)
+                    k = _fl_indice(els, ce, x0s, x1s, empieza, acaba)
+                    # (su parte del hueco: margen fuera, borde y relleno dentro)
+                    bx0 = off
+                    bx1 = off + bd_c
+                    if p.lado == 1
+                        bx0 = off + ml_c
+                        bx1 = bx0 + bi_c
+                        empieza[k] = true
+                    else
+                        acaba[k] = true
+                    end
+                    if bx0 < x0s[k]
+                        x0s[k] = bx0
+                    end
+                    if bx1 > x1s[k]
+                        x1s[k] = bx1
+                    end
+                end
+                if p.lado == 1
+                    off = off + ml_c + bi_c
+                else
+                    off = off + bd_c + mr_c
+                end
+                j = j + 1
+            end
+            n = p.nodo.padre
+        end
+        while n != nil and n.tipo == DOM_ELEMENTO
+            _k(n)
+            if n.k_disp != KD_INLINE
+                break
+            end
+            if _pinta_en_linea(n)
+                k = 0
+                while k < els.length and els[k] != n
+                    k = k + 1
+                end
+                if k == els.length
+                    els.push(n)
+                    x0s.push(1000000)
+                    x1s.push(-1000000)
+                    empieza.push(false)
+                    acaba.push(false)
+                end
+                px0 = xs[i] - colgado
+                px1 = xs[i] + p.ancho - colgado
+                if i == ult
+                    px1 = px1 - _cuelga_en(p)
+                end
+                if p.nodo == n and p.lado > 0
+                    rtl = _val(n.estilo, "direction", "ltr") == "rtl"
+                    if p.lado == 1
+                        if rtl
+                            px0 = px0 + _px(n.estilo, "margin-right", m.ancho_linea)
+                        else
+                            px0 = px0 + _px(n.estilo, "margin-left", m.ancho_linea)
+                        end
+                        empieza[k] = true
+                    else
+                        if rtl
+                            px1 = px1 - _px(n.estilo, "margin-left", m.ancho_linea)
+                        else
+                            px1 = px1 - _px(n.estilo, "margin-right", m.ancho_linea)
+                        end
+                        acaba[k] = true
+                    end
+                end
+                if px0 < x0s[k]
+                    x0s[k] = px0
+                end
+                if px1 > x1s[k]
+                    x1s[k] = px1
+                end
+            end
+            n = n.padre
+        end
+        if i == ult
+            colgado = _cuelga_en(p)
+        end
+        i = i + 1
+    end
+    # (de fuera adentro: el fondo de uno de dentro, encima del de fuera)
+    var hondo: [Int] = []
+    for n in els
+        h = 0
+        c = n
+        while c != nil
+            h = h + 1
+            c = c.padre
+        end
+        hondo.push(h)
+    end
+    puestos = 0
+    pasados = 0
+    while pasados < els.length
+        k = -1
+        for j in (0..els.length - 1)
+            if hondo[j] >= 0 and (k < 0 or hondo[j] < hondo[k])
+                k = j
+            end
+        end
+        hondo[k] = -1
+        pasados = pasados + 1
+        n = els[k]
+        e = n.estilo
+        if x1s[k] <= x0s[k]
+            continue
+        end
+        tam = estilo_px(_val(e, "font-size", "16px"), 0, 0)
+        font_use(_fuente_ancha(m, _val(e, "font-family", ""), tam, _estiramiento(e)))
+        bt = _borde(e, "top")
+        bb = _borde(e, "bottom")
+        bl = 0
+        br = 0
+        # (de derecha a izquierda, el principio es el lado derecho)
+        rtl = _val(e, "direction", "ltr") == "rtl"
+        if (empieza[k] and not rtl) or (acaba[k] and rtl)
+            bl = _borde(e, "left")
+        end
+        if (acaba[k] and not rtl) or (empieza[k] and rtl)
+            br = _borde(e, "right")
+        end
+        ry = yb - font_baseline() - _px(e, "padding-top", m.ancho_linea) - bt
+        rh = font_height() + _px(e, "padding-top", m.ancho_linea) + _px(e, "padding-bottom", m.ancho_linea) + bt + bb
+        rx = x0s[k]
+        rw = x1s[k] - x0s[k]
+        if e.has("background-color") and css_alfa(e["background-color"]) > 0
+            fd = _dibujo(D_RECT, rx, ry, rw, rh, css_color_opaco(e["background-color"]))
+            fd.nodo = n
+            m.pagina.dibujos.insert(inicio + puestos, fd)
+            puestos = puestos + 1
+        end
+        if bt > 0 or bb > 0 or bl > 0 or br > 0
+            _bordes(m, e, rx, ry, rw, rh, bt, br, bb, bl)
+        end
+    end
 end
 
 # Los textos de una línea (desde el dibujo inicio) cortados en limite: el que lo cruza acaba en "...", los de

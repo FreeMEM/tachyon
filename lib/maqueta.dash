@@ -1193,6 +1193,7 @@ func _pct_en(e: {String: String}, k: String) -> Bool
 end
 
 func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: Int) -> Int
+    _si_colapsa(n)
     e = n.estilo
     inicio = m.pagina.dibujos.length
     pend_inicio = _abs_pend.length
@@ -3283,6 +3284,7 @@ var tabla_comprobar: Bool = false
 var tabla_rapida: Bool = true
 
 func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
+    _si_colapsa(h)
     e = h.estilo
     extra = _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho)
     caja = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
@@ -6401,6 +6403,356 @@ func _titulos_abajo(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int, cap_a: I
     _tabla_cap_a = cap_a
     _tabla_cap_b = cy - y
     return cy
+end
+
+# Bordes colapsados (border-collapse: collapse, CSS 2.1 17.6.2): entre dos celdas vecinas hay un solo borde, el que
+# gana de los que se tocan ahí (el de la celda, el de su fila y, en el contorno, el de la tabla): hidden gana a todo;
+# luego el más ancho; luego por estilo (double, solid, dashed, dotted, ridge, outset, groove, inset); luego celda
+# sobre fila sobre tabla; y si no, el de la izquierda o el de arriba. Cada celda se queda con la mitad de cada borde
+# suyo (la de arriba e izquierda, la mitad hacia abajo; la de abajo y derecha, la mitad hacia arriba) y la tabla con
+# la otra mitad del contorno (la del más ancho de cada lado), y sin relleno: así se dibujan con lo de siempre (el borde de cada caja) y entre celdas
+# queda una línea del ancho del que gana, no dos (una tabla de bordes de 1 px salía con líneas de 2 px). Los estilos
+# calculados se comparten entre elementos (lib/estilo.dash): la tabla y sus celdas pasan a una copia propia, con lo
+# que decía su estilo guardado aparte ("-dw-o-..."), y se rehace en cada maqueta (una vez: "-dw-bc-pase")
+struct BordeC
+    w: Int
+    estilo: String
+    color: String
+    prio: Int
+end
+
+var _bc_lados: [String] = ["top", "right", "bottom", "left"]
+var _bc_claves: [String] = nil
+
+func _bc_preparar()
+    if _bc_claves != nil
+        return
+    end
+    var c: [String] = []
+    for l in _bc_lados
+        c.push("border-" + l + "-width")
+        c.push("border-" + l + "-style")
+        c.push("border-" + l + "-color")
+    end
+    for l in _bc_lados
+        c.push("padding-" + l)
+    end
+    _bc_claves = c
+end
+
+# lo que decía su estilo (antes de colapsar)
+func _bc_orig(e: {String: String}, k: String, defecto: String) -> String
+    ko = "-dw-o-" + k
+    if e.has(ko)
+        v = e[ko]
+        if v == "-"
+            return defecto
+        end
+        return v
+    end
+    if e.has(k)
+        return e[k]
+    end
+    return defecto
+end
+
+# su estilo propio (una copia, la primera vez) con lo de antes guardado aparte
+func _bc_propio(n: Nodo) -> {String: String}
+    e = n.estilo
+    if e.has("-dw-bc")
+        return e
+    end
+    var c: {String: String} = {}
+    for k in e.keys()
+        c[k] = e[k]
+    end
+    for k in _bc_claves
+        if e.has(k)
+            c["-dw-o-" + k] = e[k]
+        else
+            c["-dw-o-" + k] = "-"
+        end
+    end
+    c["-dw-bc"] = "1"
+    n.estilo = c
+    n.cl_pase = 0
+    return c
+end
+
+# el borde de un lado (0 top, 1 right, 2 bottom, 3 left) de lo que decía el estilo
+func _bc_de(e: {String: String}, lado: Int, prio: Int) -> BordeC
+    k = lado * 3
+    s = _bc_orig(e, _bc_claves[k + 1], "none")
+    if s == "none" or s == ""
+        return BordeC(0, "none", "", prio)
+    end
+    if s == "hidden"
+        return BordeC(0, "hidden", "", prio)
+    end
+    a = _bc_orig(e, _bc_claves[k], "medium")
+    w = 0
+    if a == "thin"
+        w = 1
+    elif a == "medium"
+        w = 3
+    elif a == "thick"
+        w = 5
+    elif str_find(a, "em") < 0
+        w = estilo_px(a, 16, 0)
+    else
+        w = estilo_px(a, estilo_px(_val(e, "font-size", "16px"), 0, 0), 0)
+    end
+    c = _bc_orig(e, _bc_claves[k + 2], "")
+    if c == "" or c == "currentcolor" or c == "currentColor"
+        c = _val(e, "color", "black")
+    end
+    return BordeC(w, s, c, prio)
+end
+
+func _bc_rango(s: String) -> Int
+    if s == "double"
+        return 8
+    elif s == "solid"
+        return 7
+    elif s == "dashed"
+        return 6
+    elif s == "dotted"
+        return 5
+    elif s == "ridge"
+        return 4
+    elif s == "outset"
+        return 3
+    elif s == "groove"
+        return 2
+    elif s == "inset"
+        return 1
+    end
+    return 0
+end
+
+# el que gana de a y b (a, el de la izquierda o de arriba: con empate, él)
+func _bc_gana(a: BordeC, b: BordeC) -> BordeC
+    if a.estilo == "hidden"
+        return a
+    elif b.estilo == "hidden"
+        return b
+    end
+    if a.w != b.w
+        if a.w > b.w
+            return a
+        end
+        return b
+    end
+    ra = _bc_rango(a.estilo)
+    rb = _bc_rango(b.estilo)
+    if ra != rb
+        if ra > rb
+            return a
+        end
+        return b
+    end
+    if b.prio > a.prio
+        return b
+    end
+    return a
+end
+
+func _bc_poner(e: {String: String}, lado: Int, b: BordeC, w: Int)
+    k = lado * 3
+    if w <= 0 or b.estilo == "hidden" or b.estilo == "none"
+        e[_bc_claves[k + 1]] = "none"
+        e[_bc_claves[k]] = "0px"
+        return
+    end
+    e[_bc_claves[k]] = "" + w + "px"
+    e[_bc_claves[k + 1]] = b.estilo
+    e[_bc_claves[k + 2]] = b.color
+end
+
+func _colapsar_bordes(t: Nodo)
+    _bc_preparar()
+    pase = "" + _maqueta_pase
+    if t.estilo.has("-dw-bc-pase") and t.estilo["-dw-bc-pase"] == pase
+        return
+    end
+    te = _bc_propio(t)
+    te["-dw-bc-pase"] = pase
+    var filas: [Nodo] = []
+    _filas_de(t, _orden_grupos(t), filas)
+    var celdas: [Celda] = []
+    var donde: {String: Int} = {}
+    ncols = 0
+    for r in (0..filas.length - 1)
+        c = 0
+        var de_fila: [Nodo] = []
+        _celdas_de(filas[r], de_fila)
+        for h in de_fila
+            while donde.has("" + r + "," + c)
+                c = c + 1
+            end
+            cs = Int(dom_atributo(h, "colspan"))
+            if cs < 1 or cs > 1000
+                cs = 1
+            end
+            rs = Int(dom_atributo(h, "rowspan"))
+            if dom_atributo(h, "rowspan") == "0" or r + rs > filas.length
+                rs = filas.length - r
+            end
+            if rs < 1
+                rs = 1
+            end
+            for i in (r..r + rs - 1)
+                for j in (c..c + cs - 1)
+                    donde["" + i + "," + j] = celdas.length
+                end
+            end
+            celdas.push(Celda(h, r, c, rs, cs))
+            c = c + cs
+            if c > ncols
+                ncols = c
+            end
+        end
+    end
+    # (el relleno de la tabla no cuenta en este modelo)
+    for k in (0..3)
+        te[_bc_claves[12 + k]] = "0px"
+    end
+    t.cl_pase = 0
+    if celdas.length == 0
+        return
+    end
+    nf = filas.length
+    var tb: [BordeC] = []
+    for lado in (0..3)
+        tb.push(_bc_de(te, lado, 0))
+    end
+    # los bordes de lo que decía el estilo de cada celda y de cada fila (antes de tocar ninguna)
+    var contorno: [Int] = [0, 0, 0, 0]
+    var gan_contorno: [BordeC] = [tb[0], tb[1], tb[2], tb[3]]
+    var cb: [BordeC] = []
+    for cel in celdas
+        for lado in (0..3)
+            cb.push(_bc_de(cel.nodo.estilo, lado, 4))
+        end
+    end
+    # (cada fila con el de su grupo, <tbody>...: arriba solo la primera del grupo y abajo la última)
+    var fb: [BordeC] = []
+    for r in (0..nf - 1)
+        f = filas[r]
+        grupo = f.padre
+        en_grupo = grupo != nil and grupo != t and grupo.tipo == DOM_ELEMENTO and _es_grupo_filas(grupo)
+        for lado in (0..3)
+            b = _bc_de(f.estilo, lado, 3)
+            if en_grupo
+                cuenta = lado == 1 or lado == 3
+                if lado == 0
+                    cuenta = r == 0 or filas[r - 1].padre != grupo
+                elif lado == 2
+                    cuenta = r == nf - 1 or filas[r + 1].padre != grupo
+                end
+                if cuenta
+                    b = _bc_gana(b, _bc_de(grupo.estilo, lado, 2))
+                end
+            end
+            fb.push(b)
+        end
+    end
+    for i in (0..celdas.length - 1)
+        cel = celdas[i]
+        ce = _bc_propio(cel.nodo)
+        r = cel.fila
+        c = cel.col
+        ul = r + cel.filas - 1
+        # arriba
+        g = _bc_gana(fb[r * 4], cb[i * 4])
+        if r == 0
+            g = _bc_gana(tb[0], g)
+        else
+            k = donde["" + (r - 1) + "," + c]
+            g = _bc_gana(_bc_gana(cb[k * 4 + 2], fb[(r - 1) * 4 + 2]), g)
+        end
+        _bc_poner(ce, 0, g, g.w / 2)
+        if r == 0 and g.w - g.w / 2 > contorno[0]
+            contorno[0] = g.w - g.w / 2
+            gan_contorno[0] = g
+        end
+        # abajo
+        g = _bc_gana(cb[i * 4 + 2], fb[ul * 4 + 2])
+        if ul == nf - 1
+            g = _bc_gana(g, tb[2])
+        elif donde.has("" + (ul + 1) + "," + c)
+            k = donde["" + (ul + 1) + "," + c]
+            g = _bc_gana(g, _bc_gana(fb[(ul + 1) * 4], cb[k * 4]))
+        end
+        _bc_poner(ce, 2, g, g.w - g.w / 2)
+        if ul == nf - 1 and g.w / 2 > contorno[2]
+            contorno[2] = g.w / 2
+            gan_contorno[2] = g
+        end
+        # izquierda
+        g = cb[i * 4 + 3]
+        if c == 0
+            g = _bc_gana(_bc_gana(tb[3], fb[r * 4 + 3]), g)
+        elif donde.has("" + r + "," + (c - 1))
+            k = donde["" + r + "," + (c - 1)]
+            g = _bc_gana(cb[k * 4 + 1], g)
+        end
+        _bc_poner(ce, 3, g, g.w / 2)
+        if c == 0 and g.w - g.w / 2 > contorno[3]
+            contorno[3] = g.w - g.w / 2
+            gan_contorno[3] = g
+        end
+        # derecha
+        g = cb[i * 4 + 1]
+        if c + cel.cols >= ncols
+            g = _bc_gana(g, _bc_gana(fb[r * 4 + 1], tb[1]))
+        elif donde.has("" + r + "," + (c + cel.cols))
+            k = donde["" + r + "," + (c + cel.cols)]
+            g = _bc_gana(g, cb[k * 4 + 3])
+        end
+        _bc_poner(ce, 1, g, g.w - g.w / 2)
+        if c + cel.cols >= ncols and g.w / 2 > contorno[1]
+            contorno[1] = g.w / 2
+            gan_contorno[1] = g
+        end
+    end
+    # (la otra mitad del contorno, la tabla: a cada lado, la del más ancho de los que ganan ahí)
+    for lado in (0..3)
+        _bc_poner(te, lado, gan_contorno[lado], contorno[lado])
+    end
+    # (los bordes de las filas y sus grupos ya van en sus celdas)
+    for f in filas
+        _bc_sin_bordes(f)
+        if f.padre != nil and f.padre != t and f.padre.tipo == DOM_ELEMENTO and _es_grupo_filas(f.padre)
+            _bc_sin_bordes(f.padre)
+        end
+    end
+end
+
+func _bc_sin_bordes(n: Nodo)
+    fe = n.estilo
+    if fe.has("border-top-style") or fe.has("border-bottom-style") or fe.has("border-left-style") or fe.has("border-right-style")
+        fe = _bc_propio(n)
+        for lado in (0..3)
+            _bc_poner(fe, lado, BordeC(0, "none", "", 0), 0)
+        end
+    end
+end
+
+func _es_grupo_filas(n: Nodo) -> Bool
+    d = _val(n.estilo, "display", "")
+    return d == "table-row-group" or d == "table-header-group" or d == "table-footer-group"
+end
+
+# una tabla con border-collapse: collapse: sus bordes, ya colapsados (_colapsar_bordes)
+func _si_colapsa(n: Nodo)
+    e = n.estilo
+    if e.has("border-collapse") and e["border-collapse"] == "collapse"
+        d = e["display"]
+        if d == "table" or d == "inline-table"
+            _colapsar_bordes(n)
+        end
+    end
 end
 
 # Las columnas de una tabla, una por columna (span repite): los <col> (display: table-column), sueltos o en su

@@ -1306,8 +1306,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     if mn > interior
         interior = mn
     end
-    if interior < 1
-        interior = 1
+    # (si los bordes y rellenos no caben, cero: la caja desborda; WPT blocks-011)
+    if interior < 0
+        interior = 0
     end
     # el fondo va antes que el contenido: se pone ahora y se mide al final
     fondo = -1

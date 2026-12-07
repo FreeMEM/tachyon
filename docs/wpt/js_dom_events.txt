@@ -1,4 +1,4 @@
-WPT TOTAL dom/events: 509/674 subpruebas en 97 de 97 ficheros
+WPT TOTAL dom/events: 512/678 subpruebas en 99 de 99 ficheros
 
 WPT FILE dom/events/AddEventListenerOptions-once.any.html 4/4 OK
 WPT FILE dom/events/AddEventListenerOptions-passive.any.html 4/5 OK
@@ -65,13 +65,13 @@ WPT FILE dom/events/KeyEvent-initKeyEvent.html 3/3 OK
 WPT FILE dom/events/click-on-absolute-pseudo.html 0/1 OK
 WPT FILE dom/events/element-click.html 3/3 OK
 WPT FILE dom/events/event-disabled-dynamic.html 1/1 OK
-WPT FILE dom/events/event-global-event-targets.html 3/5 OK
+WPT FILE dom/events/event-global-event-targets.html 4/5 OK
 WPT FILE dom/events/event-global-extra.window.html 1/6 OK
 WPT FILE dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html 0/1 OK
 WPT FILE dom/events/event-global-is-still-set-when-reporting-exception-onerror.html 0/1 OK
 WPT FILE dom/events/event-global-replaceable.html 2/2 OK
 WPT FILE dom/events/event-global-set-before-handleEvent-lookup.window.html 1/1 OK
-WPT FILE dom/events/event-global.html 6/8 TIMEOUT 
+WPT FILE dom/events/event-global.html 8/8 OK
 WPT FILE dom/events/event-handler-attribute-replace-preserves-passive.html 2/2 OK
 WPT FILE dom/events/event-listener-not-fully-active-adopted-node.html 0/5 OK
 WPT FILE dom/events/event-listener-not-fully-active-callback.html 2/4 OK
@@ -79,7 +79,9 @@ WPT FILE dom/events/event-listener-not-fully-active-navigated.html 0/3 TIMEOUT
 WPT FILE dom/events/event-listener-not-fully-active-target.html 1/16 OK
 WPT FILE dom/events/event-src-element-nullable.html 1/1 OK
 WPT FILE dom/events/focus-event-document-move.html 0/1 TIMEOUT 
-WPT FILE dom/events/handler-count.html 0/2 TIMEOUT 
+WPT FILE dom/events/handler-count.html?document 0/2 TIMEOUT 
+WPT FILE dom/events/handler-count.html?window 0/2 TIMEOUT 
+WPT FILE dom/events/handler-count.html?element 0/2 TIMEOUT 
 WPT FILE dom/events/label-default-action.html 1/1 OK
 WPT FILE dom/events/legacy-pre-activation-behavior.window.html 1/1 OK
 WPT FILE dom/events/mouse-event-retarget.html 0/1 OK
@@ -126,7 +128,7 @@ WPT SUB FAIL dom/events/Event-dispatch-detached-input-and-change.html | detached
 WPT SUB FAIL dom/events/Event-dispatch-detached-input-and-change.html | detached checkbox should not emit input or change events on dispatchEvent(new MouseEvent('click')). | assert_false: expected false got true
 WPT SUB FAIL dom/events/Event-dispatch-detached-input-and-change.html | detached radio should not emit input or change events on dispatchEvent(new MouseEvent('click')). | assert_false: expected false got true
 WPT SUB FAIL dom/events/Event-dispatch-handlers-changed.html |  Dispatch additional events inside an event listener  | assert_array_equals: actual_targets lengths differ, expected array [object "[object global]", Document node with 2 children, Element node <html><head><meta char
-WPT SUB FAIL dom/events/Event-dispatch-listener-order.window.html | Event-dispatch-listener-order.window.js | assert_array_equals: lengths differ, expected array ["capturing SECTION", "capturing DIV", "capturing #document-fragment", "capturing P", "capturing SPAN", "bub
+WPT SUB FAIL dom/events/Event-dispatch-listener-order.window.html | Event-dispatch-listener-order.window.js | assert_array_equals: expected property 4 to be "capturing SPAN" but got "bubbling SPAN" (expected array ["capturing SECTION", "capturing DIV", "capturing #docum
 WPT SUB FAIL dom/events/Event-dispatch-multiple-cancelBubble.html | Multiple dispatchEvent() and cancelBubble | assert_array_equals: lengths differ, expected array [Element node <div id="parent" style="display: none"> <input id="ta...] length 1, got [] length 0
 WPT SUB FAIL dom/events/Event-dispatch-multiple-stopPropagation.html |  Multiple dispatchEvent() and stopPropagation()  | assert_array_equals: lengths differ, expected array [Element node <div id="parent" style="display: none"> <input id="ta...] length 1, got [] length 0
 WPT SUB FAIL dom/events/Event-dispatch-order-at-target.html | Listeners are invoked in correct order (AT_TARGET phase) | assert_array_equals: bubbles: true expected property 0 to be "capturing" but got "bubbling" (expected array ["capturing", "bubbling"] got ["bubbling", "capturin
@@ -172,7 +174,6 @@ WPT SUB FAIL dom/events/EventListenerOptions-capture.html | Supports capture opt
 WPT SUB FAIL dom/events/EventTarget-constructible.any.html | A constructed EventTarget implements dispatch correctly | assert_array_equals: lengths differ, expected array [] length 0, got [object "[object Object]"] length 1
 WPT SUB FAIL dom/events/EventTarget-dispatchEvent.html | Capturing event listeners should be called before non-capturing ones | assert_array_equals: expected property 1 to be 3 but got 2 (expected array [1, 3, 2] got [1, 2, 3])
 WPT SUB FAIL dom/events/click-on-absolute-pseudo.html | Click on pseudo-element that disappears on mousedown | promise_test: Unhandled rejection with value: object "Error: action_sequence() is not implemented by testdriver-vendor.js"
-WPT SUB FAIL dom/events/event-global-event-targets.html | window.event is set when dispatching on FileReader | 'FileReader' is not defined
 WPT SUB FAIL dom/events/event-global-event-targets.html | window.event is set when dispatching on Performance | not a function
 WPT SUB FAIL dom/events/event-global-extra.window.html | window.event for constructors from another global: EventTarget | assert_equals: expected (undefined) undefined but got (object) object "[object Object]"
 WPT SUB FAIL dom/events/event-global-extra.window.html | window.event for constructors from another global: XMLHttpRequest | assert_equals: expected (undefined) undefined but got (object) object "[object Object]"
@@ -181,8 +182,6 @@ WPT SUB FAIL dom/events/event-global-extra.window.html | window.event should not
 WPT SUB FAIL dom/events/event-global-extra.window.html | Listener from a different global | 'frameState' is not defined
 WPT SUB FAIL dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html | window.event is still set when 'beforeunload' result is coerced to string | 'iframe' is not defined
 WPT SUB FAIL dom/events/event-global-is-still-set-when-reporting-exception-onerror.html | window.onerror handler restores window.event after it reports an exception | cannot read property 'Function' of undefined
-WPT SUB TIMEOUT dom/events/event-global.html | window.event is undefined if the target is in a shadow tree (event dispatched inside shadow tree) | Test timed out
-WPT SUB FAIL dom/events/event-global.html | window.event is undefined inside window.onerror if the target is in a shadow tree (ErrorEvent dispatched inside shadow tree) | assert_true: expected true got false
 WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Node created in an iframe's realm and adopted into this document, iframe removed | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'createElement' of undefined"
 WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Node created in this realm and adopted into an iframe's document, iframe removed | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'document' of undefined"
 WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Adopting the target into a fully active iframe's document during dispatch | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'document' of undefined"
@@ -209,8 +208,12 @@ WPT SUB FAIL dom/events/event-listener-not-fully-active-target.html | AbortSigna
 WPT SUB FAIL dom/events/event-listener-not-fully-active-target.html | Abort listeners on an AbortSignal from a removed iframe do not run | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'signal' of undefined"
 WPT SUB FAIL dom/events/event-listener-not-fully-active-target.html | It is the target's global that matters, not the event's | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'type' of undefined"
 WPT SUB TIMEOUT dom/events/focus-event-document-move.html | Moving a node during mousedown should not crash | Test timed out
-WPT SUB TIMEOUT dom/events/handler-count.html | Test addEventListener/removeEventListener on the window. | Test timed out
-WPT SUB NOTRUN dom/events/handler-count.html | Test setting onanimationstart handler on the window. | 
+WPT SUB TIMEOUT dom/events/handler-count.html?document | Test addEventListener/removeEventListener on the document. | Test timed out
+WPT SUB NOTRUN dom/events/handler-count.html?document | Test setting onanimationstart handler on the document. | 
+WPT SUB TIMEOUT dom/events/handler-count.html?window | Test addEventListener/removeEventListener on the window. | Test timed out
+WPT SUB NOTRUN dom/events/handler-count.html?window | Test setting onanimationstart handler on the window. | 
+WPT SUB TIMEOUT dom/events/handler-count.html?element | Test addEventListener/removeEventListener on the element. | Test timed out
+WPT SUB NOTRUN dom/events/handler-count.html?element | Test setting onanimationstart handler on the element. | 
 WPT SUB FAIL dom/events/mouse-event-retarget.html | offsetX is correctly adjusted | 'target' is not defined
 WPT SUB FAIL dom/events/no-focus-events-at-clicking-editable-content-in-link.html | Click editable element in link | promise_test: Unhandled rejection with value: object "Error: action_sequence() is not implemented by testdriver-vendor.js"
 WPT SUB FAIL dom/events/no-focus-events-at-clicking-editable-content-in-link.html | Click editable link | promise_test: Unhandled rejection with value: object "Error: action_sequence() is not implemented by testdriver-vendor.js"

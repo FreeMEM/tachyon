@@ -5540,6 +5540,20 @@ func _html_largo(v: String) -> String
     return x[:i] + "px"
 end
 
+# El width o el height (k) de una <img> en píxeles: el atributo; si uno de los dos es en % (width="50%", del ancho
+# del contenedor: los dos van como CSS, _pistas_html), el tamaño real de la imagen, que guarda imagenes.dash aparte;
+# 0 si no se sabe
+func estilo_img_dim(n: Nodo, k: String) -> Int
+    if estilo_img_en_cien(n)
+        return Int(dom_atributo(n, "data-dashweb-" + k))
+    end
+    return Int(dom_atributo(n, k))
+end
+
+func estilo_img_en_cien(n: Nodo) -> Bool
+    return str_ends(dom_atributo(n, "width"), "%") or str_ends(dom_atributo(n, "height"), "%")
+end
+
 func _pista(r: [Declaracion], p: String, v: String)
     if v != ""
         r.push(Declaracion(p, v, false))
@@ -5579,6 +5593,11 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         _pista(r, "width", _html_largo(dom_atributo(n, "width")))
     end
     if nombre == "table" or nombre == "td" or nombre == "th" or nombre == "tr" or nombre == "iframe" or nombre == "embed" or nombre == "object"
+        _pista(r, "height", _html_largo(dom_atributo(n, "height")))
+    end
+    # (<img width="50%">: del ancho del contenedor, como CSS; en píxeles los lee la maqueta; WPT inline-replaced-width-006)
+    if nombre == "img" and estilo_img_en_cien(n)
+        _pista(r, "width", _html_largo(dom_atributo(n, "width")))
         _pista(r, "height", _html_largo(dom_atributo(n, "height")))
     end
     if nombre == "body" or nombre == "table" or nombre == "tr" or nombre == "td" or nombre == "th" or nombre == "thead" or nombre == "tbody" or nombre == "tfoot"

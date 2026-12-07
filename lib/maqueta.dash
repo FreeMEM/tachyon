@@ -3700,6 +3700,16 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
             # el primer sitio desde fila_y (la altura del flotante anterior) donde cabe
             fy = fila_y
+            # (un flotante con clear, debajo de los de ese lado: CSS 2.1 9.5.2; WPT block-formatting-contexts-011, la
+            # referencia)
+            limpia_f = _val(h.estilo, "clear", "none")
+            if limpia_f != "none"
+                for f in flotantes
+                    if f.real and ((f.izquierda and limpia_f != "right") or (not f.izquierda and limpia_f != "left")) and f.y + f.alto > fy
+                        fy = f.y + f.alto
+                    end
+                end
+            end
             izq = x
             der = x + ancho
             vueltas = 0

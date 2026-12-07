@@ -963,7 +963,7 @@ func _jsdom_peticiones_empezar(js: Int)
         end
         if p.js == js and p.en_cola
             p.en_cola = false
-            p.carga = http_con_galletas_de(http_con_binario(http_con_agente(http_empezar_metodo(p.url, p.metodo, p.cuerpo, p.tipo, p.extra, 20000), p.agente), p.binario), _jsdom_galletas_de(p))
+            p.carga = http_con_escapada(http_con_galletas_de(http_con_binario(http_con_agente(http_empezar_metodo(p.url, p.metodo, p.cuerpo, p.tipo, p.extra, 20000), p.agente), p.binario), _jsdom_galletas_de(p)), true)
             activas = activas + 1
         end
     end
@@ -1047,7 +1047,7 @@ end
         if p.js == js and p.id == id
             if p.en_cola
                 p.en_cola = false
-                p.carga = http_con_galletas_de(http_con_binario(http_con_agente(http_empezar_metodo(p.url, p.metodo, p.cuerpo, p.tipo, p.extra, 20000), p.agente), p.binario), _jsdom_galletas_de(p))
+                p.carga = http_con_escapada(http_con_galletas_de(http_con_binario(http_con_agente(http_empezar_metodo(p.url, p.metodo, p.cuerpo, p.tipo, p.extra, 20000), p.agente), p.binario), _jsdom_galletas_de(p)), true)
             end
             if p.carga == nil
                 jsdom_peticiones.remove(i)

@@ -2,15 +2,20 @@
 # Amiga, sin capturas: pinta la prueba en una ventana, guarda sus píxeles (rtg_read_pixel: hace falta una pantalla
 # RTG), pinta la referencia y las compara. tools/wpt.py la lanza con una lista servida por HTTP (tarea 41b).
 #
-#   wpt_reftest http://10.0.2.2:PUERTO/ lista.txt
+#   wpt_reftest http://10.0.2.2:PUERTO/ lista.txt [carpeta [todas]]
+#
+# Con carpeta, cada prueba que falla deja allí su imagen y la de su referencia (<n>_prueba.ppm y <n>_ref.ppm, PPM de
+# texto; n, su número en la lista): para mirarlas en el PC con tools/wpt.py --volcar. Con "todas" detrás, también las
+# que pasan.
 #
 # lista.txt: una prueba por línea, "prueba referencia" (rutas desde la base). Por cada una escribe
 # "WPT PASS ruta" o "WPT FAIL ruta píxeles-distintos" (o "WPT ERROR ruta motivo"). Con el JavaScript de la página
-# (sus scripts, DOMContentLoaded y load, y los temporizadores de hasta medio segundo, como el visor); sin sus fuentes
-# (las que usan Ahem salen con la del sistema en las dos, que suele bastar para comparar).
+# (sus scripts, DOMContentLoaded y load, y los temporizadores de hasta medio segundo, como el visor); sin sus fuentes,
+# salvo Ahem, que WPT da por instalada: se baja de fonts/Ahem.ttf al empezar.
 
 import "../lib/pintor.dash"
 import "../lib/jsdom.dash"
+import "../lib/documento.dash"     # (su @export documento_maquetar_por_js lo llama el pegamento: en Linux, sin él no enlaza)
 
 # (800 de ancho, el de WPT: a 600, una tabla de 840 se apretaba distinto en la prueba y en su referencia, las
 # table-anonymous-objects; de alto 400 basta y se leen menos píxeles)
@@ -66,6 +71,8 @@ func xhtml(texto: String) -> String
 end
 
 # Pinta la página en la ventana (el pintor pone el fondo) y devuelve "" o el motivo de no poder
+var trazar: Bool = false
+
 func pintar_pagina(direccion: String, x0: Int, y0: Int, ancho: Int, alto: Int) -> String
     texto = traer(direccion)
     if texto == ""
@@ -93,6 +100,11 @@ func pintar_pagina(direccion: String, x0: Int, y0: Int, ancho: Int, alto: Int) -
     im = imagenes_nuevas()
     imagenes_cargar(im, doc, direccion)
     pagina = maquetar(doc, ancho)
+    if trazar
+        for dd in pagina.dibujos
+            Print "WPT DIBUJO " + dd.tipo + " [" + dd.x + "," + dd.y + " " + dd.ancho + "x" + dd.alto + "] " + dd.texto[:40]
+        end
+    end
     pintar(pagina, im, 0, x0, y0, ancho, alto)
     imagenes_liberar(im)
     if js != 0
@@ -101,8 +113,44 @@ func pintar_pagina(direccion: String, x0: Int, y0: Int, ancho: Int, alto: Int) -
     return ""
 end
 
-func correr(base: String, fichero: String)
+func leer_pixel(nativo: Bool, x: Int, y: Int) -> Int
+    if nativo
+        return gfx_pixel_rgb(x, y)
+    end
+    return rtg_read_pixel(x, y)
+end
+
+# Los píxeles en un PPM de texto (P3)
+func volcar_ppm(ruta: String, pix: [Int], ancho: Int, alto: Int)
+    var filas: [String] = []
+    filas.push("P3")
+    filas.push("" + ancho + " " + alto)
+    filas.push("255")
+    k = 0
+    for y in (0..alto - 1)
+        var fila: [String] = []
+        for x in (0..ancho - 1)
+            c = pix[k]
+            fila.push("" + ((c >> 16) & 255) + " " + ((c >> 8) & 255) + " " + (c & 255))
+            k = k + 1
+        end
+        filas.push(str_join(fila, " "))
+    end
+    file_write_text(ruta, str_join(filas, "\n") + "\n")
+end
+
+func correr(base: String, fichero: String, volcado: String, todas: Bool)
     lista = traer(base + fichero)
+    # Ahem, la fuente de pruebas de WPT (cada letra, un cuadrado del em), como instalada: WPT la da por puesta en el
+    # sistema y muchas pruebas de CSS y sus referencias la usan; sin ella salían con la del sistema
+    r = http_a_fichero(base + "fonts/Ahem.ttf", "T:wpt_ahem.ttf", 20000)
+    if r.error == "" and r.estado == 200
+        fuente_web_registrar("ahem|400|normal", "T:wpt_ahem.ttf")
+    end
+    # (fuera del Amiga, el Workbench del runtime es de 256 colores con lápices exactos y rtg_read_pixel da grises a
+    # partir del número de lápiz: gfx_pixel_rgb da su color. En una pantalla propia de 24 bits, color_pen se
+    # quedaría con el color más cercano de la paleta: el rojo salía rosa y los bordes azules no se veían)
+    nativo = os_name() != "AmigaOS"
     Pruebas.open
     x0 = Pruebas.inner_left
     y0 = Pruebas.inner_top
@@ -110,12 +158,14 @@ func correr(base: String, fichero: String)
     alto = Pruebas.inner_height
     pasan = 0
     total = 0
+    n = 0
     for linea in str_split(lista, "\n")
         partes = str_split(str_trim(linea), " ")
         if partes.length < 2
             continue
         end
         total = total + 1
+        n = n + 1
         prueba = partes[0]
         motivo = pintar_pagina(base + prueba, x0, y0, ancho, alto)
         if motivo != ""
@@ -125,7 +175,7 @@ func correr(base: String, fichero: String)
         var pix: [Int] = []
         for y in (0..alto - 1)
             for x in (0..ancho - 1)
-                pix.push(rtg_read_pixel(x0 + x, y0 + y))
+                pix.push(leer_pixel(nativo, x0 + x, y0 + y))
             end
         end
         motivo = pintar_pagina(base + partes[1], x0, y0, ancho, alto)
@@ -134,14 +184,27 @@ func correr(base: String, fichero: String)
             continue
         end
         distintos = 0
+        var ref: [Int] = []
         k = 0
         for y in (0..alto - 1)
             for x in (0..ancho - 1)
-                if rtg_read_pixel(x0 + x, y0 + y) != pix[k]
+                c = leer_pixel(nativo, x0 + x, y0 + y)
+                if c != pix[k]
                     distintos = distintos + 1
+                end
+                if volcado != ""
+                    ref.push(c)
                 end
                 k = k + 1
             end
+        end
+        if (distintos > 0 or todas) and volcado != ""
+            sep = "/"
+            if str_ends(volcado, ":")
+                sep = ""
+            end
+            volcar_ppm(volcado + sep + n + "_prueba.ppm", pix, ancho, alto)
+            volcar_ppm(volcado + sep + n + "_ref.ppm", ref, ancho, alto)
         end
         if distintos == 0
             pasan = pasan + 1
@@ -157,6 +220,15 @@ Main
     if arg_count() < 2
         Print "uso: wpt_reftest base lista"
     else
-        correr(arg(0), arg(1))
+        volcado = ""
+        if arg_count() > 2
+            volcado = arg(2)
+        end
+        for k in (2..arg_count() - 1)
+            if arg(k) == "traza"
+                trazar = true
+            end
+        end
+        correr(arg(0), arg(1), volcado, arg_count() > 3 and arg(3) == "todas")
     end
 end

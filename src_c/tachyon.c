@@ -551,6 +551,26 @@ static char *_js_texto(JSContext *ctx, JSValueConst v) {
     return r;
 }
 
+/* Lo mismo y, si algo no cabe en Latin-1 (desde U+0100: un primer byte desde 0xC4), también tal cual en UTF-8 en *u
+   (malloc; si no, NULL), para el DOM (Nodo.unicode: lo lee así el JavaScript; WPT xhr responsedocument-decoding).
+   Con un surrogate suelto (0xED 0xA0...), no: se queda como siempre (Acid3 68) */
+static char *_js_texto_u(JSContext *ctx, JSValueConst v, char **u) {
+    const char *s = JS_ToCString(ctx, v);
+    const unsigned char *p;
+    char *r;
+    *u = NULL;
+    if (!s) return NULL;
+    for (p = (const unsigned char *)s; *p && *p < 0xC4; p++) ;
+    if (*p) {
+        for (; *p && !(p[0] == 0xED && p[1] >= 0xA0); p++) ;
+        if (!*p) *u = strdup(s);
+    }
+    r = (char *)malloc(strlen(s) + 1);
+    if (r) { strcpy(r, s); _js_latin1(r); }
+    JS_FreeCString(ctx, s);
+    return r;
+}
+
 static JSValue _js_console_log(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     int i;
     for (i = 0; i < argc; i++) {
@@ -1851,15 +1871,16 @@ static JSValue _jsdom_texto_js(JSContext *ctx, _Dash_Nodo *n, STRPTR latin1) {
 
 static JSValue _jsdom_textContent(JSContext *ctx, JSValueConst this_val) {
     _JSDOM_ESTE;
-    if (n->tipo == DOM_TEXTO || n->tipo == DOM_ELEMENTO) return _jsdom_texto_js(ctx, n, jsdom_texto(n));
+    if (n->tipo == DOM_TEXTO || n->tipo == DOM_ELEMENTO || n->tipo == DOM_COMENTARIO) return _jsdom_texto_js(ctx, n, jsdom_texto(n));
     return _jsdom_cadena(ctx, jsdom_texto(n));
 }
 
 static JSValue _jsdom_set_textContent(JSContext *ctx, JSValueConst this_val, JSValueConst v) {
-    char *t;
+    char *t, *u;
     _JSDOM_ESTE_PONER("textContent");
-    t = _js_texto(ctx, v);
+    t = _js_texto_u(ctx, v, &u);
     jsdom_poner_texto(n, (STRPTR)(t ? t : ""));
+    if (u) { jsdom_poner_unicode(n, (STRPTR)u); _jsdom_soltar(u); }
     _jsdom_soltar(t);
     _jsdom_tocado(ctx, n);
     return JS_UNDEFINED;
@@ -2623,7 +2644,7 @@ static JSValue _jsdom_outerHTML(JSContext *ctx, JSValueConst this_val) {
 static JSValue _jsdom_nodeValue(JSContext *ctx, JSValueConst this_val) {
     _JSDOM_ESTE;
     if (n->tipo != DOM_TEXTO && n->tipo != DOM_COMENTARIO && n->tipo != 7) return JS_NULL;
-    if (n->tipo == DOM_TEXTO) return _jsdom_texto_js(ctx, n, n->texto);
+    if (n->tipo == DOM_TEXTO || n->tipo == DOM_COMENTARIO) return _jsdom_texto_js(ctx, n, n->texto);
     return _jsdom_cadena(ctx, n->texto);
 }
 
@@ -2878,11 +2899,13 @@ static JSValue _jsdom_getElementById(JSContext *ctx, JSValueConst this_val, int 
 
 /* magic 0: createElement, 1: createTextNode, 2: createComment */
 static JSValue _jsdom_crear(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv, int magic) {
-    char *t = _jsdom_arg(ctx, argc, argv, 0);
+    char *u = NULL, *t = magic && argc > 0 ? _js_texto_u(ctx, argv[0], &u) : _jsdom_arg(ctx, argc, argv, 0);
+    _Dash_Nodo *n;
     JSValue v;
     if (!t) return JS_EXCEPTION;
-    v = _jsdom_objeto(ctx, magic == 2 ? jsdom_crear_comentario((STRPTR)t)
-                           : magic ? jsdom_crear_texto((STRPTR)t) : jsdom_crear((STRPTR)t));
+    n = magic == 2 ? jsdom_crear_comentario((STRPTR)t) : magic ? jsdom_crear_texto((STRPTR)t) : jsdom_crear((STRPTR)t);
+    v = _jsdom_objeto(ctx, n);    /* (antes de pasarlo a Dash: hasta que lo tiene su objeto, nadie lo retiene) */
+    if (u) { jsdom_poner_unicode(n, (STRPTR)u); _jsdom_soltar(u); }
     _jsdom_soltar(t);
     return v;
 }
@@ -2924,10 +2947,12 @@ static JSValue _jsdom_tipo_doc(JSContext *ctx, JSValueConst this_val, int argc, 
 
 /* __dashweb_documento_html(html): el documento de un <iframe> u <object> con lo que trajo (tarea 41c) */
 static JSValue _jsdom_documento_html(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
-    char *t = argc > 0 && !JS_IsUndefined(argv[0]) ? _js_texto(ctx, argv[0]) : strdup("");
+    char *u = NULL, *t = argc > 0 && !JS_IsUndefined(argv[0]) ? _js_texto_u(ctx, argv[0], &u) : strdup("");
     JSValue v;
     if (!t) return JS_EXCEPTION;
-    v = _jsdom_objeto(ctx, jsdom_documento_html((STRPTR)t));
+    /* (con algo que no cabe en Latin-1, desde el UTF-8: sus textos lo guardan como llegó) */
+    v = _jsdom_objeto(ctx, u ? jsdom_documento_html_utf8((STRPTR)u) : jsdom_documento_html((STRPTR)t));
+    if (u) _jsdom_soltar(u);
     _jsdom_soltar(t);
     return v;
 }

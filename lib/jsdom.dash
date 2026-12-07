@@ -92,7 +92,7 @@ end
 # El texto de n (textContent; nodeValue de un texto) en UTF-8 si alguno de dentro tiene algo que no cabe en Latin-1
 # (Nodo.unicode, mientras valga); "" si no, y entonces vale jsdom_texto (tarea 68: React y el error #418)
 @export func jsdom_texto_unicode(n: Nodo) -> String
-    if not dom_hay_unicode or (n.tipo != DOM_TEXTO and n.tipo != DOM_ELEMENTO and n.tipo != DOM_DOCUMENTO) or not _jsdom_con_unicode(n)
+    if not dom_hay_unicode or (n.tipo != DOM_TEXTO and n.tipo != DOM_ELEMENTO and n.tipo != DOM_DOCUMENTO and n.tipo != DOM_COMENTARIO) or not _jsdom_con_unicode(n)
         return ""
     end
     return _jsdom_unicode_de(n)
@@ -103,7 +103,7 @@ func _jsdom_unicode_vale(n: Nodo) -> Bool
 end
 
 func _jsdom_con_unicode(n: Nodo) -> Bool
-    if n.tipo == DOM_TEXTO
+    if n.tipo == DOM_TEXTO or n.tipo == DOM_COMENTARIO
         return _jsdom_unicode_vale(n)
     end
     for h in n.hijos
@@ -115,7 +115,7 @@ func _jsdom_con_unicode(n: Nodo) -> Bool
 end
 
 func _jsdom_unicode_de(n: Nodo) -> String
-    if n.tipo == DOM_TEXTO
+    if n.tipo == DOM_TEXTO or n.tipo == DOM_COMENTARIO
         if _jsdom_unicode_vale(n)
             return n.unicode
         end
@@ -130,10 +130,32 @@ func _jsdom_unicode_de(n: Nodo) -> String
     return r
 end
 
+# Lo que puso el JavaScript con algo que no cabe en Latin-1 (createTextNode, createComment, textContent, data), tal
+# como llegó: en el texto o comentario n o en el único hijo, de texto, que le acaba de dejar textContent (Nodo.unicode; WPT xhr
+# responsedocument-decoding: "\u0178" y "\u6a5f" salían "Y" y "?")
+@export func jsdom_poner_unicode(n: Nodo, u: String)
+    t = n
+    if n.tipo != DOM_TEXTO and n.tipo != DOM_COMENTARIO
+        if n.hijos.length != 1
+            return
+        end
+        t = n.hijos[0]
+        if t.tipo != DOM_TEXTO
+            return
+        end
+    end
+    t.unicode = u
+    dom_hay_unicode = true
+end
+
 # textContent = t: los hijos se cambian por un texto
 @export func jsdom_poner_texto(n: Nodo, t: String)
     if n.tipo == DOM_TEXTO or n.tipo == DOM_COMENTARIO or n.tipo == DOM_INSTRUCCION
         n.texto = t
+        if n.unicode != nil
+            var nada: String = nil
+            n.unicode = nada
+        end
         # su elemento cambia de contenido (un reloj de React: sin estilo entero, y si no cambia de forma, sin maqueta;
         # lo medido en él y en los de fuera ya no vale: tarea 37e6)
         dom_tocar(n)
@@ -695,6 +717,13 @@ end
 # El documento de un <iframe> u <object> con el HTML que trajo (tarea 41c), con las reglas de HTML5 como una página
 @export func jsdom_documento_html(html: String) -> Nodo
     d = dom_desde_html5(html)
+    d.atributos.push(Atributo("aparte", "1"))
+    return d
+end
+
+# (lo mismo desde UTF-8, cuando algo no cabe en Latin-1)
+@export func jsdom_documento_html_utf8(html: String) -> Nodo
+    d = dom_desde_html5_utf8(html)
     d.atributos.push(Atributo("aparte", "1"))
     return d
 end

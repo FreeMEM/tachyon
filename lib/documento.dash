@@ -416,9 +416,15 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
         end
     end
     d.bytes = texto.length
+    cuerpo = r.cuerpo
+    if r.error == "" and str_starts(str_lower(str_trim(r.tipo)), "application/xhtml+xml")
+        # (XHTML: como lo dejaría el analizador XML; lib/html5.dash)
+        cuerpo = xhtml_a_html(cuerpo)
+        texto = xhtml_a_html(texto)
+    end
     if r.error == "" and _documento_html_utf8(r)
         # a Hubbub, los bytes UTF-8 tal cual: los scripts en línea conservan sus caracteres (tarea 37a4)
-        d.doc = dom_desde_html5_utf8(r.cuerpo)
+        d.doc = dom_desde_html5_utf8(cuerpo)
     else
         d.doc = dom_desde_html5(texto)
     end
@@ -428,6 +434,11 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
     d.ms = time_ms() - t0
     d.t_creado = time_ms()
     return d
+end
+
+# (la misma pregunta para tools/wpt_testharness.dash: que lea la página como el navegador)
+func documento_html_utf8(r: Respuesta) -> Bool
+    return _documento_html_utf8(r)
 end
 
 # ¿Es una página HTML en UTF-8 (o sin juego dicho), lo que _documento_de_tipo da tal cual?

@@ -13,8 +13,11 @@ import "../lib/jsdom.dash"
 import "../lib/documento.dash"     # (su @export documento_maquetar_por_js lo llama el pegamento: en Linux, sin él no enlaza)
 import "../lib/html5.dash"
 
+var _ultima: Respuesta = nil
+
 func traer(direccion: String) -> String
     r = http_get(direccion, 20000)
+    _ultima = r
     if r.error != "" or r.estado < 200 or r.estado >= 300
         return ""
     end
@@ -28,7 +31,14 @@ func correr_una(base: String, ruta: String)
         Print "WPT FILE " + ruta + " 0/0 no llega"
         return
     end
-    doc = dom_desde_html5(texto)
+    # (como el navegador, lib/documento.dash: una página en UTF-8, a Hubbub tal cual, y sus scripts en línea
+    # conservan lo que no cabe en Latin-1; antes "\u6a5f" escrito tal cual en un <script> llegaba como "?")
+    var doc: Nodo = nil
+    if _ultima != nil and documento_html_utf8(_ultima)
+        doc = dom_desde_html5_utf8(_ultima.cuerpo)
+    else
+        doc = dom_desde_html5(texto)
+    end
     js = js_nuevo()
     jsdom_preparar(js, doc)
     js_evaluar(js, "__dashweb_imgs = 0; var __dashweb_wpt = null;", "wpt")

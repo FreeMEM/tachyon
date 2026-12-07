@@ -43,6 +43,66 @@ import "dom.dash"
 @extern("html5") func _h5_modo_de(h: Int) -> Int
 
 # El árbol del documento con las reglas de HTML5 (o el de dom_desde_html si Hubbub no puede)
+# Una página XHTML (application/xhtml+xml, .xht de WPT) como la dejaría el analizador XML, para leerla como HTML:
+# dentro de <style> y <script>, sin <![CDATA[ ]]> y con &lt; &gt; &amp; &quot; &apos; ya puestos (en HTML ese texto
+# va tal cual), y los elementos con el prefijo de un xmlns:p de SVG o de XHTML, sin él (<svg:svg> es un <svg>; WPT
+# css/CSS2/normal-flow inline-replaced-width-002 y los suyos). Lo usan lib/documento.dash y tools/wpt_reftest.dash
+func xhtml_a_html(texto: String) -> String
+    texto = _xhtml_sin_prefijos(texto)
+    r = ""
+    i = 0
+    while i < texto.length
+        a = str_find_from(texto, "<style", i)
+        b = str_find_from(texto, "<script", i)
+        p = a
+        if p < 0 or (b >= 0 and b < p)
+            p = b
+        end
+        if p < 0
+            r = r + texto[i:]
+            break
+        end
+        cierre_tag = "</style>"
+        if p == b
+            cierre_tag = "</script>"
+        end
+        dentro = str_find_from(texto, ">", p)
+        fin = str_find_from(texto, cierre_tag, p)
+        if dentro < 0 or fin < 0
+            r = r + texto[i:]
+            break
+        end
+        cuerpo = texto[dentro + 1:fin]
+        cuerpo = str_replace(str_replace(cuerpo, "<![CDATA[", ""), "]]>", "")
+        cuerpo = str_replace(str_replace(str_replace(cuerpo, "&lt;", "<"), "&gt;", ">"), "&quot;", "\"")
+        cuerpo = str_replace(str_replace(cuerpo, "&apos;", "'"), "&amp;", "&")
+        r = r + texto[i:dentro + 1] + cuerpo
+        i = fin
+    end
+    return r
+end
+
+func _xhtml_sin_prefijos(texto: String) -> String
+    i = 0
+    while true
+        k = str_find_from(texto, "xmlns:", i)
+        if k < 0
+            break
+        end
+        igual = str_find_from(texto, "=", k)
+        if igual < 0 or igual - k > 40
+            break
+        end
+        prefijo = str_trim(texto[k + 6:igual])
+        resto = texto[igual + 1:igual + 40]
+        if prefijo != "" and (str_find(resto, "http://www.w3.org/2000/svg") >= 0 or str_find(resto, "http://www.w3.org/1999/xhtml") >= 0)
+            texto = str_replace(str_replace(texto, "<" + prefijo + ":", "<"), "</" + prefijo + ":", "</")
+        end
+        i = igual
+    end
+    return texto
+end
+
 func dom_desde_html5(texto: String) -> Nodo
     return _dom_desde_html5(texto, false)
 end
@@ -94,7 +154,7 @@ func _h5_copiar(h: Int, id: Int, padre: Nodo)
             crudo = _h5_texto_de(h, c)
             nt = dom_nodo(t, "", utf8_a_latin1(crudo))
             # (lo que no cabe en Latin-1, también como llegó: para el JavaScript; tarea 68)
-            if t == DOM_TEXTO and texto_fuera_de_latin1(crudo)
+            if texto_fuera_de_latin1(crudo)
                 nt.unicode = crudo
                 dom_hay_unicode = true
             end

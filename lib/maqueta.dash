@@ -5223,9 +5223,11 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     if hubo_blanco and piezas.length > 0
         # el blanco final se nota en la siguiente palabra (de otro elemento)
         ultima = piezas[piezas.length - 1]
-        if ultima.imagen or ultima.control or ultima.caja != nil
+        if ultima.imagen or ultima.control or ultima.caja != nil or _solo_hueco(ultima)
             # (tras una imagen, un control o un inline-block, el blanco va delante de lo siguiente: pegado a la caja
-            # la ensanchaba y, al final de la línea, la última del menú de freemem.space bajaba a otra)
+            # la ensanchaba y, al final de la línea, la última del menú de freemem.space bajaba a otra; tras el hueco
+            # del borde de un elemento en línea, igual: pegado a él no se quitaba al principio de la línea, WPT
+            # block-in-inline-insert-001, la referencia)
             m.blanco = espacio_ancho
         elif not ultima.salto
             ultima.texto = ultima.texto + " "

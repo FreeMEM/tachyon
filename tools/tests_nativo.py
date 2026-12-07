@@ -3,13 +3,17 @@
 emulador: en segundos lo que en FS-UAE son horas (test_maqueta_correr: 0,07 s frente a 528 s). Sirve para ver
 regresiones antes de la batería del Amiga, que es la que manda (el producto es el Amiga).
 
-Uso: tools/tests_nativo.py [FILTRO...] [-j N] [-v] [--dash RUTA]
+Uso: tools/tests_nativo.py [FILTRO...] [-j N] [-v] [--dash RUTA] [--guardar]
 
 Compara la salida con las líneas "# expect-out:" (sin la de memcheck, que solo da el Amiga). Arranca los servidores de
 "# emu-server:" como run.py. Los que piden algo del Amiga ("# emu-needs:", "# emu-config:" o "# solo-amiga") se
-saltan. Lo que falla aquí puede ser propio de Linux: se mira en el Amiga antes de darlo por roto."""
+saltan. Lo que falla aquí puede ser propio de Linux: se mira en el Amiga antes de darlo por roto.
+
+Los ejecutables van a ~/.cache/tachyon/tests_nativo_* (no a /tmp, que va en RAM: cada pasada son ~700 MB) y se borran
+al acabar; con --guardar se quedan y se dice dónde."""
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,12 +37,25 @@ def main():
     ap.add_argument("-v", action="store_true")
     ap.add_argument("--dash", default=os.environ.get("DASH_NATIVO", str(DASH_DEF)))
     ap.add_argument("--timeout", type=float, default=120)
+    ap.add_argument("--guardar", action="store_true", help="no borrar los ejecutables al acabar")
     args = ap.parse_args()
     t0 = time.time()
     tests = sorted((ROOT / "tests").glob("test_*.dash"))
     if args.filtros:
         tests = [t for t in tests if any(f in t.stem for f in args.filtros)]
-    salida = Path(tempfile.mkdtemp(prefix="tests_nativo_"))
+    cache = Path.home() / ".cache" / "tachyon"
+    cache.mkdir(parents=True, exist_ok=True)
+    salida = Path(tempfile.mkdtemp(prefix="tests_nativo_", dir=cache))
+    try:
+        return _correr(args, t0, tests, salida)
+    finally:
+        if args.guardar:
+            print(f"ejecutables en {salida}")
+        else:
+            shutil.rmtree(salida, ignore_errors=True)
+
+
+def _correr(args, t0, tests, salida):
     resultados = {}
     pendientes = []
     for t in tests:

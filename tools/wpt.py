@@ -47,16 +47,17 @@ def pares(carpeta):
             continue
         if "reftest-wait" in t:
             continue
-        m = MATCH.search(t)
-        if not m:
-            continue
-        h = HREF.search(m.group(0))
-        if not h:
-            continue
-        ref = (f.parent / h.group(1)).resolve()
-        if not ref.is_file():
-            continue
-        r.append((str(f.relative_to(WPT)), str(ref.relative_to(WPT.resolve()))))
+        # (con varias rel=match, basta con una: "if there are any match references, at least one must match", WPT
+        # reftests; las tablas anónimas 115-122 aceptan dos formas)
+        refs = []
+        for m in MATCH.finditer(t):
+            h = HREF.search(m.group(0))
+            if h:
+                ref = (f.parent / h.group(1)).resolve()
+                if ref.is_file():
+                    refs.append(str(ref.relative_to(WPT.resolve())))
+        if refs:
+            r.append((str(f.relative_to(WPT)), refs))
     return r
 
 
@@ -76,8 +77,10 @@ def main():
     todos = pares(a.carpeta)
     if a.solo:
         todos = [(p, r) for p, r in todos if a.solo in Path(p).name]
-    lote = todos[a.desde:a.desde + a.maximo]
-    print(f"{len(todos)} pruebas en {a.carpeta}; estas: {len(lote)}", flush=True)
+    pruebas = todos[a.desde:a.desde + a.maximo]
+    print(f"{len(todos)} pruebas en {a.carpeta}; estas: {len(pruebas)}", flush=True)
+    # cada prueba con cada una de sus referencias (el corredor ve pares; luego se juntan por prueba)
+    lote = [(p, r) for p, refs in pruebas for r in refs]
     lista = f"dashweb-lista-{os.getpid()}.txt" if a.nativo else "dashweb-lista.txt"
     (WPT / lista).write_text("".join(f"{p} {r}\n" for p, r in lote))
 
@@ -137,6 +140,20 @@ def main():
     if a.traza:
         print("\n".join(l for l in lineas if l.startswith("WPT DIBUJO")))
     lineas = [l for l in lineas if not l.startswith("WPT DIBUJO")]
+    if len(lote) > len(pruebas):
+        # una prueba con varias referencias pasa si pasa con alguna
+        res = {}
+        orden = []
+        for l in lineas:
+            partes = l.split()
+            if len(partes) >= 3 and partes[1] in ("PASS", "FAIL"):
+                if partes[2] not in res:
+                    orden.append(partes[2])
+                    res[partes[2]] = l
+                elif partes[1] == "PASS":
+                    res[partes[2]] = l
+        pasan = sum(1 for k in orden if res[k].split()[1] == "PASS")
+        lineas = [res[k] for k in orden] + [f"WPT TOTAL {pasan}/{len(orden)}"]
     if a.volcar:
         # (los PPM del corredor, a PNG con el nombre de la prueba: <nombre>.png, la prueba arriba y la referencia debajo)
         for i, (p, _) in enumerate(lote, 1):

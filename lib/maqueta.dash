@@ -6475,11 +6475,24 @@ struct Celda
     alto: Int = 0
     ancho: Int = 0
     dibujos: [Dibujo] = nil
+    base: Int = -1           # con vertical-align: baseline, su línea base desde arriba de la celda (si no, -1)
 end
 
 # Una celda maquetada al ancho de su columna (w, con borde y relleno) aunque su width diga otra cosa: con width=20% se
 # maquetaba al 20 % de la tabla y, si la columna había crecido por otra celda, sus tablas al 100 % se quedaban
 # estrechas (la columna de la derecha de amigaworld.net, descuadrada; tarea 71). h: el alto forzado, o -1
+# La línea base de una celda (la de su primer texto; sin texto, el fondo de su contenido), desde su borde de arriba
+func _celda_base(cel: Celda) -> Int
+    for d in cel.dibujos
+        if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0
+            font_use(d.fuente)
+            return d.y + font_baseline()
+        end
+    end
+    ce = cel.nodo.estilo
+    return cel.alto - _borde(ce, "bottom") - _px(ce, "padding-bottom", 0)
+end
+
 func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) -> Int
     ce = fh.nodo.estilo
     var antes_w: String = ""
@@ -6775,6 +6788,9 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         fh = FlexHijo(cel.nodo)
         cel.alto = _celda_maquetar(m, fh, w, ancho, -1)
         cel.dibujos = fh.dibujos
+        if _val(cel.nodo.estilo, "vertical-align", "middle") == "baseline"
+            cel.base = _celda_base(cel)
+        end
     end
     var altos: [Int] = []
     for r in (0..filas.length - 1)
@@ -6788,6 +6804,31 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     for cel in celdas
         if cel.filas == 1 and cel.alto > altos[cel.fila]
             altos[cel.fila] = cel.alto
+        end
+    end
+    # vertical-align: baseline (CSS 2.1 17.5.3): las de una fila, con sus líneas base juntas (la más baja manda) y la
+    # fila, de alto para que quepan (WPT table-vertical-align-baseline-*; las hojas que ponen vertical-align: baseline
+    # a todo, como el reset de Eric Meyer)
+    var bases: [Int] = nil
+    for cel in celdas
+        if cel.base >= 0
+            if bases == nil
+                var bs: [Int] = []
+                for r in (0..filas.length - 1)
+                    bs.push(-1)
+                end
+                bases = bs
+            end
+            if cel.base > bases[cel.fila]
+                bases[cel.fila] = cel.base
+            end
+        end
+    end
+    if bases != nil
+        for cel in celdas
+            if cel.base >= 0 and cel.filas == 1 and bases[cel.fila] - cel.base + cel.alto > altos[cel.fila]
+                altos[cel.fila] = bases[cel.fila] - cel.base + cel.alto
+            end
         end
     end
     for cel in celdas
@@ -6868,6 +6909,9 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             elif va == "bottom"
                 desplazar = area - natural
             end
+        end
+        if cel.base >= 0
+            desplazar = bases[cel.fila] - cel.base
         end
         dx = xs[cel.col]
         dy = ys[cel.fila]

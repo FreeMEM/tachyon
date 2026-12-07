@@ -184,6 +184,7 @@ struct Pieza
     va: Int = 0              # vertical-align de una imagen o un inline-block: 0 en la línea base, 1 top, 2 bottom
     lado: Int = 0            # el hueco de margen, borde y relleno de un elemento en línea: 1 el de delante, 2 el de detrás
     desde: Nodo = nil        # en uno de varios juntos (_aplanar): lo primero (o lo último) de dentro de ellos; nodo, el de fuera
+    dibs: [Dibujo] = nil     # los dibujos de un inline-block maquetado al medirlo (en 0,0): se mueven a su sitio, una vez
 end
 
 # Un número en hexadecimal ("e60a"); 0 si no lo es
@@ -4828,7 +4829,13 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     _abs_temporal = _abs_temporal + 1
     raiz = _abs_raiz
     _abs_raiz = n
+    # (como se pintará en su sitio: con lo atómico de la línea; _poner_linea)
+    cat_antes = _cat_atomica
+    if cat_antes < 0
+        _cat_atomica = 2
+    end
     h = _bloque_de(m, n, 0, 0, w, m.ancho_linea)
+    _cat_atomica = cat_antes
     _abs_raiz = raiz
     _abs_temporal = _abs_temporal - 1
     base = h
@@ -4856,6 +4863,14 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
             i = i - 1
         end
     end
+    # (lo maquetado se guarda y se mueve a su sitio al poner la línea, como los elementos de un flex: maquetarlo otra
+    # vez allí era el doble de trabajo; 2400 inline-block, 14 ms en vez de 8)
+    var dibs: [Dibujo] = []
+    i = antes
+    while i < m.pagina.dibujos.length
+        dibs.push(m.pagina.dibujos[i])
+        i = i + 1
+    end
     while m.pagina.dibujos.length > antes
         m.pagina.dibujos.pop()
     end
@@ -4868,6 +4883,7 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     pz = Pieza("", w, h, base, 0, 0, 0, false, enlace, blanco, false, false)
     pz.caja = n
     pz.nodo = n
+    pz.dibs = dibs
     pz.va = _va_extremo(n.estilo)
     piezas.push(pz)
     m.blanco = 0
@@ -5887,13 +5903,22 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             pbase = base + uno - alto + p.alto
         end
         if p.caja != nil
-            # (un inline-block se pinta entero con lo de la línea)
-            cat_antes = _cat_atomica
-            if cat_antes < 0
-                _cat_atomica = 2
+            # (un inline-block se pinta entero con lo de la línea: lo de su medida, movido; _pieza_caja)
+            if p.dibs != nil
+                ty = y + base - pbase + uno
+                for d in p.dibs
+                    _mover(d, cx, ty)
+                    m.pagina.dibujos.push(d)
+                end
+                p.dibs = nil
+            else
+                cat_antes = _cat_atomica
+                if cat_antes < 0
+                    _cat_atomica = 2
+                end
+                _bloque_de(m, p.caja, cx, y + base - pbase + uno, p.ancho, ancho)
+                _cat_atomica = cat_antes
             end
-            _bloque_de(m, p.caja, cx, y + base - pbase + uno, p.ancho, ancho)
-            _cat_atomica = cat_antes
             actual = nil
         elif p.control
             ctl = _dibujo(D_CONTROL, cx, y + base - pbase + uno, p.ancho, p.alto, 0)
@@ -6068,6 +6093,17 @@ func _pinta_en_linea(n: Nodo) -> Bool
     return e.has("border-top-style") or e.has("border-bottom-style") or e.has("border-left-style") or e.has("border-right-style")
 end
 
+# Un hijo de un flex o de un grid: aunque diga display: inline es un bloque (CSS Flexbox 4: se "bloquifica"); su fondo
+# lo pinta su caja, no _fondos_linea (el menú de amigatronics.com, test_maqueta_menu_wp)
+func _hijo_de_caja(n: Nodo) -> Bool
+    p = n.padre
+    if p == nil or p.tipo != DOM_ELEMENTO or p.estilo == nil
+        return false
+    end
+    d = _val(p.estilo, "display", "")
+    return d == "flex" or d == "inline-flex" or d == "grid" or d == "inline-grid"
+end
+
 # Dónde va n en la lista de _fondos_linea (si no está, se pone)
 func _fl_indice(els: [Nodo], n: Nodo, x0s: [Int], x1s: [Int], empieza: [Bool], acaba: [Bool]) -> Int
     k = 0
@@ -6100,7 +6136,7 @@ func _pieza_pintada(p: Pieza) -> Bool
     n = _pieza_en_linea(p)
     while n != nil and n.tipo == DOM_ELEMENTO
         _k(n)
-        if n.k_disp != KD_INLINE
+        if n.k_disp != KD_INLINE or _hijo_de_caja(n)
             return false
         end
         if _pinta_en_linea(n)
@@ -6192,7 +6228,7 @@ func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: In
         end
         while n != nil and n.tipo == DOM_ELEMENTO
             _k(n)
-            if n.k_disp != KD_INLINE
+            if n.k_disp != KD_INLINE or _hijo_de_caja(n)
                 break
             end
             if _pinta_en_linea(n)
@@ -9814,6 +9850,16 @@ func _correr_que_absoluto(ab: Nodo, b: Nodo) -> Int
         end
     elif _val(ab.estilo, "top", "auto") == "auto"
         cb = ab.padre
+        # (en su sitio estático, el que le tocaría en el flujo: _contenido, est_y; baja si él va después)
+        if ab.est_pase == _maqueta_epoca
+            if ab.orden == 0
+                return -1
+            end
+            if ab.orden > b.orden
+                return 1
+            end
+            return 0
+        end
     end
     if cb == nil or cb.tipo != DOM_ELEMENTO or _correr_en_cadena(cb) or _correr_fuera_tope(cb)
         return 0

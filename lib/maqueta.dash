@@ -578,6 +578,9 @@ func _k(n: Nodo)
     d = "inline"
     if e.has("display")
         d = e["display"]
+        if str_starts(d, "table-") and _reemplazado_puro(n)
+            d = "inline"
+        end
     end
     n.k_disp = KD_OTRO
     if d == "inline"
@@ -7583,12 +7586,23 @@ func _orden_grupos(t: Nodo) -> [Nodo]
     return r
 end
 
+# Los blancos sueltos dentro de una tabla, una fila o un grupo cuentan (van en una celda anónima) con white-space
+# pre, pre-wrap o break-spaces; con los demás, como display: none (CSS 2.1 17.2.1, 1.3; WPT table-anonymous-objects-199)
+func _blancos_cuentan(n: Nodo) -> Bool
+    if n == nil or n.estilo == nil
+        return false
+    end
+    w = _val(n.estilo, "white-space", "normal")
+    return w == "pre" or w == "pre-wrap" or w == "break-spaces"
+end
+
 func _filas_de(n: Nodo, hijos: [Nodo], filas: [Nodo])
     var suelta: [Nodo] = []
+    blancos = _blancos_cuentan(n)
     for h in hijos
         d = ""
         if h.tipo == DOM_ELEMENTO
-            d = _val(h.estilo, "display", "")
+            d = _display_tabla(h)
         end
         if h.tipo == DOM_ELEMENTO and (h.nombre == "tr" or d == "table-row")
             _tramo_anonimo(n, suelta, filas)
@@ -7600,7 +7614,7 @@ func _filas_de(n: Nodo, hijos: [Nodo], filas: [Nodo])
             if h.nombre != "caption" and d != "table-caption" and d != "none" and d != "table-column" and d != "table-column-group" and not _oculto(h) and not _fuera_del_flujo(h)
                 suelta.push(h)
             end
-        elif h.tipo == DOM_TEXTO and str_trim(h.texto) != ""
+        elif h.tipo == DOM_TEXTO and (blancos or str_trim(h.texto) != "")
             suelta.push(h)
         end
     end
@@ -7611,9 +7625,10 @@ end
 # seguido (el <li> con display: table entre dos celdas de Acid2)
 func _celdas_de(fila: Nodo, celdas: [Nodo])
     var suelta: [Nodo] = []
+    blancos = _blancos_cuentan(fila)
     for h in fila.hijos
         if h.tipo == DOM_ELEMENTO
-            d = _val(h.estilo, "display", "")
+            d = _display_tabla(h)
             if d == "none" or d == "table-column" or d == "table-column-group" or _oculto(h) or _fuera_del_flujo(h)
                 continue
             end
@@ -7623,7 +7638,7 @@ func _celdas_de(fila: Nodo, celdas: [Nodo])
             else
                 suelta.push(h)
             end
-        elif h.tipo == DOM_TEXTO and str_trim(h.texto) != ""
+        elif h.tipo == DOM_TEXTO and (blancos or str_trim(h.texto) != "")
             suelta.push(h)
         end
     end
@@ -7666,7 +7681,7 @@ func _de_tabla(h: Nodo) -> Bool
     if h.tipo != DOM_ELEMENTO or h.estilo == nil
         return false
     end
-    d = _val(h.estilo, "display", "")
+    d = _display_tabla(h)
     return d == "table-row" or d == "table-cell" or d == "table-row-group" or d == "table-header-group" or d == "table-footer-group" or d == "table-column" or d == "table-column-group" or d == "table-caption"
 end
 
@@ -7848,6 +7863,22 @@ func _mil(v: String) -> Int
         cifras = cifras + 1
     end
     return entero * 1000 + frac
+end
+
+# Un elemento reemplazado de verdad (su contenido no es suyo): con un display de tabla (table-cell...), va en línea
+# (CSS Display 3, "layout-specific display types" en los reemplazados; WPT table-anonymous-objects-211)
+func _reemplazado_puro(h: Nodo) -> Bool
+    n = h.nombre
+    return n == "img" or n == "video" or n == "iframe" or n == "canvas" or n == "object" or n == "embed" or n == "input"
+end
+
+# El display de h para armar una tabla: el suyo, o inline si es uno de tabla en un reemplazado
+func _display_tabla(h: Nodo) -> String
+    d = _val(h.estilo, "display", "")
+    if str_starts(d, "table-") and _reemplazado_puro(h)
+        return "inline"
+    end
+    return d
 end
 
 # Un elemento que no tiene hijos que maquetar (se pone como una pieza dentro de una caja anónima)

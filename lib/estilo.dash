@@ -358,6 +358,10 @@ func estilo_firma(doc: Nodo) -> String
 end
 
 func _estilo_firma(n: Nodo, r: String) -> String
+    if n.tipo == DOM_ELEMENTO and (n.nombre == "style" or n.nombre == "link") and dom_tiene_atributo(n, "disabled")
+        # una hoja apagada desde JavaScript (style.disabled = true) no cuenta (WPT table-anonymous-objects-015)
+        return r + "d;"
+    end
     if n.tipo == DOM_ELEMENTO and n.nombre == "style"
         largo = 0
         for t in n.hijos
@@ -377,6 +381,9 @@ func _estilo_firma(n: Nodo, r: String) -> String
 end
 
 func _estilo_recoger(h: Hojas, n: Nodo, base: Url)
+    if n.tipo == DOM_ELEMENTO and (n.nombre == "style" or n.nombre == "link") and dom_tiene_atributo(n, "disabled")
+        return
+    end
     if n.tipo == DOM_ELEMENTO and n.nombre == "style"
         texto = dom_texto(n)
         # (todos por su texto, también los pequeños: así una hoja que no cambia es la misma de antes y se sabe cuáles

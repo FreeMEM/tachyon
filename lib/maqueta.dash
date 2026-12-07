@@ -3738,6 +3738,13 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
         # debajo y son sus líneas las que los rodean (CSS 2.1 9.5); uno con clear, o que es un contexto aparte
         # (overflow, flex, grid, tabla, una imagen...), o tras un inline-block que va como flotante, va debajo
         if bloque
+            # (el hueco del borde de un elemento en línea partido que queda delante de un bloque: una línea suya, que
+            # no es vacía (CSS 2.1 9.4.2: un elemento en línea con borde, relleno o margen); WPT
+            # block-in-inline-insert-006)
+            if hueco_pend > 0
+                piezas.push(Pieza("", hueco_pend, 0, 0, 0, 0, 0, false, enl, 0, false, false))
+                hueco_pend = 0
+            end
             if piezas.length > 0
                 dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
                 cy = cy + dy
@@ -3855,8 +3862,15 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
         end
         if bloque
+            # (y el de detrás de un bloque, al principio de lo que siga o en una línea suya al final)
             hueco_pend = 0
+            if huecos_der != nil
+                hueco_pend = huecos_der[ih]
+            end
         end
+    end
+    if hueco_pend > 0
+        piezas.push(Pieza("", hueco_pend, 0, 0, 0, 0, 0, false, enlace_base, 0, false, false))
     end
     if piezas.length > 0
         dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)

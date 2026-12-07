@@ -1188,6 +1188,20 @@ func _caja_leida(n: Nodo, contenedor: Int) -> [Int]
     return c
 end
 
+# el contenedor de n (el primer antepasado que no va en línea: un bloque dentro de un <span> es del bloque de fuera)
+# va de derecha a izquierda (direction: rtl)
+func _contenedor_rtl(n: Nodo) -> Bool
+    p = n.padre
+    while p != nil and p.tipo == DOM_ELEMENTO and _val(p.estilo, "display", "inline") == "inline"
+        p = p.padre
+    end
+    if p == nil or p.tipo != DOM_ELEMENTO
+        return false
+    end
+    pe = p.estilo
+    return pe.has("direction") and pe["direction"] == "rtl"
+end
+
 func _pct_en(e: {String: String}, k: String) -> Bool
     return e.has(k) and str_find(e[k], "%") >= 0
 end
@@ -1228,14 +1242,24 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             w = w - bl - br - pl - pr
         end
         if w > 0 and w <= interior
-            # margin: auto a los dos lados centra
-            if e.has("margin-left") and e.has("margin-right") and e["margin-left"] == "auto" and e["margin-right"] == "auto"
+            # margin: auto a los dos lados centra; solo a la izquierda, o en RTL sin auto a la derecha, va a la
+            # derecha (CSS 2.1 10.3.3: lo que sobra, al margen izquierdo; con el contenedor en RTL se ignora el izquierdo: WPT
+            # block-in-inline-margins-002a)
+            auto_i = e.has("margin-left") and e["margin-left"] == "auto"
+            auto_d = e.has("margin-right") and e["margin-right"] == "auto"
+            if auto_i and auto_d
                 ml = (ancho - w - bl - br - pl - pr) / 2
+            elif auto_i or (not auto_d and _contenedor_rtl(n))
+                ml = ancho - mr - w - bl - br - pl - pr
             end
             interior = w
-        elif w > interior and x + ml + bl + br + pl + pr + w <= estilo_vw
+        elif w > interior and ((x + ml + bl + br + pl + pr + w <= estilo_vw and not _contenedor_rtl(n)) or (_contenedor_rtl(n) and x + ancho - mr - w - bl - br - pl - pr >= 0))
             # más ancho que su contenedor: lo desborda por la derecha (CSS 2.1 10.3.3; la frente de Acid2), pero solo
             # si sigue dentro de la ventana: una página de 1200 px en una del Amiga de 800 se queda en lo que cabe
+            # (con el contenedor en RTL, por la izquierda: WPT block-non-replaced-width-004)
+            if _contenedor_rtl(n)
+                ml = ancho - mr - w - bl - br - pl - pr
+            end
             interior = w
         end
     end
@@ -2571,6 +2595,13 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         ax = cx + cw - r - w
     elif not tiene_l
         ax = cx + pl         # sin left ni right: donde estaría (al principio del contenido)
+        if _contenedor_rtl(n)
+            # (con el contenedor en RTL, el principio es la derecha: WPT block-non-replaced-width-004)
+            ax = cx + cw - w
+            if n.est_pase == _maqueta_epoca
+                ax = n.est_x - w
+            end
+        end
     end
     # una imagen o un <svg> (la curva de trainalong): a su tamaño (el del CSS o el suyo), en su sitio
     if dom_es_imagen(n) or n.nombre == "svg"
@@ -3635,6 +3666,7 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             if piezas.length == 0 and h.tipo == DOM_ELEMENTO and _fuera_del_flujo(h)
                 h.est_pase = _maqueta_epoca
                 h.est_y = cy
+                h.est_x = x + ancho
             end
             # (el hueco de delante pasa al siguiente: el primer hijo de un <span> partido puede ser un <script>)
             continue

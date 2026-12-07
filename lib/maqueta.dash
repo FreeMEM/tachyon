@@ -3395,6 +3395,15 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
             return w + caja + extra
         end
     end
+    if h.nombre == "iframe"
+        # un <iframe> que flota o es inline-block: su ancho (el atributo o 300 px), no el de lo de dentro, que no se
+        # pinta (medía 0; WPT inline-block-replaced-height-004)
+        w = Int(dom_atributo(h, "width"))
+        if w <= 0
+            w = 300
+        end
+        return w + caja + extra
+    end
     # de lo más a la izquierda a lo más a la derecha (con texto centrado, el borde derecho no basta)
     antes = m.pagina.dibujos.length
     _midiendo = _midiendo + 1

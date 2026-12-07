@@ -1702,8 +1702,15 @@ var _jsdom_preludio: String = ""
 # navigator.language de las páginas ("es-ES"): lo pone el programa con el idioma de Locale
 var jsdom_idioma: String = "en-US"
 
+# ¿Se quedó sin preludio, por falta de memoria, el último motor que preparó jsdom_preparar? Entonces no sirve: quien
+# lo pidió lo suelta y la página sigue sin JavaScript (lib/documento.dash), en vez de dar un error en cada script y en
+# cada evento (en un A1200 de 10 MB: "[unsupported type]" y "__dashweb_cargado is not defined", y la página tres
+# veces más lenta)
+var jsdom_sin_preludio: Bool = false
+
 # document = doc en el motor js, con eventos y temporizadores (una sola vez por motor)
 func jsdom_preparar(js: Int, doc: Nodo)
+    jsdom_sin_preludio = false
     t0 = time_ms()
     jsdom_motor_dom(js, doc)
     js_evaluar(js, "var __dashweb_idioma = '" + jsdom_idioma + "';", "dashweb")
@@ -1713,8 +1720,12 @@ func jsdom_preparar(js: Int, doc: Nodo)
     end
     t1 = time_ms()
     js_evaluar_guardado(js, _jsdom_preludio, "dashweb")
-    if js_error(js) != ""
-        registro_decir("JS: " + js_error(js))
+    e = js_error(js)
+    if str_find(e, "sin memoria") >= 0 or str_find(e, "out of memory") >= 0
+        jsdom_sin_preludio = true
+        registro_decir("JavaScript: no hay memoria para prepararlo; la página sigue sin JavaScript")
+    elif e != ""
+        registro_decir("JS: " + e)
     end
     traza("JavaScript preparado en " + (time_ms() - t0) + " ms (el preludio, " + (time_ms() - t1) + " ms)")
 end

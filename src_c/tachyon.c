@@ -595,7 +595,11 @@ static JSValue _js_console_log(JSContext *ctx, JSValueConst this_val, int argc, 
 /* The pending exception as text: "Error: message" and its stack, if it has one */
 static char *_js_excepcion(JSContext *ctx) {
     JSValue ex = JS_GetException(ctx), pila;
-    char *texto = _js_texto(ctx, ex), *lugar = NULL, *r;
+    char *texto, *lugar = NULL, *r;
+    /* sin excepción guardada: QuickJS se quedó sin memoria hasta para el error ("out of memory" no cupo) y quedaba
+       "[unsupported type]" (el preludio en un A1200 de 10 MB) */
+    if (JS_IsUninitialized(ex)) return strdup("sin memoria");
+    texto = _js_texto(ctx, ex);
     if (JS_IsError(ctx, ex)) {
         pila = JS_GetPropertyStr(ctx, ex, "stack");
         if (!JS_IsUndefined(pila)) lugar = _js_texto(ctx, pila);

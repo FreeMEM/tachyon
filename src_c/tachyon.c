@@ -12,6 +12,13 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include "dash_tipos.h"
+#ifndef __amigaos__
+/* En el escritorio (Dash 3), un programa que no trae lib/documento.dash o no usa dom_olvidar_toques no tiene esas
+   @export y el enlazador no las encuentra (71 tests de tests/ no enlazaban en Linux): débiles. _documento_enganchar
+   solo lo llama documento.dash, que trae la suya; la otra se mira antes de llamarla. En el Amiga, como siempre */
+#pragma weak documento_maquetar_por_js
+#pragma weak dom_olvidar_toques
+#endif
 /* Lo que pasa a Dash como un Int (el motor de JavaScript, un lienzo y sus píxeles, un análisis de HTML): en el
    escritorio de 64 bits (Dash 3.0), en la memoria de los búferes de Dash, por debajo de 2 GB, para que quepa. En el
    Amiga, la libc de siempre */
@@ -1679,6 +1686,9 @@ typedef struct {
 static void _jsdom_finalizar(JSRuntime *rt, JSValue val) {
     _Dash_Nodo *n = (_Dash_Nodo *)JS_GetOpaque(val, _jsdom_clase);
     if (n) {
+#ifndef __amigaos__
+        if (dom_olvidar_toques)
+#endif
         dom_olvidar_toques(n);   /* (sin el ciclo documento -> aviso -> documento) */
         _dash_release(n);
     }
@@ -2562,7 +2572,7 @@ static const JSCFunctionListEntry _col_metodos[] = {
 
 /* la clase, su prototipo y el constructor HTMLCollection en global (el preludio le pone [Symbol.iterator]) */
 static void _col_registrar(JSContext *ctx, JSValueConst global) {
-    JSClassDef clase = { "HTMLCollection", _col_finalizar, _col_marcar, NULL, &_col_exotico };
+    static const JSClassDef clase = { "HTMLCollection", _col_finalizar, _col_marcar, NULL, &_col_exotico };
     JSValue proto, ctor;
     JS_NewClassID(&_col_clase);
     if (!JS_IsRegisteredClass(JS_GetRuntime(ctx), _col_clase)) JS_NewClass(JS_GetRuntime(ctx), _col_clase, &clase);
@@ -3464,7 +3474,7 @@ static const JSCFunctionListEntry _reino_metodos[] = {
     JS_CFUNC_DEF("cerrar", 0, _reino_cerrar),
 };
 static void _jsdom_reino_clase(JSContext *ctx) {
-    JSClassDef clase = { "DashwebReino", _reino_finalizar };
+    static const JSClassDef clase = { "DashwebReino", _reino_finalizar };
     JSValue proto, global;
     JSRuntime *rt = JS_GetRuntime(ctx);
     JS_NewClassID(&_reino_clase);
@@ -3483,7 +3493,7 @@ static JSValue _lz_ilegal(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 }
 
 static void _jsdom_lienzo_clase(JSContext *ctx) {
-    JSClassDef clase = { "CanvasRenderingContext2D", _lz_finalizar };
+    static const JSClassDef clase = { "CanvasRenderingContext2D", _lz_finalizar };
     JSValue proto, ctor, global;
     JSRuntime *rt = JS_GetRuntime(ctx);
     JS_NewClassID(&_lz_clase);
@@ -3504,7 +3514,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     _JsMotor *m = (_JsMotor *)js;
     _JsDom *d;
     JSValue proto, documento, global;
-    JSClassDef clase = { "Node", _jsdom_finalizar };
+    static const JSClassDef clase = { "Node", _jsdom_finalizar };
     if (!m || m->extra) return;
     d = (_JsDom *)calloc(1, sizeof(_JsDom));
     if (!d) return;

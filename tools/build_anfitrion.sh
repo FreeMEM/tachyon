@@ -79,7 +79,9 @@ $CC $CF -I"$R/third_party/mintvid" -c "$R/src_c/video_nada.c" -o "$B/video_nada.
 rm -f "$B/libvideo.a"
 $AR rcs "$B/libvideo.a" "$B/video_nada.o"
 cp "$R/third_party/mintvid/dashweb_video.h" "$B/"
-# El pegamento: los structs de Dash como los coloca el escritorio (./dash --gcc --cabecera, con DASH_HOST) y
+# El pegamento: por funciones sueltas (-ffunction-sections), como en el Amiga: Dash enlaza con --gc-sections y un
+# programa que usa el lienzo o el HTML5 sin JavaScript no arrastra QuickJS ni el DOM del JavaScript (71 tests de
+# tests/ no enlazaban en Linux). Los structs de Dash como los coloca el escritorio (./dash --gcc --cabecera, con DASH_HOST) y
 # src_c/tachyon.c con las cabeceras del Amiga imitadas de Dash
 B=$R/build/pegamento-lib/$SIS
 mkdir -p "$B"
@@ -87,7 +89,7 @@ mkdir -p "$B"
 (cd "$DASH" && DASH_TARGET=dashos DASH_HOST=${SIS%-*} python3 -m compiler.main "$R/src/dashweb.dash" \
     -o "$B/dashweb.c" --cabecera "$B/dash_tipos.h" > /dev/null)
 rm -f "$B/dashweb.c"
-$CC $CF -I"$B" -I"$DASH/runtime/anfitrion/include" -I"$DASH/runtime/dashos" -I"$DASH/runtime/anfitrion" \
+$CC $CF -ffunction-sections -fdata-sections -I"$B" -I"$DASH/runtime/anfitrion/include" -I"$DASH/runtime/dashos" -I"$DASH/runtime/anfitrion" \
     -DDASH_PLAT_POSIX -I"$Q" -I"$H/libhubbub/include" -I"$H/libparserutils/include" \
     -c "$R/src_c/tachyon.c" -o "$B/tachyon.o"
 rm -f "$B/libpegamento.a"

@@ -51,8 +51,9 @@ add_completion_callback(function (tests, status) {
     var pasan = 0, l = [];
     // (en una línea y sin caracteres de control: un nulo en el nombre de una subprueba cortaba el informe entero, que
     // pasa por textos de C; url-origin, a-element)
-    function una(t) { return String(t === undefined || t === null ? '' : t).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').slice(0, 160); }
-    tests.forEach(function (t) {
+    function una(t) { return String(t === undefined || t === null ? '' : t).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').slice(0, 400); }
+    // (las que fallan, al final, junto al total: si el informe es largo y se corta por delante, se ven igual)
+    tests.slice().sort(function (a, b) { return (b.status === 0) - (a.status === 0); }).forEach(function (t) {
         if (t.status === 0) pasan++;
         l.push('WPT SUB ' + (est[t.status] || t.status) + ' ' + ruta + ' | ' + una(t.name) + (t.status ? ' | ' + una(t.message) : ''));
     });
@@ -61,6 +62,24 @@ add_completion_callback(function (tests, status) {
     window.__dashweb_wpt = l.join('\n');
 });
 """
+
+
+class _Almacen:
+    """El stash de wptserve: lo que un manejador guarda para otra petición (take lo saca y lo borra)."""
+    def __init__(self):
+        import threading
+        self.d, self.cerrojo = {}, threading.Lock()
+
+    def put(self, clave, valor, path=None):
+        with self.cerrojo:
+            self.d[(path, clave)] = valor
+
+    def take(self, clave, path=None):
+        with self.cerrojo:
+            return self.d.pop((path, clave), None)
+
+
+_ALMACEN = _Almacen()
 
 
 def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
@@ -84,6 +103,16 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
     wptserve.utils = utiles
     sys.modules.setdefault("wptserve", wptserve)
     sys.modules.setdefault("wptserve.utils", utiles)
+    # (tools.wpt.utils.load_source: los auth*/auth.py cargan el manejador de al lado)
+    def cargar_fuente(nombre, ruta):
+        import importlib.util
+        e = importlib.util.spec_from_file_location(nombre or "wpt_fuente", ruta)
+        m = importlib.util.module_from_spec(e)
+        e.loader.exec_module(m)
+        return m
+    for nom in ("tools", "tools.wpt", "tools.wpt.utils"):
+        sys.modules.setdefault(nom, types.ModuleType(nom))
+    sys.modules["tools.wpt.utils"].load_source = cargar_fuente
 
     class Tabla:
         def __init__(self, pares):
@@ -128,6 +157,18 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
         minus = True
 
     cab = Cabeceras(list((cabeceras or {}).items()))
+
+    def _autorizacion(c):
+        # (request.auth de wptserve: usuario y contraseña de Authorization: Basic, o None)
+        import base64
+        a = t(c.first("authorization", b""))
+        u = p = None
+        if a[:6].lower() == "basic ":
+            try:
+                u, _, p = base64.b64decode(a[6:].strip()).partition(b":")
+            except Exception:
+                pass
+        return types.SimpleNamespace(username=u, password=p)
     tipo = t(cab.first("content-type", b""))
     post = urllib.parse.parse_qsl(cuerpo.decode("latin-1"), keep_blank_values=True) if "urlencoded" in tipo else []
     if "multipart/form-data" in tipo:
@@ -189,7 +230,7 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
                                      POST=TablaPost(post), headers=cab, body=cuerpo, url=u.geturl(), url_parts=u,
                                      request_path=camino,
                                      raw_headers=types.SimpleNamespace(raw_items=lambda: list((cabeceras or {}).items())),
-                                     cookies={}, server=types.SimpleNamespace(stash=None))
+                                     cookies={}, server=types.SimpleNamespace(stash=_ALMACEN), auth=_autorizacion(cab))
     respuesta = types.SimpleNamespace(headers=Respuesta(), status=200, content=None, add_required_headers=True)
     respuesta.writer = Escritor(respuesta)
     respuesta.write_status_headers = lambda: None

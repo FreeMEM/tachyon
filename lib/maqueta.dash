@@ -6876,17 +6876,37 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     end
     for r in (0..filas.length - 1)
         ys.push(py)
+        py = py + altos[r] + espv
+    end
+    # el fondo de cada grupo de filas (thead, tbody, tfoot), debajo del de sus filas (CSS 2.1 17.5.1; WPT
+    # table-header-group-001)
+    r = 0
+    while r < filas.length
+        g = filas[r].padre
+        r2 = r
+        while r2 + 1 < filas.length and filas[r2 + 1].padre == g
+            r2 = r2 + 1
+        end
+        if g != nil and g != t and g.tipo == DOM_ELEMENTO and g.estilo.has("background-color") and css_alfa(g.estilo["background-color"]) > 0
+            _cat_fondo = true
+            fondo = _dibujo(D_RECT, x + esp, ys[r], px - x - esp, ys[r2] + altos[r2] - ys[r], css_color_opaco(g.estilo["background-color"]))
+            _cat_fondo = false
+            fondo.nodo = g
+            m.pagina.dibujos.push(fondo)
+        end
+        r = r2 + 1
+    end
+    for r in (0..filas.length - 1)
         # el fondo de la fila, debajo de sus celdas
         fe = filas[r].estilo
         if fe.has("background-color") and css_alfa(fe["background-color"]) > 0
             # (con los fondos de los bloques: los iconos flotantes de las celdas de amigaworld.net quedaban debajo)
             _cat_fondo = true
-            fondo = _dibujo(D_RECT, x + esp, py, px - x - esp * 2 + esp, altos[r], css_color_opaco(fe["background-color"]))
+            fondo = _dibujo(D_RECT, x + esp, ys[r], px - x - esp * 2 + esp, altos[r], css_color_opaco(fe["background-color"]))
             _cat_fondo = false
             fondo.nodo = filas[r]
             m.pagina.dibujos.push(fondo)
         end
-        py = py + altos[r] + espv
     end
     # a su sitio, con vertical-align
     for cel in celdas

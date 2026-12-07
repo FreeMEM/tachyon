@@ -10,8 +10,8 @@
 #
 # lista.txt: una prueba por línea, "prueba referencia" (rutas desde la base). Por cada una escribe
 # "WPT PASS ruta" o "WPT FAIL ruta píxeles-distintos" (o "WPT ERROR ruta motivo"). Con el JavaScript de la página
-# (sus scripts, DOMContentLoaded y load, y los temporizadores de hasta medio segundo, como el visor); sin sus fuentes
-# (las que usan Ahem salen con la del sistema en las dos, que suele bastar para comparar).
+# (sus scripts, DOMContentLoaded y load, y los temporizadores de hasta medio segundo, como el visor); sin sus fuentes,
+# salvo Ahem, que WPT da por instalada: se baja de fonts/Ahem.ttf al empezar.
 
 import "../lib/pintor.dash"
 import "../lib/jsdom.dash"
@@ -141,6 +141,12 @@ end
 
 func correr(base: String, fichero: String, volcado: String, todas: Bool)
     lista = traer(base + fichero)
+    # Ahem, la fuente de pruebas de WPT (cada letra, un cuadrado del em), como instalada: WPT la da por puesta en el
+    # sistema y muchas pruebas de CSS y sus referencias la usan; sin ella salían con la del sistema
+    r = http_a_fichero(base + "fonts/Ahem.ttf", "T:wpt_ahem.ttf", 20000)
+    if r.error == "" and r.estado == 200
+        fuente_web_registrar("ahem|400|normal", "T:wpt_ahem.ttf")
+    end
     # (fuera del Amiga, el Workbench del runtime es de 256 colores con lápices exactos y rtg_read_pixel da grises a
     # partir del número de lápiz: gfx_pixel_rgb da su color. En una pantalla propia de 24 bits, color_pen se
     # quedaría con el color más cercano de la paleta: el rojo salía rosa y los bordes azules no se veían)

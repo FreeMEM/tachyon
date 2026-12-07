@@ -5251,23 +5251,27 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
         entero = entero * 10 + str_code(v, i) - 48
         i = i + 1
     end
-    centesimas = 0
+    # (en milésimas: 9.375em de 16 px son 150, no 149; WPT width-inherit-001. Lo que va en % o vw/vh, en
+    # centésimas, para no pasarse de 32 bits con anchos grandes)
+    mil = 0
     if i < n and str_code(v, i) == 46
         i = i + 1
         cifras = 0
         while i < n and str_code(v, i) >= 48 and str_code(v, i) <= 57
-            if cifras < 2
-                centesimas = centesimas * 10 + str_code(v, i) - 48
+            if cifras < 3
+                mil = mil * 10 + str_code(v, i) - 48
                 cifras = cifras + 1
             end
             i = i + 1
         end
-        if cifras == 1
-            centesimas = centesimas * 10
+        while cifras < 3
+            mil = mil * 10
+            cifras = cifras + 1
         end
     end
-    valor = entero * 100 + centesimas
-    r = valor / 100
+    valor3 = entero * 1000 + mil
+    valor = entero * 100 + mil / 10
+    r = entero
     k = n - i
     if k > 0
         # la unidad, en minúsculas
@@ -5277,11 +5281,11 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
             b = _minuscula(str_code(v, i + 1))
         end
         if k == 2 and a == 112 and b == 120
-            r = valor / 100
+            r = entero
         elif k == 2 and a == 101 and b == 109
-            r = valor * em_px / 100
+            r = valor3 * em_px / 1000
         elif k == 3 and a == 114 and b == 101 and _minuscula(str_code(v, i + 2)) == 109
-            r = valor * estilo_rem / 100
+            r = valor3 * estilo_rem / 1000
         elif k == 2 and a == 118 and b == 119
             r = valor * estilo_vw / 10000
         elif k == 2 and a == 118 and b == 104
@@ -5301,21 +5305,21 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
             end
             r = valor * menor / 10000
         elif k == 2 and a == 99 and b == 104
-            r = valor * em_px / 200
+            r = valor3 * em_px / 2000
         elif k == 2 and a == 101 and b == 120
-            r = valor * em_px / 200
+            r = valor3 * em_px / 2000
         elif k == 1 and a == 37
             r = valor * cien / 10000
         elif k == 2 and a == 112 and b == 116
-            r = valor * 4 / 300
+            r = valor3 * 4 / 3000
         elif k == 2 and a == 112 and b == 99
-            r = valor * 16 / 100
+            r = valor3 * 16 / 1000
         elif k == 2 and a == 105 and b == 110
-            r = valor * 96 / 100
+            r = valor3 * 96 / 1000
         elif k == 2 and a == 99 and b == 109
-            r = valor * 3780 / 10000
+            r = valor3 * 378 / 10000
         elif k == 2 and a == 109 and b == 109
-            r = valor * 378 / 10000
+            r = valor3 * 378 / 100000
         else
             r = 0
         end

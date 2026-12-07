@@ -2487,9 +2487,8 @@ func _flota(n: Nodo) -> String
     if n.k_disp == KD_INLINE or n.k_disp == KD_BLOCK or n.k_disp == KD_NONE
         return ""
     end
-    if _caja_en_linea(n) and not _alineado(n)
-        return "left"
-    end
+    # (la tabla anónima en línea de unas celdas sueltas en un <span>, no: va en la línea; _envolver_en_tablas)
+
     return ""
 end
 
@@ -4821,7 +4820,8 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     # (el blanco de antes, antes de maquetarla aparte, que lo pone a 0)
     blanco = m.blanco
     w = _ancho_flotante(m, n, m.ancho_linea)
-    if w > m.ancho_linea
+    # (con width, el suyo aunque no quepa: desborda y lo que sigue va a otra línea; WPT inline-block-width-002b)
+    if w > m.ancho_linea and (_val(n.estilo, "width", "auto") == "auto" or str_ends(n.estilo["width"], "%"))
         w = m.ancho_linea
     end
     antes = m.pagina.dibujos.length
@@ -4832,15 +4832,29 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     _abs_raiz = raiz
     _abs_temporal = _abs_temporal - 1
     base = h
-    i = m.pagina.dibujos.length - 1
-    while i >= antes
-        d = m.pagina.dibujos[i]
-        if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0
-            font_use(d.fuente)
-            base = d.y + font_baseline()
-            break
+    if n.estilo["display"] == "inline-table"
+        # (la de una tabla, la de su primera fila: su primer texto; CSS 2.1 17.4; WPT inline-table-002a)
+        i = antes
+        while i < m.pagina.dibujos.length
+            d = m.pagina.dibujos[i]
+            if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0
+                font_use(d.fuente)
+                base = d.y + font_baseline()
+                break
+            end
+            i = i + 1
         end
-        i = i - 1
+    else
+        i = m.pagina.dibujos.length - 1
+        while i >= antes
+            d = m.pagina.dibujos[i]
+            if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0
+                font_use(d.fuente)
+                base = d.y + font_baseline()
+                break
+            end
+            i = i - 1
+        end
     end
     while m.pagina.dibujos.length > antes
         m.pagina.dibujos.pop()
@@ -5383,7 +5397,8 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         pz.sub_sep = sub_sep
         if not hubo_blanco and piezas.length > 0 and blancos[k] != 2
             anterior = piezas[piezas.length - 1]
-            pz.pegada = not anterior.salto and not anterior.imagen and not anterior.control and not str_ends(anterior.texto, " ")
+            # (tras una imagen, un control o un inline-block se puede cortar: WPT inline-block-width-002b)
+            pz.pegada = not anterior.salto and not anterior.imagen and not anterior.control and anterior.caja == nil and not str_ends(anterior.texto, " ")
         end
         if sin_cortes and piezas.length > 0 and (not primera or hubo_blanco)
             pz.pegada = true
@@ -5763,7 +5778,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 end
                 # (con line-height en el bloque, el strut es de ese alto, la mitad de lo que sobra arriba y la otra
                 # abajo, sin el px de aire: WPT fixed-table-layout-021, imágenes en un bloque de 22px/26px)
-                if solo_imagenes and e.has("line-height") and e["line-height"] != "normal"
+                if e.has("line-height") and e["line-height"] != "normal"
                     lh_b = estilo_alto_linea(e["line-height"], tam_b)
                     if lh_b >= 0
                         sa = sa + (lh_b - sa - sd) / 2
@@ -5778,22 +5793,35 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 base_texto = sa
             end
         end
+        caja_abajo = false
+        caja_arriba = false
         for p in linea
             if p.va == 0 and base - p.base + p.alto > alto
                 alto = base - p.base + p.alto
+                caja_abajo = p.caja != nil
+            end
+            # (la línea base la pone un inline-block con texto, más alta que la letra del bloque: ya lleva su px de
+            # aire de arriba)
+            if p.va == 0 and p.caja != nil and p.base == base and base > base_texto
+                caja_arriba = true
             end
         end
         if base + abajo_s > alto
             alto = base + abajo_s
+            caja_abajo = false
         end
         # el px de aire de arriba es de la letra: si lo más alto es una imagen o un inline-block que pasa de ella, la
         # línea empieza en su borde, como en los navegadores (la imagen de 100 px quedaba 1 px baja; Web Platform
         # Tests block-replaced-height-002 y block-formatting-contexts-008; tarea 41b)
         if con_strut
             uno = 0
-        elif base > base_texto + 1
+        elif base > base_texto + 1 or caja_arriba
             uno = 0
-            alto = alto + 1
+            # (lo más bajo es un inline-block: su última línea ya lleva el px de aire de abajo; WPT
+            # inline-block-width-001b)
+            if not caja_abajo or alto < base + abajo_s + 1
+                alto = alto + 1
+            end
         else
             alto = alto + 2
         end
@@ -7529,16 +7557,39 @@ func _de_tabla(h: Nodo) -> Bool
     return d == "table-row" or d == "table-cell" or d == "table-row-group" or d == "table-header-group" or d == "table-footer-group" or d == "table-column" or d == "table-column-group" or d == "table-caption"
 end
 
+# ¿Lo siguiente a i que no es blanco es de tabla? (el blanco de detrás de la última celda queda fuera de la tabla)
+func _sigue_de_tabla(lista: [Nodo], i: Int) -> Bool
+    j = i
+    while j < lista.length
+        h = lista[j]
+        if not (h.tipo == DOM_TEXTO and str_trim(h.texto) == "")
+            return _de_tabla(h)
+        end
+        j = j + 1
+    end
+    return false
+end
+
 # lista con cada tramo de lo de tabla (y los blancos entre ello) dentro de una tabla anónima hija de n; enlaces y
 # padres, si los hay, van a la par
 func _envolver_en_tablas(n: Nodo, lista: [Nodo], enlaces: [String], padres: [{String: String}], r: [Nodo], re: [String], rp: [{String: String}])
     var t: Nodo = nil
     for i in (0..lista.length - 1)
         h = lista[i]
-        if _de_tabla(h) or (t != nil and h.tipo == DOM_TEXTO and str_trim(h.texto) == "")
+        if _de_tabla(h) or (t != nil and h.tipo == DOM_TEXTO and str_trim(h.texto) == "" and _sigue_de_tabla(lista, i + 1))
             if t == nil
                 t = _anonima(n)
+                # (dentro de un elemento en línea, una tabla en línea: "a <span>b</span><span>c</span> d", con las dos
+                # celdas, en una línea; CSS 2.1 17.2.1; WPT table-anonymous-objects-167)
                 t.estilo["display"] = "table"
+                pa = h.padre
+                if pa != nil and pa != n and pa.tipo == DOM_ELEMENTO
+                    _k(pa)
+                    if pa.k_disp == KD_INLINE
+                        t.estilo["display"] = "inline-table"
+                        t.estilo["-dw-anon"] = "1"
+                    end
+                end
                 _anon_sujetar(t)
                 r.push(t)
                 if re != nil

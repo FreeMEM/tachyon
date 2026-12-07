@@ -1,15 +1,15 @@
-WPT TOTAL dom/nodes: 11697/13044 subpruebas en 263 de 263 ficheros
+WPT TOTAL dom/nodes: 11711/13044 subpruebas en 263 de 263 ficheros
 
 WPT FILE dom/nodes/Attr-prefix.html 0/6 OK
 WPT FILE dom/nodes/CharacterData-appendChild.html 9/9 OK
 WPT FILE dom/nodes/CharacterData-appendData.html 14/14 OK
-WPT FILE dom/nodes/CharacterData-data.html 12/16 OK
-WPT FILE dom/nodes/CharacterData-deleteData.html 16/18 OK
-WPT FILE dom/nodes/CharacterData-insertData.html 16/18 OK
+WPT FILE dom/nodes/CharacterData-data.html 14/16 OK
+WPT FILE dom/nodes/CharacterData-deleteData.html 18/18 OK
+WPT FILE dom/nodes/CharacterData-insertData.html 18/18 OK
 WPT FILE dom/nodes/CharacterData-remove.html 12/12 OK
-WPT FILE dom/nodes/CharacterData-replaceData.html 32/34 OK
-WPT FILE dom/nodes/CharacterData-substringData.html 26/28 OK
-WPT FILE dom/nodes/CharacterData-surrogates.html 0/8 OK
+WPT FILE dom/nodes/CharacterData-replaceData.html 34/34 OK
+WPT FILE dom/nodes/CharacterData-substringData.html 28/28 OK
+WPT FILE dom/nodes/CharacterData-surrogates.html 2/8 OK
 WPT FILE dom/nodes/ChildNode-after.html 27/45 OK
 WPT FILE dom/nodes/ChildNode-before.html 39/45 OK
 WPT FILE dom/nodes/ChildNode-replaceWith.html 24/33 OK
@@ -136,7 +136,7 @@ WPT FILE dom/nodes/Node-normalize-2.html 0/2 OK
 WPT FILE dom/nodes/Node-normalize.html 3/4 OK
 WPT FILE dom/nodes/Node-parentElement.html 7/12 OK
 WPT FILE dom/nodes/Node-parentNode.html 5/5 OK
-WPT FILE dom/nodes/Node-properties.html 706/726 OK
+WPT FILE dom/nodes/Node-properties.html 708/726 OK
 WPT FILE dom/nodes/Node-removeChild.html 19/28 OK
 WPT FILE dom/nodes/Node-replaceChild.html 19/29 OK
 WPT FILE dom/nodes/Node-textContent.html 47/81 OK
@@ -271,25 +271,13 @@ WPT SUB FAIL dom/nodes/Attr-prefix.html | Attr.prefix absent (SVG) | not a funct
 WPT SUB FAIL dom/nodes/Attr-prefix.html | Attr.prefix present (MathML) | not a function
 WPT SUB FAIL dom/nodes/Attr-prefix.html | Attr.prefix absent (MathML) | not a function
 WPT SUB FAIL dom/nodes/CharacterData-data.html | Text.data = null | assert_equals: expected "" but got "null"
-WPT SUB FAIL dom/nodes/CharacterData-data.html | Text.data = '? test ? TEST' | assert_equals: expected 15 but got 13
 WPT SUB FAIL dom/nodes/CharacterData-data.html | Comment.data = null | assert_equals: expected "" but got "null"
-WPT SUB FAIL dom/nodes/CharacterData-data.html | Comment.data = '? test ? TEST' | assert_equals: expected 15 but got 13
-WPT SUB FAIL dom/nodes/CharacterData-deleteData.html | Text.deleteData() with non-BMP data | assert_equals: expected "? teST" but got "? tes"
-WPT SUB FAIL dom/nodes/CharacterData-deleteData.html | Comment.deleteData() with non-BMP data | assert_equals: expected "? teST" but got "? tes"
-WPT SUB FAIL dom/nodes/CharacterData-insertData.html | Text.insertData() with non-BMP data | assert_equals: expected "? te--st ? TEST" but got "? tes--t ? TEST"
-WPT SUB FAIL dom/nodes/CharacterData-insertData.html | Comment.insertData() with non-BMP data | assert_equals: expected "? te--st ? TEST" but got "? tes--t ? TEST"
-WPT SUB FAIL dom/nodes/CharacterData-replaceData.html | Text.replaceData() with non-BMP data | assert_equals: expected "? te--ST" but got "? tes--"
-WPT SUB FAIL dom/nodes/CharacterData-replaceData.html | Comment.replaceData() with non-BMP data | assert_equals: expected "? te--ST" but got "? tes--"
-WPT SUB FAIL dom/nodes/CharacterData-substringData.html | Text.substringData() with non-BMP data | assert_equals: expected "st ? TE" but got "t ? TEST"
-WPT SUB FAIL dom/nodes/CharacterData-substringData.html | Comment.substringData() with non-BMP data | assert_equals: expected "st ? TE" but got "t ? TEST"
-WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Text.substringData() splitting surrogate pairs | assert_equals: expected "U+df20 test U+d83c" but got " test ? "
-WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Text.replaceData() splitting and creating surrogate pairs | assert_equals: expected "U+d83c--st ? TEST" but got "?--t ? TEST"
-WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Text.deleteData() splitting and creating surrogate pairs | assert_equals: expected "U+d83cst ? TEST" but got "?t ? TEST"
-WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Text.insertData() splitting and creating surrogate pairs | assert_equals: expected "U+d83c--U+df20 test ? TEST" but got "?-- test ? TEST"
-WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Comment.substringData() splitting surrogate pairs | assert_equals: expected "U+df20 test U+d83c" but got " test ? "
-WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Comment.replaceData() splitting and creating surrogate pairs | assert_equals: expected "U+d83c--st ? TEST" but got "?--t ? TEST"
-WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Comment.deleteData() splitting and creating surrogate pairs | assert_equals: expected "U+d83cst ? TEST" but got "?t ? TEST"
-WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Comment.insertData() splitting and creating surrogate pairs | assert_equals: expected "U+d83c--U+df20 test ? TEST" but got "?-- test ? TEST"
+WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Text.replaceData() splitting and creating surrogate pairs | assert_equals: expected "U+d83c--st ? TEST" but got "--st ? TEST"
+WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Text.deleteData() splitting and creating surrogate pairs | assert_equals: expected "U+d83cst ? TEST" but got "st ? TEST"
+WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Text.insertData() splitting and creating surrogate pairs | assert_equals: expected "U+d83c--U+df20 test ? TEST" but got "-- test ? TEST"
+WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Comment.replaceData() splitting and creating surrogate pairs | assert_equals: expected "U+d83c--st ? TEST" but got "--st ? TEST"
+WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Comment.deleteData() splitting and creating surrogate pairs | assert_equals: expected "U+d83cst ? TEST" but got "st ? TEST"
+WPT SUB FAIL dom/nodes/CharacterData-surrogates.html | Comment.insertData() splitting and creating surrogate pairs | assert_equals: expected "U+d83c--U+df20 test ? TEST" but got "-- test ? TEST"
 WPT SUB FAIL dom/nodes/ChildNode-after.html | Comment.after() with null as an argument. | insertBefore: not a node
 WPT SUB FAIL dom/nodes/ChildNode-after.html | Comment.after() with undefined as an argument. | insertBefore: not a node
 WPT SUB FAIL dom/nodes/ChildNode-after.html | Comment.after() with all siblings of child as arguments. | assert_equals: expected "<!--test--><x></x><y></y><z></z>" but got "<!--test--><y></y><z></z><x></x>"
@@ -576,7 +564,7 @@ WPT SUB FAIL dom/nodes/DOMImplementation-createDocumentType.html | createDocumen
 WPT SUB FAIL dom/nodes/DOMImplementation-createDocumentType.html | createDocumentType("foo", "", "foo>") should work | assert_equals: ownerDocument expected Document node with 2 children but got Document node with 2 children
 WPT SUB FAIL dom/nodes/DOMImplementation-createHTMLDocument.html | createHTMLDocument test 2: undefined,undefined,"" | assert_equals: expected 0 but got 1
 WPT SUB FAIL dom/nodes/DOMImplementation-createHTMLDocument.html | Missing title argument | assert_equals: expected 0 but got 1
-WPT SUB FAIL dom/nodes/Document-URL.html | Document.URL with redirect | assert_equals: expected "http://127.0.0.1:45387/common/blank.html" but got "http://127.0.0.1:45387/common/redirect.py?location=/common/blank.html"
+WPT SUB FAIL dom/nodes/Document-URL.html | Document.URL with redirect | assert_equals: expected "http://127.0.0.1:42315/common/blank.html" but got "http://127.0.0.1:42315/common/redirect.py?location=/common/blank.html"
 WPT SUB FAIL dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.html | adoptNode() plain DocumentFragment (no host): adopts and returns it | assert_equals: fragment adopted expected Document node with 2 children but got Document node with 2 children
 WPT SUB FAIL dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.html | adoptNode() template.content: adopts fragment + children, returns it | assert_equals: fragment adopted expected Document node with 2 children but got Document node with 2 children
 WPT SUB FAIL dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.html | adoptNode() template.content into browsing-context document | assert_equals: child adopted expected Document node with 2 children but got Document node with 2 children
@@ -595,20 +583,20 @@ WPT SUB FAIL dom/nodes/Document-cloneNode-about-base-url-relative.window.html | 
 WPT SUB FAIL dom/nodes/Document-cloneNode-about-base-url-relative.window.html | Clone of an about:blank document with a relative <base> | promise_test: Unhandled rejection with value: object "TypeError: Failed to construct 'URL': Invalid URL"
 WPT SUB FAIL dom/nodes/Document-cloneNode-about-base-url-relative.window.html | A relative <base> inserted into a shallow clone of an about:blank document resolves against the inherited base URL | promise_test: Unhandled rejection with value: object "TypeError: Failed to construct 'URL': Invalid URL"
 WPT SUB FAIL dom/nodes/Document-cloneNode-about-base-url-relative.window.html | A data: <base> in an about:blank document and its clone falls back to the inherited base URL | assert_equals: source expected "about:blank" but got "data:/,test"
-WPT SUB FAIL dom/nodes/Document-cloneNode-about-base-url.window.html | An about:blank document inherits the initiator base URL | assert_equals: inherited base URL expected "http://127.0.0.1:45387/dom/nodes/Document-cloneNode-about-base-url.window.html" but got "about:blank"
+WPT SUB FAIL dom/nodes/Document-cloneNode-about-base-url.window.html | An about:blank document inherits the initiator base URL | assert_equals: inherited base URL expected "http://127.0.0.1:42315/dom/nodes/Document-cloneNode-about-base-url.window.html" but got "about:blank"
 WPT SUB FAIL dom/nodes/Document-cloneNode-about-base-url.window.html | Clone of an about:blank document with a <base> | assert_equals: shallow expected "http://example.com/foo/bar" but got "about:blank"
-WPT SUB FAIL dom/nodes/Document-cloneNode-base-url-xml.window.html | Clone of an XML document ignores a non-HTML <base> element | assert_equals: source expected "http://127.0.0.1:45387/dom/nodes/Document-cloneNode-base-url-xml.window.html" but got "http://example.com/foo/bar"
-WPT SUB FAIL dom/nodes/Document-cloneNode-base-url-xml.window.html | Clone of an XHTML document with a <base> | assert_equals: shallow expected "http://example.com/foo/bar" but got "http://127.0.0.1:45387/dom/nodes/Document-cloneNode-base-url-xml.window.html"
-WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Shallow clone of a document with a <base> | assert_equals: baseURI expected "http://example.com/foo/bar" but got "http://127.0.0.1:45387/dom/nodes/Document-cloneNode-base-url.window.html"
+WPT SUB FAIL dom/nodes/Document-cloneNode-base-url-xml.window.html | Clone of an XML document ignores a non-HTML <base> element | assert_equals: source expected "http://127.0.0.1:42315/dom/nodes/Document-cloneNode-base-url-xml.window.html" but got "http://example.com/foo/bar"
+WPT SUB FAIL dom/nodes/Document-cloneNode-base-url-xml.window.html | Clone of an XHTML document with a <base> | assert_equals: shallow expected "http://example.com/foo/bar" but got "http://127.0.0.1:42315/dom/nodes/Document-cloneNode-base-url-xml.window.html"
+WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Shallow clone of a document with a <base> | assert_equals: baseURI expected "http://example.com/foo/bar" but got "http://127.0.0.1:42315/dom/nodes/Document-cloneNode-base-url.window.html"
 WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Clone of a createHTMLDocument() document with a <base> | assert_equals: shallow expected "http://example.com/foo/bar" but got "about:blank"
-WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Shallow clone of a document with a relative <base> | assert_equals: baseURI expected "http://127.0.0.1:45387/dom/nodes/sub/" but got "http://127.0.0.1:45387/dom/nodes/Document-cloneNode-base-url.window.html"
-WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Shallow clone is unaffected by later mutation of the source | assert_equals: clone unchanged expected "http://example.com/foo/bar" but got "http://127.0.0.1:45387/dom/nodes/Document-cloneNode-base-url.window.html"
-WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Shallow clone's base URL survives later mutation of the clone | assert_equals: expected "http://example.com/foo/bar" but got "http://127.0.0.1:45387/dom/nodes/Document-cloneNode-base-url.window.html"
-WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Inserting a <base> into a shallow clone overrides the copied base URL | assert_equals: before inserting <base> expected "http://example.com/foo/bar" but got "http://127.0.0.1:45387/dom/nodes/Document-cloneNode-base-url.window.html"
-WPT SUB FAIL dom/nodes/Document-cloneNode-srcdoc-base-url.window.html | A relative <base> in an about:srcdoc document resolves against the inherited base URL | assert_equals: expected "http://127.0.0.1:45387/dom/nodes/sub/" but got "about:srcdoc"
-WPT SUB FAIL dom/nodes/Document-cloneNode-srcdoc-base-url.window.html | Clone of an about:srcdoc document with a relative <base> | assert_equals: deep expected "http://127.0.0.1:45387/dom/nodes/sub/" but got "about:srcdoc"
-WPT SUB FAIL dom/nodes/Document-cloneNode-srcdoc-base-url.window.html | A relative <base> inserted into a shallow clone of an about:srcdoc document resolves against the inherited base URL | assert_equals: expected "http://127.0.0.1:45387/dom/nodes/sub/" but got "about:srcdoc"
-WPT SUB FAIL dom/nodes/Document-cloneNode-srcdoc-base-url.window.html | A data: <base> in an about:srcdoc document and its clone falls back to the inherited base URL | assert_equals: source expected "http://127.0.0.1:45387/dom/nodes/Document-cloneNode-srcdoc-base-url.window.html" but got "data:/,test"
+WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Shallow clone of a document with a relative <base> | assert_equals: baseURI expected "http://127.0.0.1:42315/dom/nodes/sub/" but got "http://127.0.0.1:42315/dom/nodes/Document-cloneNode-base-url.window.html"
+WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Shallow clone is unaffected by later mutation of the source | assert_equals: clone unchanged expected "http://example.com/foo/bar" but got "http://127.0.0.1:42315/dom/nodes/Document-cloneNode-base-url.window.html"
+WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Shallow clone's base URL survives later mutation of the clone | assert_equals: expected "http://example.com/foo/bar" but got "http://127.0.0.1:42315/dom/nodes/Document-cloneNode-base-url.window.html"
+WPT SUB FAIL dom/nodes/Document-cloneNode-base-url.window.html | Inserting a <base> into a shallow clone overrides the copied base URL | assert_equals: before inserting <base> expected "http://example.com/foo/bar" but got "http://127.0.0.1:42315/dom/nodes/Document-cloneNode-base-url.window.html"
+WPT SUB FAIL dom/nodes/Document-cloneNode-srcdoc-base-url.window.html | A relative <base> in an about:srcdoc document resolves against the inherited base URL | assert_equals: expected "http://127.0.0.1:42315/dom/nodes/sub/" but got "about:srcdoc"
+WPT SUB FAIL dom/nodes/Document-cloneNode-srcdoc-base-url.window.html | Clone of an about:srcdoc document with a relative <base> | assert_equals: deep expected "http://127.0.0.1:42315/dom/nodes/sub/" but got "about:srcdoc"
+WPT SUB FAIL dom/nodes/Document-cloneNode-srcdoc-base-url.window.html | A relative <base> inserted into a shallow clone of an about:srcdoc document resolves against the inherited base URL | assert_equals: expected "http://127.0.0.1:42315/dom/nodes/sub/" but got "about:srcdoc"
+WPT SUB FAIL dom/nodes/Document-cloneNode-srcdoc-base-url.window.html | A data: <base> in an about:srcdoc document and its clone falls back to the inherited base URL | assert_equals: source expected "http://127.0.0.1:42315/dom/nodes/Document-cloneNode-srcdoc-base-url.window.html" but got "data:/,test"
 WPT SUB FAIL dom/nodes/Document-constructor.html | new Document(): interfaces | assert_false: Should not be an XMLDocument expected false got true
 WPT SUB FAIL dom/nodes/Document-constructor.html | new Document(): metadata | assert_equals: expected function "function Element() { [native code] }" but got function "function HTMLAnchorElement() { [native code] }"
 WPT SUB FAIL dom/nodes/Document-createAttribute.html | HTML document.createAttribute("invalid^Name") | The localName provided ('invalid^Name') contains an invalid character.
@@ -1002,11 +990,11 @@ WPT SUB FAIL dom/nodes/Node-appendChild-cereactions-vs-script.window.html | Cust
 WPT SUB FAIL dom/nodes/Node-appendChild.html | Appending a document | cannot read property 'document' of undefined
 WPT SUB FAIL dom/nodes/Node-appendChild.html | Adopting an orphan | cannot read property 'document' of undefined
 WPT SUB FAIL dom/nodes/Node-appendChild.html | Adopting a non-orphan | cannot read property 'document' of undefined
-WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes unassigned to element, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:45387/dom/nodes/Node-baseURI.html" but got (undefined) undefined
-WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes in elements belonging to document, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:45387/dom/nodes/Node-baseURI.html" but got (undefined) undefined
-WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes in elements unassigned to document, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:45387/dom/nodes/Node-baseURI.html" but got (undefined) undefined
-WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes in elements belonging to document fragments, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:45387/dom/nodes/Node-baseURI.html" but got (undefined) undefined
-WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes in elements belonging to document fragments in document, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:45387/dom/nodes/Node-baseURI.html" but got (undefined) undefined
+WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes unassigned to element, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:42315/dom/nodes/Node-baseURI.html" but got (undefined) undefined
+WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes in elements belonging to document, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:42315/dom/nodes/Node-baseURI.html" but got (undefined) undefined
+WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes in elements unassigned to document, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:42315/dom/nodes/Node-baseURI.html" but got (undefined) undefined
+WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes in elements belonging to document fragments, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:42315/dom/nodes/Node-baseURI.html" but got (undefined) undefined
+WPT SUB FAIL dom/nodes/Node-baseURI.html | For attributes in elements belonging to document fragments in document, baseURI should be document URL | assert_equals: expected (string) "http://127.0.0.1:42315/dom/nodes/Node-baseURI.html" but got (undefined) undefined
 WPT SUB FAIL dom/nodes/Node-childNodes.html | Node.childNodes on an Element. | assert_equals: expected [] but got [Element node <p></p>]
 WPT SUB FAIL dom/nodes/Node-childNodes.html | Node.childNodes on a DocumentFragment. | assert_equals: expected [] but got [Element node <p></p>]
 WPT SUB FAIL dom/nodes/Node-childNodes.html | Node.childNodes on a Document. | assert_equals: expected [] but got [Element node <p></p>]
@@ -1067,7 +1055,6 @@ WPT SUB FAIL dom/nodes/Node-parentElement.html | When the parent is a document, 
 WPT SUB FAIL dom/nodes/Node-parentElement.html | When the parent is a document, parentElement should be null (comment) | assert_equals: expected null but got Document node with 3 children
 WPT SUB FAIL dom/nodes/Node-parentElement.html | parentElement should return null for children of DocumentFragments (element) | assert_equals: expected null but got DocumentFragment node with 1 child
 WPT SUB FAIL dom/nodes/Node-parentElement.html | parentElement should return null for children of DocumentFragments (text) | assert_equals: expected null but got DocumentFragment node with 1 child
-WPT SUB FAIL dom/nodes/Node-properties.html | testDiv.textContent | assert_equals: expected "A?b?c?d?e?f?g?h?\nIjklmnop\nQrstuvwxYzabcdefGhijklmn123456789012" but got "A?b?c?d?e?f?g?h?\nIjklmnop\nQrstuvwxYzabcdefGhijklmn123456789012"
 WPT SUB FAIL dom/nodes/Node-properties.html | document.textContent | assert_equals: expected (object) null but got (string) "Node assorted property tests\n\n\nA?b?c?d?e?f?g?h?\nIjklmnop\nQrstuvwxYzabcdefGhijklmn123456789012\n\n\n\n\n\"use strict\";\n/**\n * First we define a data structure to tell us what tests to run. The keys\n * will be eval()ed, and are mostly global variables defined in common.js. The\n * values are objects, which maps properties to expected v
 WPT SUB FAIL dom/nodes/Node-properties.html | foreignDoc.textContent | assert_equals: expected (object) null but got (string) "EfghijklMnopqrstI admit that I harbor doubts about whether we really need so many things to test, but it's too late to stop now."
 WPT SUB FAIL dom/nodes/Node-properties.html | xmlDoc.textContent | assert_equals: expected (object) null but got (string) "do re mi fa so la ti"
@@ -1086,7 +1073,6 @@ WPT SUB FAIL dom/nodes/Node-properties.html | foreignDoctype.textContent | asser
 WPT SUB FAIL dom/nodes/Node-properties.html | foreignDoctype.parentElement | assert_equals: expected null but got Document node with 3 children
 WPT SUB FAIL dom/nodes/Node-properties.html | xmlDoctype.textContent | assert_equals: expected (object) null but got (string) ""
 WPT SUB FAIL dom/nodes/Node-properties.html | xmlDoctype.parentElement | assert_equals: expected null but got Document node with 4 children
-WPT SUB FAIL dom/nodes/Node-properties.html | paras[0].textContent | assert_equals: expected "A?b?c?d?e?f?g?h?\n" but got "A?b?c?d?e?f?g?h?\n"
 WPT SUB FAIL dom/nodes/Node-removeChild.html | Passing a detached element from a frame document to removeChild should not affect it. | cannot read property 'document' of undefined
 WPT SUB FAIL dom/nodes/Node-removeChild.html | Passing a non-detached element from a frame document to removeChild should not affect it. | cannot read property 'document' of undefined
 WPT SUB FAIL dom/nodes/Node-removeChild.html | Calling removeChild on a element from a frame document with no children should throw NOT_FOUND_ERR. | cannot read property 'document' of undefined
@@ -1460,10 +1446,10 @@ WPT SUB FAIL dom/nodes/insert-adjacent.html | invalid object argument insertAdja
 WPT SUB FAIL dom/nodes/insert-adjacent.html | invalid caller object insertAdjacentElement | assert_throws_dom: function "function() { el.insertAdjacentElement('beforebegin', document.createElement('banane')) }" did not throw
 WPT SUB FAIL dom/nodes/insert-adjacent.html | invalid caller object insertAdjacentText | assert_throws_dom: function "function() { el.insertAdjacentText('beforebegin', 'tomate farcie') }" did not throw
 WPT SUB FAIL dom/nodes/live-collections-batched-mutations.window.html | childNodes on Node instances remains live across batched mutations and supported access methods | assert_equals: expected [] but got [Element node <span></span>, Text node "text", Element node <span></span>]
-WPT SUB FAIL dom/nodes/name-validation.html | Valid and invalid characters in createElement. | assert_unreached: document.createElement should not have thrown an error for: code points: [115,109,97,108,108,69,109,111,106,105,63], string: "smallEmoji?" InvalidCharacterError: The tag name provided ('smallEmoji?') is not a valid name. Reached unreachable code
-WPT SUB FAIL dom/nodes/name-validation.html | Valid and invalid characters in createElementNS and createDocument. | assert_unreached: document.createElementNS should not have thrown an error for: code points: [115,109,97,108,108,69,109,111,106,105,63], string: "smallEmoji?" code points: [100,105,118], string: "div" InvalidCharacterError: InvalidCharacterError Reached unreachable code
-WPT SUB FAIL dom/nodes/name-validation.html | Valid and invalid characters in setAttribute, toggleAttribute, and createAttribute. | assert_unreached: document.createAttribute should not have thrown an error for: code points: [115,109,97,108,108,69,109,111,106,105,63], string: "smallEmoji?" InvalidCharacterError: The localName provided ('smallEmoji?') contains an invalid character. Reached unreachable code
-WPT SUB FAIL dom/nodes/name-validation.html | Valid and invalid characters in setAttributeNS and createAttributeNS. | assert_unreached: element.setAttributeNS should not have thrown an error for: code points: [115,109,97,108,108,69,109,111,106,105,63], string: "smallEmoji?" code points: [97,116,116,114], string: "attr" InvalidCharacterError: InvalidCharacterError Reached unreachable code
+WPT SUB FAIL dom/nodes/name-validation.html | Valid and invalid characters in createElement. | assert_unreached: document.createElement should not have thrown an error for: code points: [115,109,97,108,108,69,109,111,106,105,55356,56726], string: "smallEmoji?" InvalidCharacterError: The tag name provided ('smallEmoji?') is not a valid name. Reached unreachable code
+WPT SUB FAIL dom/nodes/name-validation.html | Valid and invalid characters in createElementNS and createDocument. | assert_unreached: document.createElementNS should not have thrown an error for: code points: [115,109,97,108,108,69,109,111,106,105,55356,56726], string: "smallEmoji?" code points: [100,105,118], string: "div" InvalidCharacterError: InvalidCharacterError Reached unreachable code
+WPT SUB FAIL dom/nodes/name-validation.html | Valid and invalid characters in setAttribute, toggleAttribute, and createAttribute. | assert_unreached: document.createAttribute should not have thrown an error for: code points: [1], string: " " InvalidCharacterError: The localName provided (' ') contains an invalid character. Reached unreachable code
+WPT SUB FAIL dom/nodes/name-validation.html | Valid and invalid characters in setAttributeNS and createAttributeNS. | assert_unreached: element.setAttributeNS should not have thrown an error for: code points: [115,109,97,108,108,69,109,111,106,105,55356,56726], string: "smallEmoji?" code points: [97,116,116,114], string: "attr" InvalidCharacterError: InvalidCharacterError Reached unreachable code
 WPT SUB FAIL dom/nodes/name-validation.html | Valid and invalid characters in createDocumentType. | assert_unreached: createDocumentType should not have thrown an error for code points: [], string: "" InvalidCharacterError: InvalidCharacterError Reached unreachable code
 WPT SUB FAIL dom/nodes/namespaced-attribute-mutations.html | append a namespaced style attribute preserves HTML inline style | assert_equals: expected (string) "color: green" but got (object) null
 WPT SUB FAIL dom/nodes/namespaced-attribute-mutations.html | change a namespaced style attribute preserves HTML inline style | assert_equals: expected (string) "color: green" but got (object) null

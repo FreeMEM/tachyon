@@ -1263,6 +1263,17 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             interior = w
         end
     end
+    # un <iframe> de bloque sin width: el suyo (el atributo o 300 px), no todo el ancho (CSS 2.1 10.3.4; WPT
+    # block-replaced-height-004)
+    if n.nombre == "iframe" and _val(e, "width", "auto") == "auto"
+        wi = Int(dom_atributo(n, "width"))
+        if wi <= 0
+            wi = 300
+        end
+        if wi < interior
+            interior = wi
+        end
+    end
     # una tabla sin width encoge a su contenido (CSS 2.1 17.5.2; el <ul> de Acid2, display: table, dejaba ver su fondo
     # rojo a lo ancho), también una <table> (su fondo salía a todo el ancho: WPT separated-border-model-007), y con
     # margin: auto a los dos lados (o align=center) se centra
@@ -1488,6 +1499,12 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             end
         end
         _cat_atomica = cat_antes
+    elif n.nombre == "iframe"
+        # (su contenido no se pinta: el alto, el del atributo o 150 px, como en los navegadores)
+        alto = Int(dom_atributo(n, "height"))
+        if alto <= 0
+            alto = 150
+        end
     elif dom_es_imagen(n) or n.nombre == "svg"
         # una imagen con display: block (la destacada de WordPress...): una línea con ella (un reemplazado de bloque se
         # pinta con los fondos de los bloques)

@@ -193,7 +193,9 @@ func _css_buscar(s: String, c: Int, desde: Int) -> Int
         if comilla != 0
             if x == 92
                 i = i + 1
-            elif x == comilla
+            elif x == comilla or x == 10 or x == 12 or x == 13
+                # una cadena sin cerrar acaba con la línea (bad-string de CSS Syntax): el "margin: 0px;\"" suelto de
+                # morph.zone se comía el resto de la hoja
                 comilla = 0
             end
         elif x == 92
@@ -225,7 +227,9 @@ func _css_cierre(s: String, i: Int) -> Int
         if comilla != 0
             if x == 92
                 j = j + 1
-            elif x == comilla
+            elif x == comilla or x == 10 or x == 12 or x == 13
+                # una cadena sin cerrar acaba con la línea (bad-string de CSS Syntax): el "margin: 0px;\"" suelto de
+                # morph.zone se comía el resto de la hoja
                 comilla = 0
             end
         elif x == 92

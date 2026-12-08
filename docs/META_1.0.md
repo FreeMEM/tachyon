@@ -26,7 +26,7 @@ dominio el 2026-12-08). Fuera quedan twitch.tv (directos: no es realista en un A
 | os4depot.net y arosarchives.os4depot.net | buscar y bajar un fichero | | portada bien |
 | getcoffin.net | leer y bajar | | el fondo sale como una imagen pixelada; en Chrome es un damero |
 | retromagazine.net | leer un número | | portada bien desde b17406a (antes el menú se desordenaba) |
-| itch.io | ver un juego y bajarlo | | faltan las miniaturas de los juegos |
+| itch.io | ver un juego y bajarlo | | las miniaturas salen desde el arreglo de defer; la rejilla no: una miniatura pequeña por fila |
 | apollo-core.com | leer y el foro | | sin probar: rechaza la conexión desde este PC (también con curl) |
 | Amigatronics (amigatronics.com) | leer | | falta el logo de la cabecera: desaparece cuando un script de la página mueve la barra de noticias; en pruebas pequeñas no pasa |
 | morph.zone y morphos-storage.net | leer, buscar y bajar | | portada bien desde 582387b (antes salía sin maquetar) |

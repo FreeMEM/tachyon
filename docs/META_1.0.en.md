@@ -26,7 +26,7 @@ searching, logging in and posting, as the site offers. Sites from the Amiga worl
 | os4depot.net and arosarchives.os4depot.net | search and download a file | | front page fine |
 | getcoffin.net | read and download | | the background shows as a pixelated picture; in Chrome it is a checkerboard |
 | retromagazine.net | read an issue | | front page fine since b17406a (the menu used to be scrambled) |
-| itch.io | view a game and download it | | the game thumbnails are missing |
+| itch.io | view a game and download it | | thumbnails show since the defer fix; the grid does not: one small thumbnail per row |
 | apollo-core.com | read, and the forum | | not tested: it refuses the connection from this PC (curl too) |
 | Amigatronics (amigatronics.com) | read | | the header logo is missing: it vanishes when a page script moves the news bar; small test cases don't show it |
 | morph.zone and morphos-storage.net | read, search and download | | front page fine since 582387b (it used to show unstyled) |

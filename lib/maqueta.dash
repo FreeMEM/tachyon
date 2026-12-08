@@ -4896,6 +4896,23 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     end
 end
 
+# ¿Está nodo dentro de algo con position: absolute o fixed, por debajo de raiz? Lo de ahí no da la línea base de un
+# inline-block (CSS 2.1 10.8.1: la de su última línea en el flujo). El submenú escondido (left: -999em) de cada
+# entrada del menú de retromagazine.net bajaba la entrada cuatro líneas
+func _fuera_de_flujo(nodo: Nodo, raiz: Nodo) -> Bool
+    p = nodo
+    while p != nil and p != raiz
+        if p.estilo != nil
+            pos = p.estilo.get("position", "")
+            if pos == "absolute" or pos == "fixed"
+                return true
+            end
+        end
+        p = p.padre
+    end
+    return false
+end
+
 # Un inline-block en la línea (una pieza que no se corta): mide su ancho y su alto maquetándolo aparte;
 # _poner_linea lo maqueta en su sitio. Su línea base, la de su último texto (sin texto, abajo).
 func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
@@ -4938,7 +4955,7 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
         i = m.pagina.dibujos.length - 1
         while i >= antes
             d = m.pagina.dibujos[i]
-            if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0
+            if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and not _fuera_de_flujo(d.nodo, n)
                 font_use(d.fuente)
                 base = d.y + font_baseline()
                 break

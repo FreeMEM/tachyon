@@ -6619,11 +6619,18 @@ end
 # estrechas (la columna de la derecha de amigaworld.net, descuadrada; tarea 71). h: el alto forzado, o -1
 # La línea base de una celda (la de su primer texto; sin texto, el fondo de su contenido), desde su borde de arriba
 func _celda_base(cel: Celda) -> Int
+    # (el texto más alto, no el primero de la lista: los dibujos no van en el orden del documento)
+    arriba = -1
+    base = 0
     for d in cel.dibujos
-        if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0
+        if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and (arriba < 0 or d.y < arriba)
             font_use(d.fuente)
-            return d.y + font_baseline()
+            arriba = d.y
+            base = d.y + font_baseline()
         end
+    end
+    if arriba >= 0
+        return base
     end
     ce = cel.nodo.estilo
     return cel.alto - _borde(ce, "bottom") - _px(ce, "padding-bottom", 0)
@@ -6934,7 +6941,9 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         fh = FlexHijo(cel.nodo)
         cel.alto = _celda_maquetar(m, fh, w, ancho, -1)
         cel.dibujos = fh.dibujos
-        if _val(cel.nodo.estilo, "vertical-align", "middle") == "baseline"
+        # (sin vertical-align, baseline, su valor inicial: el middle de <td> y <th> viene de la hoja del navegador; con
+        # middle, las columnas display: table-cell de pouet.net quedaban centradas en la más alta, fuera de la pantalla)
+        if _val(cel.nodo.estilo, "vertical-align", "baseline") == "baseline"
             cel.base = _celda_base(cel)
         end
     end
@@ -7087,7 +7096,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             fh = FlexHijo(cel.nodo)
             _celda_maquetar(m, fh, cel.ancho, ancho, area - mv - bpv)
             cel.dibujos = fh.dibujos
-            va = _val(ce, "vertical-align", "middle")
+            va = _val(ce, "vertical-align", "baseline")
             if va == "middle"
                 desplazar = (area - natural) / 2
             elif va == "bottom"

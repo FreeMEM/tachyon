@@ -1713,7 +1713,8 @@ end
 # Cuántas veces cambió el JS el documento desde jsdom_preparar
 @extern("jsdom") func jsdom_cambios(js: Int) -> Int
 
-var _jsdom_preludio: String = ""
+# El preludio ya compilado (en lib/js.dash, para cada motor nuevo): su texto ya no hace falta
+var _jsdom_preludio_listo: Bool = false
 
 # navigator.language de las páginas ("es-ES"): lo pone el programa con el idioma de Locale
 var jsdom_idioma: String = "en-US"
@@ -1730,13 +1731,27 @@ func jsdom_preparar(js: Int, doc: Nodo)
     t0 = time_ms()
     jsdom_motor_dom(js, doc)
     js_evaluar(js, "var __dashweb_idioma = '" + jsdom_idioma + "';", "dashweb")
-    # (el texto, hecho una vez: son 2272 líneas juntadas)
-    if _jsdom_preludio == ""
-        _jsdom_preludio = jsdom_preludio_js()
-    end
     t1 = time_ms()
-    js_evaluar_guardado(js, _jsdom_preludio, "dashweb")
-    e = js_error(js)
+    # (el texto, solo para compilarlo, o para mirar que el de PROGDIR:Tachyon.bc es de este, la primera vez; luego se
+    # suelta antes de ejecutarlo: con sus 387 KB aún en memoria el preludio ya no cabía en un A1200 de 8 MB, y antes se
+    # quedaba toda la sesión)
+    e = ""
+    if not _jsdom_preludio_listo
+        e = _jsdom_preludio_compilar(js)
+        _jsdom_preludio_listo = e == ""
+    end
+    if e == ""
+        js_evaluar_guardado(js, "", "dashweb")
+        e = js_error(js)
+        if e == "sin bytecode"
+            # (la página anterior lo compiló en su motor sin poder guardar el bytecode: otra vez, con el texto)
+            e = _jsdom_preludio_compilar(js)
+            if e == ""
+                js_evaluar_guardado(js, "", "dashweb")
+                e = js_error(js)
+            end
+        end
+    end
     if str_find(e, "sin memoria") >= 0 or str_find(e, "out of memory") >= 0
         jsdom_sin_preludio = true
         registro_decir("JavaScript: no hay memoria para prepararlo; la página sigue sin JavaScript")
@@ -1744,6 +1759,31 @@ func jsdom_preparar(js: Int, doc: Nodo)
         registro_decir("JS: " + e)
     end
     traza("JavaScript preparado en " + (time_ms() - t0) + " ms (el preludio, " + (time_ms() - t1) + " ms)")
+end
+
+# El preludio compilado ya, en un motor de usar y tirar, antes de que la página trocee la memoria (lib/documento.dash,
+# al ver que tiene scripts): en un A1200 de 8 MB, compilado después, pasarlo a bytecode no encontraba 576 KB seguidos,
+# cada página lo compilaba otra vez (más de 2 minutos en un 68020) y a veces no había JavaScript
+func jsdom_preludio_pronto()
+    if _jsdom_preludio_listo
+        return
+    end
+    js = js_nuevo()
+    if js == 0
+        return
+    end
+    _jsdom_preludio_compilar(js)
+    js_liberar(js)
+    _jsdom_preludio_listo = true
+end
+
+# Compila el preludio sin ejecutarlo; su error o "". Aparte de jsdom_preparar para que su texto, un temporal, se
+# suelte al volver de aquí, antes de ejecutarlo
+func _jsdom_preludio_compilar(js: Int) -> String
+    js_guardado_solo_compilar(true)
+    js_evaluar_guardado(js, jsdom_preludio_js(), "dashweb")
+    js_guardado_solo_compilar(false)
+    return js_error(js)
 end
 
 # El origen de la página de cada motor (url_origen), puesto por jsdom_lugar antes de sus scripts

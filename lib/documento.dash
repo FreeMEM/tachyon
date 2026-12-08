@@ -692,6 +692,7 @@ func documento_desde_html(d: Documento, texto: String, t0: Int) -> Documento
     d.bytes = texto.length
     d.doc = dom_desde_html5(texto)
     if dom_buscar(d.doc, "script") != nil
+        jsdom_preludio_pronto()
         d.js = js_nuevo()
         _documento_con_js(d)
         jsdom_preparar(d.js, d.doc)

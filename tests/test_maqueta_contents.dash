@@ -1,11 +1,13 @@
 # Test: lo que descolocaba las releases de github.com. display: contents no hace caja y sus hijos van en su padre
 # (antes todo lo de dentro, también un flex, salía seguido en una línea); display: flow-root es un bloque (un
 # elemento propio con él, github-ui-disclosure-content, ponía su lista en dos columnas); y font: inherit hereda el
-# tamaño del padre (un <h2> con él salía a 24 px en vez de los 12 de su padre).
+# tamaño del padre (un <h2> con él salía a 24 px en vez de los 12 de su padre). Y un inline-block vacío con borde
+# y margen (el separador de sus migas, un ::after) cuenta en el ancho de su inline-block: se iba a la línea de abajo.
 # memcheck
 # expect-out: contents: true
 # expect-out: flow-root: true
 # expect-out: font inherit: true
+# expect-out: migas: true
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/maqueta.dash"
@@ -41,7 +43,13 @@ Main
     h = caja_de("<h2 style='font:inherit;margin:0'>t</h2>", "t")
     s = caja_de("<span>t</span>", "t")
     Print "font inherit: " + (h == s)
-    if not ok_c or not ok_f or h != s
-        Print "  " + a + " | " + b + " | " + u + " | " + d + " | " + h + " | " + s
+    # (las dos migas en la misma línea, con el separador de 1 + 10 px entre ellas)
+    mi = "<style>li{display:inline-block} li::after{content:'';display:inline-block;border-right:1px solid;height:8px;margin:0 5px}</style><ol style='margin:0;padding:0'><li>m1</li><li>m2</li></ol>"
+    m1 = caja_de(mi, "m1")
+    m2 = caja_de(mi, "m2")
+    ok_m = str_split(m1, ",")[1] == str_split(m2, ",")[1]
+    Print "migas: " + ok_m
+    if not ok_c or not ok_f or h != s or not ok_m
+        Print "  " + a + " | " + b + " | " + u + " | " + d + " | " + h + " | " + s + " | " + m1 + " | " + m2
     end
 end

@@ -3237,7 +3237,7 @@ func _medida_de(m: Maquetador, md: Medida, n: Nodo, alto: Int, antes: Int, x: In
         cuenta = not decoracion
         if decoracion and d.nodo != nil
             w = _val(d.nodo.estilo, "width", "auto")
-            cuenta = (w != "auto" and not str_ends(w, "%")) or _min_ancho(d.nodo.estilo, 0, 0) > 0 or _val(d.nodo.estilo, "display", "") == "table" or _val(d.nodo.estilo, "display", "") == "inline-table" or _val(d.nodo.estilo, "display", "") == "table-cell"
+            cuenta = (w != "auto" and not str_ends(w, "%")) or _min_ancho(d.nodo.estilo, 0, 0) > 0 or _val(d.nodo.estilo, "display", "") == "table" or _val(d.nodo.estilo, "display", "") == "inline-table" or _val(d.nodo.estilo, "display", "") == "table-cell" or _val(d.nodo.estilo, "display", "") == "inline-block"
         end
         if cuenta
             dx0 = d.x
@@ -3535,9 +3535,11 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
         # demás se estiran a lo que haya)
         decoracion = d.tipo == D_RECT or d.tipo == D_LINEA or d.tipo == D_FONDO or d.tipo == D_DEGRADADO or d.tipo == D_REDONDO or d.tipo == D_ELIPSE or (d.tipo == D_CONTROL and d.estilo == 1)
         cuenta = not decoracion
+        # (un inline-block no se estira: su caja mide lo suyo y cuenta; el separador de las migas de github.com, un
+        # ::after vacío con borde y margen, se iba a la línea de abajo)
         if decoracion and d.nodo != nil and d.nodo != h
             w = _val(d.nodo.estilo, "width", "auto")
-            cuenta = (w != "auto" and not str_ends(w, "%")) or _min_ancho(d.nodo.estilo, 0, 0) > 0 or _val(d.nodo.estilo, "display", "") == "table" or _val(d.nodo.estilo, "display", "") == "inline-table" or _val(d.nodo.estilo, "display", "") == "table-cell"
+            cuenta = (w != "auto" and not str_ends(w, "%")) or _min_ancho(d.nodo.estilo, 0, 0) > 0 or _val(d.nodo.estilo, "display", "") == "table" or _val(d.nodo.estilo, "display", "") == "inline-table" or _val(d.nodo.estilo, "display", "") == "table-cell" or _val(d.nodo.estilo, "display", "") == "inline-block"
         end
         if cuenta and d.nodo != nil and d.nodo != h
             # lo de un absoluto de dentro no cuenta (CSS 2.1 10.3.7: está fuera del flujo); con right: 0 llegaba al

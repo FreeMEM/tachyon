@@ -4659,7 +4659,17 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     end
     e = n.estilo
     if n.nombre == "br"
-        piezas.push(Pieza("", 0, 0, 0, 0, 0, 0, false, enlace, 0, true, false))
+        # (su alto es el de una línea de su letra: un <br> con la línea vacía, al principio de un bloque o tras otro
+        # <br>, deja esa línea en blanco, como en Chrome; el foro de morph.zone)
+        tam = estilo_px(_val(e, "font-size", "16px"), 0, 0)
+        font_use(_fuente_ancha(m, _val(e, "font-family", ""), tam, _estiramiento(e)))
+        font_style(_estilo_texto(e))
+        alto = font_height()
+        lh = estilo_alto_linea(_val(e, "line-height", "normal"), tam)
+        if lh >= 0
+            alto = lh
+        end
+        piezas.push(Pieza("", 0, alto, 0, 0, 0, 0, false, enlace, 0, true, false))
         return
     end
     if dom_es_imagen(n)
@@ -4698,6 +4708,9 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         img.nodo = n
         img.pegada = mi != 0
         img.va = _va_extremo(e)
+        if _val(e, "vertical-align", "") == "middle"
+            img.base = _base_en_medio(n, h)
+        end
         piezas.push(img)
         if md != 0
             hd = Pieza("", md, 0, 0, 0, 0, 0, false, enlace, 0, false, false)
@@ -4951,7 +4964,9 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
             end
             i = i + 1
         end
-    else
+    elif not _recorta(n.estilo)
+        # (con overflow que no sea visible, su línea base es el borde de abajo, no la de su texto: CSS 2.1 10.8.1; los
+        # iconos de pouet.net, de 16x16 con line-height: 100px para esconder su texto, hacían cada línea de 60 px)
         i = m.pagina.dibujos.length - 1
         while i >= antes
             d = m.pagina.dibujos[i]
@@ -4979,6 +4994,8 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     va = _val(n.estilo, "vertical-align", "baseline")
     if va != "" and (str_ends(va, "px") or str_ends(va, "em")) and (str_code(va, 0) == 45 or (str_code(va, 0) >= 48 and str_code(va, 0) <= 57) or str_code(va, 0) == 46)
         base = base + estilo_px(va, estilo_px(_val(n.estilo, "font-size", "16px"), 0, 0), 0)
+    elif va == "middle"
+        base = _base_en_medio(n, h)
     end
     pz = Pieza("", w, h, base, 0, 0, 0, false, enlace, blanco, false, false)
     pz.caja = n
@@ -4987,6 +5004,16 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     pz.va = _va_extremo(n.estilo)
     piezas.push(pz)
     m.blanco = 0
+end
+
+# vertical-align: middle en una caja atómica (inline-block, imagen) de alto h: su mitad, a media x de la letra de su
+# padre sobre la línea base (CSS 2.1 10.8.1; la x, media letra)
+func _base_en_medio(n: Nodo, h: Int) -> Int
+    tam = 16
+    if n.padre != nil and n.padre.tipo == DOM_ELEMENTO and n.padre.estilo != nil
+        tam = estilo_px(_val(n.padre.estilo, "font-size", "16px"), 0, 0)
+    end
+    return h / 2 + tam / 4
 end
 
 # vertical-align: top (1) o bottom (2): arriba o abajo de la línea, sin contar para su línea base (CSS 2.1 10.8);

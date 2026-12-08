@@ -1,0 +1,48 @@
+# Test: un <br> con la línea vacía (al principio de un bloque, o tras un bloque) deja una línea en blanco, como en
+# Chrome (el foro de morph.zone: el título de cada foro, display: block con margin-bottom negativo y un <br> detrás,
+# se montaba encima de su descripción). Y un inline-block con overflow: hidden tiene la línea base abajo: los
+# iconos de pouet.net (16x16, line-height: 100px para esconder su texto, vertical-align: middle) hacían cada
+# línea de la lista de 60 px.
+# memcheck
+# expect-out: br al principio: true
+# expect-out: br tras un bloque: true
+# expect-out: icono: true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/maqueta.dash"
+
+# La y del texto "x" en ese cuerpo
+func y_de_x(cuerpo: String) -> Int
+    doc = dom_desde_html("<body style='margin:0;line-height:20px'>" + cuerpo + "</body>")
+    estilo_aplicar(doc, estilo_hojas(doc, "http://x/"))
+    p = maquetar(doc, 300)
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and str_trim(d.texto) == "x"
+            return d.y
+        end
+    end
+    return -1
+end
+
+# El alto del párrafo con dos iconos en dos líneas
+func alto_iconos() -> Int
+    ic = "<span style='display:inline-block;width:16px;height:16px;overflow:hidden;line-height:100px;vertical-align:middle'>T</span>"
+    doc = dom_desde_html("<body style='margin:0'><p style='margin:0;font-size:12px'>" + ic + " a<br>" + ic + " b</p></body>")
+    estilo_aplicar(doc, estilo_hojas(doc, "http://x/"))
+    maquetar(doc, 300)
+    return dom_buscar(doc, "p").caja_h
+end
+
+Main
+    # (la y de la x sin nada delante: la línea en blanco la baja 20 px, y el bloque de antes otros 20)
+    y0 = y_de_x("<div>x</div>")
+    a = y_de_x("<div><br>x</div>")
+    Print "br al principio: " + (a - y0 == 20)
+    b = y_de_x("<div><b style='display:block'>a</b><br>x</div>")
+    Print "br tras un bloque: " + (b - y0 == 40)
+    h = alto_iconos()
+    Print "icono: " + (h >= 24 and h <= 44)
+    if a - y0 != 20 or b - y0 != 40 or h < 24 or h > 44
+        Print "  alto " + h + ", y " + y0 + " " + a + " " + b
+    end
+end

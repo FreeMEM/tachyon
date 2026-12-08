@@ -7,8 +7,7 @@
 #   tools/build_anfitrion.sh                (linux-x64; DASH: la carpeta de Dash, por defecto ~/Projects/FreeMEMLang)
 #   DASH_LINEA=gcc tools/build_anfitrion.sh (el pegamento para ./dash --linux --gcc; sin él, para el directo)
 #
-# El vídeo (MintVID, con su ensamblador de 68k y Paula) aún no: libvideo.a del escritorio es un sustituto que dice
-# que no hay vídeo (src_c/video_nada.c).
+# El vídeo: MintVID en C (sin su ensamblador de 68k), con el sonido por SDL3 en vez de Paula.
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
 DASH=${DASH:-$HOME/Projects/FreeMEMLang}
@@ -73,13 +72,43 @@ cp "$W"/src/webp/decode.h "$W"/src/webp/types.h "$B/webp_inc/webp/"
 cp "$R/third_party/nanosvg/nanosvg.h" "$R/third_party/nanosvg/nanosvgrast.h" "$B/"
 cp "$R/third_party/tjpgd/tjpgd.h" "$R/third_party/tjpgd/tjpgdcnf.h" "$R/third_party/stb/stb_image.h" "$R/third_party/stb/stb_truetype.h" "$B/"
 
-# El vídeo: aún no (un sustituto)
+# El vídeo: MintVID como en el Amiga (tools/build_video.sh), pero solo su C: sin el ensamblador de 68k de libavc,
+# MintAMP y el núcleo, y el sonido por SDL3 (third_party/mintvid/escritorio/audio_sdl.c) en vez de Paula
 B=$R/build/video-lib/$SIS
-mkdir -p "$B"
-$CC $CF -I"$R/third_party/mintvid" -c "$R/src_c/video_nada.c" -o "$B/video_nada.o"
+M=$R/third_party/mintvid
+A=$M/mintamp
+rm -rf "$B"
+mkdir -p "$B/o"
+VCF="$CF -std=gnu99 -DMR_HAVE_H264 -DMR_PL_MPEG_SKIP_AUDIO_TIME=1 -I$M/libavc_port -I$M/libavc/common
+    -I$M/libavc/decoder -include $M/libavc_port/compat.h -I$M/core -I$M/audio -I$M/amiga"
+for f in mr_codec.c mr_source.c mr_demux.c mr_latm.c mr_mkv.c mr_avi.c mr_mov.c mr_ts.c mr_ps.c mr_raw_mjpeg.c \
+    mr_raw_mpeg4.c mr_cinepak.c mr_dither.c mr_ham.c mr_scale.c mr_c2p.c mr_mjpeg.c picojpeg.c mr_mpeg1.c mr_mpeg4.c mr_msmpeg4v2.c mr_wmv.c \
+    mr_wmv2.c mr_h263.c mr_msvideo1.c mr_rle.c mr_rawvideo.c mr_yuv.c mr_yuv_dither.c mr_yuv_planar_queue.c mr_yuv_ham.c \
+    mr_h264.c mr_youtube.c; do
+    $CC $VCF -c "$M/core/$f" -o "$B/o/n_${f%.c}.o"
+done
+for f in "$M"/libavc/decoder/*.c "$M"/libavc_port/*.c; do
+    $CC $VCF -c "$f" -o "$B/o/$(basename "$f" .c).o"
+done
+for f in "$M"/libavc/common/*.c; do
+    case $(basename "$f") in ithread.c|ih264_resi_trans_quant.c|ih264_trans_data.c) continue ;; esac
+    $CC $VCF -c "$f" -o "$B/o/c_$(basename "$f" .c).o"
+done
+AF="-DARDUINO -DESP8266 -DAAC_ENABLE_DECIM -DDWV_AAC_EN_C -I$A/pub -I$A/real -I$A/decoders/aac
+    -I$A/decoders/aac-arduino-shim -I$A/decoders -include $M/audio/mr_aac_m68k_config.h -I$M/sin_a52"
+for f in "$A"/decoders/aac/*.c "$A"/real/*.c "$A"/mp3dec.c "$A"/mp3tabs.c "$M"/audio/mr_audio_decode.c "$M"/audio/mr_pcm.c; do
+    $CC $VCF $AF -c "$f" -o "$B/o/a_$(basename "$(dirname "$f")")_$(basename "$f" .c).o"
+done
+# (las cabeceras de SDL3: en Windows, las del paquete de mingw, como Dash en tools/anfitrion.py; en Linux, las del sistema)
+case $SIS in
+    windows-*) SDLCF="-I$(ls -d "$HOME"/.local/opt/sdl3-mingw/*/SDL3-*/x86_64-w64-mingw32/include | tail -1)";;
+    *) SDLCF=$(pkg-config --cflags sdl3 2>/dev/null || true);;
+esac
+$CC $VCF $SDLCF -c "$M/escritorio/audio_sdl.c" -o "$B/o/audio_sdl.o"
+$CC $VCF -c "$M/dashweb_video.c" -o "$B/o/dashweb_video.o"
 rm -f "$B/libvideo.a"
-$AR rcs "$B/libvideo.a" "$B/video_nada.o"
-cp "$R/third_party/mintvid/dashweb_video.h" "$B/"
+$AR rcs "$B/libvideo.a" "$B"/o/*.o
+cp "$M/dashweb_video.h" "$B/"
 # El pegamento: por funciones sueltas (-ffunction-sections), como en el Amiga: Dash enlaza con --gc-sections y un
 # programa que usa el lienzo o el HTML5 sin JavaScript no arrastra QuickJS ni el DOM del JavaScript (71 tests de
 # tests/ no enlazaban en Linux). Los structs de Dash como los coloca el camino con que se compila el programa: el

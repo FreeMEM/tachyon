@@ -297,7 +297,8 @@ lleva su recorte, su capa y el nodo de donde sale.
 
 - **MintVID** (`third_party/mintvid`, `build/video-lib/libvideo.a`): MP4/MOV, AVI, MKV, TS; H.264 (libavc, con
   ensamblador de 68k), MPEG-1, MPEG-4, MJPEG y más. Sonido AAC-LC y MP3 por Paula (MintAMP). Fuera por licencia:
-  MPEG-2, AC-3, DV.
+  MPEG-2, AC-3, DV. En el escritorio (Linux y Windows; `tools/build_anfitrion.sh`), el mismo MintVID solo en C,
+  con el sonido por SDL3 (`third_party/mintvid/escritorio/audio_sdl.c`).
 - **Empieza mientras baja:** intenta abrir el fichero cada 256 KB de descarga.
 - **El sonido manda el reloj.** Se salta lo que llega tarde; con más de 200 ms de retraso, H.264 pasa a modo turbo.
 - **Pantalla completa** en una ventana MUI propia.

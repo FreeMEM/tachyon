@@ -27,3 +27,15 @@ Cambios (2026-10-17)
 --------------------
   - core/mr_mov.c, mr_mov_next_packet: si no se puede leer un paquete, no se da por consumido (cursor--), para
     probarlo otra vez: el vídeo puede estar aún bajándose (dashweb_video.c, dwv_abrir_bajando).
+
+En el escritorio (2026-12-08)
+-----------------------------
+Tachyon en Linux y Windows (tools/build_anfitrion.sh) usa este mismo MintVID, solo en C: sin el ensamblador de 68k de
+libavc ni de MintAMP, y con el sonido por SDL3 en vez de Paula (escritorio/audio_sdl.c, nuestro, MIT; la interfaz de
+amiga/mr_audio.h). Cambios para eso:
+  - mintamp/real/assembly.h: una rama en C para gcc y clang en x86-64 y ARM64 (antes solo había ensamblador).
+  - mintamp/real/assembly.h y mintamp/decoders/aac/assembly.h: con mingw (gcc o clang en Windows), no la rama del
+    ensamblador de Visual C++.
+  - dashweb_video.c: el fichero por stdio, sin los diagnósticos de exec, y lo que pasa a Dash como un Int (un vídeo, una
+    tabla de trozos, la imagen) por debajo de 2 GB, en la memoria de los búferes de Dash. En el Amiga, el código sale
+    igual que antes.

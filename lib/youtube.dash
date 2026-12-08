@@ -34,6 +34,7 @@ struct YouTube
     error: String = ""
     ip: String = ""          # la nuestra, como la ve YouTube ("remoteHost" de la página; "" si no la trae)
     de: Int = 0              # el paso que dio y.media (youtube_seguir sigue por el siguiente)
+    otra: Int = 0            # las veces que se ha repetido el paso 1
 end
 
 # (Dash 2.0: del C de dashweb_video.h, en la librería que enlaza video.dash)
@@ -94,6 +95,13 @@ func youtube_avanzar(y: YouTube) -> Bool
     end
     if y.paso == 0
         _config(y, texto)
+    end
+    # (ANDROID, a veces, no trae el MP4: 1 de cada 5 o 10, al azar, el 2026-12-08; repetirlo hasta 3 veces antes
+    # de pasar a los otros clientes, que ahora piden iniciar sesión)
+    if y.paso == 1 and y.otra < 2
+        y.otra = y.otra + 1
+        _pedir(y)
+        return false
     end
     y.paso = y.paso + 1
     if y.paso > 4

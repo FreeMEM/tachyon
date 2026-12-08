@@ -19,8 +19,27 @@ typedef struct mr_audio_decoder mr_audio_decoder;
 typedef struct mr_audio mr_audio;
 #endif
 #include "dashweb_video.h"
+#ifdef AMIGA_M68K
 #include <proto/dos.h>
 #include <dos/dosextens.h>
+#define DWV_ABRIR(n) Open((STRPTR)(n), MODE_OLDFILE)
+#define DWV_LEER(f, off, dst, len) (Seek(f, (LONG)(off), OFFSET_BEGINNING) >= 0 && Read(f, dst, (LONG)(len)) == (LONG)(len))
+#define DWV_CERRAR(f) Close(f)
+#define DWV_CALLOC(n) calloc(1, (n))
+#define DWV_FREE(p) free(p)
+#else
+/* (en un escritorio, Linux o Windows: el fichero con stdio, y el sonido por SDL en escritorio/audio_sdl.c) */
+typedef FILE *BPTR;
+#define DWV_ABRIR(n) fopen(n, "rb")
+#define DWV_LEER(f, off, dst, len) (fseek(f, (long)(off), SEEK_SET) == 0 && fread(dst, 1, len, f) == (len))
+#define DWV_CERRAR(f) fclose(f)
+/* Lo que pasa a Dash como un Int (un vídeo, una tabla de trozos, la imagen): en un escritorio de 64 bits, en la memoria
+   de los búferes de Dash, por debajo de 2 GB, para que quepa (como src_c/tachyon.c) */
+void *dash_plat_buffer_alloc(unsigned long bytes);
+void dash_plat_buffer_free(void *p);
+#define DWV_CALLOC(n) dash_plat_buffer_alloc((unsigned long)(n))
+#define DWV_FREE(p) dash_plat_buffer_free(p)
+#endif
 
 /* --- lo que no va en dashweb --- */
 const mr_codec mr_codec_mpeg2 = {0};
@@ -94,17 +113,16 @@ static int bajando_leer(void *ctx, size_t off, void *dst, size_t len)
         return 1;
     }
     if (!b->nombre[0]) { memcpy(dst, b->datos + off, len); return 1; }
-    if (!b->f && !(b->f = Open((STRPTR)b->nombre, MODE_OLDFILE))) return 0;
-    if (Seek(b->f, (LONG)off, OFFSET_BEGINNING) < 0) return 0;
-    return Read(b->f, dst, (LONG)len) == (LONG)len;
+    if (!b->f && !(b->f = DWV_ABRIR(b->nombre))) return 0;
+    return DWV_LEER(b->f, off, dst, len);
 }
 
 static void bajando_cerrar(void *ctx)
 {
     dwv_bajando *b = (dwv_bajando *)ctx;
-    if (b->f) { Close(b->f); b->f = 0; }
+    if (b->f) { DWV_CERRAR(b->f); b->f = 0; }
     if (b->externo) return;
-    free(b);
+    DWV_FREE(b);
 }
 
 mr_source *mr_http_source_open_ex(const char *url, const mr_http_options *o)
@@ -139,6 +157,11 @@ typedef struct {
     long reloj_base;     /* tras dwv_ir: el ms del vídeo donde se saltó... */
     long reloj_desde;    /* ...y lo que había sonado entonces (audio_elapsed_ms no vuelve a 0) */
     long duracion_ms;    /* dwv_duracion, la primera vez (0: aún no) */
+#ifndef AMIGA_M68K
+    unsigned char *rgb;  /* (en un escritorio) la imagen copiada por debajo de 2 GB, para dwv_rgb */
+    size_t rgb_tam;
+    long rgb_n;          /* la imagen que tiene (v->n de entonces) */
+#endif
 } dwv;
 
 #ifndef DWV_SIN_SONIDO
@@ -187,14 +210,14 @@ long dwv_abrir_bajando(const unsigned char *datos, long listos, long total)
     dwv_bajando *b;
     long h;
     if (total <= 0 || !datos) return 0;
-    b = (dwv_bajando *)calloc(1, sizeof *b);
+    b = (dwv_bajando *)DWV_CALLOC(sizeof *b);
     if (!b) return 0;
     b->datos = datos;
     b->listos = (size_t)listos;
     b->total = (size_t)total;
     dwv_pendiente = b;
     h = dwv_abrir("http://dashweb/bajando");
-    if (dwv_pendiente) { free(dwv_pendiente); dwv_pendiente = NULL; h = 0; }   /* (no llegó a la fuente) */
+    if (dwv_pendiente) { DWV_FREE(dwv_pendiente); dwv_pendiente = NULL; h = 0; }   /* (no llegó a la fuente) */
     if (h) ((dwv *)h)->bajando = b;   /* si falló, la fuente ya se cerró y lo liberó */
     return h;
 }
@@ -205,11 +228,11 @@ long dwv_trozos_nuevos(long total)
     dwv_bajando *b;
     size_t n;
     if (total <= 0) return 0;
-    b = (dwv_bajando *)calloc(1, sizeof *b);
+    b = (dwv_bajando *)DWV_CALLOC(sizeof *b);
     if (!b) return 0;
     n = ((size_t)total + DWV_TROZO - 1) / DWV_TROZO;
     b->trozos = (const unsigned char **)calloc(n ? n : 1, sizeof *b->trozos);
-    if (!b->trozos) { free(b); return 0; }
+    if (!b->trozos) { DWV_FREE(b); return 0; }
     b->ntrozos = n;
     b->total = (size_t)total;
     b->externo = 1;
@@ -247,9 +270,9 @@ void dwv_trozos_soltar(long t)
 {
     dwv_bajando *b = (dwv_bajando *)t;
     if (!b) return;
-    if (b->f) Close(b->f);
+    if (b->f) DWV_CERRAR(b->f);
     free((void *)b->trozos);
-    free(b);
+    DWV_FREE(b);
 }
 
 /* Lo que ya ha llegado (datos: dónde está ahora) */
@@ -272,18 +295,18 @@ void dwv_bajado_fichero(long h, const char *fichero)
 
 long dwv_abrir(const char *fichero)
 {
-    dwv *v = (dwv *)calloc(1, sizeof *v);
+    dwv *v = (dwv *)DWV_CALLOC(sizeof *v);
     const mr_video_info *vi;
     const mr_codec *c;
     char vc[96], ac[96];
     if (!v) return 0;
     v->dx = mr_demux_open_file_ex(fichero, NULL);
-    if (!v->dx) { free(v); return 0; }
+    if (!v->dx) { DWV_FREE(v); return 0; }
     vi = mr_demux_video(v->dx);
     c = vi ? mr_codec_find(vi->fourcc) : NULL;
     if (!c || mr_decoder_open_config(&v->dec, c, vi->width, vi->height, vi->config, vi->config_len) != MR_OK) {
         mr_demux_close(v->dx);
-        free(v);
+        DWV_FREE(v);
         return 0;
     }
     v->abierto = 1;
@@ -335,6 +358,7 @@ const char *dwv_fallo_sonido(void)
     return "";
 }
 
+#ifdef AMIGA_M68K
 /* La pila de la tarea principal (tarea 66, el cierre del vídeo 2; idea de freememlang-40): dwv_pila_pintar llena lo
    que queda libre bajo el puntero de pila con un patrón y dwv_pila_minima mide lo que nunca se ha pisado desde
    entonces (lo menos libre que ha llegado a quedar). Tras el StackSwap de Dash, tc_SPLower/tc_SPUpper son los de la
@@ -604,6 +628,17 @@ long dwv_pila_minima(void)
     while (p < tope && *p == DWV_PILA_PATRON) p++;
     return (long)(p - (const volatile unsigned char *)yo->tc_SPLower);
 }
+#else
+/* (en un escritorio: sin estos diagnósticos de exec) */
+long dwv_pila_total(void) { return 0; }
+void dwv_pila_pintar(void) {}
+long dwv_pila_minima(void) { return 0; }
+const char *dwv_pila_informe(void) { return ""; }
+const char *dwv_tareas(void) { return ""; }
+void dwv_trampa_poner(const char *fichero) { (void)fichero; }
+void dwv_trampa_probar(void) {}
+void dwv_trampa_quitar(void) {}
+#endif
 
 /* Sin marca de tiempo en el contenedor, el instante sale de la cuenta de paquetes de vídeo leídos (no de
    imágenes: el modo turbo se salta algunas), menos los que el decodificador guarda para reordenar */
@@ -654,7 +689,26 @@ long dwv_siguiente(long h)
     return 0;
 }
 
+#ifdef AMIGA_M68K
 const unsigned char *dwv_rgb(long h) { return ((dwv *)h)->dec.frame.data; }
+#else
+/* (la imagen del decodificador está en su memoria, por encima de 4 GB: una copia donde quepa en un Int) */
+const unsigned char *dwv_rgb(long h)
+{
+    dwv *v = (dwv *)h;
+    size_t tam = (size_t)v->dec.frame.stride * (size_t)v->dec.frame.height;
+    if (!v->dec.frame.data || !tam) return NULL;
+    if (tam > v->rgb_tam) {
+        if (v->rgb) DWV_FREE(v->rgb);
+        v->rgb = (unsigned char *)DWV_CALLOC(tam);
+        v->rgb_tam = v->rgb ? tam : 0;
+        v->rgb_n = -1;
+        if (!v->rgb) return NULL;
+    }
+    if (v->rgb_n != v->n) { memcpy(v->rgb, v->dec.frame.data, tam); v->rgb_n = v->n; }
+    return v->rgb;
+}
+#endif
 long dwv_paso(long h) { return ((dwv *)h)->dec.frame.stride; }
 long dwv_ms(long h) { return ((dwv *)h)->ms; }
 long dwv_rapido(long h, long modo)
@@ -755,5 +809,8 @@ void dwv_cerrar(long h)
 #endif
     if (v->abierto) mr_decoder_close(&v->dec);
     if (v->dx) mr_demux_close(v->dx);
-    free(v);
+#ifndef AMIGA_M68K
+    if (v->rgb) DWV_FREE(v->rgb);
+#endif
+    DWV_FREE(v);
 }

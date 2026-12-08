@@ -24,7 +24,7 @@ dominio el 2026-12-08). Fuera quedan twitch.tv (directos: no es realista en un A
 | English Amiga Board (eab.abime.net) | leer y escribir en el foro | | se queda en la comprobación anti-robots de Anubis (Chrome sin ventana tampoco pasa: falta probarlo a mano) |
 | arosworld.org | leer y escribir en el foro | | portada bien |
 | os4depot.net y arosarchives.os4depot.net | buscar y bajar un fichero | | portada bien |
-| getcoffin.net | leer y bajar | | el fondo animado (un canvas que pinta un script) sale pixelado, a menos resolución que la del lienzo en pantalla |
+| getcoffin.net | leer y bajar | | portada bien; el fondo es un efecto de demo al azar en cada carga (canvas), no se puede comparar con una captura |
 | retromagazine.net | leer un número | | portada bien desde b17406a (antes el menú se desordenaba) |
 | itch.io | ver un juego y bajarlo | | las miniaturas salen desde el arreglo de defer; la rejilla no: una miniatura pequeña por fila |
 | apollo-core.com | leer y el foro | | sin probar: rechaza la conexión desde este PC (también con curl) |

@@ -416,10 +416,26 @@ func _fuente_de(m: Maquetador, familia: String, tam: Int) -> Int
         h = font_open(nombre + ".font", tam)
     end
     if h == 0
+        h = _fuente_libre(nombre, tam)
+    end
+    if h == 0
         h = m.topaz
     end
     m.fuentes[clave] = h
     return h
+end
+
+# En el escritorio (Linux, Windows) no hay helvetica.font ni las vectoriales del Amiga: solo la topaz de 8, y toda la
+# página salía con letra de máquina de escribir. El paquete lleva las Liberation (SIL OFL, con las medidas de Arial,
+# Times y Courier) en fuentes/; en el Amiga no hay esa carpeta y esto da 0
+func _fuente_libre(nombre: String, tam: Int) -> Int
+    f = "LiberationSans"
+    if nombre == "times"
+        f = "LiberationSerif"
+    elif nombre == "courier"
+        f = "LiberationMono"
+    end
+    return fuente_web("PROGDIR:fuentes/" + f + "-Regular.ttf", tam)
 end
 
 # El subrayado de una pieza en x (y: arriba de la línea): sigue al de la pieza de antes si es de la misma línea, color y

@@ -42,6 +42,10 @@ for SIS in $SISTEMAS; do
         *) echo "sistema desconocido: $SIS" >&2; exit 1;;
     esac
     cp -r "$R/iconos" "$B/Tachyon/iconos"
+    # la letra de las páginas sin fuente propia (lib/maqueta.dash _fuente_libre): en el escritorio no hay helvetica.font
+    mkdir -p "$B/Tachyon/fuentes"
+    cp "$R"/third_party/liberation/*.ttf "$B/Tachyon/fuentes/"
+    cp "$R/third_party/liberation/LICENSE" "$B/Tachyon/Licencias/Liberation"
     (cd "$B/Tachyon" && for ct in "$R"/catalogos/*.ct; do python3 "$DASH/tools/catalogo.py" catalog "$ct" >/dev/null; done)
     cp "$R/LICENSE" "$B/Tachyon/Licencias/Tachyon"
     cp "$R/third_party/quickjs/LICENSE" "$B/Tachyon/Licencias/QuickJS"

@@ -206,9 +206,39 @@ end
 # Lo que se pinta dentro de n: sus hijos, o con Shadow DOM lo de su sombra y sus <slot> (dom_vistos; tarea 81a)
 func _vistos(n: Nodo) -> [Nodo]
     if dom_hay_sombras
-        return dom_vistos(n)
+        return _sin_contents(dom_vistos(n))
     end
-    return n.hijos
+    return _sin_contents(n.hijos)
+end
+
+# Los nodos de l con cada elemento de display: contents cambiado por lo suyo (sus hijos, con su ::before y su
+# ::after): no hace caja. La sección de las releases de github.com lo es, y lo de dentro, la barra lateral flex y la
+# lista, salía todo seguido en una línea
+func _sin_contents(l: [Nodo]) -> [Nodo]
+    if not estilo_hay_contents
+        return l
+    end
+    hay = false
+    for h in l
+        if h.tipo == DOM_ELEMENTO and h.estilo != nil and h.estilo.get("display", "") == "contents"
+            hay = true
+            break
+        end
+    end
+    if not hay
+        return l
+    end
+    var r: [Nodo] = []
+    for h in l
+        if h.tipo == DOM_ELEMENTO and h.estilo != nil and h.estilo.get("display", "") == "contents"
+            for k in _hijos(h)
+                r.push(k)
+            end
+        else
+            r.push(h)
+        end
+    end
+    return r
 end
 
 # ¿b está en una sombra, o dentro de un anfitrión (lo que va en un <slot>)? Su sitio al pintar no es el de su padre:
@@ -247,7 +277,7 @@ func _hijos(n: Nodo) -> [Nodo]
         hijos = dom_vistos(n)
     end
     if n.pseudo_antes == nil and n.pseudo_despues == nil
-        return hijos
+        return _sin_contents(hijos)
     end
     var r: [Nodo] = []
     if n.pseudo_antes != nil
@@ -259,7 +289,7 @@ func _hijos(n: Nodo) -> [Nodo]
     if n.pseudo_despues != nil
         r.push(n.pseudo_despues)
     end
-    return r
+    return _sin_contents(r)
 end
 
 # La caja de un bloque al maquetarlo y uno de sus dibujos: al acabar, la caja se mueve lo que se haya movido ese
@@ -614,7 +644,9 @@ func _k(n: Nodo)
     elif d == "none"
         n.k_disp = KD_NONE
     end
-    n.k_bloque = d == "block" or d == "list-item" or d == "table" or d == "table-row" or d == "table-row-group" or d == "table-header-group" or d == "table-footer-group" or d == "table-cell" or d == "flex" or d == "grid"
+    # (flow-root también: es un bloque con su propio contexto; github-ui-disclosure-content de github.com lo es, y la
+    # lista de releases de dentro salía seguida, en dos columnas)
+    n.k_bloque = d == "block" or d == "flow-root" or d == "list-item" or d == "table" or d == "table-row" or d == "table-row-group" or d == "table-header-group" or d == "table-footer-group" or d == "table-cell" or d == "flex" or d == "grid"
     n.k_pos = KP_STATIC
     if e.has("position")
         p = e["position"]

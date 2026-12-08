@@ -47,6 +47,10 @@ var _ganadoras_cache: Bool = true
 
 # Los elementos propios que el JavaScript de la página ha definido (customElements.define), para :defined
 # (lib/jsdom.dash, jsdom_definido; github.com mira ':not(:defined)')
+# Algún elemento tiene display: contents (no hace caja: sus hijos van en su padre; lib/maqueta.dash, _hijos). Sin
+# ninguno, la maqueta no lo mira
+var estilo_hay_contents: Bool = false
+
 var estilo_definidos: {String: Int} = {}
 
 # El número de una clave del filtro (se crea al indexar)
@@ -2683,6 +2687,15 @@ end
 
 # font: [style] [weight] size[/line-height] family
 func _fuente(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp: Int, orden: Int)
+    # (font: inherit, initial o unset: todas sus partes; antes no ponía nada y el título "On this page" de las
+    # releases de github.com, con .Heading { font: inherit }, salía a 32 px en vez de los 12 de su padre)
+    clave = str_lower(str_trim(v))
+    if clave == "inherit" or clave == "initial" or clave == "unset"
+        for k in ["font-style", "font-weight", "font-size", "line-height", "font-family"]
+            _proponer(g, k, Candidata(clave, imp, autor, esp, orden))
+        end
+        return
+    end
     t = _palabras(v)
     i = 0
     while i < t.length
@@ -4822,6 +4835,8 @@ func _calcular_lento(ganadoras: {String: Candidata}, padre: {String: String}, pa
     end
     if e.has("display") and e["display"].length > 0 and str_code(e["display"], 0) == 45
         _caja_vieja(e)
+    elif e.has("display") and e["display"].length == 8 and e["display"] == "contents"
+        estilo_hay_contents = true
     end
     _calc_vars = vars
     return e

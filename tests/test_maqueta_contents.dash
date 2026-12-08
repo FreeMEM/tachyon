@@ -1,0 +1,47 @@
+# Test: lo que descolocaba las releases de github.com. display: contents no hace caja y sus hijos van en su padre
+# (antes todo lo de dentro, también un flex, salía seguido en una línea); display: flow-root es un bloque (un
+# elemento propio con él, github-ui-disclosure-content, ponía su lista en dos columnas); y font: inherit hereda el
+# tamaño del padre (un <h2> con él salía a 24 px en vez de los 12 de su padre).
+# memcheck
+# expect-out: contents: true
+# expect-out: flow-root: true
+# expect-out: font inherit: true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/maqueta.dash"
+
+# La caja del texto t en ese cuerpo: "x,y,alto"
+func caja_de(cuerpo: String, t: String) -> String
+    doc = dom_desde_html("<body style='margin:0;font-size:12px;line-height:20px'>" + cuerpo + "</body>")
+    estilo_aplicar(doc, estilo_hojas(doc, "http://x/"))
+    p = maquetar(doc, 400)
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and str_trim(d.texto) == t
+            return "" + d.x + "," + d.y + "," + d.alto
+        end
+    end
+    return "nada"
+end
+
+Main
+    # (b, en la segunda columna del flex: a la derecha de a, a su misma altura; el texto de 12 px se dibuja 6 px por
+    # debajo de lo alto de su línea de 20)
+    fl = "<div style='display:flex'><div style='width:100px'>a</div><div>b</div></div>"
+    a = caja_de("<section style='display:contents'>" + fl + "</section>", "a")
+    b = caja_de("<section style='display:contents'>" + fl + "</section>", "b")
+    ok_c = a == "0,6,8" and b == "100,6,8"
+    Print "contents: " + ok_c
+    # (dos bloques dentro de un elemento propio con flow-root: uno debajo del otro)
+    li = "<x-lista style='display:flow-root'><div>uno</div><div>dos</div></x-lista>"
+    u = caja_de(li, "uno")
+    d = caja_de(li, "dos")
+    ok_f = u == "0,6,8" and d == "0,26,8"
+    Print "flow-root: " + ok_f
+    # (el <h2> con font: inherit, a 12 px como su padre: su texto mide lo mismo que el de un <span>)
+    h = caja_de("<h2 style='font:inherit;margin:0'>t</h2>", "t")
+    s = caja_de("<span>t</span>", "t")
+    Print "font inherit: " + (h == s)
+    if not ok_c or not ok_f or h != s
+        Print "  " + a + " | " + b + " | " + u + " | " + d + " | " + h + " | " + s
+    end
+end

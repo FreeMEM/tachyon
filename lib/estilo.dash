@@ -352,7 +352,7 @@ func _estilo_leer(h: Hojas, k: String, t: String) -> HojaCSS
 end
 
 # Lo que dice qué hojas tiene la página, para saber sin leerlas si el JavaScript las cambió: de cada <style> lo que
-# mide su texto y de cada <link> de hoja su dirección
+# mide su texto (y en los pequeños, una suma de sus letras) y de cada <link> de hoja su dirección
 func estilo_firma(doc: Nodo) -> String
     return _estilo_firma(doc, "")
 end
@@ -364,12 +364,22 @@ func _estilo_firma(n: Nodo, r: String) -> String
     end
     if n.tipo == DOM_ELEMENTO and n.nombre == "style"
         largo = 0
+        suma = 0
         for t in n.hijos
             if t.tipo == DOM_TEXTO
                 largo = largo + t.texto.length
+                # (en los pequeños, también una suma de sus letras: el JavaScript de itch.io cambia el suyo de
+                # "repeat(1, 100px)" a "repeat(3, 206px)", que mide lo mismo, y la rejilla se quedaba en una columna)
+                if t.texto.length <= 1024
+                    i = 0
+                    while i < t.texto.length
+                        suma = (suma * 31 + str_code(t.texto, i)) % 1000003
+                        i = i + 1
+                    end
+                end
             end
         end
-        return r + "s" + largo + ";"
+        return r + "s" + largo + "." + suma + ";"
     end
     if n.tipo == DOM_ELEMENTO and n.nombre == "link" and str_find(str_lower(dom_atributo(n, "rel")), "stylesheet") >= 0
         r = r + "l" + dom_atributo(n, "href") + ";"

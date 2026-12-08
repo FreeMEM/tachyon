@@ -16,7 +16,7 @@ dominio el 2026-12-08). Fuera quedan twitch.tv (directos: no es realista en un A
 | Web | Qué tiene que funcionar | Amiga | Linux |
 |-----|-------------------------|-------|-------|
 | youtube.com | buscar y ver un vídeo con sonido a tamaño de la columna (lo más compartido con mucho) | | portada bien; vídeo a tamaño de la columna, con sonido (0.13.5) |
-| github.com | un repositorio, su README, sus releases y una issue | | portada: iconos SVG de la lista de ficheros descolocados y filas más altas que en Chrome |
+| github.com | un repositorio, su README, sus releases y una issue | | portada se lee; faltan la fila del último commit y las columnas de mensaje y fecha de cada fichero (las pinta su JavaScript) |
 | aminet.net | buscar y bajar un fichero | | portada bien |
 | hangar.freemem.space | ver y bajar un paquete | | portada bien |
 | amigaworld.net | leer y escribir en el foro | | portada bien |

@@ -16,7 +16,7 @@ searching, logging in and posting, as the site offers. Sites from the Amiga worl
 | Site | What must work | Amiga | Linux |
 |------|----------------|-------|-------|
 | youtube.com | search and play a video with sound at column width (by far the most shared) | | front page fine; video at column width, with sound (0.13.5) |
-| github.com | a repository, its README, its releases and an issue | | front page: the SVG icons of the file list are misplaced and the rows are taller than in Chrome |
+| github.com | a repository, its README, its releases and an issue | | front page readable; the latest-commit row and the message and date columns of each file are missing (drawn by its JavaScript) |
 | aminet.net | search and download a file | | front page fine |
 | hangar.freemem.space | view and download a package | | front page fine |
 | amigaworld.net | read and post in the forum | | front page fine |

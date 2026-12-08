@@ -1540,6 +1540,9 @@ end
 func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {String: String}, cuerpos: {String: Respuesta}) -> Int
     var todos: [Nodo] = []
     _jsdom_scripts(doc, todos)
+    # (lo traído, también para los import de los módulos: jsdom_modulo_traer)
+    _jsdom_mod_traidos = traidos
+    _jsdom_mod_cuerpos = cuerpos
     # los de src con defer (y sin async), al acabar la página, en su orden (HTML: "list of scripts that will execute
     # when the document has finished parsing"); en el defer de un script en línea no se mira. En itch.io,
     # react.min.js lleva defer: ejecutado antes que browse_games.min.js, su window.R aún no estaba y la página no
@@ -1547,9 +1550,12 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
     var scripts: [Nodo] = []
     var luego: [Nodo] = []
     for s in todos
-        if dom_tiene_atributo(s, "src") and dom_tiene_atributo(s, "defer") and not dom_tiene_atributo(s, "async")
+        # (uno con nomodule es para los navegadores sin módulos: no se ejecuta. Un módulo va al final, como uno con
+        # defer, también en línea: github.com los tiene todos así)
+        modulo = str_lower(str_trim(dom_atributo(s, "type"))) == "module"
+        if modulo or (dom_tiene_atributo(s, "src") and dom_tiene_atributo(s, "defer") and not dom_tiene_atributo(s, "async"))
             luego.push(s)
-        else
+        elif not dom_tiene_atributo(s, "nomodule")
             scripts.push(s)
         end
     end
@@ -1560,9 +1566,35 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
     u = url_parse(base)
     jsdom_lugar(js, base)
     remota = u.esquema == "http" or u.esquema == "https"
+    _jsdom_mod_remota = remota
+    en_linea = 0
     for s in scripts
         tipo = str_lower(str_trim(dom_atributo(s, "type")))
-        if tipo == "" or tipo == "text/javascript" or tipo == "application/javascript"
+        if tipo == "module"
+            # (uno en línea se llama como la página, con un número: sus import se resuelven contra ella)
+            nombre = base
+            codigo = ""
+            if dom_tiene_atributo(s, "src")
+                nombre = url_text(url_resolve(u, dom_atributo(s, "src")))
+                codigo = jsdom_modulo_traer(nombre)
+            else
+                en_linea = en_linea + 1
+                nombre = _jsdom_sin_fragmento(base) + "#modulo-" + en_linea
+                codigo = dom_texto(s)
+            end
+            jsdom_script_actual = s
+            t0 = time_ms()
+            js_evaluar_modulo(js, codigo, nombre)
+            if traza_activa and time_ms() - t0 >= 1000
+                traza("módulo de " + codigo.length + " bytes en " + (time_ms() - t0) + " ms: " + nombre)
+            end
+            var ningun_modulo: Nodo = nil
+            jsdom_script_actual = ningun_modulo
+            if js_error(js) != ""
+                registro_decir("JS: " + str_replace(js_error(js), "\n    ", " | "))
+            end
+            hechos = hechos + 1
+        elif tipo == "" or tipo == "text/javascript" or tipo == "application/javascript"
             nombre = base
             traido = false
             if dom_tiene_atributo(s, "src")
@@ -1612,6 +1644,11 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
             hechos = hechos + 1
         end
     end
+    # (lo traído que nadie importó, fuera)
+    var sin_traidos: {String: String} = {}
+    var sin_cuerpos: {String: Respuesta} = {}
+    _jsdom_mod_traidos = sin_traidos
+    _jsdom_mod_cuerpos = sin_cuerpos
     # DOMContentLoaded y load, como un navegador al acabar la página
     js_evaluar(js, "__dashweb_cargado()", "dashweb")
     # con QuickJS y dashweb compilados con -DJS_PERFIL, el perfil del JavaScript de la página (si no, nada)
@@ -1620,6 +1657,49 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
         registro_decir("JS: " + str_replace(js_error(js), "\n    ", " | "))
     end
     return hechos
+end
+
+# === Módulos de JavaScript (import) ===
+# Lo traído de la página (recursos.dash: los <script src> y los <link rel=modulepreload>) mientras se ejecutan sus
+# scripts, y si es de internet (no importa ficheros del Amiga)
+var _jsdom_mod_traidos: {String: String} = {}
+var _jsdom_mod_cuerpos: {String: Respuesta} = {}
+var _jsdom_mod_remota: Bool = true
+
+# La dirección de un import desde el módulo base: ./, ../ y / contra él; una dirección entera, tal cual. Un nombre
+# suelto ("react", de un import map) no se resuelve: ""
+@export func jsdom_modulo_url(base: String, nombre: String) -> String
+    n = str_trim(nombre)
+    if str_starts(n, "./") or str_starts(n, "../") or str_starts(n, "/")
+        return url_text(url_resolve(url_parse(base), n))
+    end
+    if str_starts(n, "http:") or str_starts(n, "https:") or str_starts(n, "data:") or str_starts(n, "file:")
+        return n
+    end
+    return ""
+end
+
+# El código de un módulo: de lo ya traído, o se pide
+@export func jsdom_modulo_traer(direccion: String) -> String
+    if _jsdom_mod_cuerpos.has(direccion)
+        rc = _jsdom_mod_cuerpos[direccion]
+        _jsdom_mod_cuerpos.remove(direccion)
+        return utf8_a_js_ascii(rc.cuerpo)
+    end
+    if _jsdom_mod_traidos.has(direccion)
+        t = _jsdom_mod_traidos[direccion]
+        _jsdom_mod_traidos.remove(direccion)
+        return t
+    end
+    return _jsdom_traer(direccion, _jsdom_mod_remota)
+end
+
+func _jsdom_sin_fragmento(d: String) -> String
+    k = str_find(d, "#")
+    if k >= 0
+        return d[:k]
+    end
+    return d
 end
 
 func _jsdom_scripts(n: Nodo, r: [Nodo])
@@ -1726,8 +1806,16 @@ var jsdom_idioma: String = "en-US"
 var jsdom_sin_preludio: Bool = false
 
 # document = doc en el motor js, con eventos y temporizadores (una sola vez por motor)
+# Un elemento propio definido por la página (customElements.define): cumple :defined
+@export func jsdom_definido(nombre: String)
+    estilo_definidos[nombre] = 1
+end
+
 func jsdom_preparar(js: Int, doc: Nodo)
     jsdom_sin_preludio = false
+    # (los de la página anterior, fuera)
+    var ninguno_definido: {String: Int} = {}
+    estilo_definidos = ninguno_definido
     t0 = time_ms()
     jsdom_motor_dom(js, doc)
     js_evaluar(js, "var __dashweb_idioma = '" + jsdom_idioma + "';", "dashweb")

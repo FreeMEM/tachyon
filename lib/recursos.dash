@@ -103,9 +103,13 @@ func _recursos_en(r: Recursos, n: Nodo, base: Url)
     if n.tipo == DOM_ELEMENTO
         if n.nombre == "link" and str_find(str_lower(dom_atributo(n, "rel")), "stylesheet") >= 0 and dom_atributo(n, "href") != "" and not url_es_data(dom_atributo(n, "href"))
             recursos_pedir(r, url_text(url_resolve(base, dom_atributo(n, "href"))), true, 0)
-        elif n.nombre == "script" and dom_atributo(n, "src") != "" and not url_es_data(str_trim(dom_atributo(n, "src")))
-            # (un data: no se pide: lo lee lib/jsdom.dash _jsdom_data; Acid3 97)
+        elif n.nombre == "script" and dom_atributo(n, "src") != "" and not url_es_data(str_trim(dom_atributo(n, "src"))) and not dom_tiene_atributo(n, "nomodule")
+            # (un data: no se pide: lo lee lib/jsdom.dash _jsdom_data; Acid3 97. Uno con nomodule no se ejecuta: es
+            # para los navegadores sin módulos)
             recursos_pedir(r, url_text(url_resolve(base, dom_atributo(n, "src"))), false, 0)
+        elif n.nombre == "link" and str_lower(str_trim(dom_atributo(n, "rel"))) == "modulepreload" and dom_atributo(n, "href") != "" and not url_es_data(dom_atributo(n, "href"))
+            # los módulos que la página dice que va a importar, ya (github.com: unos 60)
+            recursos_pedir(r, url_text(url_resolve(base, dom_atributo(n, "href"))), false, 0)
         elif n.nombre == "style"
             # los @import de un <style> también
             for imp in css_importes(dom_texto(n))

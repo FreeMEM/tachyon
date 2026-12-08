@@ -646,7 +646,49 @@ end
 
 # El cuerpo en Latin-1, según su juego de caracteres (sin él: UTF-8)
 func http_texto(r: Respuesta) -> String
+    http_juego_html(r)
     return texto_decodificar(r.cuerpo, r.juego)
+end
+
+# Una página HTML sin juego en la cabecera lo dice en un <meta charset> o <meta http-equiv="Content-Type"> de su
+# principio: se busca en los primeros 1024 bytes, como el navegador (obligement.free.fr: ISO-8859-1 solo en el meta)
+func http_juego_html(r: Respuesta)
+    if r.juego != "" or not (r.tipo == "" or r.tipo == "text/html" or r.tipo == "application/xhtml+xml")
+        return
+    end
+    t = r.cuerpo
+    if t.length > 1024
+        t = t[:1024]
+    end
+    t = str_lower(t)
+    i = str_find(t, "<meta")
+    while i >= 0
+        fin = str_find_from(t, ">", i)
+        if fin < 0
+            fin = t.length
+        end
+        q = str_find_from(t, "charset", i)
+        if q >= 0 and q < fin
+            q = q + 7
+            while q < fin and (t[q] == " " or t[q] == "=" or t[q] == "\"" or t[q] == "'")
+                q = q + 1
+            end
+            e = q
+            while e < fin and t[e] != " " and t[e] != "\"" and t[e] != "'" and t[e] != ";" and t[e] != "/"
+                e = e + 1
+            end
+            if e > q
+                j = t[q:e]
+                # un meta que dice UTF-16 se lee como UTF-8 (lo que ya es ASCII no puede ser UTF-16)
+                if str_starts(j, "utf-16")
+                    j = "utf-8"
+                end
+                r.juego = j
+                return
+            end
+        end
+        i = str_find_from(t, "<meta", fin)
+    end
 end
 
 # === Sin esperar ===

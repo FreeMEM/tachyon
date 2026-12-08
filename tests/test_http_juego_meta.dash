@@ -1,0 +1,31 @@
+# Test: lib/http.dash http_juego_html: el juego de caracteres de una página que solo lo dice en un <meta> de su
+# principio (obligement.free.fr: ISO-8859-1 en <meta http-equiv>, la cabecera sin charset)
+# expect-out: [iso-8859-1]
+# expect-out: [windows-1252]
+# expect-out: [utf-8]
+# expect-out: [utf-8]
+# expect-out: [utf-8]
+# expect-out: []
+# expect-out: []
+# expect-out: caf? -> café
+
+import "../lib/http.dash"
+
+func juego(tipo: String, juego: String, html: String) -> String
+    r = Respuesta(200, "OK", {}, html, "http://x/", tipo, juego, "", 0)
+    http_juego_html(r)
+    return "[" + r.juego + "]"
+end
+
+Main
+    Print juego("text/html", "", "<html><head><meta http-equiv=\"Content-type\" content=\"text/html; charset=ISO-8859-1\"></head>")
+    Print juego("", "", "<!doctype html><META CHARSET='Windows-1252'><title>x</title>")
+    Print juego("text/html", "utf-8", "<meta charset=\"iso-8859-1\">")
+    Print juego("text/html", "", "<meta charset=utf-16le>")
+    Print juego("text/html", "", "<meta name=\"viewport\" content=\"width=device-width\"><meta charset=\"UTF-8\" />")
+    Print juego("text/css", "", "<meta charset=\"iso-8859-1\">")
+    Print juego("text/html", "", "<title>sin meta</title>")
+    # é en Latin-1 (un byte 233): sin el meta se leía como UTF-8 roto
+    r = Respuesta(200, "OK", {}, "<meta charset=iso-8859-1>caf" + str_char(233), "http://x/", "text/html", "", "", 0)
+    Print "caf? -> " + http_texto(r)[25:]
+end

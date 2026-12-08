@@ -447,6 +447,7 @@ end
 
 # ¿Es una página HTML en UTF-8 (o sin juego dicho), lo que _documento_de_tipo da tal cual?
 func _documento_html_utf8(r: Respuesta) -> Bool
+    http_juego_html(r)
     tipo = str_lower(r.tipo)
     if str_starts(tipo, "image/") or str_starts(tipo, "video/") or tipo == "text/plain"
         return false

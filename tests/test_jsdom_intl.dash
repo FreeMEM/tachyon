@@ -1,13 +1,14 @@
 # Test: lo que github.com pide al JavaScript y QuickJS no trae. Intl en inglés (fechas, números, tiempos relativos,
-# listas, plurales); PerformanceObserver.supportedEntryTypes; adoptedStyleSheets en una raíz de sombra; y definir dos
-# veces un elemento da una DOMException de verdad (github.com la captura por instanceof).
+# listas, plurales); PerformanceObserver.supportedEntryTypes; adoptedStyleSheets en una raíz de sombra (en un atributo
+# suyo, no en su textContent); y definir dos veces un elemento da una DOMException de verdad (github.com la captura por
+# instanceof).
 # memcheck
 # expect-out: fecha: Dec 8, 2026|12/8/2026|3:04 PM
 # expect-out: número: 1,234,567.891|12.3K|26%
 # expect-out: relativo: 3 days ago|yesterday|in 2 hours|last week
 # expect-out: lista: a, b, and c|22=two
 # expect-out: otros: true|object
-# expect-out: sombra: 1|rojo
+# expect-out: sombra: 1|0|true
 # expect-out: doble: true NotSupportedError
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
@@ -25,7 +26,7 @@ Main
     Print "relativo: " + js_evaluar(js, "var r = new Intl.RelativeTimeFormat('en', {numeric: 'auto'}); [new Intl.RelativeTimeFormat('en').format(-3, 'day'), r.format(-1, 'day'), r.format(2, 'hours'), r.format(-1, 'week')].join('|')", "t.js")
     Print "lista: " + js_evaluar(js, "new Intl.ListFormat('en').format(['a', 'b', 'c']) + '|22=' + new Intl.PluralRules('en', {type: 'ordinal'}).select(22)", "t.js")
     Print "otros: " + js_evaluar(js, "Array.isArray(PerformanceObserver.supportedEntryTypes) + '|' + typeof new Intl.Locale('en-US')", "t.js")
-    Print "sombra: " + js_evaluar(js, "var r = document.getElementById('a').attachShadow({mode: 'open'}), h = new CSSStyleSheet(); h.replaceSync('p { color: red }'); r.adoptedStyleSheets = [h, ...r.adoptedStyleSheets]; r.adoptedStyleSheets.length + '|' + (r.querySelector('style').textContent.indexOf('red') > 0 ? 'rojo' : 'no')", "t.js")
+    Print "sombra: " + js_evaluar(js, "var r = document.getElementById('a').attachShadow({mode: 'open'}), h = new CSSStyleSheet(); h.replaceSync('p { color: red }'); r.adoptedStyleSheets = [h, ...r.adoptedStyleSheets]; r.adoptedStyleSheets.length + '|' + r.textContent.length + '|' + (r.getAttribute('data-dashweb-adoptadas').indexOf('red') > 0)", "t.js")
     Print "doble: " + js_evaluar(js, "class X extends HTMLElement {}; customElements.define('x-y', X); var res = ''; try { customElements.define('x-y', class extends HTMLElement {}); } catch (e) { res = (e instanceof DOMException) + ' ' + e.name; } res", "t.js")
     js_liberar(js)
 end

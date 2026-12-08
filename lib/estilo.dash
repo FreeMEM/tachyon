@@ -361,6 +361,25 @@ func estilo_firma(doc: Nodo) -> String
     return _estilo_firma(doc, "")
 end
 
+# Las hojas que el JavaScript adopta en una raíz de sombra (shadowRoot.adoptedStyleSheets): su texto va en este
+# atributo de la raíz, no en un <style> de dentro, que se vería en su textContent (relative-time de github.com lo
+# pintaba como su fecha)
+const ESTILO_ADOPTADAS = "data-dashweb-adoptadas"
+
+# La suma de las letras de t tras s, si t es pequeño (el JavaScript de itch.io cambia su <style> de
+# "repeat(1, 100px)" a "repeat(3, 206px)", que mide lo mismo, y la rejilla se quedaba en una columna)
+func _estilo_suma(t: String, s: Int) -> Int
+    suma = s
+    if t.length <= 1024
+        i = 0
+        while i < t.length
+            suma = (suma * 31 + str_code(t, i)) % 1000003
+            i = i + 1
+        end
+    end
+    return suma
+end
+
 func _estilo_firma(n: Nodo, r: String) -> String
     if n.tipo == DOM_ELEMENTO and (n.nombre == "style" or n.nombre == "link") and dom_tiene_atributo(n, "disabled")
         # una hoja apagada desde JavaScript (style.disabled = true) no cuenta (WPT table-anonymous-objects-015)
@@ -372,18 +391,14 @@ func _estilo_firma(n: Nodo, r: String) -> String
         for t in n.hijos
             if t.tipo == DOM_TEXTO
                 largo = largo + t.texto.length
-                # (en los pequeños, también una suma de sus letras: el JavaScript de itch.io cambia el suyo de
-                # "repeat(1, 100px)" a "repeat(3, 206px)", que mide lo mismo, y la rejilla se quedaba en una columna)
-                if t.texto.length <= 1024
-                    i = 0
-                    while i < t.texto.length
-                        suma = (suma * 31 + str_code(t.texto, i)) % 1000003
-                        i = i + 1
-                    end
-                end
+                suma = _estilo_suma(t.texto, suma)
             end
         end
         return r + "s" + largo + "." + suma + ";"
+    end
+    if dom_es_sombra(n) and dom_tiene_atributo(n, ESTILO_ADOPTADAS)
+        t = dom_atributo(n, ESTILO_ADOPTADAS)
+        r = r + "a" + t.length + "." + _estilo_suma(t, 0) + ";"
     end
     if n.tipo == DOM_ELEMENTO and n.nombre == "link" and str_find(str_lower(dom_atributo(n, "rel")), "stylesheet") >= 0
         r = r + "l" + dom_atributo(n, "href") + ";"
@@ -417,6 +432,10 @@ func _estilo_recoger(h: Hojas, n: Nodo, base: Url)
     end
     for hijo in n.hijos
         _estilo_recoger(h, hijo, base)
+    end
+    if dom_es_sombra(n) and dom_tiene_atributo(n, ESTILO_ADOPTADAS)
+        texto = dom_atributo(n, ESTILO_ADOPTADAS)
+        _estilo_agregar(h, _estilo_leer(h, "s" + texto, texto), base, 0)
     end
 end
 

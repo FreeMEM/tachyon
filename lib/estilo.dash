@@ -45,6 +45,10 @@ var _ganadoras_hechas: {String: {String: Candidata}} = {}
 # Se puede apagar para medir o depurar (estuvo apagada hasta que Dash llevó bien un diccionario de diccionarios)
 var _ganadoras_cache: Bool = true
 
+# Los elementos propios que el JavaScript de la página ha definido (customElements.define), para :defined
+# (lib/jsdom.dash, jsdom_definido; github.com mira ':not(:defined)')
+var estilo_definidos: {String: Int} = {}
+
 # El número de una clave del filtro (se crea al indexar)
 func _ant_id(clave: String) -> Int
     if _ant_ids.has(clave)
@@ -666,6 +670,9 @@ func _cumple_pseudo(n: Nodo, p: String) -> Bool
             return n.padre != nil and n.padre.tipo == DOM_DOCUMENTO
         end
         return n == _ambito
+    elif p == "defined"
+        # (los de HTML siempre; uno propio, <x-y>, cuando el JavaScript lo ha definido: customElements.define)
+        return str_find(n.nombre, "-") < 0 or estilo_definidos.has(n.nombre)
     elif p == "first-child"
         return _es_primero(n)
     elif p == "last-child"
@@ -865,7 +872,7 @@ func css_pseudo_conocida(p: String) -> Bool
         # (el anfitrión de una sombra, con las hojas de ella; fuera, nada: Shadow DOM, tarea 81a)
         return true
     end
-    if p == "first-child" or p == "last-child" or p == "only-child" or p == "link" or p == "any-link" or p == "root" or p == "empty"
+    if p == "first-child" or p == "last-child" or p == "only-child" or p == "link" or p == "any-link" or p == "root" or p == "empty" or p == "defined"
         return true
     end
     if p == "checked" or p == "disabled" or p == "enabled" or p == "first-of-type" or p == "last-of-type" or p == "only-of-type"

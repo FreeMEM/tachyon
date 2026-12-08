@@ -18,6 +18,8 @@
    solo lo llama documento.dash, que trae la suya; la otra se mira antes de llamarla. En el Amiga, como siempre */
 #pragma weak documento_maquetar_por_js
 #pragma weak dom_olvidar_toques
+#pragma weak jsdom_modulo_url
+#pragma weak jsdom_modulo_traer
 #endif
 /* Lo que pasa a Dash como un Int (el motor de JavaScript, un lienzo y sus píxeles, un análisis de HTML): en el
    escritorio de 64 bits (Dash 3.0), en la memoria de los búferes de Dash, por debajo de 2 GB, para que quepa. En el
@@ -698,6 +700,8 @@ void js_perfil_volcar(LONG js, LONG cuantas)
     if (m) JS_PerfilVolcar(m->ctx, (int)cuantas);
 #endif
 }
+static char *_js_mod_normalizar(JSContext *ctx, const char *base, const char *nombre, void *opaque);
+static JSModuleDef *_js_mod_cargar(JSContext *ctx, const char *nombre, void *opaque);
 LONG js_nuevo(void)
 {
     _JsMotor *m = (_JsMotor *)_BAJO_CALLOC(sizeof(_JsMotor));
@@ -721,6 +725,7 @@ LONG js_nuevo(void)
         JS_SetMemoryLimit(m->rt, _js_memoria_tope());
         JS_SetHostPromiseRejectionTracker(m->rt, _js_rechazo, NULL);
         JS_SetInterruptHandler(m->rt, _js_interrumpir, NULL);
+        JS_SetModuleLoaderFunc(m->rt, _js_mod_normalizar, _js_mod_cargar, NULL);
 #ifdef JS_PERFIL
         _jp_empezar(m->rt);
 #endif
@@ -741,6 +746,108 @@ LONG js_nuevo(void)
     JS_SetPropertyStr(m->ctx, global, "console", console);
     JS_FreeValue(m->ctx, global);
     return (LONG)m;
+}
+/* ==== Módulos de JavaScript (<script type="module">, import, import()) ====
+   Cada módulo se llama por su dirección entera: un import se resuelve contra la del que lo pide (jsdom_modulo_url,
+   lib/jsdom.dash) y se trae con jsdom_modulo_traer, como un <script src>. Sin lib/jsdom.dash (un programa con solo
+   lib/js.dash), un import da error. */
+static void _js_mod_meta(JSContext *ctx, JSModuleDef *md, const char *nombre)
+{
+    JSValue meta = JS_GetImportMeta(ctx, md);
+    if (JS_IsException(meta)) return;
+    JS_DefinePropertyValueStr(ctx, meta, "url", JS_NewString(ctx, nombre), JS_PROP_C_W_E);
+    JS_FreeValue(ctx, meta);
+}
+static char *_js_mod_normalizar(JSContext *ctx, const char *base, const char *nombre, void *opaque)
+{
+    STRPTR r;
+    JSValue g, f;
+    /* con el preludio de lib/jsdom.dash, él (con el import map de la página); si no, lib/jsdom.dash */
+    g = JS_GetGlobalObject(ctx);
+    f = JS_GetPropertyStr(ctx, g, "__dashweb_modulo_url");
+    if (JS_IsFunction(ctx, f)) {
+        JSValue a[2], v;
+        const char *t;
+        char *d = NULL;
+        a[0] = JS_NewString(ctx, base ? base : "");
+        a[1] = JS_NewString(ctx, nombre);
+        v = JS_Call(ctx, f, g, 2, a);
+        JS_FreeValue(ctx, a[0]);
+        JS_FreeValue(ctx, a[1]);
+        JS_FreeValue(ctx, f);
+        JS_FreeValue(ctx, g);
+        if (JS_IsException(v)) return NULL;
+        t = JS_ToCString(ctx, v);
+        JS_FreeValue(ctx, v);
+        if (t && *t) d = js_strdup(ctx, t);
+        if (t) JS_FreeCString(ctx, t);
+        if (!d) JS_ThrowTypeError(ctx, "Failed to resolve module specifier \"%s\"", nombre);
+        return d;
+    }
+    JS_FreeValue(ctx, f);
+    JS_FreeValue(ctx, g);
+    if (!jsdom_modulo_url) { JS_ThrowReferenceError(ctx, "import sin documento: %s", nombre); return NULL; }
+    r = jsdom_modulo_url((STRPTR)(base ? base : ""), (STRPTR)nombre);
+    if (!r || !*r) { JS_ThrowTypeError(ctx, "Failed to resolve module specifier \"%s\"", nombre); return NULL; }
+    return js_strdup(ctx, (const char *)r);
+}
+static JSModuleDef *_js_mod_cargar(JSContext *ctx, const char *nombre, void *opaque)
+{
+    STRPTR t;
+    char *fuente;
+    JSValue v;
+    JSModuleDef *md;
+    if (!jsdom_modulo_traer) { JS_ThrowReferenceError(ctx, "import sin documento: %s", nombre); return NULL; }
+    t = jsdom_modulo_traer((STRPTR)nombre);
+    if (!t || !*t) { JS_ThrowReferenceError(ctx, "could not load module '%s'", nombre); return NULL; }
+    fuente = _js_utf8((const char *)t);
+    if (!fuente) { JS_ThrowOutOfMemory(ctx); return NULL; }
+    v = JS_Eval(ctx, fuente, strlen(fuente), nombre, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    free(fuente);
+    if (JS_IsException(v)) return NULL;
+    md = JS_VALUE_GET_PTR(v);
+    _js_mod_meta(ctx, md, nombre);
+    JS_FreeValue(ctx, v);
+    return md;
+}
+/* Un módulo (en UTF-8) compilado y ejecutado con lo que importa: JS_UNDEFINED, o JS_EXCEPTION con su error (también
+   si su promesa acaba rechazada; trabajos: ejecutar ya los trabajos pendientes, desde fuera del JavaScript) */
+static JSValue _js_modulo(JSContext *ctx, const char *fuente, size_t largo, const char *nombre, int trabajos)
+{
+    JSValue v = JS_Eval(ctx, fuente, largo, nombre, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    if (JS_IsException(v)) return v;
+    _js_mod_meta(ctx, JS_VALUE_GET_PTR(v), nombre);
+    v = JS_EvalFunction(ctx, v);
+    if (JS_IsException(v)) return v;
+    if (trabajos) _js_trabajos(JS_GetRuntime(ctx));
+    if ((int)JS_PromiseState(ctx, v) == JS_PROMISE_REJECTED) {
+        JSValue e = JS_PromiseResult(ctx, v);
+        JS_FreeValue(ctx, v);
+        return JS_Throw(ctx, e);
+    }
+    JS_FreeValue(ctx, v);
+    return JS_UNDEFINED;
+}
+STRPTR js_evaluar_modulo(LONG js, STRPTR codigo, STRPTR nombre)
+{
+    _JsMotor *m = (_JsMotor *)js;
+    char *fuente;
+    JSValue v;
+    if (!m) return (STRPTR)"";
+    free(m->error);
+    m->error = NULL;
+    fuente = _js_utf8(codigo ? (const char *)codigo : "");
+    if (!fuente) { m->error = strdup("sin memoria"); return (STRPTR)""; }
+    _js_empieza();
+    v = _js_modulo(m->ctx, fuente, strlen(fuente), nombre ? (const char *)nombre : "<module>", 1);
+    free(fuente);
+    _js_trabajos(m->rt);
+    if (JS_IsException(v)) {
+        m->error = _js_excepcion(m->ctx);
+        if (!m->error) m->error = strdup("error");
+        return (STRPTR)"";
+    }
+    return _dash_str_dup((STRPTR)"", TRUE);
 }
 STRPTR js_evaluar(LONG js, STRPTR codigo, STRPTR nombre)
 {
@@ -2687,6 +2794,34 @@ static JSValue _jsdom_tamano(JSContext *ctx, JSValueConst this_val, int magic) {
     return JS_NewInt32(ctx, magic ? 16 : 100);
 }
 
+/* __dashweb_modulo(código, nombre): un <script type="module"> que mete el JavaScript, ejecutado como módulo (con sus
+   import); lanza su error */
+static JSValue _jsdom_modulo(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    size_t largo;
+    const char *codigo, *nombre;
+    JSValue v;
+    if (argc < 2) return JS_UNDEFINED;
+    codigo = JS_ToCStringLen(ctx, &largo, argv[0]);
+    if (!codigo) return JS_EXCEPTION;
+    nombre = JS_ToCString(ctx, argv[1]);
+    if (!nombre) { JS_FreeCString(ctx, codigo); return JS_EXCEPTION; }
+    v = _js_modulo(ctx, codigo, largo, nombre, 0);
+    JS_FreeCString(ctx, codigo);
+    JS_FreeCString(ctx, nombre);
+    return v;
+}
+
+/* __dashweb_definido(nombre): customElements.define de ese nombre, para :defined (jsdom_definido) */
+static JSValue _jsdom_definido(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    char *t;
+    if (argc < 1) return JS_UNDEFINED;
+    t = _js_texto(ctx, argv[0]);
+    if (!t) return JS_EXCEPTION;
+    jsdom_definido((STRPTR)t);
+    free(t);
+    return JS_UNDEFINED;
+}
+
 /* __dashweb_caja(node): [x, y, width, height, fixed] of its box in the page (fixed: position: fixed, it goes with the
    window), or null (not laid out, or no layout yet) */
 static JSValue _jsdom_caja(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
@@ -3572,6 +3707,8 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_version", JS_NewCFunction(m->ctx, _jsdom_version, "__dashweb_version", 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_galletas", JS_NewCFunction(m->ctx, _jsdom_galletas, "__dashweb_galletas", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_caja", JS_NewCFunction(m->ctx, _jsdom_caja, "__dashweb_caja", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_modulo", JS_NewCFunction(m->ctx, _jsdom_modulo, "__dashweb_modulo", 2));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_definido", JS_NewCFunction(m->ctx, _jsdom_definido, "__dashweb_definido", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_img_suelta", JS_NewCFunction(m->ctx, _jsdom_img_suelta_js, "__dashweb_img_suelta", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_sombra", JS_NewCFunction(m->ctx, _jsdom_sombra_js, "__dashweb_sombra", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_vista", JS_NewCFunction(m->ctx, _jsdom_vista, "__dashweb_vista", 0));

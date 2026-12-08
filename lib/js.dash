@@ -33,6 +33,9 @@
 # js_evaluar con un código que ya está en UTF-8 (un script de fuera, tal como llegó): sin pasarlo de Latin-1 a UTF-8,
 # así que sin copiarlo (el de YouTube son 10,8 MB; con 128 MB no había otro hueco así; tarea 38c8)
 @extern("js") func js_evaluar_utf8(js: Int, codigo: String, nombre: String) -> String
+# Un módulo (<script type="module">): con sus import, que se resuelven contra nombre (su dirección) y se traen con
+# lib/jsdom.dash; "" (el error, en js_error)
+@extern("js") func js_evaluar_modulo(js: Int, codigo: String, nombre: String) -> String
 
 # Los ms que tardó en compilarse el último código de js_evaluar (el resto, hasta lo que tardó entera, es ejecutarlo)
 @extern("js") func js_ms_compilar() -> Int

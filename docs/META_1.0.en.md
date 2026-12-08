@@ -24,7 +24,7 @@ searching, logging in and posting, as the site offers. Sites from the Amiga worl
 | English Amiga Board (eab.abime.net) | read and post in the forum | | stays on the Anubis anti-bot check (headless Chrome doesn't get through either: still to try by hand) |
 | arosworld.org | read and post in the forum | | front page fine |
 | os4depot.net and arosarchives.os4depot.net | search and download a file | | front page fine |
-| getcoffin.net | read and download | | the background shows as a pixelated picture; in Chrome it is a checkerboard |
+| getcoffin.net | read and download | | the animated background (a canvas drawn by a script) shows pixelated, at a lower resolution than the canvas on screen |
 | retromagazine.net | read an issue | | front page fine since b17406a (the menu used to be scrambled) |
 | itch.io | view a game and download it | | thumbnails show since the defer fix; the grid does not: one small thumbnail per row |
 | apollo-core.com | read, and the forum | | not tested: it refuses the connection from this PC (curl too) |

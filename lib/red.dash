@@ -483,6 +483,43 @@ func bytes_liberar(b: Bytes)
     b.cap = 0
 end
 
+# n bytes de un búfer como texto escapado (el 0 es 1 2 y el 1, 1 1; http_binario_largo): los textos de Dash no llevan
+# el byte 0 (str_from_buffer lo hace espacio) y el cuerpo de una respuesta al JavaScript puede ser binario. Sin 0 ni 1
+# (lo normal: HTML, JSON), dos búsquedas y una copia
+func red_texto_escapado(p: Int, ini: Int, n: Int) -> String
+    fin = ini + n
+    a = buffer_find_byte(p, ini, fin, 0)
+    u = buffer_find_byte(p, ini, fin, 1)
+    if a < 0 and u < 0
+        return str_from_buffer(p, ini, n)
+    end
+    var partes: [String] = []
+    e0 = str_char(1) + str_char(2)
+    e1 = str_char(1) + str_char(1)
+    i = ini
+    while a >= 0 or u >= 0
+        k = a
+        if k < 0 or (u >= 0 and u < k)
+            k = u
+        end
+        if k > i
+            partes.push(str_from_buffer(p, i, k - i))
+        end
+        if k == a
+            partes.push(e0)
+            a = buffer_find_byte(p, k + 1, fin, 0)
+        else
+            partes.push(e1)
+            u = buffer_find_byte(p, k + 1, fin, 1)
+        end
+        i = k + 1
+    end
+    if fin > i
+        partes.push(str_from_buffer(p, i, fin - i))
+    end
+    return str_join(partes, "")
+end
+
 # Como red_copiar, pero al final de b
 func red_juntar(c: Conexion, b: Bytes, n: Int) -> Int
     hechos = 0

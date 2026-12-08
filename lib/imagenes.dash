@@ -310,9 +310,9 @@ func _imagenes_pedir_en(im: Imagenes, n: Nodo, base: Url)
                     return
                 end
                 pedida.perezosa = str_lower(dom_atributo(n, "loading")) == "lazy"
-                w = Int(dom_atributo(n, "width"))
-                h = Int(dom_atributo(n, "height"))
-                if w > 0 and h > 0
+                w = estilo_img_dim(n, "width")
+                h = estilo_img_dim(n, "height")
+                if w > 0 and h > 0 and not estilo_img_en_cien(n)
                     pedida.con_medidas = true
                     if w < IMAGEN_MAX_ANCHO and h < IMAGEN_MAX_ALTO
                         pedida.maxw = w
@@ -619,7 +619,7 @@ func imagenes_vista_vale(n: Nodo) -> Bool
     if _imagen_estilo_fija(n)
         return true
     end
-    return dom_atributo(n, "width") != "" and dom_atributo(n, "height") != ""
+    return estilo_img_dim(n, "width") > 0 and estilo_img_dim(n, "height") > 0
 end
 
 # El tamaño al que se ve una imagen en la página (el mayor, si sale varias veces)
@@ -858,10 +858,19 @@ func _imagen_tamano(n: Nodo, img: Int) -> Bool
     if _imagen_estilo_fija(n)
         return false
     end
-    w = Int(dom_atributo(n, "width"))
-    h = Int(dom_atributo(n, "height"))
+    w = estilo_img_dim(n, "width")
+    h = estilo_img_dim(n, "height")
     if w > 0 and h > 0
         return false
+    end
+    # (en %, el atributo se queda: el tamaño real va aparte; estilo_img_dim)
+    kw = "width"
+    kh = "height"
+    if estilo_img_en_cien(n)
+        kw = "data-dashweb-width"
+        kh = "data-dashweb-height"
+        w = 0
+        h = 0
     end
     rw = image_width(img)
     rh = image_height(img)
@@ -873,8 +882,8 @@ func _imagen_tamano(n: Nodo, img: Int) -> Bool
     else
         h = rh * w / rw
     end
-    _poner_atributo(n, "width", "" + w)
-    _poner_atributo(n, "height", "" + h)
+    _poner_atributo(n, kw, "" + w)
+    _poner_atributo(n, kh, "" + h)
     return true
 end
 

@@ -15,28 +15,35 @@ searching, logging in and posting, as the site offers. Sites from the Amiga worl
 
 | Site | What must work | Amiga | Linux |
 |------|----------------|-------|-------|
-| youtube.com | search and play a video with sound at column width (by far the most shared) | | |
-| github.com | a repository, its README, its releases and an issue | | |
-| aminet.net | search and download a file | | |
-| hangar.freemem.space | view and download a package | | |
-| amigaworld.net | read and post in the forum | | |
-| amigans.net | read and post in the forum | | |
-| English Amiga Board (eab.abime.net) | read and post in the forum | | |
-| arosworld.org | read and post in the forum | | |
-| os4depot.net and arosarchives.os4depot.net | search and download a file | | |
-| getcoffin.net | read and download | | |
-| retromagazine.net | read an issue | | |
-| itch.io | view a game and download it | | |
-| apollo-core.com | read, and the forum | | |
-| Amigatronics (amigatronics.com) | read | | |
-| morph.zone and morphos-storage.net | read, search and download | | |
-| gamesthatwerent.com | read | | |
-| pouet.net | find a demo and download it | | |
-| en.wikipedia.org and es.wikipedia.org | read, search, table of contents | | |
-| dash.freemem.space, tachyon.freemem.space and trasfondo.freemem.space | read, watch the videos | | |
-| commodoremalacca.club, amigafrance.com and obligement.free.fr | read | | |
+| youtube.com | search and play a video with sound at column width (by far the most shared) | | front page fine; video at column width, with sound (0.13.5) |
+| github.com | a repository, its README, its releases and an issue | | front page: the SVG icons of the file list are misplaced and the rows are taller than in Chrome |
+| aminet.net | search and download a file | | front page fine |
+| hangar.freemem.space | view and download a package | | front page fine |
+| amigaworld.net | read and post in the forum | | front page fine |
+| amigans.net | read and post in the forum | | front page fine |
+| English Amiga Board (eab.abime.net) | read and post in the forum | | stays on the Anubis anti-bot check (headless Chrome doesn't get through either: still to try by hand) |
+| arosworld.org | read and post in the forum | | front page fine |
+| os4depot.net and arosarchives.os4depot.net | search and download a file | | front page fine |
+| getcoffin.net | read and download | | the background shows as a pixelated picture; in Chrome it is a checkerboard |
+| retromagazine.net | read an issue | | front page fine since b17406a (the menu used to be scrambled) |
+| itch.io | view a game and download it | | the game thumbnails are missing |
+| apollo-core.com | read, and the forum | | not tested: it refuses the connection from this PC (curl too) |
+| Amigatronics (amigatronics.com) | read | | the header logo is missing: it vanishes when a page script moves the news bar; small test cases don't show it |
+| morph.zone and morphos-storage.net | read, search and download | | front page fine since 582387b (it used to show unstyled) |
+| gamesthatwerent.com | read | | front page fine |
+| pouet.net | find a demo and download it | | front page fine since c0f89b5 (two columns used to be missing); the right one overflows by a few pixels |
+| en.wikipedia.org and es.wikipedia.org | read, search, table of contents | | front page fine |
+| dash.freemem.space, tachyon.freemem.space and trasfondo.freemem.space | read, watch the videos | | front page fine |
+| commodoremalacca.club, amigafrance.com and obligement.free.fr | read | | commodoremalacca.club crashes: it uses three.js and Tachyon has no WebGL; amigafrance.com fine; obligement.free.fr fine since d819281 (accents used to show as ?) |
 
 The cells hold the version where it became right, or what fails.
+
+First measurement, 2026-12-08: front page only, on Linux x86-64, screenshot after 20 s next to Chrome. Anything past
+the front page (posting in a forum, downloading a file, searching) is untested. "Front page fine" means the layout
+and the pictures look like Chrome's, not that they are identical. On the desktop, since a09e81b, text uses the
+Liberation fonts; before, every page used topaz 8.
+
+Pending on its own: `<base href>` is not applied (no site on the list uses it).
 
 ## 2. No crashes
 

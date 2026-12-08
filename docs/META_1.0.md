@@ -15,28 +15,35 @@ dominio el 2026-12-08). Fuera quedan twitch.tv (directos: no es realista en un A
 
 | Web | Qué tiene que funcionar | Amiga | Linux |
 |-----|-------------------------|-------|-------|
-| youtube.com | buscar y ver un vídeo con sonido a tamaño de la columna (lo más compartido con mucho) | | |
-| github.com | un repositorio, su README, sus releases y una issue | | |
-| aminet.net | buscar y bajar un fichero | | |
-| hangar.freemem.space | ver y bajar un paquete | | |
-| amigaworld.net | leer y escribir en el foro | | |
-| amigans.net | leer y escribir en el foro | | |
-| English Amiga Board (eab.abime.net) | leer y escribir en el foro | | |
-| arosworld.org | leer y escribir en el foro | | |
-| os4depot.net y arosarchives.os4depot.net | buscar y bajar un fichero | | |
-| getcoffin.net | leer y bajar | | |
-| retromagazine.net | leer un número | | |
-| itch.io | ver un juego y bajarlo | | |
-| apollo-core.com | leer y el foro | | |
-| Amigatronics (amigatronics.com) | leer | | |
-| morph.zone y morphos-storage.net | leer, buscar y bajar | | |
-| gamesthatwerent.com | leer | | |
-| pouet.net | buscar una demo y bajarla | | |
-| en.wikipedia.org y es.wikipedia.org | leer, buscar, el índice | | |
-| dash.freemem.space, tachyon.freemem.space y trasfondo.freemem.space | leer, ver los vídeos | | |
-| commodoremalacca.club, amigafrance.com y obligement.free.fr | leer | | |
+| youtube.com | buscar y ver un vídeo con sonido a tamaño de la columna (lo más compartido con mucho) | | portada bien; vídeo a tamaño de la columna, con sonido (0.13.5) |
+| github.com | un repositorio, su README, sus releases y una issue | | portada: iconos SVG de la lista de ficheros descolocados y filas más altas que en Chrome |
+| aminet.net | buscar y bajar un fichero | | portada bien |
+| hangar.freemem.space | ver y bajar un paquete | | portada bien |
+| amigaworld.net | leer y escribir en el foro | | portada bien |
+| amigans.net | leer y escribir en el foro | | portada bien |
+| English Amiga Board (eab.abime.net) | leer y escribir en el foro | | se queda en la comprobación anti-robots de Anubis (Chrome sin ventana tampoco pasa: falta probarlo a mano) |
+| arosworld.org | leer y escribir en el foro | | portada bien |
+| os4depot.net y arosarchives.os4depot.net | buscar y bajar un fichero | | portada bien |
+| getcoffin.net | leer y bajar | | el fondo sale como una imagen pixelada; en Chrome es un damero |
+| retromagazine.net | leer un número | | portada bien desde b17406a (antes el menú se desordenaba) |
+| itch.io | ver un juego y bajarlo | | faltan las miniaturas de los juegos |
+| apollo-core.com | leer y el foro | | sin probar: rechaza la conexión desde este PC (también con curl) |
+| Amigatronics (amigatronics.com) | leer | | falta el logo de la cabecera: desaparece cuando un script de la página mueve la barra de noticias; en pruebas pequeñas no pasa |
+| morph.zone y morphos-storage.net | leer, buscar y bajar | | portada bien desde 582387b (antes salía sin maquetar) |
+| gamesthatwerent.com | leer | | portada bien |
+| pouet.net | buscar una demo y bajarla | | portada bien desde c0f89b5 (antes faltaban dos columnas); la de la derecha se sale unos píxeles |
+| en.wikipedia.org y es.wikipedia.org | leer, buscar, el índice | | portada bien |
+| dash.freemem.space, tachyon.freemem.space y trasfondo.freemem.space | leer, ver los vídeos | | portada bien |
+| commodoremalacca.club, amigafrance.com y obligement.free.fr | leer | | commodoremalacca.club cae: usa three.js y Tachyon no tiene WebGL; amigafrance.com bien; obligement.free.fr bien desde d819281 (antes, ? en los acentos) |
 
 En las casillas va la versión en que quedó bien, o lo que falla.
+
+Primera medida, 2026-12-08: solo la portada, en Linux x86-64, captura a los 20 s frente a Chrome. Lo que no sea la
+portada (escribir en un foro, bajar un fichero, buscar) está sin probar. "Portada bien" quiere decir que la
+maquetación y las imágenes se parecen a Chrome, no que sean iguales. En el escritorio, desde a09e81b, el texto sale
+con las Liberation; antes salía con la topaz de 8 en todas.
+
+Pendiente aparte: `<base href>` no se aplica (ninguna web de la lista lo usa).
 
 ## 2. Que no se caiga
 

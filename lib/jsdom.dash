@@ -1538,8 +1538,24 @@ end
 # Lo mismo con los src ya traídos (dirección -> texto, o en cuerpos su respuesta en UTF-8; lib/recursos.dash); los que
 # falten se piden
 func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {String: String}, cuerpos: {String: Respuesta}) -> Int
+    var todos: [Nodo] = []
+    _jsdom_scripts(doc, todos)
+    # los de src con defer (y sin async), al acabar la página, en su orden (HTML: "list of scripts that will execute
+    # when the document has finished parsing"); en el defer de un script en línea no se mira. En itch.io,
+    # react.min.js lleva defer: ejecutado antes que browse_games.min.js, su window.R aún no estaba y la página no
+    # ponía sus miniaturas
     var scripts: [Nodo] = []
-    _jsdom_scripts(doc, scripts)
+    var luego: [Nodo] = []
+    for s in todos
+        if dom_tiene_atributo(s, "src") and dom_tiene_atributo(s, "defer") and not dom_tiene_atributo(s, "async")
+            luego.push(s)
+        else
+            scripts.push(s)
+        end
+    end
+    for s in luego
+        scripts.push(s)
+    end
     hechos = 0
     u = url_parse(base)
     jsdom_lugar(js, base)

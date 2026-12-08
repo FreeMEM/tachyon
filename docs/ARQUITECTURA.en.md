@@ -300,7 +300,8 @@ carries its clip, its layer and the node it comes from.
 
 - **MintVID** (`third_party/mintvid`, `build/video-lib/libvideo.a`): MP4/MOV, AVI, MKV, TS; H.264 (libavc, with 68k
   assembly), MPEG-1, MPEG-4, MJPEG and more. AAC-LC and MP3 sound through Paula (MintAMP). Left out for licence
-  reasons: MPEG-2, AC-3, DV.
+  reasons: MPEG-2, AC-3, DV. On the desktop (Linux and Windows; `tools/build_anfitrion.sh`), the same MintVID in C
+  only, with the sound through SDL3 (`third_party/mintvid/escritorio/audio_sdl.c`).
 - **Starts while downloading:** it tries to open the file every 256 KB of download.
 - **Sound drives the clock.** Whatever arrives late is skipped; with more than 200 ms of delay, H.264 switches to turbo
   mode.

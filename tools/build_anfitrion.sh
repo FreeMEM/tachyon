@@ -5,6 +5,7 @@
 # en el escritorio, coge las de ese cajón si están.
 #
 #   tools/build_anfitrion.sh                (linux-x64; DASH: la carpeta de Dash, por defecto ~/Projects/FreeMEMLang)
+#   DASH_LINEA=gcc tools/build_anfitrion.sh (el pegamento para ./dash --linux --gcc; sin él, para el directo)
 #
 # El vídeo (MintVID, con su ensamblador de 68k y Paula) aún no: libvideo.a del escritorio es un sustituto que dice
 # que no hay vídeo (src_c/video_nada.c).
@@ -81,18 +82,29 @@ $AR rcs "$B/libvideo.a" "$B/video_nada.o"
 cp "$R/third_party/mintvid/dashweb_video.h" "$B/"
 # El pegamento: por funciones sueltas (-ffunction-sections), como en el Amiga: Dash enlaza con --gc-sections y un
 # programa que usa el lienzo o el HTML5 sin JavaScript no arrastra QuickJS ni el DOM del JavaScript (71 tests de
-# tests/ no enlazaban en Linux). Los structs de Dash como los coloca el escritorio (./dash --gcc --cabecera, con DASH_HOST) y
-# src_c/tachyon.c con las cabeceras del Amiga imitadas de Dash
+# tests/ no enlazaban en Linux). Los structs de Dash como los coloca el camino con que se compila el programa: el
+# directo (./dash --linux, cada campo 8 bytes; Dash 3 b62ab6a) o, con DASH_LINEA=gcc, el de C (./dash --linux --gcc).
+# Son dos pegamentos distintos en el mismo sitio, como en el Amiga: build/pegamento-lib/$SIS/linea dice cuál es (con
+# el que no toca, lo que mide desde JavaScript, getBoundingClientRect u offsetWidth, daba 0). Y src_c/tachyon.c con
+# las cabeceras del Amiga imitadas de Dash
+LINEA=${DASH_LINEA:-directo}
 B=$R/build/pegamento-lib/$SIS
 mkdir -p "$B"
+rm -f "$B/linea"
 [ -f "$B/libpegamento.a" ] || $AR rcs "$B/libpegamento.a"    # (la primera vez: el @link la pide antes de que exista)
-(cd "$DASH" && DASH_TARGET=dashos DASH_HOST=${SIS%-*} python3 -m compiler.main "$R/src/dashweb.dash" \
-    -o "$B/dashweb.c" --cabecera "$B/dash_tipos.h" > /dev/null)
-rm -f "$B/dashweb.c"
+if [ "$LINEA" = gcc ]; then
+    (cd "$DASH" && DASH_TARGET=dashos DASH_HOST=${SIS%-*} python3 -m compiler.main "$R/src/dashweb.dash" \
+        -o "$B/dashweb.c" --cabecera "$B/dash_tipos.h" > /dev/null)
+    rm -f "$B/dashweb.c"
+else
+    case $SIS in windows-*) SO=--windows;; *) SO=--linux;; esac
+    (cd "$R" && "$DASH/dash" $SO src/dashweb.dash --cabecera "$B/dash_tipos.h" > /dev/null)
+fi
 $CC $CF -ffunction-sections -fdata-sections -I"$B" -I"$DASH/runtime/anfitrion/include" -I"$DASH/runtime/dashos" -I"$DASH/runtime/anfitrion" \
     -DDASH_PLAT_POSIX -I"$Q" -I"$H/libhubbub/include" -I"$H/libparserutils/include" \
     -c "$R/src_c/tachyon.c" -o "$B/tachyon.o"
 rm -f "$B/libpegamento.a"
 $AR rcs "$B/libpegamento.a" "$B/tachyon.o"
+echo "$LINEA" > "$B/linea"
 
 ls -l "$R"/build/*-lib/"$SIS"/*.a

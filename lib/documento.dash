@@ -135,6 +135,10 @@ func documento_asegurar_js(d: Documento)
     d.js = js_nuevo()
     _documento_con_js(d)
     jsdom_preparar(d.js, d.doc)
+    if jsdom_sin_preludio
+        documento_soltar_js(d)
+        return
+    end
     jsdom_lugar(d.js, d.direccion)
     d.cambios = jsdom_cambios(d.js)
 end
@@ -416,9 +420,15 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
         end
     end
     d.bytes = texto.length
+    cuerpo = r.cuerpo
+    if r.error == "" and str_starts(str_lower(str_trim(r.tipo)), "application/xhtml+xml")
+        # (XHTML: como lo dejaría el analizador XML; lib/html5.dash)
+        cuerpo = xhtml_a_html(cuerpo)
+        texto = xhtml_a_html(texto)
+    end
     if r.error == "" and _documento_html_utf8(r)
         # a Hubbub, los bytes UTF-8 tal cual: los scripts en línea conservan sus caracteres (tarea 37a4)
-        d.doc = dom_desde_html5_utf8(r.cuerpo)
+        d.doc = dom_desde_html5_utf8(cuerpo)
     else
         d.doc = dom_desde_html5(texto)
     end
@@ -428,6 +438,11 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
     d.ms = time_ms() - t0
     d.t_creado = time_ms()
     return d
+end
+
+# (la misma pregunta para tools/wpt_testharness.dash: que lea la página como el navegador)
+func documento_html_utf8(r: Respuesta) -> Bool
+    return _documento_html_utf8(r)
 end
 
 # ¿Es una página HTML en UTF-8 (o sin juego dicho), lo que _documento_de_tipo da tal cual?
@@ -577,8 +592,12 @@ func documento_avanzar(d: Documento) -> Bool
         d.js = js_nuevo()
         _documento_con_js(d)
         jsdom_preparar(d.js, d.doc)
-        jsdom_ejecutar_scripts_con(d.js, d.doc, d.direccion, traidos, d.recursos.scripts)
-        d.cambios = jsdom_cambios(d.js)
+        if jsdom_sin_preludio
+            documento_soltar_js(d)
+        else
+            jsdom_ejecutar_scripts_con(d.js, d.doc, d.direccion, traidos, d.recursos.scripts)
+            d.cambios = jsdom_cambios(d.js)
+        end
     end
     _documento_olvidar_tocados(d)
     d.t_js = time_ms() - t0
@@ -667,8 +686,12 @@ func documento_desde_html(d: Documento, texto: String, t0: Int) -> Documento
         d.js = js_nuevo()
         _documento_con_js(d)
         jsdom_preparar(d.js, d.doc)
-        jsdom_ejecutar_scripts(d.js, d.doc, d.direccion)
-        d.cambios = jsdom_cambios(d.js)
+        if jsdom_sin_preludio
+            documento_soltar_js(d)
+        else
+            jsdom_ejecutar_scripts(d.js, d.doc, d.direccion)
+            d.cambios = jsdom_cambios(d.js)
+        end
     end
     _documento_olvidar_tocados(d)
     d.titulo = jsdom_titulo(d.doc)

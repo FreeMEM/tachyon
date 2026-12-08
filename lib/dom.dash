@@ -135,6 +135,9 @@ struct Nodo
     pg_y0: Int = 0
     pg_top: Int = 0
     pg_fin: Int = 0
+    est_pase: Int = 0        # lib/maqueta.dash: donde iría en el flujo (posición estática) un absoluto sin top ni
+    est_y: Int = 0           # bottom, en la maqueta est_pase
+    est_x: Int = 0           # (y el borde derecho del contenido de su padre: el sitio estático en RTL)
     # lib/documento.dash, al aplicar cambios del JavaScript sin maqueta: marca (el número de la vuelta), lo que se
     # desplaza y si puede haber cambiado su visibilidad
     lig_marca: Int = 0
@@ -159,7 +162,7 @@ struct Nodo
     # atributo es el de partida (defaultValue, defaultChecked, defaultSelected), como en un navegador
     valor: String = nil
     marcado: Int = 0
-    # un texto de la página con algo que no cabe en Latin-1 ("→", "’"...): tal como llegó, en UTF-8 (texto lo lleva
+    # un texto (o un comentario) de la página con algo que no cabe en Latin-1 ("→", "’"...): tal como llegó, en UTF-8 (texto lo lleva
     # cambiado por lib/texto.dash latin1_de). El JavaScript lo ve así (lib/jsdom.dash jsdom_texto_unicode): React
     # comparaba el suyo con el cambiado y daba el error #418 y rehacía la página entera (tarea 68). Vale mientras
     # texto siga siendo lo que sale de él

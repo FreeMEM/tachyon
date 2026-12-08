@@ -8637,3 +8637,81 @@ Formato:
   firma comprobada con la clave pública de lib/actualizar.dash. No se repitió la prueba de actualización.
 - Publicada: PR #40 (main f2623ec), etiqueta v0.13.4-alfa y versión normal con los 12 ficheros; lo bajado, igual que
   lo local (Tachyon.gz 09481d18...); es la "Latest". La web y Aminet, sin tocar.
+
+### 2026-12-07 — WPT: CSS (flujo normal y tablas), eventos y xhr con Dash 3 nativo (encargo del usuario)
+- Encargo de jefe-dash, pedido por el usuario: subir WPT sin que bajen Acid2 ni Acid3; primero CSS, luego dom/events y
+  xhr; "que sea ultra rápido". Ramas wpt-colapso → wpt-nativo → wpt (sin subir a dev ni a linux: va a dev cuando linux
+  esté junto).
+- Iterar en nativo: Dash 3 (worktree dash3 de FreeMEMLang, `./dash --linux`) compila los corredores de WPT y los tests
+  para Linux x86-64. test_maqueta_correr, 0,07 s frente a 528 s en FS-UAE; tools/tests_nativo.py compila y corre los 201 tests
+  de tests/ en 29 s (102 pasan en Linux; lo demás pide el Amiga o no enlaza aquí). Cada tanda se confirma luego en el Amiga (el producto es el Amiga), con las cifras de los dos lados.
+- La base del día (dev 79aaf21) había bajado flujo normal de 74 a 66/100 en el Amiga: la regresión de adaffed (los
+  inline-block flotaban a la izquierda). Arreglada: van en su línea.
+- Cifras (Linux: todas las pruebas; Amiga: las primeras 100 de flujo normal y 150 de tablas):
+
+  | | Linux antes | Linux ahora | Amiga antes | Amiga ahora |
+  |---|---|---|---|---|
+  | CSS2 flujo normal | 413/493 | 459/493 | 66/100 | 93/100 |
+  | CSS2 tablas | 220/300 | 277/300 (*) | 99/150 | 142/150 |
+  | dom/events | 512/678 | 568/678 | 512/678 | 568/678 |
+  | xhr | 898/1182 | 961/1182 | 898/1182 | 961/1182 |
+  | encoding | 11399/12004 | 11573/12004 | | 11573/12004 |
+  | dom/nodes | 11679/13044 | 11697/13044 | | |
+  | domparsing | 852/1090 | 854/1090 | | |
+
+  (*) 8 de ellas por tools/wpt.py: con varias rel=match basta con coincidir con una, como dice WPT (antes solo se
+  miraba la primera; tablas anónimas 115-122). Acid3 100/100 y Acid2 2/2 en el Amiga con todo; jsdom 55/55, sombra 1/1.
+- Lo de la maqueta: inline-block e inline-table en su línea; encoger para caber como CSS (si el texto no cabe, todo el
+  sitio; lo de dentro más ancho desborda); la unidad ex con la altura de la x de la fuente de la web (tabla OS/2 del
+  TTF, sin builtin nuevo); iframe inline-block o flotante de 300 px; celdas sin márgenes, con su height del contenido y
+  su ancho mínimo sin px de más; con border-spacing, los fondos de filas, grupos y columnas solo bajo sus celdas;
+  vertical-align: baseline en celdas; fondos de thead/tbody; hojas con disabled fuera; con white-space: pre, los blancos
+  entre partes de tabla fuera y los de junto a algo en línea en su celda anónima.
+- Lo de JavaScript: despacho de eventos como DOM (captura en el objetivo, relatedTarget y sombras en una pasada);
+  performance como EventTarget; document.cloneNode; xhr con usuario y contraseña (tras el 401), eventos de subida,
+  responseXML con scripts inertes, cuerpo de texto en UTF-8; las respuestas llegan al JavaScript con sus bytes tal cual
+  (el 0 ya no es un espacio: lib/red.dash las escapa y src_c/tachyon.c las desescapa). encoding bajó a 11405 al
+  principio por una variante nueva de xhr y sube con esto.
+- Velocidad: las dos páginas de prueba (Wikipedia y Menéame, en local) maquetan igual de rápido y salen idénticas
+  pixel a pixel antes y después de cada cambio.
+- Pendiente: imágenes de fondo de filas y columnas (12 de tablas), SVG en línea (11 de flujo normal), barras de
+  desplazamiento dentro de la página, bordes de un bloque bajo el fondo de sus hijos (root-box-001), margen del último
+  hijo con min-height, visibility: collapse en columnas, eventos de animación (unas 50 subpruebas de dom/events), y el
+  texto del DOM en Latin-1 (responsedocument-decoding de xhr). test_http: el puerto 40851 lo ocupa un proceso de
+  Claude (404); con una copia en el 40951, pasa. Los 4 tests de maqueta que acabaron por tiempo en la
+  tanda (iban en un grupo con test_maqueta_correr, 534 s, con la máquina cargada) pasan uno a uno.
+
+### 2026-12-08 — WPT, tanda 2: tests en Linux, texto fuera de Latin-1, fondos de tabla, YouTube y memoria (encargo del usuario)
+- Los tests de tests/ enlazan todos en Linux (102 → 173 de 201 pasan en nativo): el pegamento por funciones sueltas.
+  tools/build_anfitrion.sh lo hace con los structs del camino con que se compila (el directo por defecto,
+  DASH_LINEA=gcc para el de C); con el otro, lo que mide el JavaScript daba 0.
+- El texto que pone el JavaScript (createTextNode, createComment, textContent, data) y el HTML de DOMParser y xhr
+  conservan lo que no cabe en Latin-1; XHTML con prefijos de SVG. Fondos con imagen de filas, grupos de filas,
+  columnas y grupos de columnas, solo bajo sus celdas, y también debajo del borde.
+- YouTube: el reproductor pasa del esqueleto de 608 px a su sitio (un <link rel=stylesheet> que mete el JavaScript
+  avisa con load) y los 80 avisos falsos de "promesa sin capturar" desaparecen (cola de 16 a 256). Comprobado en
+  Linux; queda el logo, el fondo del aviso de cookies, el botón Suscribirse, los chips, la descripción y el buscador.
+- Memoria: test_maqueta_correr agotaba el tiempo en el Amiga. Su programa ocupa 5,3 MB y en el A1200 de 10 MB de los
+  tests el preludio del JavaScript ya no cabía ("[unsupported type]" y "__dashweb_cargado is not defined"). Tres
+  cambios: el test pide 64 MB; tools/preludio.py arma el preludio en trozos de 4 KB (105 sumas en vez de 7800, que
+  dejaban la memoria a trozos: test_jsdom_worker y test_jsdom_fetch_flujo vuelven a caber en 10 MB); y si aun así no
+  cabe, Tachyon dice "JavaScript: no hay memoria para prepararlo; la página sigue sin JavaScript" y sigue sin él (lo
+  pidió jefe-dash), en vez de un error en cada script y la página tres veces más lenta.
+- Cifras (Amiga: las primeras 100 de flujo normal y 150 de tablas; las de Linux, en docs/wpt/linux):
+
+  | | Linux antes | Linux ahora | Amiga antes | Amiga ahora |
+  |---|---|---|---|---|
+  | CSS2 flujo normal | 459/493 | 464/493 | 93/100 | 94/100 |
+  | CSS2 tablas | 277/300 | 289/300 | 142/150 | 142/150 |
+  | dom/events | 568/678 | 568/678 | 568/678 | 568/678 |
+  | xhr | 961/1182 | 969/1182 | 961/1182 | 969/1182 |
+  | encoding | 11573/12004 | 11742/12004 | 11573/12004 | 11742/12004 |
+  | dom/nodes | 11697/13044 | 11711/13044 | | |
+  | domparsing | 854/1090 | 855/1090 | | |
+
+  En el Amiga con bcec092: Acid3 100/100, Acid2 2/2, test_maqueta_correr (545 s), los 55 de jsdom (52 en la batería
+  y los otros 2 tras el arreglo del preludio, uno a uno). Las cifras de WPT del Amiga son de d7ea307 y no se
+  guardaron en docs/wpt (los ficheros de arriba siguen siendo los del 7). En Linux, test_documento_medir_js espera
+  que medir en un bucle no maquete cada vuelta, y en el escritorio va tan rápido que sí: falla solo ahí.
+- Pendiente: barras de desplazamiento dentro de la página, eventos de animación, SVG en línea; lo que queda de
+  YouTube; otros tests que cargan documento y JavaScript pueden quedarse sin memoria en 10 MB al crecer el código.

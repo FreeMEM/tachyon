@@ -318,6 +318,22 @@ func css_valor_valido(propiedad: String, valor: String) -> Bool
     if propiedad == "color" or propiedad == "background-color"
         return _css_color_valido(str_lower(str_trim(valor)))
     end
+    # (un tamaño o un relleno negativo no vale: "height: 0; height: -1%" se queda en 0; WPT height-089)
+    c0 = str_code(valor, 0)
+    if c0 == 45 and valor.length > 1 and _css_sin_negativos(propiedad)
+        # (-0px sí vale: es cero; WPT height-004)
+        i = 1
+        c1 = str_code(valor, 1)
+        while i < valor.length and ((c1 >= 48 and c1 <= 57) or c1 == 46)
+            if c1 >= 49 and c1 <= 57
+                return false
+            end
+            i = i + 1
+            if i < valor.length
+                c1 = str_code(valor, i)
+            end
+        end
+    end
     if not _css_claves.has(propiedad)
         return true
     end
@@ -344,6 +360,10 @@ func css_valor_valido(propiedad: String, valor: String) -> Bool
         return true
     end
     return vs.has(v)
+end
+
+func _css_sin_negativos(p: String) -> Bool
+    return p == "width" or p == "height" or p == "min-width" or p == "min-height" or p == "max-width" or p == "max-height" or p == "padding-top" or p == "padding-right" or p == "padding-bottom" or p == "padding-left" or p == "padding"
 end
 
 # Un color que se puede leer (Acid3: "color: hsla(0, 0, 0, 1)" sin % y "color: -acid3-bogus" no valen y se queda el

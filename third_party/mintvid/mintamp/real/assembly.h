@@ -75,7 +75,7 @@ extern int StereoFastPolyphaseStride5_Amiga_m68k(short *pcm, int *vbuf,
 #endif
 
 
-#if (defined _WIN32 && !defined _WIN32_WCE) || (defined __WINS__ && defined _SYMBIAN) || defined(_OPENWAVE_SIMULATOR) || defined(WINCE_EMULATOR)    /* Symbian emulator for Ix86 */
+#if (!defined(__GNUC__) && defined _WIN32 && !defined _WIN32_WCE) || (defined __WINS__ && defined _SYMBIAN) || defined(_OPENWAVE_SIMULATOR) || defined(WINCE_EMULATOR)    /* Symbian emulator for Ix86 */
 
 #pragma warning( disable : 4035 )	/* complains about inline asm not returning a value */
 
@@ -546,6 +546,42 @@ static __inline Word64 MADD64(Word64 sum, int a, int b)
 static __inline Word64 SHL64(Word64 x, int n)
 {
 	return (x<<n);
+}
+
+static __inline Word64 SAR64(Word64 x, int n)
+{
+	return (x >> n);
+}
+
+#elif defined(__GNUC__) && (defined(__x86_64__) || defined(__aarch64__) || defined(__i386__))
+
+/* (dashweb: Tachyon en un escritorio, Linux o Windows en x86-64 o ARM64; solo C, el compilador hace lo demás) */
+typedef long long Word64;
+
+static __inline int MULSHIFT32(int x, int y)
+{
+	return (int)(((Word64)x * (Word64)y) >> 32);
+}
+
+static __inline int FASTABS(int x)
+{
+	int sign = x >> (sizeof(int) * 8 - 1);
+	return (x ^ sign) - sign;
+}
+
+static __inline int CLZ(int x)
+{
+	return x ? __builtin_clz((unsigned int)x) : (int)(sizeof(int) * 8);
+}
+
+static __inline Word64 MADD64(Word64 sum, int a, int b)
+{
+	return sum + (Word64)a * (Word64)b;
+}
+
+static __inline Word64 SHL64(Word64 x, int n)
+{
+	return (x << n);
 }
 
 static __inline Word64 SAR64(Word64 x, int n)

@@ -310,9 +310,9 @@ func _imagenes_pedir_en(im: Imagenes, n: Nodo, base: Url)
                     return
                 end
                 pedida.perezosa = str_lower(dom_atributo(n, "loading")) == "lazy"
-                w = Int(dom_atributo(n, "width"))
-                h = Int(dom_atributo(n, "height"))
-                if w > 0 and h > 0
+                w = estilo_img_dim(n, "width")
+                h = estilo_img_dim(n, "height")
+                if w > 0 and h > 0 and not estilo_img_en_cien(n)
                     pedida.con_medidas = true
                     if w < IMAGEN_MAX_ANCHO and h < IMAGEN_MAX_ALTO
                         pedida.maxw = w
@@ -619,7 +619,7 @@ func imagenes_vista_vale(n: Nodo) -> Bool
     if _imagen_estilo_fija(n)
         return true
     end
-    return dom_atributo(n, "width") != "" and dom_atributo(n, "height") != ""
+    return estilo_img_dim(n, "width") > 0 and estilo_img_dim(n, "height") > 0
 end
 
 # El tamaño al que se ve una imagen en la página (el mayor, si sale varias veces)
@@ -650,7 +650,7 @@ func imagenes_pedir_fuentes(im: Imagenes, caras: [CaraFuente])
     iconos = 0
     for c in caras
         src = css_fuente_src(c.src)
-        if src == "" or im.por_src.has(src) or str_find(str_lower(c.familia), "awesome") >= 0
+        if src == "" or im.por_src.has(src) or (str_find(str_lower(c.familia), "awesome") >= 0 and os_name() == "AmigaOS")
             continue
         end
         # (las de iconos van aparte, hasta 4: en Xataka las 8 de letras dejaban fuera la de los favicons)
@@ -681,8 +681,9 @@ func imagenes_pedir_fuentes(im: Imagenes, caras: [CaraFuente])
 end
 
 # Las fuentes de iconos: sus letras están fuera de Latin-1 (lib/fuente_web.dash lee de la 32 a la 255) y cada icono
-# se hace aparte (fuente_web_icono). Font Awesome no se baja (700 KB): sus iconos más comunes los dibuja dashweb
-# (lib/pintor.dash, D_ICONO). Las demás sí (las de Xataka, 36 KB; tarea 42g).
+# se hace aparte (fuente_web_icono). En el Amiga, Font Awesome no se baja (700 KB): sus iconos más comunes los dibuja
+# dashweb (lib/pintor.dash, D_ICONO). Fuera del Amiga (os_name, Dash 3.0) sí, con todos sus iconos. Las demás, siempre
+# (las de Xataka, 36 KB; tarea 42g).
 func imagenes_fuente_de_iconos(familia: String) -> Bool
     f = str_lower(familia)
     for nombre in ["awesome", "icon", "dashicons", "genericons", "glyph", "fontello", "icomoon", "material symbols", "remixicon", "themify", "feather", "eicons"]
@@ -857,10 +858,19 @@ func _imagen_tamano(n: Nodo, img: Int) -> Bool
     if _imagen_estilo_fija(n)
         return false
     end
-    w = Int(dom_atributo(n, "width"))
-    h = Int(dom_atributo(n, "height"))
+    w = estilo_img_dim(n, "width")
+    h = estilo_img_dim(n, "height")
     if w > 0 and h > 0
         return false
+    end
+    # (en %, el atributo se queda: el tamaño real va aparte; estilo_img_dim)
+    kw = "width"
+    kh = "height"
+    if estilo_img_en_cien(n)
+        kw = "data-dashweb-width"
+        kh = "data-dashweb-height"
+        w = 0
+        h = 0
     end
     rw = image_width(img)
     rh = image_height(img)
@@ -872,8 +882,8 @@ func _imagen_tamano(n: Nodo, img: Int) -> Bool
     else
         h = rh * w / rw
     end
-    _poner_atributo(n, "width", "" + w)
-    _poner_atributo(n, "height", "" + h)
+    _poner_atributo(n, kw, "" + w)
+    _poner_atributo(n, kh, "" + h)
     return true
 end
 

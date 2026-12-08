@@ -26,12 +26,12 @@ searching, logging in and posting, as the site offers. Sites from the Amiga worl
 | os4depot.net and arosarchives.os4depot.net | search and download a file | | front page fine |
 | getcoffin.net | read and download | | front page fine; the background is a demo effect picked at random on each load (canvas), so a screenshot cannot be compared |
 | retromagazine.net | read an issue | | front page fine since b17406a (the menu used to be scrambled) |
-| itch.io | view a game and download it | | thumbnails show since the defer fix; the grid does not: one small thumbnail per row |
+| itch.io | view a game and download it | | front page fine since 7a7a5b2: three-column grid as in Chrome |
 | apollo-core.com | read, and the forum | | not tested: it refuses the connection from this PC (curl too) |
 | Amigatronics (amigatronics.com) | read | | the header logo is missing: it vanishes when a page script moves the news bar; small test cases don't show it |
-| morph.zone and morphos-storage.net | read, search and download | | front page fine since 582387b (it used to show unstyled) |
+| morph.zone and morphos-storage.net | read, search and download | | front page fine since 582387b (it used to show unstyled); the forum since bc952cb (each forum title covered its description) |
 | gamesthatwerent.com | read | | front page fine |
-| pouet.net | find a demo and download it | | front page fine since c0f89b5 (two columns used to be missing); the right one overflows by a few pixels |
+| pouet.net | find a demo and download it | | front page fine since c0f89b5 (two columns used to be missing); the right one overflows by a few pixels. A demo page, with its icons since 7a7a5b2 |
 | en.wikipedia.org and es.wikipedia.org | read, search, table of contents | | front page fine |
 | dash.freemem.space, tachyon.freemem.space and trasfondo.freemem.space | read, watch the videos | | front page fine |
 | commodoremalacca.club, amigafrance.com and obligement.free.fr | read | | commodoremalacca.club crashes: it uses three.js and Tachyon has no WebGL; amigafrance.com fine; obligement.free.fr fine since d819281 (accents used to show as ?) |

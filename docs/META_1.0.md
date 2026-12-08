@@ -26,12 +26,12 @@ dominio el 2026-12-08). Fuera quedan twitch.tv (directos: no es realista en un A
 | os4depot.net y arosarchives.os4depot.net | buscar y bajar un fichero | | portada bien |
 | getcoffin.net | leer y bajar | | portada bien; el fondo es un efecto de demo al azar en cada carga (canvas), no se puede comparar con una captura |
 | retromagazine.net | leer un número | | portada bien desde b17406a (antes el menú se desordenaba) |
-| itch.io | ver un juego y bajarlo | | las miniaturas salen desde el arreglo de defer; la rejilla no: una miniatura pequeña por fila |
+| itch.io | ver un juego y bajarlo | | portada bien desde 7a7a5b2: rejilla de tres columnas como en Chrome |
 | apollo-core.com | leer y el foro | | sin probar: rechaza la conexión desde este PC (también con curl) |
 | Amigatronics (amigatronics.com) | leer | | falta el logo de la cabecera: desaparece cuando un script de la página mueve la barra de noticias; en pruebas pequeñas no pasa |
-| morph.zone y morphos-storage.net | leer, buscar y bajar | | portada bien desde 582387b (antes salía sin maquetar) |
+| morph.zone y morphos-storage.net | leer, buscar y bajar | | portada bien desde 582387b (antes salía sin maquetar); el foro, desde bc952cb (el título de cada foro tapaba su descripción) |
 | gamesthatwerent.com | leer | | portada bien |
-| pouet.net | buscar una demo y bajarla | | portada bien desde c0f89b5 (antes faltaban dos columnas); la de la derecha se sale unos píxeles |
+| pouet.net | buscar una demo y bajarla | | portada bien desde c0f89b5 (antes faltaban dos columnas); la de la derecha se sale unos píxeles. La ficha de una demo, con sus iconos desde 7a7a5b2 |
 | en.wikipedia.org y es.wikipedia.org | leer, buscar, el índice | | portada bien |
 | dash.freemem.space, tachyon.freemem.space y trasfondo.freemem.space | leer, ver los vídeos | | portada bien |
 | commodoremalacca.club, amigafrance.com y obligement.free.fr | leer | | commodoremalacca.club cae: usa three.js y Tachyon no tiene WebGL; amigafrance.com bien; obligement.free.fr bien desde d819281 (antes, ? en los acentos) |

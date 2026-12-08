@@ -6700,7 +6700,31 @@ func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) ->
         end
         ce["box-sizing"] = "border-box"
     end
+    # (el height de una celda es un mínimo: crece con lo de dentro, CSS 2.1 17.5.3; en un hilo de amigaworld.net, la
+    # celda del rango del autor, con height="4", dejaba su texto encima del de la fila siguiente)
+    alto_fijo = ""
+    mh_antes = ""
+    tenia_mh = false
+    if ce.has("height") and ce["height"] != "auto" and ce["height"] != "" and not str_ends(ce["height"], "%")
+        alto_fijo = ce["height"]
+        tenia_mh = ce.has("min-height")
+        if tenia_mh
+            mh_antes = ce["min-height"]
+        end
+        if not tenia_mh or _px(ce, "min-height", 0) < _px(ce, "height", 0)
+            ce["min-height"] = alto_fijo
+        end
+        ce.remove("height")
+    end
     alto = _flex_maquetar(m, fh, w, ancho, -1, h)
+    if alto_fijo != ""
+        ce["height"] = alto_fijo
+        if tenia_mh
+            ce["min-height"] = mh_antes
+        else
+            ce.remove("min-height")
+        end
+    end
     if con_w
         ce["width"] = antes_w
         if antes_h != ""

@@ -8680,3 +8680,38 @@ Formato:
   texto del DOM en Latin-1 (responsedocument-decoding de xhr). test_http: el puerto 40851 lo ocupa un proceso de
   Claude (404); con una copia en el 40951, pasa. Los 4 tests de maqueta que acabaron por tiempo en la
   tanda (iban en un grupo con test_maqueta_correr, 534 s, con la máquina cargada) pasan uno a uno.
+
+### 2026-12-08 — WPT, tanda 2: tests en Linux, texto fuera de Latin-1, fondos de tabla, YouTube y memoria (encargo del usuario)
+- Los tests de tests/ enlazan todos en Linux (102 → 173 de 201 pasan en nativo): el pegamento por funciones sueltas.
+  tools/build_anfitrion.sh lo hace con los structs del camino con que se compila (el directo por defecto,
+  DASH_LINEA=gcc para el de C); con el otro, lo que mide el JavaScript daba 0.
+- El texto que pone el JavaScript (createTextNode, createComment, textContent, data) y el HTML de DOMParser y xhr
+  conservan lo que no cabe en Latin-1; XHTML con prefijos de SVG. Fondos con imagen de filas, grupos de filas,
+  columnas y grupos de columnas, solo bajo sus celdas, y también debajo del borde.
+- YouTube: el reproductor pasa del esqueleto de 608 px a su sitio (un <link rel=stylesheet> que mete el JavaScript
+  avisa con load) y los 80 avisos falsos de "promesa sin capturar" desaparecen (cola de 16 a 256). Comprobado en
+  Linux; queda el logo, el fondo del aviso de cookies, el botón Suscribirse, los chips, la descripción y el buscador.
+- Memoria: test_maqueta_correr agotaba el tiempo en el Amiga. Su programa ocupa 5,3 MB y en el A1200 de 10 MB de los
+  tests el preludio del JavaScript ya no cabía ("[unsupported type]" y "__dashweb_cargado is not defined"). Tres
+  cambios: el test pide 64 MB; tools/preludio.py arma el preludio en trozos de 4 KB (105 sumas en vez de 7800, que
+  dejaban la memoria a trozos: test_jsdom_worker y test_jsdom_fetch_flujo vuelven a caber en 10 MB); y si aun así no
+  cabe, Tachyon dice "JavaScript: no hay memoria para prepararlo; la página sigue sin JavaScript" y sigue sin él (lo
+  pidió jefe-dash), en vez de un error en cada script y la página tres veces más lenta.
+- Cifras (Amiga: las primeras 100 de flujo normal y 150 de tablas; las de Linux, en docs/wpt/linux):
+
+  | | Linux antes | Linux ahora | Amiga antes | Amiga ahora |
+  |---|---|---|---|---|
+  | CSS2 flujo normal | 459/493 | 464/493 | 93/100 | 94/100 |
+  | CSS2 tablas | 277/300 | 289/300 | 142/150 | 142/150 |
+  | dom/events | 568/678 | 568/678 | 568/678 | 568/678 |
+  | xhr | 961/1182 | 969/1182 | 961/1182 | 969/1182 |
+  | encoding | 11573/12004 | 11742/12004 | 11573/12004 | 11742/12004 |
+  | dom/nodes | 11697/13044 | 11711/13044 | | |
+  | domparsing | 854/1090 | 855/1090 | | |
+
+  En el Amiga con bcec092: Acid3 100/100, Acid2 2/2, test_maqueta_correr (545 s), los 55 de jsdom (52 en la batería
+  y los otros 2 tras el arreglo del preludio, uno a uno). Las cifras de WPT del Amiga son de d7ea307 y no se
+  guardaron en docs/wpt (los ficheros de arriba siguen siendo los del 7). En Linux, test_documento_medir_js espera
+  que medir en un bucle no maquete cada vuelta, y en el escritorio va tan rápido que sí: falla solo ahí.
+- Pendiente: barras de desplazamiento dentro de la página, eventos de animación, SVG en línea; lo que queda de
+  YouTube; otros tests que cargan documento y JavaScript pueden quedarse sin memoria en 10 MB al crecer el código.

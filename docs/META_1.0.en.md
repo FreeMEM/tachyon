@@ -21,7 +21,7 @@ searching, logging in and posting, as the site offers. Sites from the Amiga worl
 | hangar.freemem.space | view and download a package | | front page fine |
 | amigaworld.net | read and post in the forum | | front page fine |
 | amigans.net | read and post in the forum | | front page fine |
-| English Amiga Board (eab.abime.net) | read and post in the forum | | stays on the Anubis anti-bot check (headless Chrome doesn't get through either: still to try by hand) |
+| English Amiga Board (eab.abime.net) | read and post in the forum | | gets through the Anubis anti-bot check; front page and forum sections look right (test of 2026-12-08; headless Chrome doesn't get through). Posting still to try |
 | arosworld.org | read and post in the forum | | front page fine |
 | os4depot.net and arosarchives.os4depot.net | search and download a file | | front page fine |
 | getcoffin.net | read and download | | front page fine; the background is a demo effect picked at random on each load (canvas), so a screenshot cannot be compared |

@@ -21,7 +21,7 @@ dominio el 2026-12-08). Fuera quedan twitch.tv (directos: no es realista en un A
 | hangar.freemem.space | ver y bajar un paquete | | portada bien |
 | amigaworld.net | leer y escribir en el foro | | portada bien |
 | amigans.net | leer y escribir en el foro | | portada bien |
-| English Amiga Board (eab.abime.net) | leer y escribir en el foro | | se queda en la comprobación anti-robots de Anubis (Chrome sin ventana tampoco pasa: falta probarlo a mano) |
+| English Amiga Board (eab.abime.net) | leer y escribir en el foro | | pasa la comprobación anti-robots de Anubis y la portada y las secciones salen bien (prueba del 2026-12-08; Chrome sin ventana no pasa). Falta escribir un mensaje |
 | arosworld.org | leer y escribir en el foro | | portada bien |
 | os4depot.net y arosarchives.os4depot.net | buscar y bajar un fichero | | portada bien |
 | getcoffin.net | leer y bajar | | portada bien; el fondo es un efecto de demo al azar en cada carga (canvas), no se puede comparar con una captura |

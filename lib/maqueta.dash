@@ -1540,6 +1540,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if _alto_definido < 0
             _alto_definido = 0
         end
+        _alto_definido = _alto_con_topes(e, _alto_definido, bt + bb + pt + pb)
     end
     alto = 0
     cap_a = 0
@@ -1559,6 +1560,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             if alto_fijo < 0
                 alto_fijo = 0
             end
+            alto_fijo = _alto_con_topes(e, alto_fijo, bt + bb + pt + pb)
         end
         # (sus cajas se pintan enteras, como un inline-block)
         cat_antes = _cat_atomica
@@ -2912,7 +2914,18 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
     elif hh == "auto" and _val(e, "top", "auto") != "auto" and _val(e, "bottom", "auto") != "auto" and n.nombre != "svg" and dom_atributo(n, "height") == "" and ch > 0
         ih = ch - _px(e, "top", ch) - _px(e, "bottom", ch)
     end
-    if src == "" or iw <= 0 or ih <= 0
+    # un <img> aún sin src: sin dibujo, pero con su caja (la que le dé el CSS, o 0x0), para el JavaScript. Las
+    # miniaturas del YouTube de móvil se piden cuando su <img> vacío entra en la vista (IntersectionObserver): sin
+    # caja no entraba nunca y salían grises
+    sin_src = src == "" and n.nombre == "img"
+    if sin_src
+        if not (e.has("width") and e["width"] != "auto")
+            iw = 0
+        end
+        if not (e.has("height") and e["height"] != "auto")
+            ih = 0
+        end
+    elif src == "" or iw <= 0 or ih <= 0
         return
     end
     x = ax
@@ -2926,6 +2939,13 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
         y = cy + _px(e, "top", ch)
     elif _val(e, "bottom", "auto") != "auto"
         y = cy + ch - _px(e, "bottom", ch) - ih
+    end
+    if sin_src
+        if _midiendo == 0 and m.cajas != nil
+            var sin: Dibujo = nil
+            m.cajas.push(CajaNodo(n, sin, 0, 0, x, y, iw, ih))
+        end
+        return
     end
     d = _dibujo(D_IMAGEN, x, y, iw, ih, 0)
     d.texto = src
@@ -4828,6 +4848,13 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         end
         if e.has("height") and e["height"] != "auto" and not str_ends(e["height"], "%")
             ch = _px(e, "height", 0)
+            if ch > 0
+                h = ch
+            end
+        elif e.has("height") and str_ends(e["height"], "%") and _alto_definido >= 0
+            # (en %, del alto de su contenedor si es fijo: el reproductor de YouTube, height: 100 %, salía con la
+            # proporción de 300x150 y tapaba el título y la barra de controles)
+            ch = _px(e, "height", _alto_definido)
             if ch > 0
                 h = ch
             end
@@ -8569,6 +8596,34 @@ func _flex_resolver(m: Maquetador, items: [FlexHijo], ini: Int, fin: Int, princi
             end
         end
     end
+end
+
+# Un alto fijado (height en px, vh, calc...) dentro de su max-height y su min-height, que gana si chocan (CSS 2.1
+# 10.7); los dos en px (un % no cuenta aquí). bordes: lo que suman bordes y rellenos (con border-box, fuera). Lo
+# necesitan el estirado de los hijos de un flex y los absolutos de dentro (YouTube: #full-bleed-container, con
+# height: calc(9/16*100vw) y max-height: calc(100vh - 169px), estiraba el reproductor al alto sin tope y tapaba
+# el título)
+func _alto_con_topes(e: {String: String}, alto: Int, bordes: Int) -> Int
+    resta = 0
+    if e.has("box-sizing") and e["box-sizing"] == "border-box"
+        resta = bordes
+    end
+    if e.has("max-height") and e["max-height"] != "none" and not str_ends(e["max-height"], "%")
+        maximo = _px(e, "max-height", 0) - resta
+        if maximo < 0
+            maximo = 0
+        end
+        if alto > maximo
+            alto = maximo
+        end
+    end
+    if e.has("min-height") and e["min-height"] != "auto" and not str_ends(e["min-height"], "%")
+        minimo = _px(e, "min-height", 0) - resta
+        if alto < minimo
+            alto = minimo
+        end
+    end
+    return alto
 end
 
 # Coloca el contenido flex de n en (x, y) con ese ancho; alto_fijo: el alto de su contenido si está fijado (o -1).

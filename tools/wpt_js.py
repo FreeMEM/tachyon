@@ -33,6 +33,51 @@ ROOT = Path(__file__).resolve().parent.parent
 DASH = Path(os.environ.get("DASH", Path.home() / "Projects" / "FreeMEMLang"))
 WPT = Path(os.environ.get("WPT", Path.home() / ".cache" / "dashweb" / "wpt"))
 PUERTO = 40881
+PUERTO2 = 0          # (el segundo puerto de wptserve, {{ports[http][1]}}: otro servidor igual)
+HOST = "127.0.0.1"   # (en nativo, localhost: www1.localhost es otro origen y resuelve aquí mismo)
+
+
+def _sustituir(texto, camino, cabeceras):
+    """Las sustituciones de wptserve en un fichero .sub. ({{host}}, {{domains[www1]}}, {{ports[http][0]}},
+    {{location[...]}}, {{GET[...]}}, {{headers[...]}}, {{uuid()}}): get-host-info.sub.js y los de su clase, con los
+    orígenes de otros subdominios de localhost"""
+    import urllib.parse
+    import uuid
+    ruta, _, consulta = camino.partition("?")
+    get = dict(urllib.parse.parse_qsl(consulta, keep_blank_values=True))
+    anfitrion = (cabeceras or {}).get("Host") or f"{HOST}:{PUERTO}"
+    nombre_h, _, puerto_h = anfitrion.partition(":")
+    lugar = {"scheme": "http", "host": anfitrion, "hostname": nombre_h, "port": puerto_h or "80",
+             "path": ruta, "pathname": ruta, "query": "?" + consulta if consulta else "",
+             "server": f"http://{anfitrion}", "href": f"http://{anfitrion}{camino}"}
+    def dominio(sub):
+        return f"{sub}.{HOST}" if sub else HOST
+    def uno(m):
+        e = m.group(1).strip()
+        if e == "host":
+            return HOST
+        x = re.fullmatch(r"domains\[([^\]]*)\]", e)
+        if x:
+            return dominio(x.group(1))
+        x = re.fullmatch(r"hosts\[([^\]]*)\]\[([^\]]*)\]", e)
+        if x:
+            return dominio(x.group(2)) if not x.group(1) else ("127.0.0.1" if not x.group(2) else m.group(0))
+        x = re.fullmatch(r"ports\[(\w+)\]\[(\d+)\]", e)
+        if x:
+            return str(PUERTO2 if x.group(2) == "1" else PUERTO)
+        x = re.fullmatch(r"location\[(\w+)\]", e)
+        if x and x.group(1) in lugar:
+            return lugar[x.group(1)]
+        x = re.fullmatch(r"GET\[([^\]]*)\]", e)
+        if x:
+            return get.get(x.group(1), "")
+        x = re.fullmatch(r"headers\[([^\]]*)\]", e)
+        if x:
+            return next((v for k, v in (cabeceras or {}).items() if k.lower() == x.group(1).lower()), "")
+        if e == "uuid()":
+            return str(uuid.uuid4())
+        return m.group(0)
+    return re.sub(r"\{\{(.*?)\}\}", uno, texto)
 DASH3 = Path(os.environ.get("DASH3", Path.home() / "Projects" / "FreeMEMLang" / ".worktrees" / "dash3"))
 sys.path.insert(0, str(DASH / "tools"))
 sys.path.insert(0, str(ROOT / "tools"))
@@ -225,7 +270,7 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
         def flush(self):
             pass
 
-    u = urllib.parse.urlsplit("http://127.0.0.1:%d%s" % (PUERTO, camino))
+    u = urllib.parse.urlsplit("http://%s:%d%s" % (HOST, PUERTO, camino))
     peticion = types.SimpleNamespace(method=metodo, GET=Tabla(urllib.parse.parse_qsl(consulta, keep_blank_values=True, encoding="latin-1")),
                                      POST=TablaPost(post), headers=cab, body=cuerpo, url=u.geturl(), url_parts=u,
                                      request_path=camino,
@@ -432,6 +477,17 @@ def main():
                 self.end_headers()
                 self.wfile.write(cuerpo)
                 return
+            # (un .sub. con las sustituciones de wptserve: get-host-info.sub.js...)
+            ruta = self.translate_path(self.path.split("?")[0])
+            if ".sub." in os.path.basename(ruta) and os.path.isfile(ruta) and not ruta.endswith(".py"):
+                with open(ruta, "rb") as f:
+                    cuerpo = _sustituir(f.read().decode("utf-8", "replace"), self.path, dict(self.headers.items())).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", self.guess_type(ruta) + ("; charset=utf-8" if ruta.endswith((".js", ".html", ".htm")) else ""))
+                self.send_header("Content-Length", str(len(cuerpo)))
+                self.end_headers()
+                self.wfile.write(cuerpo)
+                return
             # (un .asis es la respuesta HTTP entera tal cual, línea de estado y cabeceras incluidas, como en wptserve)
             ruta = self.translate_path(self.path.split("?")[0])
             if ruta.endswith(".asis") and os.path.isfile(ruta):
@@ -448,9 +504,15 @@ def main():
                 self.wfile.write(env)
                 return
             super().do_GET()
+    global PUERTO2, HOST
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0 if a.nativo else PUERTO), Servidor)
     PUERTO = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    srv2 = http.server.ThreadingHTTPServer(("127.0.0.1", 0 if a.nativo else PUERTO + 1), Servidor)
+    PUERTO2 = srv2.server_address[1]
+    threading.Thread(target=srv2.serve_forever, daemon=True).start()
+    if a.nativo:
+        HOST = "localhost"
     exe = Path(a.exe) if a.exe else Path("/tmp") / f"wpt_testharness_{os.getpid()}"
     try:
         if a.nativo:
@@ -459,7 +521,7 @@ def main():
                                     "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)
                 if r.returncode != 0:
                     sys.exit(r.stdout + r.stderr)
-            procs = [subprocess.Popen([str(exe), f"http://127.0.0.1:{PUERTO}/", l], cwd=ROOT, stdout=subprocess.PIPE,
+            procs = [subprocess.Popen([str(exe), f"http://{HOST}:{PUERTO}/", l], cwd=ROOT, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, env=dict(os.environ, SDL_VIDEO_DRIVER="offscreen"))
                      for l in listas]
             salidas = []
@@ -501,6 +563,7 @@ def main():
                                   args=[f"http://127.0.0.1:{PUERTO}/ {lista}"])[0].output or ""
     finally:
         srv.shutdown()
+        srv2.shutdown()
         if exe.exists() and not a.exe:
             exe.unlink()
         if a.nativo:

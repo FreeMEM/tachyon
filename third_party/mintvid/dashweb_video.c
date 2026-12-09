@@ -96,6 +96,32 @@ typedef struct {
 } dwv_bajando;
 
 static dwv_bajando *dwv_pendiente;   /* el que toma mr_http_source_open_ex, desde dwv_abrir_bajando */
+static dwv_bajando *dwv_pendiente2;  /* (dwv_abrir_par) el segundo, que va detrás del primero */
+
+/* dos tablas como un solo fichero: la segunda empieza donde acaba la primera (core/mr_mov.c reconoce cada MP4 por su
+   ftyp) */
+typedef struct { dwv_bajando *a, *b; } dwv_par;
+
+static int bajando_leer(void *ctx, size_t off, void *dst, size_t len);
+
+static int par_leer(void *ctx, size_t off, void *dst, size_t len)
+{
+    dwv_par *p = (dwv_par *)ctx;
+    size_t na = p->a->total;
+    if (off >= na) return bajando_leer(p->b, off - na, dst, len);
+    if (len <= na - off) return bajando_leer(p->a, off, dst, len);
+    /* (a caballo entre los dos: no pasa con MP4, cada átomo es de uno) */
+    return bajando_leer(p->a, off, dst, na - off) &&
+           bajando_leer(p->b, 0, (unsigned char *)dst + (na - off), len - (na - off));
+}
+
+static void par_cerrar(void *ctx)
+{
+    dwv_par *p = (dwv_par *)ctx;
+    if (p->a->f) { DWV_CERRAR(p->a->f); p->a->f = 0; }
+    if (p->b->f) { DWV_CERRAR(p->b->f); p->b->f = 0; }
+    DWV_FREE(p);
+}
 
 static int bajando_leer(void *ctx, size_t off, void *dst, size_t len)
 {
@@ -131,6 +157,14 @@ mr_source *mr_http_source_open_ex(const char *url, const mr_http_options *o)
     (void)url; (void)o;
     if (!b) return NULL;
     dwv_pendiente = NULL;
+    if (dwv_pendiente2) {
+        dwv_par *p = (dwv_par *)DWV_CALLOC(sizeof *p);
+        if (!p) return NULL;
+        p->a = b;
+        p->b = dwv_pendiente2;
+        dwv_pendiente2 = NULL;
+        return mr_source_create(p, b->total + p->b->total, par_leer, par_cerrar, "par");
+    }
     return mr_source_create(b, b->total, bajando_leer, bajando_cerrar, b->nombre);
 }
 
@@ -151,6 +185,7 @@ typedef struct {
     int pausa;
     long ms;
     dwv_bajando *bajando;  /* el fichero aún se baja (de la fuente de MintVID: vive hasta mr_demux_close) */
+    dwv_bajando *bajando2; /* (dwv_abrir_par) el del sonido */
     char codecs[200];
     long base;           /* tras dwv_ir: el número de imagen del fotograma clave al que se saltó */
     int recien;          /* tras dwv_ir: el retraso de reordenar se mide otra vez con la primera imagen */
@@ -262,6 +297,23 @@ long dwv_abrir_trozos(long t)
     h = dwv_abrir("http://dashweb/bajando");
     if (dwv_pendiente) { dwv_pendiente = NULL; h = 0; }
     if (h) ((dwv *)h)->bajando = b;
+    return h;
+}
+
+long dwv_abrir_par(long imagen, long sonido)
+{
+    dwv_bajando *a = (dwv_bajando *)imagen, *b = (dwv_bajando *)sonido;
+    long h;
+    if (!a || !b) return 0;
+    a->falta = 0;
+    b->falta = 0;
+    dwv_pendiente = a;
+    dwv_pendiente2 = b;
+    h = dwv_abrir("http://dashweb/bajando");
+    if (dwv_pendiente) { dwv_pendiente = NULL; h = 0; }
+    dwv_pendiente2 = NULL;
+    /* (v->bajando: para dwv_bajado, que aquí no se usa; la "falta" de esperar la mira dwv_siguiente en los dos) */
+    if (h) { ((dwv *)h)->bajando = a; ((dwv *)h)->bajando2 = b; }
     return h;
 }
 
@@ -670,7 +722,11 @@ long dwv_siguiente(long h)
         mr_status s;
         if (mr_demux_next_packet(v->dx, &pkt) != MR_OK) {
             /* el paquete siguiente aún no ha llegado: esperar sin dar el fichero por acabado */
-            if (v->bajando && v->bajando->falta) { v->bajando->falta = 0; return 2; }
+            if ((v->bajando && v->bajando->falta) || (v->bajando2 && v->bajando2->falta)) {
+                v->bajando->falta = 0;
+                if (v->bajando2) v->bajando2->falta = 0;
+                return 2;
+            }
             break;
         }
         if (!pkt.is_video) { if (pkt.len) dwv_sonido(v, &pkt); continue; }
@@ -795,6 +851,7 @@ long dwv_ir(long h, long ms)
     v->tras_paquete = 0;
     v->vaciando = 0;
     if (v->bajando) v->bajando->falta = 0;
+    if (v->bajando2) v->bajando2->falta = 0;
     v->ms = v->reloj_base;
     return v->reloj_base;
 }

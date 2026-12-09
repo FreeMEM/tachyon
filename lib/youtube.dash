@@ -22,6 +22,15 @@ const YT_VR = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Andr
 # versión reciente
 const YT_CLAVE = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
 const YT_VERSION_WEB = "2.20260708.00.00"
+# HD: el cliente de las gafas de Apple (visionOS, como yt-dlp desde 2026-12) da las direcciones de la imagen sola (hasta
+# 1080p) y del sonido solo, sin JavaScript ni firma, con el visitor data de la página. Se bajan a trozos (&range=): de
+# una vez, YouTube las da a la velocidad de reproducción
+const YT_VISION = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+const YT_VISION_VERSION = "1.02"
+# El alto más grande que se pide en HD (0: solo el MP4 de 360p, como en el Amiga, que no puede con más). Lo pone el
+# programa
+var youtube_hd: Int = 0
+const YT_HD_MAX = 805306368
 
 struct YouTube
     id: String
@@ -35,6 +44,14 @@ struct YouTube
     ip: String = ""          # la nuestra, como la ve YouTube ("remoteHost" de la página; "" si no la trae)
     de: Int = 0              # el paso que dio y.media (youtube_seguir sigue por el siguiente)
     otra: Int = 0            # las veces que se ha repetido el paso 1
+    visitante: String = ""   # VISITOR_DATA de la página (para el cliente de HD)
+    hd_pedido: Bool = false
+    # HD (youtube_hd): la imagen (H.264) y el sonido (AAC), cada uno en su MP4 por fragmentos, con sus bytes; "" si no
+    hd_imagen: String = ""
+    hd_sonido: String = ""
+    hd_imagen_total: Int = 0
+    hd_sonido_total: Int = 0
+    hd_calidad: String = ""  # "720p60"...
 end
 
 # (Dash 2.0: del C de dashweb_video.h, en la librería que enlaza video.dash)
@@ -66,6 +83,21 @@ end
 
 # true cuando acaba: con y.media o con y.error
 func youtube_avanzar(y: YouTube) -> Bool
+    if y.paso == 6
+        if not http_avanzar(y.carga)
+            return false
+        end
+        r6 = y.carga.respuesta
+        if r6.error == "" and r6.estado >= 200 and r6.estado < 300
+            _hd_elegir(y, http_texto(r6))
+        end
+        traza("YouTube: HD " + r6.estado + " " + r6.error + ": " + y.hd_calidad + " (" + y.hd_imagen_total + " + " + y.hd_sonido_total + " bytes)")
+        y.paso = 5
+        if y.media == "" and y.hd_imagen != ""
+            y.error = ""
+        end
+        return true
+    end
     if y.paso >= 5
         return true
     end
@@ -79,6 +111,7 @@ func youtube_avanzar(y: YouTube) -> Bool
     end
     if y.paso == 0
         y.ip = youtube_config(texto, "remoteHost")
+        y.visitante = youtube_config_largo(texto, "VISITOR_DATA")
     end
     if texto != ""
         m = youtube_mp4_de(texto)
@@ -90,7 +123,7 @@ func youtube_avanzar(y: YouTube) -> Bool
                 _config(y, texto)
             end
             y.paso = 5
-            return true
+            return not _hd_pedir(y)
         end
     end
     if y.paso == 0
@@ -107,7 +140,7 @@ func youtube_avanzar(y: YouTube) -> Bool
     if y.paso > 4
         y.error = "YouTube no da un MP4 que se pueda reproducir"
         y.paso = 5
-        return true
+        return not _hd_pedir(y)
     end
     _pedir(y)
     return false
@@ -200,6 +233,120 @@ func _pedir(y: YouTube)
         j = "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"" + y.version + "\",\"hl\":\"en\",\"gl\":\"GB\"}}," + c + "}"
     end
     y.carga = http_con_agente(http_empezar_post(api, j, "application/json", 20000), _agente_de(y.paso))
+end
+
+# HD (youtube_hd > 0): pide las direcciones al cliente de visionOS; true si la pidió (y.paso 6 hasta que llegue)
+func _hd_pedir(y: YouTube) -> Bool
+    if youtube_hd <= 0 or y.hd_pedido or y.visitante == ""
+        if youtube_hd > 0 and not y.hd_pedido
+            traza("YouTube: sin HD (la página no trae VISITOR_DATA)")
+        end
+        return false
+    end
+    y.hd_pedido = true
+    c = "\"videoId\":\"" + y.id + "\",\"contentCheckOk\":true,\"racyCheckOk\":true"
+    j = "{" + c + ",\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"" + YT_VISION_VERSION + "\",\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice17,1\",\"userAgent\":\"" + YT_VISION + "\",\"osName\":\"visionOS\",\"osVersion\":\"26.5.23O471\",\"visitorData\":\"" + y.visitante + "\"}}}"
+    extra = "X-YouTube-Client-Name: 101\r\nX-YouTube-Client-Version: " + YT_VISION_VERSION + "\r\nOrigin: https://www.youtube.com\r\nX-Goog-Visitor-Id: " + y.visitante
+    y.carga = http_con_agente(http_empezar_metodo("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", "POST", j, "application/json", extra, 20000), YT_VISION)
+    y.paso = 6
+    return true
+end
+
+# De la respuesta del cliente de HD: la mejor imagen H.264 hasta youtube_hd de alto (a igual alto, la de menos imágenes
+# por segundo: cuesta la mitad decodificarla) y el sonido AAC (el de serie, si hay varios idiomas)
+func _hd_elegir(y: YouTube, texto: String)
+    p = str_find(texto, "\"adaptiveFormats\"")
+    if p < 0
+        return
+    end
+    marca = "{\"itag\":"
+    alto = 0
+    fps = 0
+    p = str_find_from(texto, marca, p)
+    while p >= 0
+        q = str_find_from(texto, marca, p + 1)
+        fin = q
+        if fin < 0
+            fin = texto.length
+        end
+        f = texto[p:fin]
+        u = _hd_campo(f, "url")
+        n = _hd_numero(f, "\"contentLength\":\"")
+        if u != "" and n > 0
+            if str_find(f, "video/mp4; codecs=\\\"avc1") >= 0
+                h = _hd_numero(f, "\"height\":")
+                r = _hd_numero(f, "\"fps\":")
+                # (entero en memoria mientras suena: hasta 768 MB; uno más largo, en menos calidad)
+                if h <= youtube_hd and n <= YT_HD_MAX and (h > alto or (h == alto and r < fps))
+                    alto = h
+                    fps = r
+                    y.hd_imagen = u
+                    y.hd_imagen_total = n
+                    y.hd_calidad = "" + h + "p"
+                    if r > 30
+                        y.hd_calidad = y.hd_calidad + r
+                    end
+                end
+            elif str_find(f, "audio/mp4; codecs=\\\"mp4a.40.2") >= 0
+                de_serie = str_find(f, "\"audioTrack\"") < 0 or str_find(f, "\"audioIsDefault\":true") >= 0
+                if y.hd_sonido == "" or de_serie
+                    y.hd_sonido = u
+                    y.hd_sonido_total = n
+                end
+            end
+        end
+        p = q
+    end
+    # (solo vale con las dos; y por debajo de 360p, el MP4 de siempre es mejor)
+    if y.hd_imagen == "" or y.hd_sonido == "" or alto <= 360
+        y.hd_imagen = ""
+        y.hd_sonido = ""
+    end
+end
+
+# "nombre":"valor" de un trozo de JSON de YouTube, con los \u0026 como & ("" si no está)
+func _hd_campo(f: String, nombre: String) -> String
+    p = str_find(f, "\"" + nombre + "\":\"")
+    if p < 0
+        return ""
+    end
+    p = p + nombre.length + 4
+    fin = str_find_from(f, "\"", p)
+    if fin < 0
+        return ""
+    end
+    return str_replace(f[p:fin], "\\u0026", "&")
+end
+
+# El número que sigue a la marca (0 si no hay)
+func _hd_numero(f: String, marca: String) -> Int
+    p = str_find(f, marca)
+    if p < 0
+        return 0
+    end
+    p = p + marca.length
+    fin = p
+    while fin < f.length and str_code(f, fin) >= 48 and str_code(f, fin) <= 57
+        fin = fin + 1
+    end
+    if fin == p
+        return 0
+    end
+    return Int(f[p:fin])
+end
+
+# Como youtube_config, para valores largos (el VISITOR_DATA pasa de 400)
+func youtube_config_largo(texto: String, nombre: String) -> String
+    p = str_find(texto, "\"" + nombre + "\":\"")
+    if p < 0
+        return ""
+    end
+    p = p + nombre.length + 4
+    fin = str_find_from(texto, "\"", p)
+    if fin < 0 or fin - p > 4000
+        return ""
+    end
+    return texto[p:fin]
 end
 
 # "NOMBRE":"valor" de la configuración de una página de YouTube ("" si no está)

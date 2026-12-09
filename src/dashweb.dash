@@ -3513,6 +3513,10 @@ Main
         # los demás sistemas, la de escritorio salvo que se pida la ligera
         yt = preferencia(FICHERO_PREFERENCIAS, "youtube_escritorio")
         http_youtube_movil = yt == "no" or (yt != "si" and os_name() == "AmigaOS")
+        # los vídeos de YouTube en HD (720p) fuera del Amiga, que no puede decodificar más que el MP4 de 360p
+        if os_name() != "AmigaOS"
+            youtube_hd = 720
+        end
         z = Int(preferencia(FICHERO_PREFERENCIAS, "zoom_texto"))
         if z >= 30 and z <= 300
             estilo_zoom_texto = z

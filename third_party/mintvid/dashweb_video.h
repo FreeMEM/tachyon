@@ -13,6 +13,9 @@ void dwv_trozos_poner(long t, long i, const unsigned char *trozo);
 void dwv_trozos_listos(long t, long listos);
 long dwv_abrir_trozos(long t);
 void dwv_trozos_soltar(long t);
+/* dos tablas, la imagen y el sonido de un vídeo de YouTube en HD (dos MP4 por fragmentos): se leen como un vídeo, uno
+   detrás de otro; las tablas siguen siendo de dashweb (0: aún no se puede) */
+long dwv_abrir_par(long imagen, long sonido);
 long dwv_ancho(long v);
 long dwv_alto(long v);
 long dwv_fps_mil(long v);                      /* imágenes por segundo x 1000 (0 si no se sabe) */

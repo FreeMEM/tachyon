@@ -135,6 +135,9 @@ struct Nodo
     pg_y0: Int = 0
     pg_top: Int = 0
     pg_fin: Int = 0
+    est_pase: Int = 0        # lib/maqueta.dash: donde iría en el flujo (posición estática) un absoluto sin top ni
+    est_y: Int = 0           # bottom, en la maqueta est_pase
+    est_x: Int = 0           # (y el borde derecho del contenido de su padre: el sitio estático en RTL)
     # lib/documento.dash, al aplicar cambios del JavaScript sin maqueta: marca (el número de la vuelta), lo que se
     # desplaza y si puede haber cambiado su visibilidad
     lig_marca: Int = 0
@@ -159,7 +162,7 @@ struct Nodo
     # atributo es el de partida (defaultValue, defaultChecked, defaultSelected), como en un navegador
     valor: String = nil
     marcado: Int = 0
-    # un texto de la página con algo que no cabe en Latin-1 ("→", "’"...): tal como llegó, en UTF-8 (texto lo lleva
+    # un texto (o un comentario) de la página con algo que no cabe en Latin-1 ("→", "’"...): tal como llegó, en UTF-8 (texto lo lleva
     # cambiado por lib/texto.dash latin1_de). El JavaScript lo ve así (lib/jsdom.dash jsdom_texto_unicode): React
     # comparaba el suyo con el cambiado y daba el error #418 y rehacía la página entera (tarea 68). Vale mientras
     # texto siga siendo lo que sale de él
@@ -1197,8 +1200,8 @@ func dom_video_poster(n: Nodo) -> String
     return ""
 end
 
-# La página de un vídeo de YouTube pone su propio <video> (video-stream html5-main-video) sin dirección o con una
-# blob: de MediaSource, que Tachyon no sabe reproducir: ese <video> se reproduce como el vídeo de la página (con el
+# La página de un vídeo de YouTube pone su propio <video> (video-stream html5-main-video) sin dirección, con una
+# blob: de MediaSource o con una de googlevideo, que Tachyon no sabe reproducir: ese <video> se reproduce como el vídeo de la página (con el
 # reproductor de la tarea 30, lib/youtube.dash) y su cartel es su miniatura (tarea 64c). La dirección que toca; "" si
 # no es el caso
 func dom_video_de_pagina(n: Nodo, pagina: String) -> String
@@ -1211,8 +1214,10 @@ func dom_video_de_pagina(n: Nodo, pagina: String) -> String
     if n.tipo != DOM_ELEMENTO or n.nombre != "video"
         return ""
     end
-    src = video_src(n)
-    if src != "" and not str_starts(str_lower(src), "blob:")
+    src = str_lower(video_src(n))
+    # (sin MediaSource, el JavaScript de YouTube le pone una de googlevideo: a veces de señuelo, con la ip de otro, y
+    # da 403; la buscamos nosotros)
+    if src != "" and not str_starts(src, "blob:") and str_find(src, ".googlevideo.com/") < 0
         return ""
     end
     return pagina

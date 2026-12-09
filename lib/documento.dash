@@ -135,6 +135,10 @@ func documento_asegurar_js(d: Documento)
     d.js = js_nuevo()
     _documento_con_js(d)
     jsdom_preparar(d.js, d.doc)
+    if jsdom_sin_preludio
+        documento_soltar_js(d)
+        return
+    end
     jsdom_lugar(d.js, d.direccion)
     d.cambios = jsdom_cambios(d.js)
 end
@@ -223,7 +227,15 @@ end
 @export func documento_maquetar_por_js(doc: Nodo, n: Nodo) -> Bool
     for d in _documentos_js
         if d.doc == doc
-            if d.pagina == nil or d.ancho <= 0 or d.js == 0 or jsdom_cambios(d.js) == d.cambios
+            if d.pagina == nil or d.ancho <= 0
+                # (sin maqueta aún, mide lo nominal, 100x16: tras la primera, resize, y quien midió mide otra vez; la
+                # rejilla de itch.io se hacía de una columna de 100 px con lo que medía mientras se cargaba)
+                if d.js != 0 and jsdom_visible(n)
+                    d.medida_vieja = true
+                end
+                return false
+            end
+            if d.js == 0 or jsdom_cambios(d.js) == d.cambios
                 return false
             end
             ahora = time_ms()
@@ -416,9 +428,15 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
         end
     end
     d.bytes = texto.length
+    cuerpo = r.cuerpo
+    if r.error == "" and str_starts(str_lower(str_trim(r.tipo)), "application/xhtml+xml")
+        # (XHTML: como lo dejaría el analizador XML; lib/html5.dash)
+        cuerpo = xhtml_a_html(cuerpo)
+        texto = xhtml_a_html(texto)
+    end
     if r.error == "" and _documento_html_utf8(r)
         # a Hubbub, los bytes UTF-8 tal cual: los scripts en línea conservan sus caracteres (tarea 37a4)
-        d.doc = dom_desde_html5_utf8(r.cuerpo)
+        d.doc = dom_desde_html5_utf8(cuerpo)
     else
         d.doc = dom_desde_html5(texto)
     end
@@ -430,8 +448,14 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
     return d
 end
 
+# (la misma pregunta para tools/wpt_testharness.dash: que lea la página como el navegador)
+func documento_html_utf8(r: Respuesta) -> Bool
+    return _documento_html_utf8(r)
+end
+
 # ¿Es una página HTML en UTF-8 (o sin juego dicho), lo que _documento_de_tipo da tal cual?
 func _documento_html_utf8(r: Respuesta) -> Bool
+    http_juego_html(r)
     tipo = str_lower(r.tipo)
     if str_starts(tipo, "image/") or str_starts(tipo, "video/") or tipo == "text/plain"
         return false
@@ -577,8 +601,12 @@ func documento_avanzar(d: Documento) -> Bool
         d.js = js_nuevo()
         _documento_con_js(d)
         jsdom_preparar(d.js, d.doc)
-        jsdom_ejecutar_scripts_con(d.js, d.doc, d.direccion, traidos, d.recursos.scripts)
-        d.cambios = jsdom_cambios(d.js)
+        if jsdom_sin_preludio
+            documento_soltar_js(d)
+        else
+            jsdom_ejecutar_scripts_con(d.js, d.doc, d.direccion, traidos, d.recursos.scripts)
+            d.cambios = jsdom_cambios(d.js)
+        end
     end
     _documento_olvidar_tocados(d)
     d.t_js = time_ms() - t0
@@ -664,11 +692,16 @@ func documento_desde_html(d: Documento, texto: String, t0: Int) -> Documento
     d.bytes = texto.length
     d.doc = dom_desde_html5(texto)
     if dom_buscar(d.doc, "script") != nil
+        jsdom_preludio_pronto()
         d.js = js_nuevo()
         _documento_con_js(d)
         jsdom_preparar(d.js, d.doc)
-        jsdom_ejecutar_scripts(d.js, d.doc, d.direccion)
-        d.cambios = jsdom_cambios(d.js)
+        if jsdom_sin_preludio
+            documento_soltar_js(d)
+        else
+            jsdom_ejecutar_scripts(d.js, d.doc, d.direccion)
+            d.cambios = jsdom_cambios(d.js)
+        end
     end
     _documento_olvidar_tocados(d)
     d.titulo = jsdom_titulo(d.doc)
@@ -707,6 +740,11 @@ func documento_maquetar(d: Documento, ancho: Int)
     end
     d.pagina = maquetar(d.doc, ancho)
     d.ancho = ancho
+    if d.medida_vieja
+        # (el JavaScript midió sin maqueta: resize, que mida otra vez; documento_maquetar_por_js)
+        d.medida_vieja = false
+        d.resize_pendiente = true
+    end
     _documento_vistas(d)
     if d.t_maqueta < 0
         d.t_maqueta = time_ms() - t0
@@ -751,12 +789,38 @@ func _documento_vistas(d: Documento)
     imagenes_posicion(d.im, "", 0, true)
     for dib in d.pagina.dibujos
         if dib.tipo == D_IMAGEN or dib.tipo == D_FONDO
-            if dib.tipo == D_FONDO or imagenes_vista_vale(dib.nodo)
+            if (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo))
                 imagenes_vista(d.im, dib.texto, dib.ancho, dib.alto)
+            elif dib.tipo == D_FONDO
+                # (un fondo a su tamaño también se apunta, que es lo que hace que se baje, pero sin medida que lo reduzca)
+                imagenes_vista(d.im, dib.texto, 16000, 16000)
             end
             imagenes_posicion(d.im, dib.texto, dib.y, false)
         end
     end
+end
+
+# ¿Un fondo (o una máscara) se pinta a la medida de su caja? Solo con background-size cover o contain: con otro, la
+# imagen va a su tamaño y la caja enseña un trozo; reducirla a la caja estropeaba los sprites (los iconos de 16x16 de
+# pouet.net, un trozo de una imagen grande con background-position, salían como la imagen entera encogida)
+func _documento_fondo_ajustado(dib: Dibujo) -> Bool
+    if dib.nodo == nil or dib.nodo.estilo == nil
+        return false
+    end
+    e = dib.nodo.estilo
+    var ks: [String] = ["background-size"]
+    if dib.estilo == 1
+        ks = ["mask-size", "-webkit-mask-size"]
+    end
+    for k in ks
+        if e.has(k)
+            t = str_lower(str_trim(e[k]))
+            if t == "cover" or t == "contain"
+                return true
+            end
+        end
+    end
+    return false
 end
 
 # Un fotograma de las animaciones de CSS (tarea 37d2): mueve y vela lo dibujado de cada elemento animado según

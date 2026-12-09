@@ -57,6 +57,8 @@ struct Respuesta
     # falló porque no se pudo comprobar el certificado de este servidor (autofirmado, caducado, de otro nombre...):
     # tls_last_cert(cert_host) lo cuenta y tls_trust lo acepta (lo pidió el usuario). "" si no fue eso
     cert_host: String = ""
+    # el cuerpo, escapado (red_texto_escapado): con bytes 0 y todo (las del JavaScript; http_con_escapada)
+    escapada: Bool = false
 end
 
 func _respuesta_vacia(url: String) -> Respuesta
@@ -469,11 +471,17 @@ func _leer_cuerpo(c: Conexion, r: Respuesta, f: Int)
         return
     end
     var b: Bytes = nil
+    comprimido = false
     if f == 0 and r.cabeceras.has("content-encoding")
         ce = str_lower(str_trim(r.cabeceras["content-encoding"]))
         if ce == "gzip" or ce == "x-gzip" or ce == "deflate"
             b = Bytes()
+            comprimido = true
         end
+    end
+    # (escapada: a bytes también, y al final a texto escapado)
+    if f == 0 and b == nil and r.escapada
+        b = Bytes()
     end
     codificacion = ""
     if r.cabeceras.has("transfer-encoding")
@@ -505,7 +513,13 @@ func _leer_cuerpo(c: Conexion, r: Respuesta, f: Int)
     else
         r.cuerpo = red_leer_todo(c)
     end
-    if b != nil
+    if b != nil and not comprimido
+        r.cuerpo = ""
+        if b.n > 0
+            r.cuerpo = red_texto_escapado(b.buf, 0, b.n)
+        end
+        bytes_liberar(b)
+    elif b != nil
         if r.error == ""
             _http_inflar(r, b.buf, b.n)
             if r.error != ""
@@ -544,7 +558,11 @@ func _http_inflar(r: Respuesta, datos: Int, n: Int)
             if isize > 0 and k == isize
                 _http_directos = _http_directos + 1
             end
-            r.cuerpo = str_from_buffer(dest, 0, k)
+            if r.escapada
+                r.cuerpo = red_texto_escapado(dest, 0, k)
+            else
+                r.cuerpo = str_from_buffer(dest, 0, k)
+            end
             buffer_free(dest)
             return
         end
@@ -628,7 +646,49 @@ end
 
 # El cuerpo en Latin-1, según su juego de caracteres (sin él: UTF-8)
 func http_texto(r: Respuesta) -> String
+    http_juego_html(r)
     return texto_decodificar(r.cuerpo, r.juego)
+end
+
+# Una página HTML sin juego en la cabecera lo dice en un <meta charset> o <meta http-equiv="Content-Type"> de su
+# principio: se busca en los primeros 1024 bytes, como el navegador (obligement.free.fr: ISO-8859-1 solo en el meta)
+func http_juego_html(r: Respuesta)
+    if r.juego != "" or not (r.tipo == "" or r.tipo == "text/html" or r.tipo == "application/xhtml+xml")
+        return
+    end
+    t = r.cuerpo
+    if t.length > 1024
+        t = t[:1024]
+    end
+    t = str_lower(t)
+    i = str_find(t, "<meta")
+    while i >= 0
+        fin = str_find_from(t, ">", i)
+        if fin < 0
+            fin = t.length
+        end
+        q = str_find_from(t, "charset", i)
+        if q >= 0 and q < fin
+            q = q + 7
+            while q < fin and (t[q] == " " or t[q] == "=" or t[q] == "\"" or t[q] == "'")
+                q = q + 1
+            end
+            e = q
+            while e < fin and t[e] != " " and t[e] != "\"" and t[e] != "'" and t[e] != ";" and t[e] != "/"
+                e = e + 1
+            end
+            if e > q
+                j = t[q:e]
+                # un meta que dice UTF-16 se lee como UTF-8 (lo que ya es ASCII no puede ser UTF-16)
+                if str_starts(j, "utf-16")
+                    j = "utf-8"
+                end
+                r.juego = j
+                return
+            end
+        end
+        i = str_find_from(t, "<meta", fin)
+    end
 end
 
 # === Sin esperar ===
@@ -649,6 +709,7 @@ struct Carga
     tipo: String = ""      # su Content-Type
     agente: String = ""    # el User-Agent, si no es el de dashweb (http_con_agente)
     binario: Bool = false  # cuerpo con bytes cualesquiera, escapado (http_binario_escapar): sale de un búfer
+    escapada: Bool = false # la respuesta, con su cuerpo escapado (http_con_escapada)
     # cookies solo con este origen (url_origen; las peticiones del JavaScript: el de su página). "" = siempre
     galletas_de: String = ""
     cabecera: Int = -1     # bytes de la línea de estado y las cabeceras, cuando ya llegaron (http_parcial)
@@ -897,6 +958,13 @@ func http_con_binario(c: Carga, si: Bool) -> Carga
     return c
 end
 
+# La misma carga con el cuerpo de su respuesta escapado (red_texto_escapado: el 0 es 1 2 y el 1, 1 1), para quien
+# necesita sus bytes tal cual (el JavaScript: ArrayBuffer, juegos de un byte; WPT encoding single-byte-decoder)
+func http_con_escapada(c: Carga, si: Bool) -> Carga
+    c.escapada = si
+    return c
+end
+
 # La misma carga con otro User-Agent (antes de su primer http_avanzar: la petición aún no se ha mandado)
 func http_con_agente(c: Carga, agente: String) -> Carga
     c.agente = agente
@@ -1064,6 +1132,7 @@ func http_avanzar(c: Carga) -> Bool
         end
         return false
     end
+    c.respuesta.escapada = c.escapada
     _http_leer_respuesta(c.conexion, c.respuesta, c.fichero, c.metodo == "HEAD")
     if _carga_galletas(c)
         _http_cookies(c.actual, c.respuesta)

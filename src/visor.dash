@@ -84,7 +84,12 @@ Main
     if dom_buscar(doc, "script") != nil
         js = js_nuevo()
         jsdom_preparar(js, doc)
-        jsdom_ejecutar_scripts(js, doc, direccion)
+        if jsdom_sin_preludio
+            js_liberar(js)
+            js = 0
+        else
+            jsdom_ejecutar_scripts(js, doc, direccion)
+        end
     end
     t_js = time_ms() - t1
     t1 = time_ms()

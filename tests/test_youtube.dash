@@ -1,11 +1,13 @@
 # Test: lib/youtube.dash sin red (las partes que no preguntan a YouTube): el identificador de las direcciones
 # de YouTube (watch, embed, youtu.be, shorts, nocookie; otra web no), dom_es_youtube, el MP4 de 360p (itag 18,
 # con los & de JSON) de una respuesta del reproductor guardada en tests/pages, sin MP4 y la configuración
-# de una página ("INNERTUBE_API_KEY").
+# de una página ("INNERTUBE_API_KEY") y youtube_creible: la dirección de señuelo de la página (la ip de otro, expire en
+# el año 2080) no vale.
 # expect-out: [dQw4w9WgXcQ][dQw4w9WgXcQ][dQw4w9WgXcQ][dQw4w9WgXcQ][dQw4w9WgXcQ][]
 # expect-out: es: true true false
 # expect-out: mp4: https://rr1---sn-abc.googlevideo.com/videoplayback?expire=1&itag=18&mime=video%2Fmp4
 # expect-out: sin: []
+# expect-out: creible: true false false true true
 # expect-out: clave: AIzaXYZ version: 2.2026 nada: []
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 # memcheck
@@ -26,5 +28,9 @@ Main
     Print "mp4: " + youtube_mp4_de(json)
     Print "sin: [" + youtube_mp4_de("{\"streamingData\":{}}") + "]"
     pagina = "<script>ytcfg.set({\"INNERTUBE_API_KEY\": \"AIzaXYZ\",\"INNERTUBE_CLIENT_VERSION\":\"2.2026\"})</script>"
+    buena = "https://rr1---sn-a.googlevideo.com/videoplayback?expire=1796700000&ip=95.16.1.2&itag=18"
+    otra = "https://rr1---sn-a.googlevideo.com/videoplayback?expire=1796700000&ip=51.19.7.28&itag=18"
+    senuelo = "https://rr1---sn-a.googlevideo.com/videoplayback?expire=3491074219&itag=18"
+    Print "creible: " + youtube_creible(buena, "95.16.1.2") + " " + youtube_creible(otra, "95.16.1.2") + " " + youtube_creible(senuelo, "") + " " + youtube_creible(otra, "") + " " + youtube_creible("https://x/y?itag=18", "1.2.3.4")
     Print "clave: " + youtube_config(pagina, "INNERTUBE_API_KEY") + " version: " + youtube_config(pagina, "INNERTUBE_CLIENT_VERSION") + " nada: [" + youtube_config(pagina, "OTRA") + "]"
 end

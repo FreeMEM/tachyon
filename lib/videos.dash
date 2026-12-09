@@ -202,6 +202,10 @@ func videos_avanzar(vs: Videos) -> Bool
                 r.carga = nil
                 if resp.error == "" and resp.estado >= 200 and resp.estado < 300 and r.tabla != 0
                     _video_empezar(r)
+                elif r.yt != nil and r.decodificadas == 0 and youtube_seguir(r.yt)
+                    # (YouTube: la dirección no valía, un 403; la pide otro cliente)
+                    _video_trozos_fuera(r)
+                    r.estado = V_RESOLVIENDO
                 else
                     r.estado = V_ERROR
                     r.error = "no se pudo traer"
@@ -311,6 +315,19 @@ func _video_bajar(r: Reproductor)
             r.bajada_rota = true
         end
     end
+end
+
+# Suelta lo traído de una bajada que no valió, para empezar otra
+func _video_trozos_fuera(r: Reproductor)
+    if r.trozos_de != nil
+        http_trozos_soltar(r.trozos_de)
+        r.trozos_de = nil
+    end
+    if r.tabla != 0
+        video_trozos_soltar(r.tabla)
+        r.tabla = 0
+    end
+    r.puestos = 0
 end
 
 # Los trozos que han llegado, al vídeo (la tabla, en cuanto se sabe el tamaño)

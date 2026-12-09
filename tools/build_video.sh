@@ -14,7 +14,8 @@ GCC=${GCC:-/opt/amiga/bin/m68k-amigaos-gcc}
 LD=${LD:-/opt/amiga/bin/m68k-amigaos-ld}
 M=$R/third_party/mintvid
 B=$R/build/video-lib
-rm -rf "$B"
+# (solo lo del Amiga: los cajones de los escritorios, build/video-lib/linux-x64..., son de tools/build_anfitrion.sh)
+rm -rf "$B/o" "$B/video.o" "$B/libvideo.a"
 mkdir -p "$B/o"
 CF="-noixemul -O2 -fno-branch-count-reg -std=c99 -m68020-60 -m68881 -fomit-frame-pointer -fno-strict-aliasing -fwrapv
     -DAMIGA_M68K -DMR_HAVE_H264 -DMR_M68K_ASM=1 -DMR_PL_MPEG_SKIP_AUDIO_TIME=1

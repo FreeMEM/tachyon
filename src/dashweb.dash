@@ -221,6 +221,8 @@ var dw_js_en: Int = -1
 var dw_js_t0: Int = 0
 # cuándo se devolvieron al sistema los bloques pequeños libres (memoria_recortar)
 var dw_recorte: Int = 0
+# si hubo algo desde entonces (una carga, el JavaScript, un clic): al quedarse quieto, un último tic para recortar
+var dw_debe_recorte: Bool = false
 
 func cajas_volcar(n: Nodo, hondo: Int)
     if n.tipo == DOM_ELEMENTO and (n.nombre == dw_cajas or str_find(dom_atributo(n, "class"), dw_cajas) >= 0)
@@ -1610,6 +1612,16 @@ func programar()
     if (descargas_activas() > 0 or dw_act_carga != nil or dw_act_bajada != nil or dw_act_cat != nil or dw_cat_propio != nil) and (espera < 0 or espera > 250)
         espera = 250
     end
+    # quieto: un último tic para devolver lo que soltó lo de antes (sin él no se recorta hasta el siguiente
+    # temporizador; tras dejar YouTube quedaban de 26 a 88 MB en charcos vacíos)
+    if espera > 0
+        dw_debe_recorte = true
+    elif dw_debe_recorte
+        espera = 2010 - (time_ms() - dw_recorte)
+        if espera < 10
+            espera = 10
+        end
+    end
     if espera > 0
         mui_timer(espera, ID_TIC)
     end
@@ -1900,6 +1912,7 @@ end
 func memoria_recortar()
     if time_ms() - dw_recorte >= 2000
         dw_recorte = time_ms()
+        dw_debe_recorte = false
         n = mem_trim()
         if n >= 65536
             traza("devueltos al sistema " + (n / 1024) + " KB de bloques pequeños")
@@ -2927,8 +2940,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.13.4-alfa"
-@version "Tachyon 0.13.4-alfa"
+const DASHWEB_VERSION = "0.13.5-alfa"
+@version "Tachyon 0.13.5-alfa"
 
 func texto_version(v: String) -> String
     esc = str_char(27)
@@ -3601,6 +3614,9 @@ Main
                 traza("el bucle de eventos acaba por el evento " + ev + " (ventanas abiertas: " + abiertas() + ")")
                 break
             end
+            if ev != ID_TIC
+                dw_debe_recorte = true
+            end
             if ev == 0
                 ev = ID_TIC
             end
@@ -3904,10 +3920,16 @@ Main
                     desplazar(w, 20)
                 elif tecla == 0x4C
                     desplazar(w, -20)
-                elif tecla == 0x40
+                elif tecla == 0x40 or tecla == 0x49
+                    # (espacio o Av Pág, que no tiene el teclado del Amiga pero sí el de un PC o un Mac)
                     desplazar(w, mui_height(w.v.pagina) - 20)
-                elif tecla == 0x41
+                elif tecla == 0x41 or tecla == 0x48
                     desplazar(w, 20 - mui_height(w.v.pagina))
+                elif tecla == 0x70
+                    # (Inicio y Fin: al principio y al final de la página; la barra no pasa de sus límites)
+                    desplazar(w, -mui_get_value(w.v.barra))
+                elif tecla == 0x71 and w.actual != nil
+                    desplazar(w, w.actual.pagina.alto)
                 elif mui_canvas_button(w.v.pagina) == 1
                     clic(w)
                 end

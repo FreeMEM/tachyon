@@ -33,6 +33,9 @@
 # js_evaluar con un código que ya está en UTF-8 (un script de fuera, tal como llegó): sin pasarlo de Latin-1 a UTF-8,
 # así que sin copiarlo (el de YouTube son 10,8 MB; con 128 MB no había otro hueco así; tarea 38c8)
 @extern("js") func js_evaluar_utf8(js: Int, codigo: String, nombre: String) -> String
+# Un módulo (<script type="module">): con sus import, que se resuelven contra nombre (su dirección) y se traen con
+# lib/jsdom.dash; "" (el error, en js_error)
+@extern("js") func js_evaluar_modulo(js: Int, codigo: String, nombre: String) -> String
 
 # Los ms que tardó en compilarse el último código de js_evaluar (el resto, hasta lo que tardó entera, es ejecutarlo)
 @extern("js") func js_ms_compilar() -> Int
@@ -43,6 +46,11 @@
 # casi todo lo que tardaba en crearse un documento con JavaScript; tarea 38). Si el código cambia, se compila otra vez. (Un
 # bytecode hecho en el PC no lo lee bien el 68k: QuickJS abortaba.)
 @extern("js") func js_evaluar_guardado(js: Int, codigo: String, nombre: String) -> String
+# La llamada que sigue a js_evaluar_guardado solo deja listo lo compilado, sin ejecutarlo; luego, con codigo "", se
+# ejecuta eso (así el texto se suelta antes: lib/jsdom.dash, jsdom_preparar)
+@extern("js") func js_guardado_solo_compilar(si: Bool)
+# los import de los módulos de JavaScript (lo pone jsdom_preparar: necesita lib/jsdom.dash)
+@extern("js") func js_modulos(js: Int)
 
 # Para buscar fallos de referencias: el recolector de ciclos tras cada script, llamada y trabajo (lento)
 @extern("js") func js_gc_siempre(si: Bool)

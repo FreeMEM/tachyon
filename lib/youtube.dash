@@ -32,6 +32,9 @@ struct YouTube
     media: String = ""
     agente: String = ""
     error: String = ""
+    ip: String = ""          # la nuestra, como la ve YouTube ("remoteHost" de la página; "" si no la trae)
+    de: Int = 0              # el paso que dio y.media (youtube_seguir sigue por el siguiente)
+    otra: Int = 0            # las veces que se ha repetido el paso 1
 end
 
 # (Dash 2.0: del C de dashweb_video.h, en la librería que enlaza video.dash)
@@ -74,24 +77,31 @@ func youtube_avanzar(y: YouTube) -> Bool
     if r.error == "" and r.estado >= 200 and r.estado < 300
         texto = http_texto(r)
     end
+    if y.paso == 0
+        y.ip = youtube_config(texto, "remoteHost")
+    end
     if texto != ""
         m = youtube_mp4_de(texto)
-        if m != ""
+        if m != "" and youtube_creible(m, y.ip)
             y.media = m
             y.agente = _agente_de(y.paso)
+            y.de = y.paso
+            if y.paso == 0
+                _config(y, texto)
+            end
             y.paso = 5
             return true
         end
     end
     if y.paso == 0
-        y.clave = youtube_config(texto, "INNERTUBE_API_KEY")
-        if y.clave == ""
-            y.clave = YT_CLAVE
-        end
-        y.version = youtube_config(texto, "INNERTUBE_CLIENT_VERSION")
-        if y.version == ""
-            y.version = YT_VERSION_WEB
-        end
+        _config(y, texto)
+    end
+    # (ANDROID, a veces, no trae el MP4: 1 de cada 5 o 10, al azar, el 2026-12-08; repetirlo hasta 3 veces antes
+    # de pasar a los otros clientes, que ahora piden iniciar sesión)
+    if y.paso == 1 and y.otra < 2
+        y.otra = y.otra + 1
+        _pedir(y)
+        return false
     end
     y.paso = y.paso + 1
     if y.paso > 4
@@ -101,6 +111,69 @@ func youtube_avanzar(y: YouTube) -> Bool
     end
     _pedir(y)
     return false
+end
+
+# Tras fallar la bajada de y.media (un 403): probar con el cliente siguiente. false si no quedan.
+func youtube_seguir(y: YouTube) -> Bool
+    if y.de >= 4
+        return false
+    end
+    y.media = ""
+    y.paso = y.de + 1
+    _pedir(y)
+    return true
+end
+
+# Si la dirección del MP4 puede valer. YouTube mete en la página, a veces, una de señuelo que da 403: con la ip de
+# otro y una caducidad absurda (expire=3491074219, el año 2080). Las buenas caducan en unas horas.
+func youtube_creible(m: String, ip: String) -> Bool
+    suya = _parametro(m, "ip")
+    if ip != "" and suya != "" and suya != ip
+        return false
+    end
+    e = _parametro(m, "expire")
+    if e == ""
+        return true
+    end
+    # (10 cifras hasta el 2286; más allá de 2100000000, el año 2036, no es de verdad; y en 32 bits ni cabe)
+    if e.length != 10 or Int(e[0:3]) >= 210
+        return false
+    end
+    ahora = time_unix()
+    # (sin reloj puesto, un Amiga sin pila cree estar en 1978: entonces no se mira)
+    if ahora > 1700000000 and Int(e) - ahora > 7 * 86400
+        return false
+    end
+    return true
+end
+
+# El valor de un parámetro de la dirección ("" si no está)
+func _parametro(u: String, nombre: String) -> String
+    p = str_find(u, "?" + nombre + "=")
+    if p < 0
+        p = str_find(u, "&" + nombre + "=")
+    end
+    if p < 0
+        return ""
+    end
+    p = p + nombre.length + 2
+    fin = str_find_from(u, "&", p)
+    if fin < 0
+        fin = u.length
+    end
+    return u[p:fin]
+end
+
+# La clave y la versión del cliente WEB, de la página (o las de siempre)
+func _config(y: YouTube, texto: String)
+    y.clave = youtube_config(texto, "INNERTUBE_API_KEY")
+    if y.clave == ""
+        y.clave = YT_CLAVE
+    end
+    y.version = youtube_config(texto, "INNERTUBE_CLIENT_VERSION")
+    if y.version == ""
+        y.version = YT_VERSION_WEB
+    end
 end
 
 func _agente_de(paso: Int) -> String

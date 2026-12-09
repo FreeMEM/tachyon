@@ -181,6 +181,10 @@ struct Pieza
     sub_color: Int = -1      # subrayado (text-decoration: underline): su color, grueso y distancia a la línea base;
     sub_grosor: Int = 1      # -1: sin subrayar. Lo dibuja la maqueta (el estilo de la fuente del Amiga no vale para
     sub_sep: Int = 1         # las fuentes web ni tiene color propio; los enlaces de dash.freemem.space, naranja de 2 px)
+    va: Int = 0              # vertical-align de una imagen o un inline-block: 0 en la línea base, 1 top, 2 bottom
+    lado: Int = 0            # el hueco de margen, borde y relleno de un elemento en línea: 1 el de delante, 2 el de detrás
+    desde: Nodo = nil        # en uno de varios juntos (_aplanar): lo primero (o lo último) de dentro de ellos; nodo, el de fuera
+    dibs: [Dibujo] = nil     # los dibujos de un inline-block maquetado al medirlo (en 0,0): se mueven a su sitio, una vez
 end
 
 # Un número en hexadecimal ("e60a"); 0 si no lo es
@@ -202,9 +206,39 @@ end
 # Lo que se pinta dentro de n: sus hijos, o con Shadow DOM lo de su sombra y sus <slot> (dom_vistos; tarea 81a)
 func _vistos(n: Nodo) -> [Nodo]
     if dom_hay_sombras
-        return dom_vistos(n)
+        return _sin_contents(dom_vistos(n))
     end
-    return n.hijos
+    return _sin_contents(n.hijos)
+end
+
+# Los nodos de l con cada elemento de display: contents cambiado por lo suyo (sus hijos, con su ::before y su
+# ::after): no hace caja. La sección de las releases de github.com lo es, y lo de dentro, la barra lateral flex y la
+# lista, salía todo seguido en una línea
+func _sin_contents(l: [Nodo]) -> [Nodo]
+    if not estilo_hay_contents
+        return l
+    end
+    hay = false
+    for h in l
+        if h.tipo == DOM_ELEMENTO and h.estilo != nil and h.estilo.get("display", "") == "contents"
+            hay = true
+            break
+        end
+    end
+    if not hay
+        return l
+    end
+    var r: [Nodo] = []
+    for h in l
+        if h.tipo == DOM_ELEMENTO and h.estilo != nil and h.estilo.get("display", "") == "contents"
+            for k in _hijos(h)
+                r.push(k)
+            end
+        else
+            r.push(h)
+        end
+    end
+    return r
 end
 
 # ¿b está en una sombra, o dentro de un anfitrión (lo que va en un <slot>)? Su sitio al pintar no es el de su padre:
@@ -243,7 +277,7 @@ func _hijos(n: Nodo) -> [Nodo]
         hijos = dom_vistos(n)
     end
     if n.pseudo_antes == nil and n.pseudo_despues == nil
-        return hijos
+        return _sin_contents(hijos)
     end
     var r: [Nodo] = []
     if n.pseudo_antes != nil
@@ -255,7 +289,7 @@ func _hijos(n: Nodo) -> [Nodo]
     if n.pseudo_despues != nil
         r.push(n.pseudo_despues)
     end
-    return r
+    return _sin_contents(r)
 end
 
 # La caja de un bloque al maquetarlo y uno de sus dibujos: al acabar, la caja se mueve lo que se haya movido ese
@@ -412,10 +446,26 @@ func _fuente_de(m: Maquetador, familia: String, tam: Int) -> Int
         h = font_open(nombre + ".font", tam)
     end
     if h == 0
+        h = _fuente_libre(nombre, tam)
+    end
+    if h == 0
         h = m.topaz
     end
     m.fuentes[clave] = h
     return h
+end
+
+# En el escritorio (Linux, Windows) no hay helvetica.font ni las vectoriales del Amiga: solo la topaz de 8, y toda la
+# página salía con letra de máquina de escribir. El paquete lleva las Liberation (SIL OFL, con las medidas de Arial,
+# Times y Courier) en fuentes/; en el Amiga no hay esa carpeta y esto da 0
+func _fuente_libre(nombre: String, tam: Int) -> Int
+    f = "LiberationSans"
+    if nombre == "times"
+        f = "LiberationSerif"
+    elif nombre == "courier"
+        f = "LiberationMono"
+    end
+    return fuente_web("PROGDIR:fuentes/" + f + "-Regular.ttf", tam)
 end
 
 # El subrayado de una pieza en x (y: arriba de la línea): sigue al de la pieza de antes si es de la misma línea, color y
@@ -470,7 +520,15 @@ func _px(e: {String: String}, prop: String, cien: Int) -> Int
     if _sin_letra(v)
         return estilo_px(v, 16, cien)
     end
-    return estilo_px(v, estilo_px(e["font-size"], 0, 0), cien)
+    em = estilo_px(e["font-size"], 0, 0)
+    if str_ends(v, "ex") and fuentes_web != nil
+        # ex: la altura de la x de la fuente, si es de la web y la dice (Ahem: 0,8 em); si no, medio em
+        x = fuente_web_ex(e.get("font-family", ""))
+        if x > 0
+            return estilo_px(v, em * x / 500, cien)
+        end
+    end
+    return estilo_px(v, em, cien)
 end
 
 # ¿Un valor que se pasa a px sin la letra? "12px", "50%", "0", "auto" (sin calc ni em/ch/ex)
@@ -574,6 +632,9 @@ func _k(n: Nodo)
     d = "inline"
     if e.has("display")
         d = e["display"]
+        if str_starts(d, "table-") and _reemplazado_puro(n)
+            d = "inline"
+        end
     end
     n.k_disp = KD_OTRO
     if d == "inline"
@@ -583,7 +644,9 @@ func _k(n: Nodo)
     elif d == "none"
         n.k_disp = KD_NONE
     end
-    n.k_bloque = d == "block" or d == "list-item" or d == "table" or d == "table-row" or d == "table-row-group" or d == "table-header-group" or d == "table-footer-group" or d == "table-cell" or d == "flex" or d == "grid"
+    # (flow-root también: es un bloque con su propio contexto; github-ui-disclosure-content de github.com lo es, y la
+    # lista de releases de dentro salía seguida, en dos columnas)
+    n.k_bloque = d == "block" or d == "flow-root" or d == "list-item" or d == "table" or d == "table-row" or d == "table-row-group" or d == "table-header-group" or d == "table-footer-group" or d == "table-cell" or d == "flex" or d == "grid"
     n.k_pos = KP_STATIC
     if e.has("position")
         p = e["position"]
@@ -1181,10 +1244,32 @@ func _caja_leida(n: Nodo, contenedor: Int) -> [Int]
     # (sin una lista de los ocho nombres en cada llamada: va una vez por bloque; tarea 76a)
     n.cl_pct = _pct_en(e, "margin-top") or _pct_en(e, "margin-bottom") or _pct_en(e, "margin-left") or _pct_en(e, "margin-right") or _pct_en(e, "padding-top") or _pct_en(e, "padding-bottom") or _pct_en(e, "padding-left") or _pct_en(e, "padding-right")
     var c: [Int] = [_px(e, "margin-top", contenedor), _px(e, "margin-bottom", contenedor), _px(e, "margin-left", contenedor), _px(e, "margin-right", contenedor), _borde(e, "top"), _borde(e, "bottom"), _borde(e, "left"), _borde(e, "right"), _px(e, "padding-top", contenedor), _px(e, "padding-bottom", contenedor), _px(e, "padding-left", contenedor), _px(e, "padding-right", contenedor)]
+    if (c[0] != 0 or c[1] != 0 or c[2] != 0 or c[3] != 0) and e.get("display", "") == "table-cell"
+        # (una celda no tiene márgenes, CSS 2.1 17.5: los de un <p> con display: table-cell no cuentan; WPT
+        # caption-position-001)
+        c[0] = 0
+        c[1] = 0
+        c[2] = 0
+        c[3] = 0
+    end
     n.cl = c
     n.cl_pase = _maqueta_pase
     n.cl_cont = contenedor
     return c
+end
+
+# el contenedor de n (el primer antepasado que no va en línea: un bloque dentro de un <span> es del bloque de fuera)
+# va de derecha a izquierda (direction: rtl)
+func _contenedor_rtl(n: Nodo) -> Bool
+    p = n.padre
+    while p != nil and p.tipo == DOM_ELEMENTO and _val(p.estilo, "display", "inline") == "inline"
+        p = p.padre
+    end
+    if p == nil or p.tipo != DOM_ELEMENTO
+        return false
+    end
+    pe = p.estilo
+    return pe.has("direction") and pe["direction"] == "rtl"
 end
 
 func _pct_en(e: {String: String}, k: String) -> Bool
@@ -1192,6 +1277,7 @@ func _pct_en(e: {String: String}, k: String) -> Bool
 end
 
 func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: Int) -> Int
+    _si_colapsa(n)
     e = n.estilo
     inicio = m.pagina.dibujos.length
     pend_inicio = _abs_pend.length
@@ -1222,26 +1308,58 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         w = _px(e, "width", contenedor)
         # (el de una tabla es el de su caja con los bordes, como en los navegadores: una de width 100% y borde de 1 px
         # salía 2 px más ancha; Web Platform Tests block-formatting-contexts-001; tarea 41b)
-        if (e.has("box-sizing") and e["box-sizing"] == "border-box") or e["display"] == "table" or e["display"] == "inline-table"
+        es_tabla = e["display"] == "table" or e["display"] == "inline-table"
+        if (e.has("box-sizing") and e["box-sizing"] == "border-box") or es_tabla
             w = w - bl - br - pl - pr
         end
-        if w > 0 and w <= interior
-            # margin: auto a los dos lados centra
-            if e.has("margin-left") and e.has("margin-right") and e["margin-left"] == "auto" and e["margin-right"] == "auto"
+        if es_tabla and w <= 0
+            # (más estrecha que sus bordes: la tabla crece hasta lo que piden sus columnas; con 0 era auto, todo el
+            # sitio; WPT separated-border-model-004d)
+            w = 0
+        end
+        if (w > 0 or (w == 0 and (_es_cero(e["width"]) or es_tabla))) and w <= interior
+            # margin: auto a los dos lados centra; solo a la izquierda, o en RTL sin auto a la derecha, va a la
+            # derecha (CSS 2.1 10.3.3: lo que sobra, al margen izquierdo; con el contenedor en RTL se ignora el izquierdo: WPT
+            # block-in-inline-margins-002a)
+            auto_i = e.has("margin-left") and e["margin-left"] == "auto"
+            auto_d = e.has("margin-right") and e["margin-right"] == "auto"
+            if auto_i and auto_d
                 ml = (ancho - w - bl - br - pl - pr) / 2
+            elif auto_i or (not auto_d and _contenedor_rtl(n))
+                ml = ancho - mr - w - bl - br - pl - pr
             end
             interior = w
-        elif w > interior and x + ml + bl + br + pl + pr + w <= estilo_vw
+        elif w > interior and ((x + ml + bl + br + pl + pr + w <= estilo_vw and not _contenedor_rtl(n)) or (_contenedor_rtl(n) and x + ancho - mr - w - bl - br - pl - pr >= 0))
             # más ancho que su contenedor: lo desborda por la derecha (CSS 2.1 10.3.3; la frente de Acid2), pero solo
             # si sigue dentro de la ventana: una página de 1200 px en una del Amiga de 800 se queda en lo que cabe
+            # (con el contenedor en RTL, por la izquierda: WPT block-non-replaced-width-004)
+            if _contenedor_rtl(n)
+                ml = ancho - mr - w - bl - br - pl - pr
+            end
             interior = w
+        end
+    end
+    # un <iframe> de bloque sin width: el suyo (el atributo o 300 px), no todo el ancho (CSS 2.1 10.3.4; WPT
+    # block-replaced-height-004)
+    if n.nombre == "iframe" and _val(e, "width", "auto") == "auto"
+        wi = Int(dom_atributo(n, "width"))
+        if wi <= 0
+            wi = 300
+        end
+        if wi < interior
+            interior = wi
         end
     end
     # una tabla sin width encoge a su contenido (CSS 2.1 17.5.2; el <ul> de Acid2, display: table, dejaba ver su fondo
     # rojo a lo ancho), también una <table> (su fondo salía a todo el ancho: WPT separated-border-model-007), y con
     # margin: auto a los dos lados (o align=center) se centra
-    if e["display"] == "table" and _val(e, "width", "auto") == "auto" and n != _medido
+    # (también una de width más estrecho que sus bordes: crece hasta lo que piden sus columnas, WPT
+    # separated-border-model-004d)
+    if (e["display"] == "table" or e["display"] == "inline-table") and (_val(e, "width", "auto") == "auto" or interior == 0) and n != _medido
         wt = _ancho_flotante(m, n, ancho) - ml - mr - bl - br - pl - pr
+        if interior == 0 and wt > 0
+            interior = ancho
+        end
         if wt > 0 and wt < interior
             if e.has("margin-left") and e.has("margin-right") and e["margin-left"] == "auto" and e["margin-right"] == "auto"
                 ml = (ancho - wt - bl - br - pl - pr) / 2
@@ -1267,8 +1385,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     if mn > interior
         interior = mn
     end
-    if interior < 1
-        interior = 1
+    # (si los bordes y rellenos no caben, cero: la caja desborda; WPT blocks-011)
+    if interior < 0
+        interior = 0
     end
     # el fondo va antes que el contenido: se pone ahora y se mide al final
     fondo = -1
@@ -1360,6 +1479,12 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         imagen_fondo = _dibujo(D_FONDO, x + ml + bl, y + mt + bt, interior + pl + pr, 0, 0)
         imagen_fondo.texto = css_url(e["background-image"])
         imagen_fondo.nodo = n
+        # se coloca en la caja del relleno pero se ve también debajo del borde (background-clip: border-box, el de
+        # siempre): los cuatro bordes, un byte cada uno (como los radios de D_REDONDO), para el pintor (WPT
+        # table-backgrounds-bs-cell-001)
+        if (bt > 0 or br > 0 or bb > 0 or bl > 0) and _val(e, "background-clip", "border-box") == "border-box"
+            imagen_fondo.radio = _byte127(bt) * 16777216 + _byte127(br) * 65536 + _byte127(bb) * 256 + _byte127(bl)
+        end
         m.pagina.dibujos.push(imagen_fondo)
     end
     # la máscara teñida (mask-image; estilo 1: el pintor toma mask-size, mask-position y mask-repeat), en la caja
@@ -1417,8 +1542,12 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         end
     end
     alto = 0
-    if e["display"] == "table"
+    cap_a = 0
+    cap_b = 0
+    if e["display"] == "table" or e["display"] == "inline-table"
         alto = _tabla(m, n, cx, cy, interior)
+        cap_a = _tabla_cap_a
+        cap_b = _tabla_cap_b
     elif e["display"] == "flex" or e["display"] == "inline-flex" or e["display"] == "grid" or e["display"] == "inline-grid"
         # el alto del contenido si está fijado (lo necesitan las columnas y el estirado de una línea)
         alto_fijo = alto_pct
@@ -1458,6 +1587,12 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             end
         end
         _cat_atomica = cat_antes
+    elif n.nombre == "iframe"
+        # (su contenido no se pinta: el alto, el del atributo o 150 px, como en los navegadores)
+        alto = Int(dom_atributo(n, "height"))
+        if alto <= 0
+            alto = 150
+        end
     elif dom_es_imagen(n) or n.nombre == "svg"
         # una imagen con display: block (la destacada de WordPress...): una línea con ella (un reemplazado de bloque se
         # pinta con los fondos de los bloques)
@@ -1480,19 +1615,28 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         _marca(m, n, cx, cy)
     end
     if e.has("height") and e["height"] != "auto" and not str_ends(e["height"], "%")
-        alto = _px(e, "height", 0)
-        if e.has("box-sizing") and e["box-sizing"] == "border-box"
-            alto = alto - bt - bb - pt - pb
+        if cap_a != 0 or cap_b != 0 or e["display"] == "table" or e["display"] == "inline-table"
+            # (una tabla: su height es de la caja con el borde y sin los títulos, y lo de dentro, si es más, gana;
+            # _tabla ya estira las filas: WPT fixed-table-layout-002a)
+            fijado = _px(e, "height", 0) - bt - bb - pt - pb + cap_a + cap_b
+            if fijado > alto
+                alto = fijado
+            end
+        else
+            alto = _px(e, "height", 0)
+            if e.has("box-sizing") and e["box-sizing"] == "border-box"
+                alto = alto - bt - bb - pt - pb
+            end
         end
     end
     # aspect-ratio con el alto sin fijar: el alto que da la proporción con el ancho (o el contenido, si es más)
     if alto_ratio >= 0 and alto < alto_ratio
         alto = alto_ratio
     end
-    # max-height y después min-height, que gana si chocan (CSS 2.1 10.7); en % solo con el alto del padre fijo, y
-    # eso aún no: se quedan sin efecto
-    if e.has("max-height") and e["max-height"] != "none" and not str_ends(e["max-height"], "%")
-        maximo = _px(e, "max-height", 0)
+    # max-height y después min-height, que gana si chocan (CSS 2.1 10.7); en %, del alto del contenedor si es fijo
+    # (_alto_definido, ya el suyo otra vez); si no, sin efecto (WPT normal-flow min-height-094, max-height-090)
+    if e.has("max-height") and e["max-height"] != "none" and (_alto_definido >= 0 or not str_ends(e["max-height"], "%"))
+        maximo = _px(e, "max-height", _alto_definido)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             maximo = maximo - bt - bb - pt - pb
         end
@@ -1500,8 +1644,8 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             alto = maximo
         end
     end
-    if e.has("min-height") and not str_ends(e["min-height"], "%")
-        minimo = _px(e, "min-height", 0)
+    if e.has("min-height") and (_alto_definido >= 0 or not str_ends(e["min-height"], "%"))
+        minimo = _px(e, "min-height", _alto_definido)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             minimo = minimo - bt - bb - pt - pb
         end
@@ -1565,6 +1709,24 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         end
     end
     alto_caja = bt + pt + alto + pb + bb
+    # (una tabla con títulos: su caja, sin ellos)
+    caja_y = y + mt
+    if cap_a != 0 or cap_b != 0
+        alto_caja = alto_caja - cap_a - cap_b
+        caja_y = caja_y + cap_a
+        if caja_fondo != nil
+            caja_fondo.y = caja_fondo.y + cap_a
+        end
+        if sombra != nil
+            sombra.y = sombra.y + cap_a
+        end
+        if imagen_fondo != nil
+            imagen_fondo.y = imagen_fondo.y + cap_a
+        end
+        if degradado != nil
+            degradado.y = degradado.y + cap_a
+        end
+    end
     if _midiendo > 0 and n != _medido and ((e.has("width") and e["width"] != "auto" and not str_ends(e["width"], "%")) or _min_ancho(e, 0, 0) > 0)
         # al medir: una caja con width que no pinta nada (alto 0, sin fondo) también ocupa ese ancho; un rectángulo
         # vacío de su caja lo cuenta (la sonrisa de Acid2: un <strong> de 6em dentro de flotantes)
@@ -1614,7 +1776,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         m.pagina.dibujos.push(ctl)
     end
     if imagen_fondo != nil
-        imagen_fondo.alto = pt + alto + pb
+        imagen_fondo.alto = alto_caja - bt - bb
     end
     if degradado != nil
         degradado.alto = alto_caja
@@ -1629,19 +1791,19 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     if sin_borde
         _cat_fondo = true
     elif redonda and bt > 0 and bt == br and bt == bb and bt == bl
-        borde = _dibujo(D_ELIPSE, x + ml, y + mt, interior + bl + br + pl + pr, alto_caja, _color_borde(e, "top"))
+        borde = _dibujo(D_ELIPSE, x + ml, caja_y, interior + bl + br + pl + pr, alto_caja, _color_borde(e, "top"))
         borde.estilo = bt
         borde.nodo = n
         m.pagina.dibujos.push(borde)
     elif radios != 0 and bt > 0 and bt == br and bt == bb and bt == bl and _val(e, "border-top-style", "none") != "none"
-        borde = _dibujo(D_REDONDO, x + ml, y + mt, interior + bl + br + pl + pr, alto_caja, _color_borde(e, "top"))
+        borde = _dibujo(D_REDONDO, x + ml, caja_y, interior + bl + br + pl + pr, alto_caja, _color_borde(e, "top"))
         borde.estilo = bt
         borde.radio = radios
         borde.nodo = n
         m.pagina.dibujos.push(borde)
     else
         k = m.pagina.dibujos.length
-        _bordes(m, e, x + ml, y + mt, interior + bl + br + pl + pr, alto_caja, bt, br, bb, bl)
+        _bordes(m, e, x + ml, caja_y, interior + bl + br + pl + pr, alto_caja, bt, br, bb, bl)
         # (los bordes son de esta caja: las celdas de una tabla mueven su contenido sin sus bordes)
         while k < m.pagina.dibujos.length
             if m.pagina.dibujos[k].nodo == nil
@@ -1653,7 +1815,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     _cat_fondo = false
     # overflow (hidden, clip, auto, scroll): lo de dentro, recortado a su caja
     if _recorta(e)
-        _recortar(m, inicio, x + ml, y + mt, x + ml + interior + bl + br + pl + pr - 1, y + mt + alto_caja - 1)
+        _recortar(m, inicio, x + ml, y + mt, x + ml + interior + bl + br + pl + pr - 1, y + mt + alto_caja + cap_a + cap_b - 1)
     end
     # su caja para el JavaScript (no al medir: _ancho_flotante maqueta en 0,0 para saber el ancho)
     if _midiendo == 0 and m.cajas != nil
@@ -1665,9 +1827,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             rx = ref.x
             ry = ref.y
         end
-        m.cajas.push(CajaNodo(n, ref, rx, ry, x + ml, y + mt, interior + bl + br + pl + pr, alto_caja))
+        m.cajas.push(CajaNodo(n, ref, rx, ry, x + ml, y + mt, interior + bl + br + pl + pr, alto_caja + cap_a + cap_b))
     end
-    return mt + alto_caja + mb
+    return mt + alto_caja + cap_a + cap_b + mb
 end
 
 func _recorta(e: {String: String}) -> Bool
@@ -2410,15 +2572,17 @@ func _flota(n: Nodo) -> String
     if n.k_disp == KD_INLINE or n.k_disp == KD_BLOCK or n.k_disp == KD_NONE
         return ""
     end
-    if _caja_en_linea(n) and not _alineado(n)
-        return "left"
-    end
+    # (la tabla anónima en línea de unas celdas sueltas en un <span>, no: va en la línea; _envolver_en_tablas)
+
     return ""
 end
 
 # Un inline-block que lleva bloques dentro o tiene width o height: se maqueta como un bloque. Con el
 # texto del padre centrado o a la derecha va en la línea (una pieza); si no, flota a la izquierda.
 func _caja_en_linea(n: Nodo) -> Bool
+    if n.estilo["display"] == "inline-table"
+        return true
+    end
     if n.estilo["display"] == "inline-block" or n.estilo["display"] == "inline-flex" or n.estilo["display"] == "inline-grid"
         if (n.estilo.has("width") and n.estilo["width"] != "auto") or (n.estilo.has("height") and n.estilo["height"] != "auto")
             return true
@@ -2535,6 +2699,13 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         ax = cx + cw - r - w
     elif not tiene_l
         ax = cx + pl         # sin left ni right: donde estaría (al principio del contenido)
+        if _contenedor_rtl(n)
+            # (con el contenedor en RTL, el principio es la derecha: WPT block-non-replaced-width-004)
+            ax = cx + cw - w
+            if n.est_pase == _maqueta_epoca
+                ax = n.est_x - w
+            end
+        end
     end
     # una imagen o un <svg> (la curva de trainalong): a su tamaño (el del CSS o el suyo), en su sitio
     if dom_es_imagen(n) or n.nombre == "svg"
@@ -2638,6 +2809,8 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         dy = _px(e, "top", ch)
     elif tiene_b
         dy = ch - _px(e, "bottom", ch) - alto
+    elif n.est_pase == _maqueta_epoca
+        dy = n.est_y - cy
     else
         dy = pt
     end
@@ -2716,8 +2889,8 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
         ih = svg_alto(n)
     else
         src = dom_img_src(n)
-        w0 = Int(dom_atributo(n, "width"))
-        h0 = Int(dom_atributo(n, "height"))
+        w0 = estilo_img_dim(n, "width")
+        h0 = estilo_img_dim(n, "height")
         if w0 <= 0
             w0 = 16
         end
@@ -3064,7 +3237,7 @@ func _medida_de(m: Maquetador, md: Medida, n: Nodo, alto: Int, antes: Int, x: In
         cuenta = not decoracion
         if decoracion and d.nodo != nil
             w = _val(d.nodo.estilo, "width", "auto")
-            cuenta = (w != "auto" and not str_ends(w, "%")) or _min_ancho(d.nodo.estilo, 0, 0) > 0 or _val(d.nodo.estilo, "display", "") == "table" or _val(d.nodo.estilo, "display", "") == "table-cell"
+            cuenta = (w != "auto" and not str_ends(w, "%")) or _min_ancho(d.nodo.estilo, 0, 0) > 0 or _val(d.nodo.estilo, "display", "") == "table" or _val(d.nodo.estilo, "display", "") == "inline-table" or _val(d.nodo.estilo, "display", "") == "table-cell" or _val(d.nodo.estilo, "display", "") == "inline-block"
         end
         if cuenta
             dx0 = d.x
@@ -3215,6 +3388,34 @@ func _en_flex_o_grid(n: Nodo) -> Bool
     return d == "flex" or d == "inline-flex" or d == "grid" or d == "inline-grid"
 end
 
+# Una longitud que es cero (0, +0, -0.0, 0px, 0%...): width: 0 es cero, no auto (lo que no se entiende también da 0
+# en _px; WPT normal-flow min-width-006)
+func _es_cero(v: String) -> Bool
+    n = v.length
+    i = 0
+    if i < n and (str_code(v, i) == 43 or str_code(v, i) == 45)
+        i = i + 1
+    end
+    ceros = 0
+    while i < n and (str_code(v, i) == 48 or str_code(v, i) == 46)
+        if str_code(v, i) == 48
+            ceros = ceros + 1
+        end
+        i = i + 1
+    end
+    if ceros == 0
+        return false
+    end
+    while i < n
+        c = str_code(v, i)
+        if not ((c >= 97 and c <= 122) or c == 37)
+            return false
+        end
+        i = i + 1
+    end
+    return true
+end
+
 # h está entre los hijos de p (no es una caja anónima de la maqueta, que tiene padre pero no está en sus hijos)
 func _es_hijo(p: Nodo, h: Nodo) -> Bool
     for k in p.hijos
@@ -3246,6 +3447,7 @@ var tabla_comprobar: Bool = false
 var tabla_rapida: Bool = true
 
 func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
+    _si_colapsa(h)
     e = h.estilo
     extra = _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho)
     caja = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
@@ -3256,8 +3458,10 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     medir_pc = e.has("width") and str_ends(e["width"], "%") and (ancho <= 1 or ancho >= FLEX_GRANDE)
     if e.has("width") and e["width"] != "auto" and not medir_pc
         w = _px(e, "width", ancho)
-        if w > 0
-            if (e.has("box-sizing") and e["box-sizing"] == "border-box") or e["display"] == "table" or e["display"] == "inline-table"
+        es_tabla = e["display"] == "table" or e["display"] == "inline-table"
+        if w > 0 and not (es_tabla and w <= caja)
+            # (una tabla más estrecha que sus bordes se mide: crece hasta sus columnas; WPT separated-border-model-004d)
+            if (e.has("box-sizing") and e["box-sizing"] == "border-box") or es_tabla
                 w = w - caja
             end
             if w < mn
@@ -3266,6 +3470,15 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
             return w + caja + extra
         end
     end
+    if h.nombre == "iframe"
+        # un <iframe> que flota o es inline-block: su ancho (el atributo o 300 px), no el de lo de dentro, que no se
+        # pinta (medía 0; WPT inline-block-replaced-height-004)
+        w = Int(dom_atributo(h, "width"))
+        if w <= 0
+            w = 300
+        end
+        return w + caja + extra
+    end
     # de lo más a la izquierda a lo más a la derecha (con texto centrado, el borde derecho no basta)
     antes = m.pagina.dibujos.length
     _midiendo = _midiendo + 1
@@ -3273,7 +3486,16 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     _medido = h
     midiendo_max = _midiendo_max
     _midiendo_max = ancho >= FLEX_GRANDE
+    # (si una línea suya que llega a su borde derecho no cabe, lo de dentro es más ancho que el sitio: ocupa todo el
+    # sitio, no lo más ancho de lo maquetado; CSS 2.1 10.3.5, shrink-to-fit; WPT inline-block-width-001a)
+    corte_borde = _corte_borde
+    hubo_corte = _hubo_corte
+    _corte_borde = ancho - _px(e, "margin-right", ancho) - _borde(e, "right") - _px(e, "padding-right", ancho)
+    _hubo_corte = false
     _bloque_de(m, h, 0, 0, ancho, ancho)
+    cortado = _hubo_corte and ancho > 1 and ancho < FLEX_GRANDE
+    _corte_borde = corte_borde
+    _hubo_corte = hubo_corte
     _midiendo_max = midiendo_max
     _medido = medido
     _midiendo = _midiendo - 1
@@ -3288,7 +3510,9 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
         _sangria_corte = c
     end
     derecha = 0
-    izquierda = ancho
+    # (no ancho: al medir lo mínimo, a 1, lo que empieza en x = relleno de la celda medía relleno - 1 de más; WPT
+    # table-backgrounds-bs-*)
+    izquierda = FLEX_GRANDE * 4
     var ultimo_nodo: Nodo = nil
     ultimo_fuera = false
     var ultimo_flot: Nodo = nil
@@ -3311,9 +3535,11 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
         # demás se estiran a lo que haya)
         decoracion = d.tipo == D_RECT or d.tipo == D_LINEA or d.tipo == D_FONDO or d.tipo == D_DEGRADADO or d.tipo == D_REDONDO or d.tipo == D_ELIPSE or (d.tipo == D_CONTROL and d.estilo == 1)
         cuenta = not decoracion
+        # (un inline-block no se estira: su caja mide lo suyo y cuenta; el separador de las migas de github.com, un
+        # ::after vacío con borde y margen, se iba a la línea de abajo)
         if decoracion and d.nodo != nil and d.nodo != h
             w = _val(d.nodo.estilo, "width", "auto")
-            cuenta = (w != "auto" and not str_ends(w, "%")) or _min_ancho(d.nodo.estilo, 0, 0) > 0 or _val(d.nodo.estilo, "display", "") == "table" or _val(d.nodo.estilo, "display", "") == "table-cell"
+            cuenta = (w != "auto" and not str_ends(w, "%")) or _min_ancho(d.nodo.estilo, 0, 0) > 0 or _val(d.nodo.estilo, "display", "") == "table" or _val(d.nodo.estilo, "display", "") == "inline-table" or _val(d.nodo.estilo, "display", "") == "table-cell" or _val(d.nodo.estilo, "display", "") == "inline-block"
         end
         if cuenta and d.nodo != nil and d.nodo != h
             # lo de un absoluto de dentro no cuenta (CSS 2.1 10.3.7: está fuera del flujo); con right: 0 llegaba al
@@ -3344,6 +3570,12 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
                 # (con los márgenes, bordes y rellenos de sus cajas de dentro de h)
                 if decoracion
                     _sangrias(d.nodo.padre, h)
+                    # (y sus márgenes: la caja dibujada es la del borde; un bloque de width 80 con margin 10 en un
+                    # inline-block medía 20 de menos; WPT block-non-replaced-width-001)
+                    if d.nodo.tipo == DOM_ELEMENTO and (d.nodo.estilo.has("margin-left") or d.nodo.estilo.has("margin-right"))
+                        dx0 = dx0 - _px(d.nodo.estilo, "margin-left", ancho)
+                        dx1 = dx1 + _px(d.nodo.estilo, "margin-right", ancho)
+                    end
                 else
                     _sangrias(d.nodo, h)
                 end
@@ -3448,6 +3680,9 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     if lleno < mn
         lleno = mn
     end
+    if cortado and lleno + caja + extra < ancho
+        return ancho
+    end
     return lleno + caja + extra
 end
 
@@ -3485,6 +3720,10 @@ func _min_ancho(e: {String: String}, contenedor: Int, caja: Int) -> Int
     return mn
 end
 
+# El borde derecho de las líneas de lo que _ancho_flotante_medir mide (-1: nada) y si alguna que llega a él se cortó
+var _corte_borde: Int = -1
+var _hubo_corte: Bool = false
+
 # Un flotante ya colocado
 struct Flotante
     x: Int
@@ -3506,6 +3745,9 @@ var _flot_fuera: [Flotante] = nil
 # pegados a la izquierda, los de la derecha a la derecha; nunca más arriba que el anterior), como en
 # CSS; lo que no flota va debajo de ellos (como con clear: el texto aún no los rodea) y el bloque
 # crece hasta abarcarlos (como clearfix).
+# (lo que se maqueta ahora en líneas va tras un bloque: sin text-indent)
+var _sin_sangria: Bool = false
+
 func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     ancho_previo = m.ancho_linea
     m.ancho_linea = ancho
@@ -3535,15 +3777,29 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     lista = _hijos(n)
     var enlaces: [String] = nil
     var padres: [{String: String}] = nil
+    # (y el margen, borde y relleno de los lados de cada uno: el de la izquierda delante de su primer hijo y el de la
+    # derecha detrás del último, como en el resto de los elementos en línea; WPT block-in-inline-insert-012 a 017)
+    var huecos_izq: [Int] = nil
+    var huecos_der: [Int] = nil
+    var abre: [Nodo] = nil
+    var cierra: [Nodo] = nil
     for h in lista
         if _en_linea_con_bloques(h)
             var l2: [Nodo] = []
             var e2: [String] = []
             var p2: [{String: String}] = []
-            _aplanar(n, n.estilo, enlace_base, l2, e2, p2)
+            var hi2: [Int] = []
+            var hd2: [Int] = []
+            var ab2: [Nodo] = []
+            var ci2: [Nodo] = []
+            _aplanar(n, n.estilo, enlace_base, l2, e2, p2, hi2, hd2, ancho, ab2, ci2)
             lista = l2
             enlaces = e2
             padres = p2
+            huecos_izq = hi2
+            huecos_der = hd2
+            abre = ab2
+            cierra = ci2
             break
         end
     end
@@ -3561,6 +3817,8 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 p3 = p4
             end
             _envolver_en_tablas(n, lista, enlaces, padres, l3, e3, p3)
+            huecos_izq = nil
+            huecos_der = nil
             lista = l3
             enlaces = e3
             padres = p3
@@ -3568,6 +3826,12 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
     end
     ih = -1
+    hueco_pend = 0
+    # (de quién es el hueco pendiente y qué lado: Pieza.lado)
+    var hueco_nodo: Nodo = nil
+    var hueco_desde: Nodo = nil
+    hueco_lado = 0
+    tras_bloque = false
     for h in lista
         ih = ih + 1
         enl = enlace_base
@@ -3576,14 +3840,41 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             enl = enlaces[ih]
             ep = padres[ih]
         end
+        if huecos_izq != nil
+            if hueco_pend == 0 and huecos_izq[ih] > 0
+                hueco_nodo = abre[ih]
+                hueco_lado = 1
+                hueco_desde = h
+            end
+            hueco_pend = hueco_pend + huecos_izq[ih]
+        end
         if _oculto(h) or _fuera_del_flujo(h)
+            # (un absoluto: su posición estática, donde iría en el flujo, para cuando no tiene top ni bottom (CSS 2.1
+            # 10.6.4); solo entre bloques, sin texto pendiente: WPT table-anonymous-objects-079, la referencia)
+            if piezas.length == 0 and h.tipo == DOM_ELEMENTO and _fuera_del_flujo(h)
+                h.est_pase = _maqueta_epoca
+                h.est_y = cy
+                h.est_x = x + ancho
+            end
+            # (el hueco de delante pasa al siguiente: el primer hijo de un <span> partido puede ser un <script>; y el
+            # de detrás también, si es el último: WPT block-in-inline-insert-014)
+            if huecos_der != nil and huecos_der[ih] > 0
+                if hueco_pend == 0
+                    hueco_nodo = cierra[ih]
+                    hueco_lado = 2
+                    hueco_desde = h
+                end
+                hueco_pend = hueco_pend + huecos_der[ih]
+            end
             continue
         end
         _enlace_bloque = enl
         lado = _flota(h)
         if lado != ""
             if piezas.length > 0
+                _sin_sangria = tras_bloque
                 dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
+                _sin_sangria = false
                 cy = cy + dy
                 piezas.clear()
                 if dy > 0
@@ -3608,6 +3899,16 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
             # el primer sitio desde fila_y (la altura del flotante anterior) donde cabe
             fy = fila_y
+            # (un flotante con clear, debajo de los de ese lado: CSS 2.1 9.5.2; WPT block-formatting-contexts-011, la
+            # referencia)
+            limpia_f = _val(h.estilo, "clear", "none")
+            if limpia_f != "none"
+                for f in flotantes
+                    if f.real and ((f.izquierda and limpia_f != "right") or (not f.izquierda and limpia_f != "left")) and f.y + f.alto > fy
+                        fy = f.y + f.alto
+                    end
+                end
+            end
             izq = x
             der = x + ancho
             vueltas = 0
@@ -3678,8 +3979,17 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
         # debajo y son sus líneas las que los rodean (CSS 2.1 9.5); uno con clear, o que es un contexto aparte
         # (overflow, flex, grid, tabla, una imagen...), o tras un inline-block que va como flotante, va debajo
         if bloque
+            # (el hueco del borde de un elemento en línea partido que queda delante de un bloque: una línea suya, que
+            # no es vacía (CSS 2.1 9.4.2: un elemento en línea con borde, relleno o margen); WPT
+            # block-in-inline-insert-006)
+            if hueco_pend > 0
+                piezas.push(_pieza_hueco(hueco_pend, enl, hueco_nodo, hueco_lado, hueco_desde))
+                hueco_pend = 0
+            end
             if piezas.length > 0
+                _sin_sangria = tras_bloque
                 dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
+                _sin_sangria = false
                 cy = cy + dy
                 piezas.clear()
                 if dy > 0
@@ -3688,6 +3998,9 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                     pend_neg = 0
                 end
             end
+            # (el texto que siga a un bloque ya no lleva text-indent: es de la primera línea del bloque; WPT
+            # block-in-inline-first-line-002)
+            tras_bloque = true
             por_debajo = _pasa_por_debajo(h) and _todos_reales(flotantes)
             # con clear, su borde de arriba no queda más arriba que el fondo de los flotantes (el margen no se
             # suma a eso: es la holgura de 9.5.2); lo que es un contexto aparte va debajo, con su margen
@@ -3768,11 +4081,53 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             margen_previo = pend_pos + pend_neg
             cy = base + margen_previo
         else
+            i0 = piezas.length
+            if hueco_pend > 0
+                piezas.push(_pieza_hueco(hueco_pend, enl, hueco_nodo, hueco_lado, hueco_desde))
+            end
             _piezas(m, h, ep, piezas, enl)
+            if hueco_pend > 0 and piezas.length > i0 + 1
+                # (el blanco de delante va antes del hueco; lo suyo, pegado a él: como en _piezas)
+                sig = piezas[i0 + 1]
+                if not sig.salto
+                    piezas[i0].espacio = sig.espacio
+                    sig.espacio = 0
+                    sig.pegada = true
+                end
+            end
+            hueco_pend = 0
+            if huecos_der != nil and huecos_der[ih] > 0
+                if piezas.length > i0
+                    hd = _pieza_hueco(huecos_der[ih], enl, cierra[ih], 2, h)
+                    hd.pegada = true
+                    piezas.push(hd)
+                else
+                    # (lo último era blanco suelto, que no deja nada: el hueco, delante de lo siguiente)
+                    hueco_pend = huecos_der[ih]
+                    hueco_nodo = cierra[ih]
+                    hueco_lado = 2
+                    hueco_desde = h
+                end
+            end
+        end
+        if bloque
+            # (y el de detrás de un bloque, al principio de lo que siga o en una línea suya al final)
+            hueco_pend = 0
+            if huecos_der != nil
+                hueco_pend = huecos_der[ih]
+                hueco_nodo = cierra[ih]
+                hueco_lado = 2
+                hueco_desde = h
+            end
         end
     end
+    if hueco_pend > 0
+        piezas.push(_pieza_hueco(hueco_pend, enlace_base, hueco_nodo, hueco_lado, hueco_desde))
+    end
     if piezas.length > 0
+        _sin_sangria = tras_bloque
         dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
+        _sin_sangria = false
         cy = cy + dy
         if dy > 0
             margen_previo = 0
@@ -3789,6 +4144,15 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     _enlace_bloque = enlace_base
     m.ancho_linea = ancho_previo
     return cy - y
+end
+
+# Un hueco de margen, borde y relleno de un elemento en línea (n, el elemento; lado: 1 delante, 2 detrás)
+func _pieza_hueco(ancho: Int, enlace: String, n: Nodo, lado: Int, desde: Nodo) -> Pieza
+    p = Pieza("", ancho, 0, 0, 0, 0, 0, false, enlace, 0, false, false)
+    p.nodo = n
+    p.lado = lado
+    p.desde = desde
+    return p
 end
 
 # El enlace en que va lo que se maqueta como bloque dentro de un <a> partido (_contenido)
@@ -3816,18 +4180,44 @@ end
 
 # Los hijos de p, con los de los elementos en línea que tienen bloques dentro en su lugar (y su enlace y el estilo
 # de su padre para el texto)
-func _aplanar(p: Nodo, e: {String: String}, enlace: String, lista: [Nodo], enlaces: [String], padres: [{String: String}])
+# (abre y cierra: el elemento del hueco de delante y del de detrás de cada uno, para pintar su fondo y su borde)
+func _aplanar(p: Nodo, e: {String: String}, enlace: String, lista: [Nodo], enlaces: [String], padres: [{String: String}], huecos_izq: [Int], huecos_der: [Int], ancho: Int, abre: [Nodo], cierra: [Nodo])
     for h in _hijos(p)
         if _en_linea_con_bloques(h)
             enl = enlace
             if h.nombre == "a" and dom_tiene_atributo(h, "href")
                 enl = dom_atributo(h, "href")
             end
-            _aplanar(h, h.estilo, enl, lista, enlaces, padres)
+            i0 = lista.length
+            _aplanar(h, h.estilo, enl, lista, enlaces, padres, huecos_izq, huecos_der, ancho, abre, cierra)
+            he = h.estilo
+            if lista.length > i0 and (he.has("margin-left") or he.has("padding-left") or he.has("border-left-style") or he.has("margin-right") or he.has("padding-right") or he.has("border-right-style"))
+                lado_i = _px(he, "margin-left", ancho) + _borde(he, "left") + _px(he, "padding-left", ancho)
+                lado_d = _px(he, "margin-right", ancho) + _borde(he, "right") + _px(he, "padding-right", ancho)
+                if _val(he, "direction", "ltr") == "rtl"
+                    # (de derecha a izquierda, el lado izquierdo es el del último trozo: WPT block-in-inline-empty-004)
+                    t = lado_i
+                    lado_i = lado_d
+                    lado_d = t
+                end
+                u = lista.length - 1
+                huecos_izq[i0] = huecos_izq[i0] + lado_i
+                huecos_der[u] = huecos_der[u] + lado_d
+                if lado_i > 0
+                    abre[i0] = h
+                end
+                if lado_d > 0
+                    cierra[u] = h
+                end
+            end
         else
             lista.push(h)
             enlaces.push(enlace)
             padres.push(e)
+            huecos_izq.push(0)
+            huecos_der.push(0)
+            abre.push(nil)
+            cierra.push(nil)
         end
     end
 end
@@ -4303,12 +4693,22 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     end
     e = n.estilo
     if n.nombre == "br"
-        piezas.push(Pieza("", 0, 0, 0, 0, 0, 0, false, enlace, 0, true, false))
+        # (su alto es el de una línea de su letra: un <br> con la línea vacía, al principio de un bloque o tras otro
+        # <br>, deja esa línea en blanco, como en Chrome; el foro de morph.zone)
+        tam = estilo_px(_val(e, "font-size", "16px"), 0, 0)
+        font_use(_fuente_ancha(m, _val(e, "font-family", ""), tam, _estiramiento(e)))
+        font_style(_estilo_texto(e))
+        alto = font_height()
+        lh = estilo_alto_linea(_val(e, "line-height", "normal"), tam)
+        if lh >= 0
+            alto = lh
+        end
+        piezas.push(Pieza("", 0, alto, 0, 0, 0, 0, false, enlace, 0, true, false))
         return
     end
     if dom_es_imagen(n)
-        w = Int(dom_atributo(n, "width"))
-        h = Int(dom_atributo(n, "height"))
+        w = estilo_img_dim(n, "width")
+        h = estilo_img_dim(n, "height")
         if w <= 0
             w = 16
         end
@@ -4324,9 +4724,34 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
             w = w + mc[1] + mc[3] + mc[5] + mc[7]
             h = h + mc[0] + mc[2] + mc[4] + mc[6]
         end
+        # (sus márgenes a los lados: un hueco pegado delante y otro detrás, como los de un elemento en línea; WPT
+        # fixed-table-layout-021, la referencia: <img> con margin-left)
+        mi = 0
+        md = 0
+        if e.has("margin-left") or e.has("margin-right")
+            mi = _px(e, "margin-left", m.ancho_linea)
+            md = _px(e, "margin-right", m.ancho_linea)
+        end
+        if mi != 0
+            hi = Pieza("", mi, 0, 0, 0, 0, 0, false, enlace, m.blanco, false, false)
+            hi.nodo = n
+            piezas.push(hi)
+            m.blanco = 0
+        end
         img = Pieza(dom_img_src(n), w, h, h, 0, 0, 0, false, enlace, m.blanco, false, true)
         img.nodo = n
+        img.pegada = mi != 0
+        img.va = _va_extremo(e)
+        if _val(e, "vertical-align", "") == "middle"
+            img.base = _base_en_medio(n, h)
+        end
         piezas.push(img)
+        if md != 0
+            hd = Pieza("", md, 0, 0, 0, 0, 0, false, enlace, 0, false, false)
+            hd.nodo = n
+            hd.pegada = true
+            piezas.push(hd)
+        end
         m.blanco = 0
         return
     end
@@ -4467,7 +4892,7 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     # (un <button> que dibuja la página es inline-block, como en los navegadores: lo de dentro en su caja; un
     # <span class=block> dentro baja de línea, tarea 37h)
     boton_caja = n.nombre == "button" and e["display"] == "inline" and _boton_propio(n)
-    if (e["display"] == "inline-block" or e["display"] == "inline-flex" or e["display"] == "inline-grid" or boton_caja) and not (e.has("float") and (e["float"] == "left" or e["float"] == "right"))
+    if (e["display"] == "inline-block" or e["display"] == "inline-flex" or e["display"] == "inline-grid" or e["display"] == "inline-table" or boton_caja) and not (e.has("float") and (e["float"] == "left" or e["float"] == "right"))
         _pieza_caja(m, n, piezas, enlace)
         return
     end
@@ -4481,7 +4906,7 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     end
     # margen, borde y relleno a los lados de un elemento en línea: un hueco pegado delante de lo suyo y otro detrás
     # (antes no contaban: el texto de los botones de html5test, <span> con margin-left: 10px, salía pegado al borde;
-    # tarea 76). Su fondo y su borde aún no se pintan
+    # tarea 76). Su fondo y su borde, _fondos_linea
     izq = 0
     der = 0
     if e.has("margin-left") or e.has("padding-left") or e.has("border-left-style") or e.has("margin-right") or e.has("padding-right") or e.has("border-right-style")
@@ -4492,6 +4917,7 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     if izq > 0
         hi = Pieza("", izq, 0, 0, 0, 0, 0, false, destino, 0, false, false)
         hi.nodo = n
+        hi.lado = 1
         piezas.push(hi)
     end
     for h in _hijos(n)
@@ -4506,12 +4932,32 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
             sig.pegada = true
         end
     end
-    if der > 0 and piezas.length > i0
+    # (uno vacío deja su hueco también si solo lo tiene a la derecha, como el de la izquierda: WPT
+    # block-in-inline-empty-002)
+    if der > 0 and (piezas.length > i0 or izq == 0)
         hd = Pieza("", der, 0, 0, 0, 0, 0, false, destino, 0, false, false)
         hd.nodo = n
         hd.pegada = true
+        hd.lado = 2
         piezas.push(hd)
     end
+end
+
+# ¿Está nodo dentro de algo con position: absolute o fixed, por debajo de raiz? Lo de ahí no da la línea base de un
+# inline-block (CSS 2.1 10.8.1: la de su última línea en el flujo). El submenú escondido (left: -999em) de cada
+# entrada del menú de retromagazine.net bajaba la entrada cuatro líneas
+func _fuera_de_flujo(nodo: Nodo, raiz: Nodo) -> Bool
+    p = nodo
+    while p != nil and p != raiz
+        if p.estilo != nil
+            pos = p.estilo.get("position", "")
+            if pos == "absolute" or pos == "fixed"
+                return true
+            end
+        end
+        p = p.padre
+    end
+    return false
 end
 
 # Un inline-block en la línea (una pieza que no se corta): mide su ancho y su alto maquetándolo aparte;
@@ -4520,26 +4966,59 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     # (el blanco de antes, antes de maquetarla aparte, que lo pone a 0)
     blanco = m.blanco
     w = _ancho_flotante(m, n, m.ancho_linea)
-    if w > m.ancho_linea
+    # (con width, el suyo aunque no quepa: desborda y lo que sigue va a otra línea; WPT inline-block-width-002b. Sin
+    # width, lo de dentro más ancho que la línea (un bloque de width fijo) también desborda, si cabe en la ventana; WPT
+    # inline-block-width-002a)
+    if w > m.ancho_linea and (_val(n.estilo, "width", "auto") == "auto" or str_ends(n.estilo["width"], "%")) and (w > estilo_vw or str_ends(_val(n.estilo, "width", "auto"), "%"))
         w = m.ancho_linea
     end
     antes = m.pagina.dibujos.length
     _abs_temporal = _abs_temporal + 1
     raiz = _abs_raiz
     _abs_raiz = n
+    # (como se pintará en su sitio: con lo atómico de la línea; _poner_linea)
+    cat_antes = _cat_atomica
+    if cat_antes < 0
+        _cat_atomica = 2
+    end
     h = _bloque_de(m, n, 0, 0, w, m.ancho_linea)
+    _cat_atomica = cat_antes
     _abs_raiz = raiz
     _abs_temporal = _abs_temporal - 1
     base = h
-    i = m.pagina.dibujos.length - 1
-    while i >= antes
-        d = m.pagina.dibujos[i]
-        if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0
-            font_use(d.fuente)
-            base = d.y + font_baseline()
-            break
+    if n.estilo["display"] == "inline-table"
+        # (la de una tabla, la de su primera fila: su primer texto; CSS 2.1 17.4; WPT inline-table-002a)
+        i = antes
+        while i < m.pagina.dibujos.length
+            d = m.pagina.dibujos[i]
+            if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0
+                font_use(d.fuente)
+                base = d.y + font_baseline()
+                break
+            end
+            i = i + 1
         end
-        i = i - 1
+    elif not _recorta(n.estilo)
+        # (con overflow que no sea visible, su línea base es el borde de abajo, no la de su texto: CSS 2.1 10.8.1; los
+        # iconos de pouet.net, de 16x16 con line-height: 100px para esconder su texto, hacían cada línea de 60 px)
+        i = m.pagina.dibujos.length - 1
+        while i >= antes
+            d = m.pagina.dibujos[i]
+            if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and not _fuera_de_flujo(d.nodo, n)
+                font_use(d.fuente)
+                base = d.y + font_baseline()
+                break
+            end
+            i = i - 1
+        end
+    end
+    # (lo maquetado se guarda y se mueve a su sitio al poner la línea, como los elementos de un flex: maquetarlo otra
+    # vez allí era el doble de trabajo; 2400 inline-block, 14 ms en vez de 8)
+    var dibs: [Dibujo] = []
+    i = antes
+    while i < m.pagina.dibujos.length
+        dibs.push(m.pagina.dibujos[i])
+        i = i + 1
     end
     while m.pagina.dibujos.length > antes
         m.pagina.dibujos.pop()
@@ -4549,12 +5028,41 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     va = _val(n.estilo, "vertical-align", "baseline")
     if va != "" and (str_ends(va, "px") or str_ends(va, "em")) and (str_code(va, 0) == 45 or (str_code(va, 0) >= 48 and str_code(va, 0) <= 57) or str_code(va, 0) == 46)
         base = base + estilo_px(va, estilo_px(_val(n.estilo, "font-size", "16px"), 0, 0), 0)
+    elif va == "middle"
+        base = _base_en_medio(n, h)
     end
     pz = Pieza("", w, h, base, 0, 0, 0, false, enlace, blanco, false, false)
     pz.caja = n
     pz.nodo = n
+    pz.dibs = dibs
+    pz.va = _va_extremo(n.estilo)
     piezas.push(pz)
     m.blanco = 0
+end
+
+# vertical-align: middle en una caja atómica (inline-block, imagen) de alto h: su mitad, a media x de la letra de su
+# padre sobre la línea base (CSS 2.1 10.8.1; la x, media letra)
+func _base_en_medio(n: Nodo, h: Int) -> Int
+    tam = 16
+    if n.padre != nil and n.padre.tipo == DOM_ELEMENTO and n.padre.estilo != nil
+        tam = estilo_px(_val(n.padre.estilo, "font-size", "16px"), 0, 0)
+    end
+    return h / 2 + tam / 4
+end
+
+# vertical-align: top (1) o bottom (2): arriba o abajo de la línea, sin contar para su línea base (CSS 2.1 10.8);
+# 0 lo demás
+func _va_extremo(e: {String: String}) -> Int
+    if not e.has("vertical-align")
+        return 0
+    end
+    va = e["vertical-align"]
+    if va == "top"
+        return 1
+    elif va == "bottom"
+        return 2
+    end
+    return 0
 end
 
 # Un <button> con elementos dentro o sin texto: lo dibuja su CSS (un icono, unas barras...), no es
@@ -5066,7 +5574,8 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         pz.sub_sep = sub_sep
         if not hubo_blanco and piezas.length > 0 and blancos[k] != 2
             anterior = piezas[piezas.length - 1]
-            pz.pegada = not anterior.salto and not anterior.imagen and not anterior.control and not str_ends(anterior.texto, " ")
+            # (tras una imagen, un control o un inline-block se puede cortar: WPT inline-block-width-002b)
+            pz.pegada = not anterior.salto and not anterior.imagen and not anterior.control and anterior.caja == nil and not str_ends(anterior.texto, " ")
         end
         if sin_cortes and piezas.length > 0 and (not primera or hubo_blanco)
             pz.pegada = true
@@ -5079,11 +5588,15 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     if hubo_blanco and piezas.length > 0
         # el blanco final se nota en la siguiente palabra (de otro elemento)
         ultima = piezas[piezas.length - 1]
-        if ultima.imagen or ultima.control or ultima.caja != nil
+        if ultima.imagen or ultima.control or ultima.caja != nil or _solo_hueco(ultima)
             # (tras una imagen, un control o un inline-block, el blanco va delante de lo siguiente: pegado a la caja
-            # la ensanchaba y, al final de la línea, la última del menú de freemem.space bajaba a otra)
+            # la ensanchaba y, al final de la línea, la última del menú de freemem.space bajaba a otra; tras el hueco
+            # del borde de un elemento en línea, igual: pegado a él no se quitaba al principio de la línea, WPT
+            # block-in-inline-insert-001, la referencia)
             m.blanco = espacio_ancho
-        elif not ultima.salto
+        elif not ultima.salto and not str_ends(ultima.texto, " ")
+            # (los blancos seguidos de varios textos son uno: CSS 2.1 16.6.1; con dos, la línea no cabía en su ancho
+            # justo, WPT block-in-inline-first-line-002)
             ultima.texto = ultima.texto + " "
             ultima.ancho = ultima.ancho + espacio_ancho
         end
@@ -5146,7 +5659,7 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
     # text-indent: la primera línea empieza tanto más a la derecha (o a la izquierda, si es negativo: -9999px
     # esconde el texto de un logo que se pinta como fondo) y tiene ese ancho menos
     sangria = 0
-    if e.has("text-indent") and e["text-indent"] != "0" and e["text-indent"] != "0px"
+    if not _sin_sangria and e.has("text-indent") and e["text-indent"] != "0" and e["text-indent"] != "0px"
         sangria = estilo_px(e["text-indent"], estilo_px(_val(e, "font-size", "16px"), 0, 0), ancho)
     end
     # cada línea, de lx (desde x) y lw de ancho: menos al lado de un flotante
@@ -5154,11 +5667,17 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
     lx = _hx
     lw = _hw
     bajo = _hbajo
+    # (sin nada aún, o solo huecos de margen, borde o relleno de elementos en línea: el blanco de delante del primer
+    # texto no cuenta, como al principio de la línea; WPT block-in-inline-nested-002)
+    vacia = true
     for p in piezas
         if p.salto
+            _linea_ultima = true
             cy = cy + _poner_linea(m, linea, x + lx + sangria, cy, lw - sangria, e, p.alto)
+            _linea_ultima = false
             sangria = 0
             linea.clear()
+            vacia = true
             ocupado = 0
             _hueco(cy, x, ancho)
             lx = _hx
@@ -5167,8 +5686,10 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
             continue
         end
         hueco = p.espacio
-        if linea.length == 0
+        if vacia
             hueco = 0
+        end
+        if linea.length == 0
             # lo que no cabe al lado de los flotantes baja hasta donde acaban
             while p.ancho > lw - sangria and lw < ancho and bajo > cy
                 cy = bajo
@@ -5189,6 +5710,10 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
                 end
             end
             if k > 0
+                if _midiendo > 0 and x + lx + lw == _corte_borde
+                    # (una línea que llega al borde de lo que se mide y no cabe: no encoge; _ancho_flotante_medir)
+                    _hubo_corte = true
+                end
                 var resto: [Pieza] = []
                 while linea.length > k
                     resto.insert(0, linea.pop())
@@ -5196,36 +5721,64 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
                 cy = cy + _poner_linea(m, linea, x + lx + sangria, cy, lw - sangria, e, 0)
                 sangria = 0
                 linea.clear()
+                vacia = true
                 ocupado = 0
                 _hueco(cy, x, ancho)
                 lx = _hx
                 lw = _hw
                 bajo = _hbajo
                 for r in resto
-                    if linea.length == 0
+                    if vacia
                         r.espacio = 0
                     end
                     linea.push(r)
+                    vacia = vacia and _solo_hueco(r)
                     ocupado = ocupado + r.espacio + r.ancho
                 end
                 hueco = p.espacio
-                if linea.length == 0
+                if vacia
                     hueco = 0
                 end
             end
         end
         p.espacio = hueco
         linea.push(p)
+        vacia = vacia and _solo_hueco(p)
         ocupado = ocupado + hueco + p.ancho
     end
     if linea.length > 0
+        _linea_ultima = true
         cy = cy + _poner_linea(m, linea, x + lx + sangria, cy, lw - sangria, e, 0)
+        _linea_ultima = false
     end
     return cy - y
 end
 
+# Una pieza que solo es el hueco de margen, borde o relleno de un elemento en línea (_piezas)
+func _solo_hueco(p: Pieza) -> Bool
+    return p.texto == "" and p.alto == 0 and p.caja == nil and not p.imagen and not p.control and not p.icono and not p.video
+end
+
 # Lo que ocupa el blanco del final de una pieza de texto ("palabra "), que al final de la línea no cuenta (CSS Text 3,
 # 4.1.3: los espacios del final cuelgan); 0 si no acaba en blanco
+# Lo mismo, de lo que mide la pieza: su ancho menos el del texto sin el blanco (el blanco puede ser el de otra letra)
+func _cuelga_en(p: Pieza) -> Int
+    if p.fuente == 0 or p.caja != nil or not str_ends(p.texto, " ")
+        return 0
+    end
+    t = p.texto
+    while t.length > 0 and str_ends(t, " ")
+        t = t[:t.length - 1]
+    end
+    font_use(p.fuente)
+    font_style(p.estilo)
+    r = p.ancho - font_text_width(t) - p.espaciado * t.length
+    if r < 0
+        return 0
+    end
+    return r
+end
+
 func _cuelga(p: Pieza) -> Int
     if p.fuente == 0 or p.caja != nil or not str_ends(p.texto, " ")
         return 0
@@ -5302,6 +5855,9 @@ end
 
 # Una línea: alto y línea base de lo más alto, alineación, y las palabras seguidas con el mismo
 # aspecto juntas en un solo texto (pintar texto es lo que más cuesta)
+# (la línea que se pone es la última de su tramo o va antes de un salto forzado: text-align-last)
+var _linea_ultima: Bool = false
+
 func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: {String: String}, alto_vacia: Int) -> Int
     if linea.length == 0
         return alto_vacia
@@ -5310,8 +5866,11 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     base = 0
     total = 0
     con_lh = false
+    con_va = false
     for p in linea
-        if p.base > base
+        if p.va != 0
+            con_va = true
+        elif p.base > base
             base = p.base
         end
         total = total + p.espacio + p.ancho
@@ -5328,6 +5887,9 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
         base = 0
         abajo = 0
         for p in linea
+            if p.va != 0
+                continue
+            end
             a = p.base
             dd = p.alto - p.base
             if p.lh >= 0
@@ -5365,15 +5927,25 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
         # (10.8.1), así que la imagen va sobre la línea base y debajo queda lo que baja la letra (Acid2:
         # .image-height-test, letra de 240 px y alto 10px con overflow: hidden, no debe dejar ver su imagen roja)
         abajo_s = 0
+        con_strut = false
         sin_texto = true
+        solo_imagenes = true
         base_texto = 0
         for p in linea
-            if not (p.imagen or p.caja != nil or p.control or p.video or p.icono or p.salto)
+            if not (p.imagen or p.salto or (p.texto == "" and p.alto == 0))
+                solo_imagenes = false
+            end
+            if not (p.imagen or p.caja != nil or p.control or p.video or p.icono or p.salto or (p.texto == "" and p.alto == 0))
                 sin_texto = false
                 if p.base > base_texto
                     base_texto = p.base
                 end
             end
+        end
+        # (una imagen con display: block va sola en su línea y sin strut: mide lo que ella; WPT block-replaced-height-001)
+        if sin_texto and linea.length == 1 and linea[0].imagen and linea[0].nodo != nil and _val(linea[0].nodo.estilo, "display", "inline") == "block"
+            sin_texto = false
+            con_strut = true
         end
         if sin_texto
             tam_b = estilo_px(_val(e, "font-size", "16px"), 0, 0)
@@ -5385,6 +5957,16 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                     sa = font_baseline()
                     sd = font_height() - font_baseline()
                 end
+                # (con line-height en el bloque, el strut es de ese alto, la mitad de lo que sobra arriba y la otra
+                # abajo, sin el px de aire: WPT fixed-table-layout-021, imágenes en un bloque de 22px/26px)
+                if e.has("line-height") and e["line-height"] != "normal"
+                    lh_b = estilo_alto_linea(e["line-height"], tam_b)
+                    if lh_b >= 0
+                        sa = sa + (lh_b - sa - sd) / 2
+                        sd = lh_b - sa
+                        con_strut = true
+                    end
+                end
                 if sa > base
                     base = sa
                 end
@@ -5392,26 +5974,61 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 base_texto = sa
             end
         end
+        caja_abajo = false
+        caja_arriba = false
         for p in linea
-            if base - p.base + p.alto > alto
+            if p.va == 0 and base - p.base + p.alto > alto
                 alto = base - p.base + p.alto
+                caja_abajo = p.caja != nil
+            end
+            # (la línea base la pone un inline-block con texto, más alta que la letra del bloque: ya lleva su px de
+            # aire de arriba)
+            if p.va == 0 and p.caja != nil and p.base == base and base > base_texto
+                caja_arriba = true
             end
         end
         if base + abajo_s > alto
             alto = base + abajo_s
+            caja_abajo = false
         end
         # el px de aire de arriba es de la letra: si lo más alto es una imagen o un inline-block que pasa de ella, la
         # línea empieza en su borde, como en los navegadores (la imagen de 100 px quedaba 1 px baja; Web Platform
         # Tests block-replaced-height-002 y block-formatting-contexts-008; tarea 41b)
-        if base > base_texto + 1
+        if con_strut
             uno = 0
-            alto = alto + 1
+        elif base > base_texto + 1 or caja_arriba
+            uno = 0
+            # (lo más bajo es un inline-block: su última línea ya lleva el px de aire de abajo; WPT
+            # inline-block-width-001b)
+            if not caja_abajo or alto < base + abajo_s + 1
+                alto = alto + 1
+            end
         else
             alto = alto + 2
         end
     end
+    # (las de top o bottom: la línea, al menos de su alto; con bottom, lo de más baja hacia abajo)
+    if con_va
+        for p in linea
+            if p.va != 0 and p.alto > alto
+                if p.va == 2
+                    base = base + p.alto - alto
+                end
+                alto = p.alto
+            end
+        end
+    end
     desplaza = 0
     alinea = e["text-align"]
+    # (la última línea, o la de antes de un salto forzado: text-align-last; WPT block-in-inline-align-last-001)
+    if _linea_ultima and e.has("text-align-last") and e["text-align-last"] != "auto"
+        alinea = e["text-align-last"]
+    end
+    # (el blanco del final de la línea cuelga: no cuenta al alinear a la derecha o al centro; WPT
+    # block-in-inline-align-001)
+    if alinea != "left" and alinea != "start"
+        total = total - _cuelga(linea[linea.length - 1])
+    end
     # al medir un ancho (lo que ocupa de izquierda a derecha), una línea alineada a la derecha va a la izquierda: con
     # otra a la izquierda en otro hijo mediría el ancho entero (los ojos de Acid2). Las centradas, no (con ellas, la
     # ficha de Wikipedia, una tabla flotante, salía del ancho entero)
@@ -5430,19 +6047,46 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     var actual: Dibujo = nil
     var sombra: Dibujo = nil
     inicio = m.pagina.dibujos.length
+    # (la x de cada pieza, si algún elemento en línea tiene fondo o borde: _fondos_linea)
+    var xs: [Int] = nil
+    for p in linea
+        if _pieza_pintada(p)
+            var xs0: [Int] = []
+            xs = xs0
+            break
+        end
+    end
     for p in linea
         cx = cx + p.espacio
+        if xs != nil
+            xs.push(cx)
+        end
+        pbase = p.base
+        if p.va == 1
+            pbase = base + uno
+        elif p.va == 2
+            pbase = base + uno - alto + p.alto
+        end
         if p.caja != nil
-            # (un inline-block se pinta entero con lo de la línea)
-            cat_antes = _cat_atomica
-            if cat_antes < 0
-                _cat_atomica = 2
+            # (un inline-block se pinta entero con lo de la línea: lo de su medida, movido; _pieza_caja)
+            if p.dibs != nil
+                ty = y + base - pbase + uno
+                for d in p.dibs
+                    _mover(d, cx, ty)
+                    m.pagina.dibujos.push(d)
+                end
+                p.dibs = nil
+            else
+                cat_antes = _cat_atomica
+                if cat_antes < 0
+                    _cat_atomica = 2
+                end
+                _bloque_de(m, p.caja, cx, y + base - pbase + uno, p.ancho, ancho)
+                _cat_atomica = cat_antes
             end
-            _bloque_de(m, p.caja, cx, y + base - p.base + uno, p.ancho, ancho)
-            _cat_atomica = cat_antes
             actual = nil
         elif p.control
-            ctl = _dibujo(D_CONTROL, cx, y + base - p.base + uno, p.ancho, p.alto, 0)
+            ctl = _dibujo(D_CONTROL, cx, y + base - pbase + uno, p.ancho, p.alto, 0)
             ctl.fuente = p.fuente
             ctl.nodo = p.nodo
             ctl.enlace = p.enlace
@@ -5454,20 +6098,20 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             m.pagina.dibujos.push(ctl)
             actual = nil
         elif p.video and p.nodo != nil and p.nodo.nombre == "canvas"
-            vd = _dibujo(D_LIENZO, cx, y + base - p.base + uno, p.ancho, p.alto, 0)
+            vd = _dibujo(D_LIENZO, cx, y + base - pbase + uno, p.ancho, p.alto, 0)
             vd.enlace = p.enlace
             vd.nodo = p.nodo
             m.pagina.dibujos.push(vd)
             actual = nil
         elif p.video
-            vd = _dibujo(D_VIDEO, cx, y + base - p.base + uno, p.ancho, p.alto, 0)
+            vd = _dibujo(D_VIDEO, cx, y + base - pbase + uno, p.ancho, p.alto, 0)
             vd.texto = p.texto
             vd.enlace = p.enlace
             vd.nodo = p.nodo
             m.pagina.dibujos.push(vd)
             actual = nil
         elif p.icono
-            ic = _dibujo(D_ICONO, cx, y + base - p.base + uno, p.ancho, p.alto, p.color)
+            ic = _dibujo(D_ICONO, cx, y + base - pbase + uno, p.ancho, p.alto, p.color)
             ic.texto = p.texto
             ic.fuente = p.fuente
             ic.enlace = p.enlace
@@ -5475,7 +6119,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             m.pagina.dibujos.push(ic)
             actual = nil
         elif p.imagen
-            iy = y + base - p.base + uno
+            iy = y + base - pbase + uno
             ix = cx
             iw = p.ancho
             ih = p.alto
@@ -5551,7 +6195,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 sombra = _sombra_texto(p.nodo.estilo, p.color)
                 if sombra != nil
                     sombra.x = cx + sombra.x
-                    sombra.y = y + base - p.base + uno + sombra.y
+                    sombra.y = y + base - pbase + uno + sombra.y
                     sombra.ancho = p.ancho
                     sombra.alto = p.alto
                     sombra.texto = p.texto
@@ -5562,7 +6206,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                     m.pagina.dibujos.push(sombra)
                 end
             end
-            actual = _dibujo(D_TEXTO, cx, y + base - p.base + uno, p.ancho, p.alto, p.color)
+            actual = _dibujo(D_TEXTO, cx, y + base - pbase + uno, p.ancho, p.alto, p.color)
             if p.color == -2
                 actual.color = 0
                 actual.velado = true
@@ -5576,7 +6220,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             m.pagina.dibujos.push(actual)
         end
         if p.tachado and p.color != -2
-            m.pagina.dibujos.push(_dibujo(D_LINEA, cx, y + base - p.base + uno + p.alto / 2, p.ancho, 1, p.color))
+            m.pagina.dibujos.push(_dibujo(D_LINEA, cx, y + base - pbase + uno + p.alto / 2, p.ancho, 1, p.color))
         end
         if p.sub_color >= 0 and p.texto != "" and p.ancho > 0
             _subrayar(m, p, cx, y + base + uno + p.sub_sep)
@@ -5587,7 +6231,288 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     if desplaza + total > ancho and _val(e, "text-overflow", "clip") == "ellipsis" and (_val(e, "overflow", "visible") != "visible" or _val(e, "overflow-x", "visible") != "visible")
         _puntos(m, inicio, x + ancho)
     end
+    if xs != nil
+        _fondos_linea(m, linea, xs, inicio, y + base + uno)
+    end
     return alto
+end
+
+# Los fondos y bordes de los elementos en línea (CSS 2.1 8.5 y 10.6.1): en cada línea, la caja de cada trozo de un
+# elemento: de lado a lado lo suyo en la línea (desde su relleno, sin el margen; el borde y el relleno de la izquierda
+# solo en el trozo que empieza, y los de la derecha en el que acaba) y de alto el de su letra con el relleno y el borde
+# de arriba y abajo, que no cuentan para el alto de la línea. El fondo, debajo de lo de la línea; los bordes, encima.
+# Antes no se pintaban: <mark>, un <code> con fondo, un enlace con fondo y relleno, salían sin nada
+func _pinta_en_linea(n: Nodo) -> Bool
+    e = n.estilo
+    if not (e.has("background-color") or e.has("border-top-style") or e.has("border-bottom-style") or e.has("border-left-style") or e.has("border-right-style"))
+        return false
+    end
+    # (los reemplazados, no: una imagen, un iframe, un lienzo, un vídeo o un control tienen su caja)
+    nm = n.nombre
+    if nm == "img" or nm == "iframe" or nm == "canvas" or nm == "video" or nm == "audio" or nm == "svg" or nm == "object" or nm == "embed" or nm == "input" or nm == "select" or nm == "textarea" or nm == "button"
+        return false
+    end
+    if e.has("background-color") and css_alfa(e["background-color"]) > 0
+        return true
+    end
+    return e.has("border-top-style") or e.has("border-bottom-style") or e.has("border-left-style") or e.has("border-right-style")
+end
+
+# Un hijo de un flex o de un grid: aunque diga display: inline es un bloque (CSS Flexbox 4: se "bloquifica"); su fondo
+# lo pinta su caja, no _fondos_linea (el menú de amigatronics.com, test_maqueta_menu_wp)
+func _hijo_de_caja(n: Nodo) -> Bool
+    p = n.padre
+    if p == nil or p.tipo != DOM_ELEMENTO or p.estilo == nil
+        return false
+    end
+    d = _val(p.estilo, "display", "")
+    return d == "flex" or d == "inline-flex" or d == "grid" or d == "inline-grid"
+end
+
+# Dónde va n en la lista de _fondos_linea (si no está, se pone)
+func _fl_indice(els: [Nodo], n: Nodo, x0s: [Int], x1s: [Int], empieza: [Bool], acaba: [Bool]) -> Int
+    k = 0
+    while k < els.length and els[k] != n
+        k = k + 1
+    end
+    if k == els.length
+        els.push(n)
+        x0s.push(1000000)
+        x1s.push(-1000000)
+        empieza.push(false)
+        acaba.push(false)
+    end
+    return k
+end
+
+# El elemento en línea de una pieza (o el inline-block) y los de fuera, hasta su bloque
+func _pieza_en_linea(p: Pieza) -> Nodo
+    n = p.nodo
+    if p.caja != nil
+        n = p.caja.padre
+    end
+    if n != nil and n.tipo != DOM_ELEMENTO
+        n = n.padre
+    end
+    return n
+end
+
+func _pieza_pintada(p: Pieza) -> Bool
+    n = _pieza_en_linea(p)
+    while n != nil and n.tipo == DOM_ELEMENTO
+        _k(n)
+        if n.k_disp != KD_INLINE or _hijo_de_caja(n)
+            return false
+        end
+        if _pinta_en_linea(n)
+            return true
+        end
+        n = n.padre
+    end
+    return false
+end
+
+func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: Int)
+    var els: [Nodo] = []
+    var x0s: [Int] = []
+    var x1s: [Int] = []
+    var empieza: [Bool] = []
+    var acaba: [Bool] = []
+    # (el blanco del final de la línea cuelga: no entra en la caja; ni el de delante de los huecos que van detrás de
+    # lo último: "<span>Tres </span>" acaba en la "s")
+    ult = linea.length - 1
+    while ult >= 0 and _solo_hueco(linea[ult])
+        ult = ult - 1
+    end
+    colgado = 0
+    i = 0
+    while i < linea.length
+        p = linea[i]
+        if i > ult and ult >= 0
+            colgado = colgado + p.espacio
+        end
+        n = _pieza_en_linea(p)
+        if p.desde != nil and p.lado > 0 and p.nodo != nil
+            # (un hueco de varios: cada uno, de fuera adentro el de delante y de dentro afuera el de detrás, con su
+            # parte; y los de más fuera, enteros)
+            var cadena: [Nodo] = []
+            c = p.desde.padre
+            while c != nil and c != p.nodo
+                cadena.push(c)
+                c = c.padre
+            end
+            cadena.push(p.nodo)
+            off = xs[i] - colgado
+            j = 0
+            while j < cadena.length
+                ce = cadena[j]
+                if p.lado == 1
+                    ce = cadena[cadena.length - 1 - j]
+                end
+                ee = ce.estilo
+                ml_c = _px(ee, "margin-left", m.ancho_linea)
+                mr_c = _px(ee, "margin-right", m.ancho_linea)
+                bi_c = _borde(ee, "left") + _px(ee, "padding-left", m.ancho_linea)
+                bd_c = _borde(ee, "right") + _px(ee, "padding-right", m.ancho_linea)
+                if _val(ee, "direction", "ltr") == "rtl"
+                    # (de derecha a izquierda, delante es el lado derecho: _aplanar)
+                    t = ml_c
+                    ml_c = mr_c
+                    mr_c = t
+                    t = bi_c
+                    bi_c = bd_c
+                    bd_c = t
+                end
+                if ce.tipo == DOM_ELEMENTO and _pinta_en_linea(ce)
+                    k = _fl_indice(els, ce, x0s, x1s, empieza, acaba)
+                    # (su parte del hueco: margen fuera, borde y relleno dentro)
+                    bx0 = off
+                    bx1 = off + bd_c
+                    if p.lado == 1
+                        bx0 = off + ml_c
+                        bx1 = bx0 + bi_c
+                        empieza[k] = true
+                    else
+                        acaba[k] = true
+                    end
+                    if bx0 < x0s[k]
+                        x0s[k] = bx0
+                    end
+                    if bx1 > x1s[k]
+                        x1s[k] = bx1
+                    end
+                end
+                if p.lado == 1
+                    off = off + ml_c + bi_c
+                else
+                    off = off + bd_c + mr_c
+                end
+                j = j + 1
+            end
+            n = p.nodo.padre
+        end
+        while n != nil and n.tipo == DOM_ELEMENTO
+            _k(n)
+            if n.k_disp != KD_INLINE or _hijo_de_caja(n)
+                break
+            end
+            if _pinta_en_linea(n)
+                k = 0
+                while k < els.length and els[k] != n
+                    k = k + 1
+                end
+                if k == els.length
+                    els.push(n)
+                    x0s.push(1000000)
+                    x1s.push(-1000000)
+                    empieza.push(false)
+                    acaba.push(false)
+                end
+                px0 = xs[i] - colgado
+                px1 = xs[i] + p.ancho - colgado
+                if i == ult
+                    px1 = px1 - _cuelga_en(p)
+                end
+                if p.nodo == n and p.lado > 0
+                    rtl = _val(n.estilo, "direction", "ltr") == "rtl"
+                    if p.lado == 1
+                        if rtl
+                            px0 = px0 + _px(n.estilo, "margin-right", m.ancho_linea)
+                        else
+                            px0 = px0 + _px(n.estilo, "margin-left", m.ancho_linea)
+                        end
+                        empieza[k] = true
+                    else
+                        if rtl
+                            px1 = px1 - _px(n.estilo, "margin-left", m.ancho_linea)
+                        else
+                            px1 = px1 - _px(n.estilo, "margin-right", m.ancho_linea)
+                        end
+                        acaba[k] = true
+                    end
+                end
+                if px0 < x0s[k]
+                    x0s[k] = px0
+                end
+                if px1 > x1s[k]
+                    x1s[k] = px1
+                end
+            end
+            n = n.padre
+        end
+        if i == ult
+            colgado = _cuelga_en(p)
+        end
+        i = i + 1
+    end
+    # (de fuera adentro: el fondo de uno de dentro, encima del de fuera)
+    var hondo: [Int] = []
+    for n in els
+        h = 0
+        c = n
+        while c != nil
+            h = h + 1
+            c = c.padre
+        end
+        hondo.push(h)
+    end
+    puestos = 0
+    pasados = 0
+    while pasados < els.length
+        k = -1
+        for j in (0..els.length - 1)
+            if hondo[j] >= 0 and (k < 0 or hondo[j] < hondo[k])
+                k = j
+            end
+        end
+        hondo[k] = -1
+        pasados = pasados + 1
+        n = els[k]
+        e = n.estilo
+        if x1s[k] <= x0s[k]
+            continue
+        end
+        tam = estilo_px(_val(e, "font-size", "16px"), 0, 0)
+        font_use(_fuente_ancha(m, _val(e, "font-family", ""), tam, _estiramiento(e)))
+        bt = _borde(e, "top")
+        bb = _borde(e, "bottom")
+        bl = 0
+        br = 0
+        # (de derecha a izquierda, el principio es el lado derecho)
+        rtl = _val(e, "direction", "ltr") == "rtl"
+        if (empieza[k] and not rtl) or (acaba[k] and rtl)
+            bl = _borde(e, "left")
+        end
+        if (acaba[k] and not rtl) or (empieza[k] and rtl)
+            br = _borde(e, "right")
+        end
+        ry = yb - font_baseline() - _px(e, "padding-top", m.ancho_linea) - bt
+        rh = font_height() + _px(e, "padding-top", m.ancho_linea) + _px(e, "padding-bottom", m.ancho_linea) + bt + bb
+        # (una letra de mapa de bits más baja que su tamaño, la de 8 px a 16, con un line-height dado: el fondo, hasta
+        # el tamaño o el line-height, lo menor; con normal, el de la letra, como sus líneas; WPT blocks-018 e
+        # inline-block-zorder-004)
+        if font_height() < tam and _val(e, "line-height", "normal") != "normal"
+            hasta = estilo_alto_linea(e["line-height"], tam)
+            if hasta > tam
+                hasta = tam
+            end
+            if hasta > font_height()
+                ry = ry - (hasta - font_height()) / 2
+                rh = rh + hasta - font_height()
+            end
+        end
+        rx = x0s[k]
+        rw = x1s[k] - x0s[k]
+        if e.has("background-color") and css_alfa(e["background-color"]) > 0
+            fd = _dibujo(D_RECT, rx, ry, rw, rh, css_color_opaco(e["background-color"]))
+            fd.nodo = n
+            m.pagina.dibujos.insert(inicio + puestos, fd)
+            puestos = puestos + 1
+        end
+        if bt > 0 or bb > 0 or bl > 0 or br > 0
+            _bordes(m, e, rx, ry, rw, rh, bt, br, bb, bl)
+        end
+    end
 end
 
 # Los textos de una línea (desde el dibujo inicio) cortados en limite: el que lo cruza acaba en "...", los de
@@ -5764,27 +6689,81 @@ struct Celda
     alto: Int = 0
     ancho: Int = 0
     dibujos: [Dibujo] = nil
+    base: Int = -1           # con vertical-align: baseline, su línea base desde arriba de la celda (si no, -1)
 end
 
 # Una celda maquetada al ancho de su columna (w, con borde y relleno) aunque su width diga otra cosa: con width=20% se
 # maquetaba al 20 % de la tabla y, si la columna había crecido por otra celda, sus tablas al 100 % se quedaban
 # estrechas (la columna de la derecha de amigaworld.net, descuadrada; tarea 71). h: el alto forzado, o -1
+# La línea base de una celda (la de su primer texto; sin texto, el fondo de su contenido), desde su borde de arriba
+func _celda_base(cel: Celda) -> Int
+    # (el texto más alto, no el primero de la lista: los dibujos no van en el orden del documento)
+    arriba = -1
+    base = 0
+    for d in cel.dibujos
+        if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and (arriba < 0 or d.y < arriba)
+            font_use(d.fuente)
+            arriba = d.y
+            base = d.y + font_baseline()
+        end
+    end
+    if arriba >= 0
+        return base
+    end
+    ce = cel.nodo.estilo
+    return cel.alto - _borde(ce, "bottom") - _px(ce, "padding-bottom", 0)
+end
+
 func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) -> Int
     ce = fh.nodo.estilo
     var antes_w: String = ""
     var antes_bs: String = ""
     con_w = ce.has("width") and ce["width"] != "auto"
+    var antes_h: String = ""
     if con_w
         antes_w = ce["width"]
         if ce.has("box-sizing")
             antes_bs = ce["box-sizing"]
         end
         ce["width"] = "" + w + "px"
+        # (su height era del contenido: con border-box, con sus bordes y su relleno; si no, la celda de height: 80px
+        # con bordes medía 80 en total; WPT blocks-025, la referencia)
+        if antes_bs != "border-box" and ce.has("height") and ce["height"] != "auto" and not str_ends(ce["height"], "%")
+            antes_h = ce["height"]
+            ce["height"] = "" + (_px(ce, "height", 0) + _borde(ce, "top") + _borde(ce, "bottom") + _px(ce, "padding-top", ancho) + _px(ce, "padding-bottom", ancho)) + "px"
+        end
         ce["box-sizing"] = "border-box"
     end
+    # (el height de una celda es un mínimo: crece con lo de dentro, CSS 2.1 17.5.3; en un hilo de amigaworld.net, la
+    # celda del rango del autor, con height="4", dejaba su texto encima del de la fila siguiente)
+    alto_fijo = ""
+    mh_antes = ""
+    tenia_mh = false
+    if ce.has("height") and ce["height"] != "auto" and ce["height"] != "" and not str_ends(ce["height"], "%")
+        alto_fijo = ce["height"]
+        tenia_mh = ce.has("min-height")
+        if tenia_mh
+            mh_antes = ce["min-height"]
+        end
+        if not tenia_mh or _px(ce, "min-height", 0) < _px(ce, "height", 0)
+            ce["min-height"] = alto_fijo
+        end
+        ce.remove("height")
+    end
     alto = _flex_maquetar(m, fh, w, ancho, -1, h)
+    if alto_fijo != ""
+        ce["height"] = alto_fijo
+        if tenia_mh
+            ce["min-height"] = mh_antes
+        else
+            ce.remove("min-height")
+        end
+    end
     if con_w
         ce["width"] = antes_w
+        if antes_h != ""
+            ce["height"] = antes_h
+        end
         if antes_bs != ""
             ce["box-sizing"] = antes_bs
         else
@@ -5793,6 +6772,10 @@ func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) ->
     end
     return alto
 end
+
+# lo que ocupan los títulos de la última tabla, arriba y abajo (fuera de su caja: _bloque_en)
+var _tabla_cap_a: Int = 0
+var _tabla_cap_b: Int = 0
 
 func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     e = t.estilo
@@ -5808,12 +6791,23 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             espv = estilo_px(partes[1], fs, ancho)
         end
     end
+    # los títulos (caption-side: top): fuera del borde y del relleno de la tabla, encima (CSS 2.1 17.4; el fondo y el
+    # borde los pone _bloque_en sin ellos: _tabla_cap_a y _tabla_cap_b)
     cy = y
+    fuera_arriba = _borde(e, "top") + _px(e, "padding-top", ancho)
     for h in t.hijos
-        if h.tipo == DOM_ELEMENTO and h.nombre == "caption" and not _oculto(h)
+        if _es_titulo(h) and _val(h.estilo, "caption-side", _val(e, "caption-side", "top")) != "bottom"
+            k = m.pagina.dibujos.length
             cy = cy + _bloque(m, h, x, cy, ancho)
+            if fuera_arriba != 0
+                while k < m.pagina.dibujos.length
+                    _mover(m.pagina.dibujos[k], 0, -fuera_arriba)
+                    k = k + 1
+                end
+            end
         end
     end
+    cap_a = cy - y
     var filas: [Nodo] = []
     _filas_de(t, _orden_grupos(t), filas)
     var celdas: [Celda] = []
@@ -5852,7 +6846,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
     end
     if ncols == 0 or celdas.length == 0
-        return cy - y
+        return _titulos_abajo(m, t, x, cy, ancho, cap_a) - y
     end
     # ancho de las columnas
     var minc: [Int] = []
@@ -5974,26 +6968,12 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         ancho_tabla = suma_max
     end
     var anchos: [Int] = []
+    # las columnas (<col>, <colgroup>): su ancho con table-layout: fixed y su fondo
+    var cols: [Nodo] = []
+    var grupos: [Nodo] = []
+    _columnas_tabla(t, cols, grupos)
     if fijo
-        # fixed: las columnas con ancho de la primera fila, el resto a partes iguales
-        resto = ancho_tabla
-        libres = 0
-        for i in (0..ncols - 1)
-            if fija[i] or maxc[i] > 0
-                resto = resto - maxc[i]
-            else
-                libres = libres + 1
-            end
-        end
-        for i in (0..ncols - 1)
-            if fija[i] or maxc[i] > 0
-                anchos.push(maxc[i])
-            elif libres > 0 and resto > 0
-                anchos.push(resto / libres)
-            else
-                anchos.push(0)
-            end
-        end
+        _anchos_fijos(m, celdas, cols, ncols, ancho_tabla, anchos)
     elif ancho_tabla <= suma_min
         for i in (0..ncols - 1)
             anchos.push(minc[i])
@@ -6051,7 +7031,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         marca = _dibujo(D_TEXTO, x, cy, total, filas.length, 0)
         marca.nodo = t
         m.pagina.dibujos.push(marca)
-        return cy - y + filas.length
+        return _titulos_abajo(m, t, x, cy + filas.length, ancho, cap_a) - y
     end
     # cada celda a su ancho: su alto
     for cel in celdas
@@ -6063,6 +7043,11 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         fh = FlexHijo(cel.nodo)
         cel.alto = _celda_maquetar(m, fh, w, ancho, -1)
         cel.dibujos = fh.dibujos
+        # (sin vertical-align, baseline, su valor inicial: el middle de <td> y <th> viene de la hoja del navegador; con
+        # middle, las columnas display: table-cell de pouet.net quedaban centradas en la más alta, fuera de la pantalla)
+        if _val(cel.nodo.estilo, "vertical-align", "baseline") == "baseline"
+            cel.base = _celda_base(cel)
+        end
     end
     var altos: [Int] = []
     for r in (0..filas.length - 1)
@@ -6078,6 +7063,31 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             altos[cel.fila] = cel.alto
         end
     end
+    # vertical-align: baseline (CSS 2.1 17.5.3): las de una fila, con sus líneas base juntas (la más baja manda) y la
+    # fila, de alto para que quepan (WPT table-vertical-align-baseline-*; las hojas que ponen vertical-align: baseline
+    # a todo, como el reset de Eric Meyer)
+    var bases: [Int] = nil
+    for cel in celdas
+        if cel.base >= 0
+            if bases == nil
+                var bs: [Int] = []
+                for r in (0..filas.length - 1)
+                    bs.push(-1)
+                end
+                bases = bs
+            end
+            if cel.base > bases[cel.fila]
+                bases[cel.fila] = cel.base
+            end
+        end
+    end
+    if bases != nil
+        for cel in celdas
+            if cel.base >= 0 and cel.filas == 1 and bases[cel.fila] - cel.base + cel.alto > altos[cel.fila]
+                altos[cel.fila] = bases[cel.fila] - cel.base + cel.alto
+            end
+        end
+    end
     for cel in celdas
         if cel.filas > 1
             tiene = espv * (cel.filas - 1)
@@ -6090,21 +7100,88 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
         end
     end
+    # con height (de la caja, con su borde y su relleno), las filas crecen hasta llenarla, en proporción a su alto
+    hv = _val(e, "height", "auto")
+    if hv != "auto" and not str_ends(hv, "%") and altos.length > 0
+        objetivo = _px(e, "height", 0) - _borde(e, "top") - _borde(e, "bottom") - _px(e, "padding-top", ancho) - _px(e, "padding-bottom", ancho)
+        suma = espv * (altos.length + 1)
+        suma_filas = 0
+        for a in altos
+            suma_filas = suma_filas + a
+        end
+        suma = suma + suma_filas
+        if objetivo > suma
+            extra = objetivo - suma
+            dado = 0
+            for r in (0..altos.length - 1)
+                parte = extra / altos.length
+                if suma_filas > 0
+                    parte = extra * altos[r] / suma_filas
+                end
+                if r == altos.length - 1
+                    parte = extra - dado
+                end
+                altos[r] = altos[r] + parte
+                dado = dado + parte
+            end
+        end
+    end
     var ys: [Int] = []
     py = cy + espv
+    y0 = py
     for r in (0..filas.length - 1)
         ys.push(py)
+        py = py + altos[r] + espv
+    end
+    # (con border-spacing, los fondos de columnas, grupos y filas van solo debajo de sus celdas, no en el espacio de
+    # entre ellas: CSS 2.1 17.5.1; WPT table-backgrounds-bs-*)
+    var bajo: [Celda] = nil
+    if esp > 0 or espv > 0
+        bajo = celdas
+    end
+    if cols.length > 0
+        _celdas_tabla = celdas
+        _fondos_columnas(m, cols, grupos, ncols, xs, anchos, y0, altos, espv, bajo, ys)
+    end
+    # el fondo de cada grupo de filas (thead, tbody, tfoot), debajo del de sus filas (CSS 2.1 17.5.1; WPT
+    # table-header-group-001)
+    r = 0
+    while r < filas.length
+        g = filas[r].padre
+        r2 = r
+        while r2 + 1 < filas.length and filas[r2 + 1].padre == g
+            r2 = r2 + 1
+        end
+        if g != nil and g != t and g.tipo == DOM_ELEMENTO and g.estilo.has("background-color") and css_alfa(g.estilo["background-color"]) > 0
+            if bajo != nil
+                _fondo_bajo_celdas(m, bajo, xs, ys, altos, espv, r, r2, 0, ncols - 1, css_color_opaco(g.estilo["background-color"]), g)
+            else
+                _cat_fondo = true
+                fondo = _dibujo(D_RECT, x + esp, ys[r], px - x - esp, ys[r2] + altos[r2] - ys[r], css_color_opaco(g.estilo["background-color"]))
+                _cat_fondo = false
+                fondo.nodo = g
+                m.pagina.dibujos.push(fondo)
+            end
+        end
+        if g != nil and g != t and g.tipo == DOM_ELEMENTO
+            _imagen_bajo_celdas(m, celdas, xs, ys, altos, anchos, espv, r, r2, 0, ncols - 1, g)
+        end
+        r = r2 + 1
+    end
+    for r in (0..filas.length - 1)
         # el fondo de la fila, debajo de sus celdas
         fe = filas[r].estilo
-        if fe.has("background-color") and css_alfa(fe["background-color"]) > 0
+        if fe.has("background-color") and css_alfa(fe["background-color"]) > 0 and bajo != nil
+            _fondo_bajo_celdas(m, bajo, xs, ys, altos, espv, r, r, 0, ncols - 1, css_color_opaco(fe["background-color"]), filas[r])
+        elif fe.has("background-color") and css_alfa(fe["background-color"]) > 0
             # (con los fondos de los bloques: los iconos flotantes de las celdas de amigaworld.net quedaban debajo)
             _cat_fondo = true
-            fondo = _dibujo(D_RECT, x + esp, py, px - x - esp * 2 + esp, altos[r], css_color_opaco(fe["background-color"]))
+            fondo = _dibujo(D_RECT, x + esp, ys[r], px - x - esp * 2 + esp, altos[r], css_color_opaco(fe["background-color"]))
             _cat_fondo = false
             fondo.nodo = filas[r]
             m.pagina.dibujos.push(fondo)
         end
-        py = py + altos[r] + espv
+        _imagen_bajo_celdas(m, celdas, xs, ys, altos, anchos, espv, r, r, 0, ncols - 1, filas[r])
     end
     # a su sitio, con vertical-align
     for cel in celdas
@@ -6121,12 +7198,15 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             fh = FlexHijo(cel.nodo)
             _celda_maquetar(m, fh, cel.ancho, ancho, area - mv - bpv)
             cel.dibujos = fh.dibujos
-            va = _val(ce, "vertical-align", "middle")
+            va = _val(ce, "vertical-align", "baseline")
             if va == "middle"
                 desplazar = (area - natural) / 2
             elif va == "bottom"
                 desplazar = area - natural
             end
+        end
+        if cel.base >= 0
+            desplazar = bases[cel.fila] - cel.base
         end
         dx = xs[cel.col]
         dy = ys[cel.fila]
@@ -6139,7 +7219,644 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             m.pagina.dibujos.push(d)
         end
     end
-    return py - y
+    return _titulos_abajo(m, t, x, py, ancho, cap_a) - y
+end
+
+func _es_titulo(h: Nodo) -> Bool
+    if h.tipo != DOM_ELEMENTO or _oculto(h)
+        return false
+    end
+    return h.nombre == "caption" or _val(h.estilo, "display", "") == "table-caption"
+end
+
+# Los títulos con caption-side: bottom, debajo de la tabla, fuera de su relleno y su borde; deja en _tabla_cap_a y
+# _tabla_cap_b lo que ocupan los de arriba y los de abajo. Devuelve dónde acaba todo
+func _titulos_abajo(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int, cap_a: Int) -> Int
+    e = t.estilo
+    cy = y
+    fuera = _borde(e, "bottom") + _px(e, "padding-bottom", ancho)
+    for h in t.hijos
+        if _es_titulo(h) and _val(h.estilo, "caption-side", _val(e, "caption-side", "top")) == "bottom"
+            k = m.pagina.dibujos.length
+            cy = cy + _bloque(m, h, x, cy, ancho)
+            if fuera != 0
+                while k < m.pagina.dibujos.length
+                    _mover(m.pagina.dibujos[k], 0, fuera)
+                    k = k + 1
+                end
+            end
+        end
+    end
+    _tabla_cap_a = cap_a
+    _tabla_cap_b = cy - y
+    return cy
+end
+
+# Bordes colapsados (border-collapse: collapse, CSS 2.1 17.6.2): entre dos celdas vecinas hay un solo borde, el que
+# gana de los que se tocan ahí (el de la celda, el de su fila y, en el contorno, el de la tabla): hidden gana a todo;
+# luego el más ancho; luego por estilo (double, solid, dashed, dotted, ridge, outset, groove, inset); luego celda
+# sobre fila sobre tabla; y si no, el de la izquierda o el de arriba. Cada celda se queda con la mitad de cada borde
+# suyo (la de arriba e izquierda, la mitad hacia abajo; la de abajo y derecha, la mitad hacia arriba) y la tabla con
+# la otra mitad del contorno (la del más ancho de cada lado), y sin relleno: así se dibujan con lo de siempre (el borde de cada caja) y entre celdas
+# queda una línea del ancho del que gana, no dos (una tabla de bordes de 1 px salía con líneas de 2 px). Los estilos
+# calculados se comparten entre elementos (lib/estilo.dash): la tabla y sus celdas pasan a una copia propia, con lo
+# que decía su estilo guardado aparte ("-dw-o-..."), y se rehace en cada maqueta (una vez: "-dw-bc-pase")
+struct BordeC
+    w: Int
+    estilo: String
+    color: String
+    prio: Int
+end
+
+var _bc_lados: [String] = ["top", "right", "bottom", "left"]
+var _bc_claves: [String] = nil
+
+func _bc_preparar()
+    if _bc_claves != nil
+        return
+    end
+    var c: [String] = []
+    for l in _bc_lados
+        c.push("border-" + l + "-width")
+        c.push("border-" + l + "-style")
+        c.push("border-" + l + "-color")
+    end
+    for l in _bc_lados
+        c.push("padding-" + l)
+    end
+    _bc_claves = c
+end
+
+# lo que decía su estilo (antes de colapsar)
+func _bc_orig(e: {String: String}, k: String, defecto: String) -> String
+    ko = "-dw-o-" + k
+    if e.has(ko)
+        v = e[ko]
+        if v == "-"
+            return defecto
+        end
+        return v
+    end
+    if e.has(k)
+        return e[k]
+    end
+    return defecto
+end
+
+# su estilo propio (una copia, la primera vez) con lo de antes guardado aparte
+func _bc_propio(n: Nodo) -> {String: String}
+    e = n.estilo
+    if e.has("-dw-bc")
+        return e
+    end
+    var c: {String: String} = {}
+    for k in e.keys()
+        c[k] = e[k]
+    end
+    for k in _bc_claves
+        if e.has(k)
+            c["-dw-o-" + k] = e[k]
+        else
+            c["-dw-o-" + k] = "-"
+        end
+    end
+    c["-dw-bc"] = "1"
+    n.estilo = c
+    n.cl_pase = 0
+    return c
+end
+
+# el borde de un lado (0 top, 1 right, 2 bottom, 3 left) de lo que decía el estilo
+func _bc_de(e: {String: String}, lado: Int, prio: Int) -> BordeC
+    k = lado * 3
+    s = _bc_orig(e, _bc_claves[k + 1], "none")
+    if s == "none" or s == ""
+        return BordeC(0, "none", "", prio)
+    end
+    if s == "hidden"
+        return BordeC(0, "hidden", "", prio)
+    end
+    a = _bc_orig(e, _bc_claves[k], "medium")
+    w = 0
+    if a == "thin"
+        w = 1
+    elif a == "medium"
+        w = 3
+    elif a == "thick"
+        w = 5
+    elif str_find(a, "em") < 0
+        w = estilo_px(a, 16, 0)
+    else
+        w = estilo_px(a, estilo_px(_val(e, "font-size", "16px"), 0, 0), 0)
+    end
+    c = _bc_orig(e, _bc_claves[k + 2], "")
+    if c == "" or c == "currentcolor" or c == "currentColor"
+        c = _val(e, "color", "black")
+    end
+    return BordeC(w, s, c, prio)
+end
+
+func _bc_rango(s: String) -> Int
+    if s == "double"
+        return 8
+    elif s == "solid"
+        return 7
+    elif s == "dashed"
+        return 6
+    elif s == "dotted"
+        return 5
+    elif s == "ridge"
+        return 4
+    elif s == "outset"
+        return 3
+    elif s == "groove"
+        return 2
+    elif s == "inset"
+        return 1
+    end
+    return 0
+end
+
+# el que gana de a y b (a, el de la izquierda o de arriba: con empate, él)
+func _bc_gana(a: BordeC, b: BordeC) -> BordeC
+    if a.estilo == "hidden"
+        return a
+    elif b.estilo == "hidden"
+        return b
+    end
+    if a.w != b.w
+        if a.w > b.w
+            return a
+        end
+        return b
+    end
+    ra = _bc_rango(a.estilo)
+    rb = _bc_rango(b.estilo)
+    if ra != rb
+        if ra > rb
+            return a
+        end
+        return b
+    end
+    if b.prio > a.prio
+        return b
+    end
+    return a
+end
+
+func _bc_poner(e: {String: String}, lado: Int, b: BordeC, w: Int)
+    k = lado * 3
+    if w <= 0 or b.estilo == "hidden" or b.estilo == "none"
+        e[_bc_claves[k + 1]] = "none"
+        e[_bc_claves[k]] = "0px"
+        return
+    end
+    e[_bc_claves[k]] = "" + w + "px"
+    e[_bc_claves[k + 1]] = b.estilo
+    e[_bc_claves[k + 2]] = b.color
+end
+
+func _colapsar_bordes(t: Nodo)
+    _bc_preparar()
+    pase = "" + _maqueta_pase
+    if t.estilo.has("-dw-bc-pase") and t.estilo["-dw-bc-pase"] == pase
+        return
+    end
+    te = _bc_propio(t)
+    te["-dw-bc-pase"] = pase
+    var filas: [Nodo] = []
+    _filas_de(t, _orden_grupos(t), filas)
+    var celdas: [Celda] = []
+    var donde: {String: Int} = {}
+    ncols = 0
+    for r in (0..filas.length - 1)
+        c = 0
+        var de_fila: [Nodo] = []
+        _celdas_de(filas[r], de_fila)
+        for h in de_fila
+            while donde.has("" + r + "," + c)
+                c = c + 1
+            end
+            cs = Int(dom_atributo(h, "colspan"))
+            if cs < 1 or cs > 1000
+                cs = 1
+            end
+            rs = Int(dom_atributo(h, "rowspan"))
+            if dom_atributo(h, "rowspan") == "0" or r + rs > filas.length
+                rs = filas.length - r
+            end
+            if rs < 1
+                rs = 1
+            end
+            for i in (r..r + rs - 1)
+                for j in (c..c + cs - 1)
+                    donde["" + i + "," + j] = celdas.length
+                end
+            end
+            celdas.push(Celda(h, r, c, rs, cs))
+            c = c + cs
+            if c > ncols
+                ncols = c
+            end
+        end
+    end
+    # (el relleno de la tabla no cuenta en este modelo)
+    for k in (0..3)
+        te[_bc_claves[12 + k]] = "0px"
+    end
+    t.cl_pase = 0
+    if celdas.length == 0
+        return
+    end
+    nf = filas.length
+    var tb: [BordeC] = []
+    for lado in (0..3)
+        tb.push(_bc_de(te, lado, 0))
+    end
+    # los bordes de lo que decía el estilo de cada celda y de cada fila (antes de tocar ninguna)
+    var contorno: [Int] = [0, 0, 0, 0]
+    var gan_contorno: [BordeC] = [tb[0], tb[1], tb[2], tb[3]]
+    var cb: [BordeC] = []
+    for cel in celdas
+        for lado in (0..3)
+            cb.push(_bc_de(cel.nodo.estilo, lado, 4))
+        end
+    end
+    # (cada fila con el de su grupo, <tbody>...: arriba solo la primera del grupo y abajo la última)
+    var fb: [BordeC] = []
+    for r in (0..nf - 1)
+        f = filas[r]
+        grupo = f.padre
+        en_grupo = grupo != nil and grupo != t and grupo.tipo == DOM_ELEMENTO and _es_grupo_filas(grupo)
+        for lado in (0..3)
+            b = _bc_de(f.estilo, lado, 3)
+            if en_grupo
+                cuenta = lado == 1 or lado == 3
+                if lado == 0
+                    cuenta = r == 0 or filas[r - 1].padre != grupo
+                elif lado == 2
+                    cuenta = r == nf - 1 or filas[r + 1].padre != grupo
+                end
+                if cuenta
+                    b = _bc_gana(b, _bc_de(grupo.estilo, lado, 2))
+                end
+            end
+            fb.push(b)
+        end
+    end
+    for i in (0..celdas.length - 1)
+        cel = celdas[i]
+        ce = _bc_propio(cel.nodo)
+        r = cel.fila
+        c = cel.col
+        ul = r + cel.filas - 1
+        # arriba
+        g = _bc_gana(fb[r * 4], cb[i * 4])
+        if r == 0
+            g = _bc_gana(tb[0], g)
+        else
+            k = donde["" + (r - 1) + "," + c]
+            g = _bc_gana(_bc_gana(cb[k * 4 + 2], fb[(r - 1) * 4 + 2]), g)
+        end
+        _bc_poner(ce, 0, g, g.w / 2)
+        if r == 0 and g.w - g.w / 2 > contorno[0]
+            contorno[0] = g.w - g.w / 2
+            gan_contorno[0] = g
+        end
+        # abajo
+        g = _bc_gana(cb[i * 4 + 2], fb[ul * 4 + 2])
+        if ul == nf - 1
+            g = _bc_gana(g, tb[2])
+        elif donde.has("" + (ul + 1) + "," + c)
+            k = donde["" + (ul + 1) + "," + c]
+            g = _bc_gana(g, _bc_gana(fb[(ul + 1) * 4], cb[k * 4]))
+        end
+        _bc_poner(ce, 2, g, g.w - g.w / 2)
+        if ul == nf - 1 and g.w / 2 > contorno[2]
+            contorno[2] = g.w / 2
+            gan_contorno[2] = g
+        end
+        # izquierda
+        g = cb[i * 4 + 3]
+        if c == 0
+            g = _bc_gana(_bc_gana(tb[3], fb[r * 4 + 3]), g)
+        elif donde.has("" + r + "," + (c - 1))
+            k = donde["" + r + "," + (c - 1)]
+            g = _bc_gana(cb[k * 4 + 1], g)
+        end
+        _bc_poner(ce, 3, g, g.w / 2)
+        if c == 0 and g.w - g.w / 2 > contorno[3]
+            contorno[3] = g.w - g.w / 2
+            gan_contorno[3] = g
+        end
+        # derecha
+        g = cb[i * 4 + 1]
+        if c + cel.cols >= ncols
+            g = _bc_gana(g, _bc_gana(fb[r * 4 + 1], tb[1]))
+        elif donde.has("" + r + "," + (c + cel.cols))
+            k = donde["" + r + "," + (c + cel.cols)]
+            g = _bc_gana(g, cb[k * 4 + 3])
+        end
+        _bc_poner(ce, 1, g, g.w - g.w / 2)
+        if c + cel.cols >= ncols and g.w / 2 > contorno[1]
+            contorno[1] = g.w / 2
+            gan_contorno[1] = g
+        end
+    end
+    # (la otra mitad del contorno, la tabla: a cada lado, la del más ancho de los que ganan ahí)
+    for lado in (0..3)
+        _bc_poner(te, lado, gan_contorno[lado], contorno[lado])
+    end
+    # (los bordes de las filas y sus grupos ya van en sus celdas)
+    for f in filas
+        _bc_sin_bordes(f)
+        if f.padre != nil and f.padre != t and f.padre.tipo == DOM_ELEMENTO and _es_grupo_filas(f.padre)
+            _bc_sin_bordes(f.padre)
+        end
+    end
+end
+
+func _bc_sin_bordes(n: Nodo)
+    fe = n.estilo
+    if fe.has("border-top-style") or fe.has("border-bottom-style") or fe.has("border-left-style") or fe.has("border-right-style")
+        fe = _bc_propio(n)
+        for lado in (0..3)
+            _bc_poner(fe, lado, BordeC(0, "none", "", 0), 0)
+        end
+    end
+end
+
+func _es_grupo_filas(n: Nodo) -> Bool
+    d = _val(n.estilo, "display", "")
+    return d == "table-row-group" or d == "table-header-group" or d == "table-footer-group"
+end
+
+# una tabla con border-collapse: collapse: sus bordes, ya colapsados (_colapsar_bordes)
+func _si_colapsa(n: Nodo)
+    e = n.estilo
+    if e.has("border-collapse") and e["border-collapse"] == "collapse"
+        d = e["display"]
+        if d == "table" or d == "inline-table"
+            _colapsar_bordes(n)
+        end
+    end
+end
+
+# Las columnas de una tabla, una por columna (span repite): los <col> (display: table-column), sueltos o en su
+# <colgroup>, y un <colgroup> sin <col> por sí mismo; en grupos, el <colgroup> de cada una (o nil)
+func _columnas_tabla(t: Nodo, cols: [Nodo], grupos: [Nodo])
+    var nadie: Nodo = nil
+    for h in t.hijos
+        if h.tipo != DOM_ELEMENTO or _oculto(h)
+            continue
+        end
+        d = _val(h.estilo, "display", "")
+        if d == "table-column-group"
+            antes = cols.length
+            for k in h.hijos
+                if k.tipo == DOM_ELEMENTO and not _oculto(k) and _val(k.estilo, "display", "") == "table-column"
+                    for i in (1.._span_col(k))
+                        cols.push(k)
+                        grupos.push(h)
+                    end
+                end
+            end
+            if cols.length == antes
+                for i in (1.._span_col(h))
+                    cols.push(h)
+                    grupos.push(nadie)
+                end
+            end
+        elif d == "table-column"
+            for i in (1.._span_col(h))
+                cols.push(h)
+                grupos.push(nadie)
+            end
+        end
+    end
+end
+
+func _span_col(n: Nodo) -> Int
+    v = Int(dom_atributo(n, "span"))
+    if v < 1 or v > 1000
+        return 1
+    end
+    return v
+end
+
+# table-layout: fixed (CSS 2.1 17.5.2.1): el ancho de cada columna lo da su <col> si no es auto; si no, una celda de la
+# primera fila que no sea auto (la de varias columnas, repartida); el resto, a partes iguales lo que quede. Un % es
+# del ancho de la tabla sin bordes ni border-spacing (disponible). Si sobra y no hay columnas libres, se reparte en
+# proporción a su ancho; si falta, la tabla crece (WPT fixed-table-layout)
+func _anchos_fijos(m: Maquetador, celdas: [Celda], cols: [Nodo], ncols: Int, disponible: Int, anchos: [Int])
+    for i in (0..ncols - 1)
+        anchos.push(-1)
+    end
+    for i in (0..ncols - 1)
+        if i < cols.length
+            ce = cols[i].estilo
+            w = _val(ce, "width", "auto")
+            if w != "auto" and w != ""
+                anchos[i] = _px(ce, "width", disponible)
+            end
+        end
+    end
+    for cel in celdas
+        if cel.fila > 0 or _val(cel.nodo.estilo, "width", "auto") == "auto"
+            continue
+        end
+        libres = 0
+        for j in (cel.col..cel.col + cel.cols - 1)
+            if anchos[j] < 0
+                libres = libres + 1
+            end
+        end
+        if libres == 0
+            continue
+        end
+        w = _ancho_flotante(m, cel.nodo, disponible)
+        for j in (cel.col..cel.col + cel.cols - 1)
+            if anchos[j] >= 0
+                w = w - anchos[j]
+            end
+        end
+        if w < 0
+            w = 0
+        end
+        k = 0
+        for j in (cel.col..cel.col + cel.cols - 1)
+            if anchos[j] < 0
+                # (lo que no divide exacto, a la primera)
+                parte = w / libres
+                if k == 0
+                    parte = parte + w % libres
+                end
+                anchos[j] = parte
+                k = k + 1
+            end
+        end
+    end
+    resto = disponible
+    libres = 0
+    for i in (0..ncols - 1)
+        if anchos[i] >= 0
+            resto = resto - anchos[i]
+        else
+            libres = libres + 1
+        end
+    end
+    if libres > 0
+        k = 0
+        for i in (0..ncols - 1)
+            if anchos[i] < 0
+                parte = 0
+                if resto > 0
+                    parte = resto / libres
+                    if k < resto % libres
+                        parte = parte + 1
+                    end
+                end
+                anchos[i] = parte
+                k = k + 1
+            end
+        end
+    elif resto > 0
+        total = disponible - resto
+        dado = 0
+        for i in (0..ncols - 1)
+            extra = resto / ncols
+            if total > 0
+                extra = resto * anchos[i] / total
+            end
+            if i == ncols - 1
+                extra = resto - dado
+            end
+            anchos[i] = anchos[i] + extra
+            dado = dado + extra
+        end
+    end
+end
+
+# El fondo de los <colgroup> y <col> con background-color, debajo de las filas y las celdas (CSS 2.1 17.5.1)
+# El fondo de una fila, un grupo o una columna debajo de cada celda que empieza en sus filas (f0..f1) y columnas
+# (c0..c1), del tamaño de la celda
+func _fondo_bajo_celdas(m: Maquetador, celdas: [Celda], xs: [Int], ys: [Int], altos: [Int], espv: Int, f0: Int, f1: Int, c0: Int, c1: Int, color: Int, nodo: Nodo)
+    for cel in celdas
+        if cel.fila >= f0 and cel.fila <= f1 and cel.col >= c0 and cel.col <= c1
+            area = espv * (cel.filas - 1)
+            for i in (cel.fila..cel.fila + cel.filas - 1)
+                area = area + altos[i]
+            end
+            _cat_fondo = true
+            fondo = _dibujo(D_RECT, xs[cel.col], ys[cel.fila], cel.ancho, area, color)
+            _cat_fondo = false
+            fondo.nodo = nodo
+            m.pagina.dibujos.push(fondo)
+        end
+    end
+end
+
+# La imagen de fondo de una fila, un grupo de filas, una columna o un grupo de columnas (filas f0..f1, columnas c0..c1):
+# colocada en su caja (de la primera celda a la última) y pintada solo debajo de sus celdas, una por celda con su
+# recorte (CSS 2.1 17.5.1; WPT table-backgrounds-bs-row-001 y los de rowgroup, column y colgroup)
+var _celdas_tabla: [Celda] = nil   # (las de la tabla de _fondos_columnas, para sus imágenes de fondo)
+
+# (un número de 0 a 127, para guardar cuatro en un Int)
+func _byte127(v: Int) -> Int
+    if v < 0
+        return 0
+    elif v > 127
+        return 127
+    end
+    return v
+end
+
+func _imagen_bajo_celdas(m: Maquetador, celdas: [Celda], xs: [Int], ys: [Int], altos: [Int], anchos: [Int], espv: Int, f0: Int, f1: Int, c0: Int, c1: Int, nodo: Nodo)
+    e = nodo.estilo
+    if not e.has("background-image")
+        return
+    end
+    dir = css_url(e["background-image"])
+    if dir == "" or f1 >= ys.length or c1 >= xs.length or c1 >= anchos.length
+        return
+    end
+    ax = xs[c0]
+    ay = ys[f0]
+    aw = xs[c1] + anchos[c1] - ax
+    ah = ys[f1] + altos[f1] - ay
+    if aw <= 0 or ah <= 0
+        return
+    end
+    for cel in celdas
+        if cel.fila >= f0 and cel.fila <= f1 and cel.col >= c0 and cel.col <= c1
+            area = espv * (cel.filas - 1)
+            for i in (cel.fila..cel.fila + cel.filas - 1)
+                if i < altos.length
+                    area = area + altos[i]
+                end
+            end
+            _cat_fondo = true
+            d = _dibujo(D_FONDO, ax, ay, aw, ah, 0)
+            _cat_fondo = false
+            d.texto = dir
+            d.nodo = nodo
+            d.recorte = true
+            d.rx0 = xs[cel.col]
+            d.ry0 = ys[cel.fila]
+            d.rx1 = xs[cel.col] + cel.ancho - 1
+            d.ry1 = ys[cel.fila] + area - 1
+            m.pagina.dibujos.push(d)
+        end
+    end
+end
+
+func _fondos_columnas(m: Maquetador, cols: [Nodo], grupos: [Nodo], ncols: Int, xs: [Int], anchos: [Int], y: Int, altos: [Int], espv: Int, bajo: [Celda], ys: [Int])
+    alto = espv * (altos.length - 1)
+    for a in altos
+        alto = alto + a
+    end
+    if alto <= 0
+        return
+    end
+    for capa in (0..1)
+        for i in (0..ncols - 1)
+            if i >= cols.length
+                break
+            end
+            n = cols[i]
+            if capa == 0
+                n = grupos[i]
+            end
+            if n == nil
+                continue
+            end
+            ce = n.estilo
+            if ce.has("background-color") and css_alfa(ce["background-color"]) > 0 and bajo != nil
+                # (un grupo de columnas: todas las suyas; WPT table-backgrounds-bs-colgroup-001)
+                i2 = i
+                while capa == 0 and i2 + 1 < ncols and i2 + 1 < grupos.length and grupos[i2 + 1] == n
+                    i2 = i2 + 1
+                end
+                if capa == 0 and i > 0 and grupos[i - 1] == n
+                    continue
+                end
+                _fondo_bajo_celdas(m, bajo, xs, ys, altos, espv, 0, altos.length - 1, i, i2, css_color_opaco(ce["background-color"]), n)
+            elif ce.has("background-color") and css_alfa(ce["background-color"]) > 0
+                _cat_fondo = true
+                fondo = _dibujo(D_RECT, xs[i], y, anchos[i], alto, css_color_opaco(ce["background-color"]))
+                _cat_fondo = false
+                fondo.nodo = n
+                m.pagina.dibujos.push(fondo)
+            end
+            if ce.has("background-image") and not (capa == 0 and i > 0 and grupos[i - 1] == n)
+                i3 = i
+                while capa == 0 and i3 + 1 < ncols and i3 + 1 < grupos.length and grupos[i3 + 1] == n
+                    i3 = i3 + 1
+                end
+                _imagen_bajo_celdas(m, _celdas_tabla, xs, ys, altos, anchos, espv, 0, altos.length - 1, i, i3, n)
+            end
+        end
+    end
 end
 
 # Las filas de una tabla: los <tr> (o display: table-row), también dentro de <thead>, <tbody>, <tfoot> (o
@@ -6181,12 +7898,23 @@ func _orden_grupos(t: Nodo) -> [Nodo]
     return r
 end
 
+# Los blancos sueltos dentro de una tabla, una fila o un grupo cuentan (van en una celda anónima) con white-space
+# pre, pre-wrap o break-spaces; con los demás, como display: none (CSS 2.1 17.2.1, 1.3; WPT table-anonymous-objects-199)
+func _blancos_cuentan(n: Nodo) -> Bool
+    if n == nil or n.estilo == nil
+        return false
+    end
+    w = _val(n.estilo, "white-space", "normal")
+    return w == "pre" or w == "pre-wrap" or w == "break-spaces"
+end
+
 func _filas_de(n: Nodo, hijos: [Nodo], filas: [Nodo])
     var suelta: [Nodo] = []
+    blancos = _blancos_cuentan(n)
     for h in hijos
         d = ""
         if h.tipo == DOM_ELEMENTO
-            d = _val(h.estilo, "display", "")
+            d = _display_tabla(h)
         end
         if h.tipo == DOM_ELEMENTO and (h.nombre == "tr" or d == "table-row")
             _tramo_anonimo(n, suelta, filas)
@@ -6198,7 +7926,7 @@ func _filas_de(n: Nodo, hijos: [Nodo], filas: [Nodo])
             if h.nombre != "caption" and d != "table-caption" and d != "none" and d != "table-column" and d != "table-column-group" and not _oculto(h) and not _fuera_del_flujo(h)
                 suelta.push(h)
             end
-        elif h.tipo == DOM_TEXTO and str_trim(h.texto) != ""
+        elif h.tipo == DOM_TEXTO and (blancos or str_trim(h.texto) != "")
             suelta.push(h)
         end
     end
@@ -6209,9 +7937,10 @@ end
 # seguido (el <li> con display: table entre dos celdas de Acid2)
 func _celdas_de(fila: Nodo, celdas: [Nodo])
     var suelta: [Nodo] = []
+    blancos = _blancos_cuentan(fila)
     for h in fila.hijos
         if h.tipo == DOM_ELEMENTO
-            d = _val(h.estilo, "display", "")
+            d = _display_tabla(h)
             if d == "none" or d == "table-column" or d == "table-column-group" or _oculto(h) or _fuera_del_flujo(h)
                 continue
             end
@@ -6221,7 +7950,7 @@ func _celdas_de(fila: Nodo, celdas: [Nodo])
             else
                 suelta.push(h)
             end
-        elif h.tipo == DOM_TEXTO and str_trim(h.texto) != ""
+        elif h.tipo == DOM_TEXTO and (blancos or str_trim(h.texto) != "")
             suelta.push(h)
         end
     end
@@ -6232,6 +7961,19 @@ end
 # de verdad); suelta se vacía
 func _tramo_anonimo(padre: Nodo, suelta: [Nodo], lista: [Nodo])
     if suelta.length == 0
+        return
+    end
+    # (solo blancos, entre partes de tabla o en un extremo: fuera, también con white-space: pre; CSS 2.1 17.2.1, 1.3
+    # y 1.4; WPT table-anonymous-objects-211)
+    solo_blancos = true
+    for h in suelta
+        if h.tipo != DOM_TEXTO or str_trim(h.texto) != ""
+            solo_blancos = false
+            break
+        end
+    end
+    if solo_blancos
+        suelta.clear()
         return
     end
     a = _anonima(padre)
@@ -6264,8 +8006,21 @@ func _de_tabla(h: Nodo) -> Bool
     if h.tipo != DOM_ELEMENTO or h.estilo == nil
         return false
     end
-    d = _val(h.estilo, "display", "")
+    d = _display_tabla(h)
     return d == "table-row" or d == "table-cell" or d == "table-row-group" or d == "table-header-group" or d == "table-footer-group" or d == "table-column" or d == "table-column-group" or d == "table-caption"
+end
+
+# ¿Lo siguiente a i que no es blanco es de tabla? (el blanco de detrás de la última celda queda fuera de la tabla)
+func _sigue_de_tabla(lista: [Nodo], i: Int) -> Bool
+    j = i
+    while j < lista.length
+        h = lista[j]
+        if not ((h.tipo == DOM_TEXTO and str_trim(h.texto) == "") or _oculto(h))
+            return _de_tabla(h)
+        end
+        j = j + 1
+    end
+    return false
 end
 
 # lista con cada tramo de lo de tabla (y los blancos entre ello) dentro de una tabla anónima hija de n; enlaces y
@@ -6274,10 +8029,21 @@ func _envolver_en_tablas(n: Nodo, lista: [Nodo], enlaces: [String], padres: [{St
     var t: Nodo = nil
     for i in (0..lista.length - 1)
         h = lista[i]
-        if _de_tabla(h) or (t != nil and h.tipo == DOM_TEXTO and str_trim(h.texto) == "")
+        # (un <script> o lo que no se ve entre dos celdas no corta la tabla: WPT table-anonymous-objects-187)
+        if _de_tabla(h) or (t != nil and ((h.tipo == DOM_TEXTO and str_trim(h.texto) == "") or _oculto(h)) and _sigue_de_tabla(lista, i + 1))
             if t == nil
                 t = _anonima(n)
+                # (dentro de un elemento en línea, una tabla en línea: "a <span>b</span><span>c</span> d", con las dos
+                # celdas, en una línea; CSS 2.1 17.2.1; WPT table-anonymous-objects-167)
                 t.estilo["display"] = "table"
+                pa = h.padre
+                if pa != nil and pa != n and pa.tipo == DOM_ELEMENTO
+                    _k(pa)
+                    if pa.k_disp == KD_INLINE
+                        t.estilo["display"] = "inline-table"
+                        t.estilo["-dw-anon"] = "1"
+                    end
+                end
                 _anon_sujetar(t)
                 r.push(t)
                 if re != nil
@@ -6422,6 +8188,22 @@ func _mil(v: String) -> Int
         cifras = cifras + 1
     end
     return entero * 1000 + frac
+end
+
+# Un elemento reemplazado de verdad (su contenido no es suyo): con un display de tabla (table-cell...), va en línea
+# (CSS Display 3, "layout-specific display types" en los reemplazados; WPT table-anonymous-objects-211)
+func _reemplazado_puro(h: Nodo) -> Bool
+    n = h.nombre
+    return n == "img" or n == "video" or n == "iframe" or n == "canvas" or n == "object" or n == "embed" or n == "input"
+end
+
+# El display de h para armar una tabla: el suyo, o inline si es uno de tabla en un reemplazado
+func _display_tabla(h: Nodo) -> String
+    d = _val(h.estilo, "display", "")
+    if str_starts(d, "table-") and _reemplazado_puro(h)
+        return "inline"
+    end
+    return d
 end
 
 # Un elemento que no tiene hijos que maquetar (se pone como una pieza dentro de una caja anónima)
@@ -8437,6 +10219,16 @@ func _correr_que_absoluto(ab: Nodo, b: Nodo) -> Int
         end
     elif _val(ab.estilo, "top", "auto") == "auto"
         cb = ab.padre
+        # (en su sitio estático, el que le tocaría en el flujo: _contenido, est_y; baja si él va después)
+        if ab.est_pase == _maqueta_epoca
+            if ab.orden == 0
+                return -1
+            end
+            if ab.orden > b.orden
+                return 1
+            end
+            return 0
+        end
     end
     if cb == nil or cb.tipo != DOM_ELEMENTO or _correr_en_cadena(cb) or _correr_fuera_tope(cb)
         return 0

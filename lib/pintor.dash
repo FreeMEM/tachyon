@@ -645,6 +645,13 @@ func _fondo_pintar(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1
     cy0 = y
     cx1 = x + bw - 1
     cy1 = y + bh - 1
+    # (y debajo del borde: lib/maqueta.dash guarda en radio los cuatro, arriba, derecha, abajo e izquierda)
+    if d.radio != 0 and d.estilo != 1
+        cy0 = cy0 - (d.radio / 16777216) % 256
+        cx1 = cx1 + (d.radio / 65536) % 256
+        cy1 = cy1 + (d.radio / 256) % 256
+        cx0 = cx0 - d.radio % 256
+    end
     if cx0 < x0
         cx0 = x0
     end

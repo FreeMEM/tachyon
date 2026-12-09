@@ -1,0 +1,34 @@
+# Test: <script type="module"> (github.com carga así todo su JavaScript, y antes no se ejecutaba nada). Un módulo en
+# línea importa de otro (una dirección data:) con import { } from y con import(); los módulos van después de los
+# scripts normales, aunque estén antes en la página, como los de defer; uno con nomodule no se ejecuta;
+# import.meta.url es su dirección; uno que mete el JavaScript también corre; un import que no se resuelve (un nombre
+# suelto, sin import map) da un error, y lo demás sigue.
+# memcheck
+# expect-out: JS: TypeError: Failed to resolve module specifier "nada-suelto"
+# expect-out: orden: clásico,módulo 5,módulo 2,dinámico 7,import() 9
+# expect-out: meta: true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    m5 = "data:text/javascript,export const a = 5;"
+    m9 = "data:text/javascript,export default 9;"
+    h = "<html><head><script>var orden = [], meta = '';</script>"
+    h = h + "<script type=module>import { a } from '" + m5 + "'; orden.push('módulo ' + a); meta = import.meta.url;</script>"
+    h = h + "<script nomodule>orden.push('nomodule');</script>"
+    h = h + "<script>orden.push('clásico');</script>"
+    h = h + "<script type=module>import { nada } from 'nada-suelto'; orden.push('no debía');</script>"
+    h = h + "<script type=module>orden.push('módulo 2');</script>"
+    h = h + "</head><body></body></html>"
+    doc = dom_desde_html5(h)
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    jsdom_ejecutar_scripts(js, doc, "http://127.0.0.1/x.html")
+    js_evaluar(js, "var s = document.createElement('script'); s.type = 'module'; s.textContent = \"import { a } from '" + m5 + "'; orden.push('dinámico ' + (a + 2));\"; document.head.appendChild(s);", "t.js")
+    js_evaluar(js, "import('" + m9 + "').then(function (m) { orden.push('import() ' + m.default); });", "t.js")
+    Print "orden: " + js_evaluar(js, "orden.join(',')", "t.js")
+    Print "meta: " + js_evaluar(js, "meta.indexOf('http://127.0.0.1/x.html#modulo-') == 0", "t.js")
+    js_liberar(js)
+end

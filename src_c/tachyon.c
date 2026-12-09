@@ -725,7 +725,6 @@ LONG js_nuevo(void)
         JS_SetMemoryLimit(m->rt, _js_memoria_tope());
         JS_SetHostPromiseRejectionTracker(m->rt, _js_rechazo, NULL);
         JS_SetInterruptHandler(m->rt, _js_interrumpir, NULL);
-        JS_SetModuleLoaderFunc(m->rt, _js_mod_normalizar, _js_mod_cargar, NULL);
 #ifdef JS_PERFIL
         _jp_empezar(m->rt);
 #endif
@@ -1186,6 +1185,14 @@ void js_limite(LONG js, LONG bytes)
 {
     _JsMotor *m = (_JsMotor *)js;
     if (m) JS_SetMemoryLimit(m->rt, (size_t)bytes | 1);   /* (impar: fijo, _jm_cabe no lo sube) */
+}
+/* js_modulos(js): los import de los módulos, con lib/jsdom.dash (jsdom_modulo_url y jsdom_modulo_traer). Lo llama
+   jsdom_preparar y no js_nuevo: así un programa con solo lib/js.dash no pide esas dos al enlazar (en el Amiga no hay
+   símbolos débiles: test_js y otros cuatro no enlazaban) */
+void js_modulos(LONG js)
+{
+    _JsMotor *m = (_JsMotor *)js;
+    if (m && m->rt) JS_SetModuleLoaderFunc(m->rt, _js_mod_normalizar, _js_mod_cargar, NULL);
 }
 STRPTR js_error(LONG js)
 {

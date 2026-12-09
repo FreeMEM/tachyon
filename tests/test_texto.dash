@@ -11,6 +11,7 @@
 # expect-out: 198 8204 -1 38
 # expect-out: sin cambios
 # expect-out: es.wikipedia.org » wiki « x
+# expect-out: für EUR false
 
 import "../lib/texto.dash"
 
@@ -35,4 +36,6 @@ Main
     Print html_entidades(texto_decodificar("sin cambios", "utf-8"))
     # (› y ‹, como en las direcciones de los resultados de Google: » y «; tarea 42c)
     Print html_entidades("es.wikipedia.org &rsaquo; wiki &lsaquo; x")
+    # ISO-8859-15, el de amiga-news.de (salían "f?r" y "?ber")
+    Print texto_decodificar("f" + bytes_de([252]) + "r " + bytes_de([164]), "ISO-8859-15") + " " + texto_es_utf8("iso-8859-15")
 end

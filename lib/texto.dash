@@ -302,6 +302,45 @@ func cp1252_a_latin1(s: String) -> String
     return r
 end
 
+# ISO-8859-15 (Latin-9, el de amiga-news.de): Latin-1 con 8 letras cambiadas (el euro, Š, š, Ž, ž, Œ, œ, Ÿ)
+func iso8859_15_a_latin1(s: String) -> String
+    if _solo_ascii(s)
+        return s
+    end
+    r = ""
+    n = s.length
+    i = 0
+    while i < n
+        b = str_code(s, i)
+        if b == 164
+            r = r + latin1_de(8364)
+        elif b == 166
+            r = r + latin1_de(352)
+        elif b == 168
+            r = r + latin1_de(353)
+        elif b == 180
+            r = r + latin1_de(381)
+        elif b == 184
+            r = r + latin1_de(382)
+        elif b == 188
+            r = r + latin1_de(338)
+        elif b == 189
+            r = r + latin1_de(339)
+        elif b == 190
+            r = r + latin1_de(376)
+        else
+            r = r + str_char(b)
+        end
+        i = i + 1
+    end
+    return r
+end
+
+# Si el juego de caracteres es ISO-8859-15 (con sus otros nombres, los de la norma Encoding)
+func texto_es_latin9(j: String) -> Bool
+    return j == "iso-8859-15" or j == "iso8859-15" or j == "iso885915" or j == "iso_8859-15" or j == "latin9" or j == "latin-9" or j == "l9" or j == "csisolatin9"
+end
+
 # Según el juego de caracteres que declara la página (sin él, UTF-8)
 func texto_decodificar(s: String, juego: String) -> String
     j = str_lower(str_trim(juego))
@@ -310,6 +349,8 @@ func texto_decodificar(s: String, juego: String) -> String
         return cp1252_a_latin1(s)
     elif j == "windows-1252" or j == "cp1252"
         return cp1252_a_latin1(s)
+    elif texto_es_latin9(j)
+        return iso8859_15_a_latin1(s)
     end
     return utf8_a_latin1(s)
 end
@@ -326,7 +367,7 @@ end
 # Si un texto con ese juego de caracteres está en UTF-8 (lo que no dice otro)
 func texto_es_utf8(juego: String) -> Bool
     j = str_lower(str_trim(juego))
-    return not (j == "iso-8859-1" or j == "latin1" or j == "iso8859-1" or j == "us-ascii" or j == "ascii" or j == "windows-1252" or j == "cp1252")
+    return not (j == "iso-8859-1" or j == "latin1" or j == "iso8859-1" or j == "us-ascii" or j == "ascii" or j == "windows-1252" or j == "cp1252" or texto_es_latin9(j))
 end
 
 # Código de una entidad con nombre ("amp" -> 38), o -1 si no se conoce

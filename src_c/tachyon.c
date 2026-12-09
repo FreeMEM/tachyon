@@ -11,6 +11,11 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#ifdef _WIN32
+/* (sin windows.h, que choca con las cabeceras del Amiga imitadas: lo que usa _js_pila_tope) */
+typedef unsigned long long ULONG_PTR;
+__declspec(dllimport) void __stdcall GetCurrentThreadStackLimits(ULONG_PTR *bajo, ULONG_PTR *alto);
+#endif
 #include "dash_tipos.h"
 #ifndef __amigaos__
 /* En el escritorio (Dash 3), un programa que no trae lib/documento.dash o no usa dom_olvidar_toques no tiene esas
@@ -116,6 +121,13 @@ static size_t _js_pila_tope(void) {
     struct Task *yo = FindTask(NULL);
     ULONG pila = (ULONG)yo->tc_SPUpper - (ULONG)yo->tc_SPLower;
     return pila > 128 * 1024 ? pila - 64 * 1024 : 64 * 1024;
+#elif defined(_WIN32)
+    /* En Windows, la pila que tiene de verdad este hilo (la del programa es de 1 MB y está por debajo de 1,3 MB: con
+       4 MB, QuickJS restaba más de lo que había, la resta daba la vuelta y todo script daba "stack overflow" nada más
+       empezar, sin JavaScript en ninguna página; lo vio rapido-tachyon en 0.13.5) */
+    ULONG_PTR bajo = 0, alto = 0, sp = (ULONG_PTR)__builtin_frame_address(0);
+    GetCurrentThreadStackLimits(&bajo, &alto);
+    return sp > bajo + 128 * 1024 ? (size_t)(sp - bajo) - 64 * 1024 : 64 * 1024;
 #else
     return 4UL * 1024 * 1024;       /* (en el escritorio, Dash 3.0: la pila del sistema, de 8 MB o más) */
 #endif

@@ -1,4 +1,4 @@
-WPT TOTAL xhr: 969/1182 subpruebas en 330 de 330 ficheros
+WPT TOTAL xhr: 970/1182 subpruebas en 330 de 330 ficheros
 
 WPT FILE xhr/XMLHttpRequest-withCredentials.any.html 5/5 OK
 WPT FILE xhr/abort-after-receive.any.html 1/1 OK
@@ -8,7 +8,7 @@ WPT FILE xhr/abort-after-timeout.any.html 0/1 OK
 WPT FILE xhr/abort-during-done.window.html 3/3 OK
 WPT FILE xhr/abort-during-headers-received.window.html 1/1 OK
 WPT FILE xhr/abort-during-loading.window.html 1/1 OK
-WPT FILE xhr/abort-during-navigation.window.html 0/1 TIMEOUT 
+WPT FILE xhr/abort-during-navigation.window.html 0/1 OK
 WPT FILE xhr/abort-during-open.any.html 1/1 OK
 WPT FILE xhr/abort-during-readystatechange.any.html 1/1 OK
 WPT FILE xhr/abort-during-unsent.any.html 1/1 OK
@@ -288,7 +288,7 @@ WPT FILE xhr/xmlhttprequest-basic.htm 1/1 OK
 WPT FILE xhr/xmlhttprequest-eventtarget.htm 1/1 OK
 WPT FILE xhr/xmlhttprequest-network-error-sync.htm 1/1 OK
 WPT FILE xhr/xmlhttprequest-network-error.htm 1/1 OK
-WPT FILE xhr/xmlhttprequest-sync-block-defer-scripts.html 0/1 TIMEOUT 
+WPT FILE xhr/xmlhttprequest-sync-block-defer-scripts.html 1/1 OK
 WPT FILE xhr/xmlhttprequest-sync-block-scripts.html 1/1 OK
 WPT FILE xhr/xmlhttprequest-sync-not-hang-scriptloader.html 0/1 TIMEOUT 
 WPT FILE xhr/xmlhttprequest-timeout-aborted.html?only%20open()ed,%20not%20aborted 1/1 OK
@@ -333,7 +333,7 @@ WPT FILE xhr/xmlhttprequest-unsent.htm 1/1 OK
 
 WPT SUB FAIL xhr/abort-after-stop.window.html | XMLHttpRequest: abort event should fire when stop() method is used | assert_equals: expected true but got false
 WPT SUB FAIL xhr/abort-after-timeout.any.html | XMLHttpRequest: abort() after a timeout should not fire "abort" event | assert_true: expected true got false
-WPT SUB TIMEOUT xhr/abort-during-navigation.window.html | XHR should not fire abort or error events when cancelled by navigation | Test timed out
+WPT SUB FAIL xhr/abort-during-navigation.window.html | XHR should not fire abort or error events when cancelled by navigation | assert_false: load event should not fire expected false got true
 WPT SUB FAIL xhr/abort-event-order.htm | XMLHttpRequest: The abort() method: abort and loadend events | assert_equals: expected "upload.abort(0,0,false)" but got "abort(0,0,false)"
 WPT SUB FAIL xhr/access-control-and-redirects-async-same-origin.any.html | Request without credentials is redirected to a cross-origin response with Access-Control-Allow-Origin=* (with star) | assert_false: expected false got true
 WPT SUB FAIL xhr/access-control-and-redirects-async-same-origin.any.html | Request without credentials is redirected to a cross-origin response with a specific Access-Control-Allow-Origin | assert_false: expected false got true
@@ -346,7 +346,7 @@ WPT SUB FAIL xhr/access-control-and-redirects-async.any.html | Request is redire
 WPT SUB FAIL xhr/access-control-and-redirects-async.any.html | Preflighted request is redirected to a response with Access-Control-Allow-Origin=* | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/redirect-cors.py?location=http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow-star.py&allow_origin=true&redirect_preflight=true'
 WPT SUB FAIL xhr/access-control-and-redirects-async.any.html | Preflighted request is redirected to a response with Access-Control-Allow-Origin=* and header allowed | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/redirect-cors.py?location=http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow-star.py&allow_origin=true&allow_header=x-test&redirect_preflight=true'
 WPT SUB FAIL xhr/access-control-and-redirects-async.any.html | Request is redirected to a same-origin resource file | Invalid URL 'http://{{host}}:{{ports[http][0]}}/xhr/resources/redirect-cors.py?location=http://{{host}}:{{ports[http][0]}}/xhr/resources/pass.txt&'
-WPT SUB FAIL xhr/access-control-and-redirects.any.html | Local sync redirect to remote origin | Failed to load 'http://127.0.0.1:44651/xhr/resources/redirect-cors.py?location=http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow.py'.
+WPT SUB FAIL xhr/access-control-and-redirects.any.html | Local sync redirect to remote origin | Failed to load 'http://127.0.0.1:35851/xhr/resources/redirect-cors.py?location=http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow.py'.
 WPT SUB FAIL xhr/access-control-and-redirects.any.html | Remote sync redirect to local origin | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/redirect-cors.py?location=http://{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow.py&allow_origin=true'
 WPT SUB FAIL xhr/access-control-and-redirects.any.html | Remote async redirect to local origin | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/redirect-cors.py?location=http://{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow.py&allow_origin=true'
 WPT SUB FAIL xhr/access-control-and-redirects.any.html | Remote sync redirect to same remote origin | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/redirect-cors.py?location=http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow.py&allow_origin=true'
@@ -356,10 +356,10 @@ WPT SUB FAIL xhr/access-control-basic-allow-access-control-origin-header.any.htm
 WPT SUB FAIL xhr/access-control-basic-allow-async.any.html | Basic async cross-origin XHR request | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow.py'
 WPT SUB FAIL xhr/access-control-basic-allow-non-cors-safelisted-method-async.any.html | Allow async PUT request | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-put-allow.py'
 WPT SUB FAIL xhr/access-control-basic-allow-non-cors-safelisted-method.any.html | Allow PUT request | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-put-allow.py'
-WPT SUB FAIL xhr/access-control-basic-allow-preflight-cache-invalidation-by-header.any.html | Preflight cache should be invalidated in presence of custom header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=2038c828-298f-4588-b4b4-71715cfb587f'
-WPT SUB FAIL xhr/access-control-basic-allow-preflight-cache-invalidation-by-method.any.html | Preflight cache should be invalidated by changed method | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=8c222f35-0662-4877-a73a-051ec5216aa1'
-WPT SUB FAIL xhr/access-control-basic-allow-preflight-cache-timeout.any.html | Preflight cache should be invalidated on timeout | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=603bd4c8-0e49-4081-94c2-5b46e1f3c941'
-WPT SUB FAIL xhr/access-control-basic-allow-preflight-cache.any.html | Preflight cache should allow second request | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=5d705002-d9ae-4c05-b6ce-ba7e33df63d9'
+WPT SUB FAIL xhr/access-control-basic-allow-preflight-cache-invalidation-by-header.any.html | Preflight cache should be invalidated in presence of custom header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=96cd3559-f740-4c4b-a9f1-57382f89d6a2'
+WPT SUB FAIL xhr/access-control-basic-allow-preflight-cache-invalidation-by-method.any.html | Preflight cache should be invalidated by changed method | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=92515bd8-ef5f-4bda-9f78-b225db7d0f5d'
+WPT SUB FAIL xhr/access-control-basic-allow-preflight-cache-timeout.any.html | Preflight cache should be invalidated on timeout | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=bcd8c27b-3c1e-45a4-a002-8c38f60217e0'
+WPT SUB FAIL xhr/access-control-basic-allow-preflight-cache.any.html | Preflight cache should allow second request | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=4f552b37-c8f5-40e4-b47c-318a9b144a34'
 WPT SUB FAIL xhr/access-control-basic-allow-star.any.html | Allow star | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow-star.py'
 WPT SUB FAIL xhr/access-control-basic-allow.any.html | Allow basic | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-allow.py'
 WPT SUB FAIL xhr/access-control-basic-cors-safelisted-request-headers.htm | Request with CORS-safelisted headers | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-cors-safelisted-request-headers.py'
@@ -373,13 +373,13 @@ WPT SUB FAIL xhr/access-control-basic-post-with-non-cors-safelisted-content-type
 WPT SUB FAIL xhr/access-control-basic-post-with-non-cors-safelisted-content-type.htm | CORS request with non-safelisted content type sends preflight and fails | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-options-not-supported.py'
 WPT SUB FAIL xhr/access-control-basic-preflight-denied.htm | Tests async XHR preflight denial due to lack of CORS headers | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-denied.py'
 WPT SUB FAIL xhr/access-control-expose-headers-on-redirect.html | XHR should respect access-control-expose-headers header on redirect | assert_unreached: Unexpected error. Reached unreachable code
-WPT SUB FAIL xhr/access-control-preflight-async-header-denied.htm | Async request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=8595f2b4-394d-4df6-84f5-bc4f349d0839&command=reset'
-WPT SUB FAIL xhr/access-control-preflight-async-method-denied.htm | Async request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=1c1728d1-5b03-4f51-902c-b61e3a4ecedd&command=reset'
-WPT SUB FAIL xhr/access-control-preflight-async-not-supported.htm | Async PUT request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=cae8610f-2e3c-46c3-82d6-c67e129256c9&command=reset'
+WPT SUB FAIL xhr/access-control-preflight-async-header-denied.htm | Async request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=9c77623d-9ba2-4470-9cc5-543850b97099&command=reset'
+WPT SUB FAIL xhr/access-control-preflight-async-method-denied.htm | Async request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=83c8a08e-7a0f-4d54-b52a-2f35b6777ada&command=reset'
+WPT SUB FAIL xhr/access-control-preflight-async-not-supported.htm | Async PUT request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=bbc45a68-025a-4f3f-bb1d-7331818c9e08&command=reset'
 WPT SUB FAIL xhr/access-control-preflight-credential-async.htm | CORS async request with URL credentials | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-auth-basic.py?uid=fooUser'
 WPT SUB FAIL xhr/access-control-preflight-credential-sync.htm | CORS sync request with URL credentials | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-auth-basic.py?uid=fooUser'
-WPT SUB FAIL xhr/access-control-preflight-headers-async.htm | Preflighted async request with custom header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=0cf92b84-e2f6-4c5c-bbd5-ef2085947a65'
-WPT SUB FAIL xhr/access-control-preflight-headers-sync.htm | Preflighted sync request with custom header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=8122c721-699b-433b-84a8-30024cb5544c'
+WPT SUB FAIL xhr/access-control-preflight-headers-async.htm | Preflighted async request with custom header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=6b976b68-1150-41ec-89dd-229c62e81321'
+WPT SUB FAIL xhr/access-control-preflight-headers-sync.htm | Preflighted sync request with custom header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/reset-token.py?token=8aa904ce-1fd4-43bc-8e6f-58fffef3c0b0'
 WPT SUB FAIL xhr/access-control-preflight-request-allow-headers-returns-star.any.html | Access-Control-Allow-Headers supports * | assert_unreached: Error occurred. Reached unreachable code
 WPT SUB FAIL xhr/access-control-preflight-request-header-lowercase.htm | Request with uppercase header set | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-request-header-lowercase.py'
 WPT SUB FAIL xhr/access-control-preflight-request-header-returns-origin.any.html | Access-Control-Request-Origin accept different origin between preflight and actual request | assert_unreached: Error occurred. Reached unreachable code
@@ -389,9 +389,9 @@ WPT SUB FAIL xhr/access-control-preflight-request-invalid-status-301.htm | Reque
 WPT SUB FAIL xhr/access-control-preflight-request-invalid-status-400.htm | Request with 400 preflight response | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-request-invalid-status.py?code=400'
 WPT SUB FAIL xhr/access-control-preflight-request-invalid-status-501.htm | Request with 501 preflight response | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-request-invalid-status.py?code=501'
 WPT SUB FAIL xhr/access-control-preflight-request-must-not-contain-cookie.htm | Preflight request must not contain any cookie header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-cookie.py?cookie_name=foo'
-WPT SUB FAIL xhr/access-control-preflight-sync-header-denied.htm | Sync request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=0a0054bb-7678-408f-9f1c-081ac0168fa8&command=reset'
-WPT SUB FAIL xhr/access-control-preflight-sync-method-denied.htm | Sync request denied at preflight because of non-CORS-safelisted method | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=4e56e79b-7eda-4785-9878-c7e4811cc836&command=reset'
-WPT SUB FAIL xhr/access-control-preflight-sync-not-supported.htm | Sync PUT request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=2127df6d-24bd-4ff2-9419-6c6174975dc0&command=reset'
+WPT SUB FAIL xhr/access-control-preflight-sync-header-denied.htm | Sync request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=a4cc8345-654f-4222-9868-f6dfa87be35e&command=reset'
+WPT SUB FAIL xhr/access-control-preflight-sync-method-denied.htm | Sync request denied at preflight because of non-CORS-safelisted method | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=043d88b7-b7ef-4e4f-bdb5-73682d39926d&command=reset'
+WPT SUB FAIL xhr/access-control-preflight-sync-not-supported.htm | Sync PUT request denied at preflight | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-preflight-denied.py?token=8a39ded8-d89f-47bf-98e1-c02fb50f08f6&command=reset'
 WPT SUB FAIL xhr/access-control-recursive-failed-request.htm | Recursively repeated CORS requests with failed preflights should never result in unexpected behavior | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-basic-denied.py'
 WPT SUB FAIL xhr/access-control-response-with-body-sync.htm | Tests body from CORS preflight response and actual response with sync request | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-allow-with-body.py'
 WPT SUB FAIL xhr/access-control-response-with-body.htm | Tests that XHR doesn't prepend the body from CORS preflight response to the actual response | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/access-control-allow-with-body.py'
@@ -417,7 +417,7 @@ WPT SUB TIMEOUT xhr/event-upload-progress.any.html | Upload events registered to
 WPT SUB FAIL xhr/firing-events-http-content-length.html | ProgressEvent: firing events for HTTP with Content-Length | assert_true: lengthComputable expected true got false
 WPT SUB FAIL xhr/formdata.html | Newly created FormData contains entries added to "formData" IDL attribute of FormDataEvent. | 'populateForm' is not defined
 WPT SUB FAIL xhr/formdata.html | |new FormData()| in formdata event handler should throw | 'populateForm' is not defined
-WPT SUB FAIL xhr/getresponseheader-error-state.htm | XMLHttpRequest: getResponseHeader() in error state (failing cross-origin test) | Invalid URL 'http://www1.127.0.0.1:44651/xhr/resources/nocors/folder.txt'
+WPT SUB FAIL xhr/getresponseheader-error-state.htm | XMLHttpRequest: getResponseHeader() in error state (failing cross-origin test) | Invalid URL 'http://www1.127.0.0.1:35851/xhr/resources/nocors/folder.txt'
 WPT SUB FAIL xhr/header-user-agent-async.htm | Async request has User-Agent header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/header-user-agent.py'
 WPT SUB FAIL xhr/header-user-agent-sync.htm | Sync request has User-Agent header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/header-user-agent.py'
 WPT SUB FAIL xhr/idlharness.any.html | idl_test setup | promise_test: Unhandled rejection with value: object "Error fetching /interfaces/xhr.idl."
@@ -456,7 +456,7 @@ WPT SUB FAIL xhr/responsexml-document-properties.htm | lastModified set to time 
 WPT SUB FAIL xhr/responsexml-document-properties.htm | lastModified set to related HTTP header if provided | cannot read property 'Symbol.iterator' of null
 WPT SUB FAIL xhr/send-accept-language.htm | Send "sensible" default value, whatever that means | assert_regexp_match: expected object "/Accept-Language:\s.+/" but got ""
 WPT SUB FAIL xhr/send-authentication-basic-cors-not-enabled.htm | XMLHttpRequest: send() - "Basic" authenticated CORS requests with user name and password passed to open() (asserts failure) | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/auth10/auth.py'
-WPT SUB FAIL xhr/send-authentication-basic-cors.htm | XMLHttpRequest: send() - "Basic" authenticated CORS requests with user name and password passed to open() (asserts failure) | Invalid URL 'http://www1.127.0.0.1:44651/xhr/resources/auth1/corsenabled.py'
+WPT SUB FAIL xhr/send-authentication-basic-cors.htm | XMLHttpRequest: send() - "Basic" authenticated CORS requests with user name and password passed to open() (asserts failure) | Invalid URL 'http://www1.127.0.0.1:35851/xhr/resources/auth1/corsenabled.py'
 WPT SUB FAIL xhr/send-authentication-cors-basic-setrequestheader.htm | XMLHttpRequest: send() - "Basic" authenticated CORS request using setRequestHeader() (expects to succeed) | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/auth2/corsenabled.py'
 WPT SUB FAIL xhr/send-authentication-cors-setrequestheader-no-cred.htm | CORS request with setRequestHeader auth to URL accepting Authorization header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/auth7/corsenabled.py'
 WPT SUB FAIL xhr/send-authentication-cors-setrequestheader-no-cred.htm | CORS request with setRequestHeader auth to URL NOT accepting Authorization header | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/auth8/corsenabled-no-authorize.py'
@@ -526,11 +526,10 @@ WPT SUB FAIL xhr/status.h2.window.html | statusText over H2 for status 502 shoul
 WPT SUB FAIL xhr/sync-xhr-supported-by-permissions-policy.tentative.html | document.permissionsPolicy.features should advertise sync-xhr. | cannot read property 'features' of undefined
 WPT SUB FAIL xhr/template-element.html | XMLHttpRequest: template element parsing | assert_equals: expected 0 but got 1
 WPT SUB NOTRUN xhr/timeout-cors-async.htm | XMLHttpRequest: timeout event and cross-origin request | 
-WPT SUB FAIL xhr/timeout-multiple-fetches.html | CORS preflights should not reset the timer | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/delay.py?uuid=b68c8aa0-af8a-4c3f-8eda-5bb4206e4210'
+WPT SUB FAIL xhr/timeout-multiple-fetches.html | CORS preflights should not reset the timer | Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/xhr/resources/delay.py?uuid=ef1d76ff-8b4d-48f5-8c61-463f7339882b'
 WPT SUB FAIL xhr/xhr-authorization-redirect.any.html | getAuthorizationHeaderValue - no redirection | assert_equals: expected "Basic dXNlcjpwYXNz" but got "<!DOCTYPE HTML>\n<html lang=\"en\">\n <head>\n <meta charset=\"utf-8\">\n <style type=\"text/css\">\n :root {\n color-scheme: light dark;\n }\n </style>\n <title>Error response</title>\n </head>\n <body>\n <h1>Error response</h1>\n <p>Error code: 404</p>\n <p>Message: File not found.</p>\n <p>Error code explanation: 404 - Nothing matches the gi
 WPT SUB FAIL xhr/xhr-authorization-redirect.any.html | getAuthorizationHeaderValue - same origin redirection | assert_equals: expected "Basic dXNlcjpwYXNz" but got "<!DOCTYPE HTML>\n<html lang=\"en\">\n <head>\n <meta charset=\"utf-8\">\n <style type=\"text/css\">\n :root {\n color-scheme: light dark;\n }\n </style>\n <title>Error response</title>\n </head>\n <body>\n <h1>Error response</h1>\n <p>Error code: 404</p>\n <p>Message: File not found.</p>\n <p>Error code explanation: 404 - Nothing matches the gi
 WPT SUB FAIL xhr/xhr-authorization-redirect.any.html | getAuthorizationHeaderValue - cross origin redirection | promise_test: Unhandled rejection with value: object "SyntaxError: Invalid URL 'http://www1.{{host}}:{{ports[http][0]}}/fetch/api/resources/redirect.py?allow_headers=Authorization&location=http%3A%2F%2F%7B%7Bhost%7D%7D%3A%7B%7Bports%5Bhttp%5D%5B0%5D%7D%7D%2Ffetch%2Fapi%2Fresources%2Fdump-authorization-header.py'"
-WPT SUB NOTRUN xhr/xmlhttprequest-sync-block-defer-scripts.html | Check that a sync XHR in a defer script blocks later defer scripts from running | 
 WPT SUB NOTRUN xhr/xmlhttprequest-sync-not-hang-scriptloader.html | Ensure that an async script added during a defer script that then does a sync XHR still runs | 
 WPT SUB FAIL xhr/xmlhttprequest-timeout-worker-aborted.html?only%20open()ed,%20not%20aborted | Timeout test: time to abort is 5000, timeout set at 2000 | assert_equals: expected "timeout" but got "load"
 WPT SUB FAIL xhr/xmlhttprequest-timeout-worker-aborted.html?aborted%20immediately%20after%20send() | Timeout test: time to abort is 5000, timeout set at 2000 | assert_equals: expected "timeout" but got "load"

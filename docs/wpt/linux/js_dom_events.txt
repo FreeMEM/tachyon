@@ -1,4 +1,4 @@
-WPT TOTAL dom/events: 568/678 subpruebas en 99 de 99 ficheros
+WPT TOTAL dom/events: 570/678 subpruebas en 99 de 99 ficheros
 
 WPT FILE dom/events/AddEventListenerOptions-once.any.html 4/4 OK
 WPT FILE dom/events/AddEventListenerOptions-passive.any.html 5/5 OK
@@ -73,7 +73,7 @@ WPT FILE dom/events/event-global-replaceable.html 2/2 OK
 WPT FILE dom/events/event-global-set-before-handleEvent-lookup.window.html 1/1 OK
 WPT FILE dom/events/event-global.html 8/8 OK
 WPT FILE dom/events/event-handler-attribute-replace-preserves-passive.html 2/2 OK
-WPT FILE dom/events/event-listener-not-fully-active-adopted-node.html 0/5 OK
+WPT FILE dom/events/event-listener-not-fully-active-adopted-node.html 2/5 OK
 WPT FILE dom/events/event-listener-not-fully-active-callback.html 2/4 OK
 WPT FILE dom/events/event-listener-not-fully-active-navigated.html 0/3 TIMEOUT 
 WPT FILE dom/events/event-listener-not-fully-active-target.html 1/16 OK
@@ -133,17 +133,15 @@ WPT SUB FAIL dom/events/click-on-absolute-pseudo.html | Click on pseudo-element 
 WPT SUB FAIL dom/events/event-global-extra.window.html | window.event for constructors from another global: EventTarget | assert_equals: expected (undefined) undefined but got (object) object "[object Object]"
 WPT SUB FAIL dom/events/event-global-extra.window.html | window.event for constructors from another global: XMLHttpRequest | assert_equals: expected (undefined) undefined but got (object) object "[object Object]"
 WPT SUB FAIL dom/events/event-global-extra.window.html | window.event and moving an element post-dispatch | assert_equals: expected (undefined) undefined but got (object) object "[object Object]"
-WPT SUB FAIL dom/events/event-global-extra.window.html | Listener from a different global | 'frameState' is not defined
+WPT SUB FAIL dom/events/event-global-extra.window.html | Listener from a different global | assert_equals: expected object "[object Object]" but got object "[object Object]"
 WPT SUB FAIL dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html | window.event is still set when 'beforeunload' result is coerced to string | 'iframe' is not defined
 WPT SUB FAIL dom/events/event-global-is-still-set-when-reporting-exception-onerror.html | window.onerror handler restores window.event after it reports an exception | cannot read property 'Function' of undefined
-WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Node created in an iframe's realm and adopted into this document, iframe removed | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'createElement' of undefined"
-WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Node created in this realm and adopted into an iframe's document, iframe removed | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'document' of undefined"
-WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Adopting the target into a fully active iframe's document during dispatch | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'document' of undefined"
-WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Adopting the target into a removed iframe's document during dispatch | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'document' of undefined"
-WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Event from a node created in a removed iframe's realm still reaches listeners in this document | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'createElement' of undefined"
+WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Node created in an iframe's realm and adopted into this document, iframe removed | assert_false: sanity check: the element was created in the iframe's realm expected false got true
+WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Node created in this realm and adopted into an iframe's document, iframe removed | assert_equals: listeners do not run once the iframe is removed expected 2 but got 4
+WPT SUB FAIL dom/events/event-listener-not-fully-active-adopted-node.html | Adopting the target into a removed iframe's document during dispatch | assert_array_equals: lengths differ, expected array ["first"] length 1, got ["first", "second"] length 2
 WPT SUB FAIL dom/events/event-listener-not-fully-active-callback.html | Function callback from a removed iframe, with a fully active target | assert_equals: the callback runs while the iframe is attached expected 1 but got 0
 WPT SUB FAIL dom/events/event-listener-not-fully-active-callback.html | Listener added from a removed iframe, with a fully active target and callback | promise_test: Unhandled rejection with value: object "TypeError: not a function"
-WPT SUB FAIL dom/events/event-listener-not-fully-active-navigated.html | Targets in a document that its iframe has navigated away from | promise_test: Unhandled rejection with value: object "TypeError: cannot convert to object"
+WPT SUB FAIL dom/events/event-listener-not-fully-active-navigated.html | Targets in a document that its iframe has navigated away from | assert_equals: listeners do not run after the navigation expected 4 but got 8
 WPT SUB TIMEOUT dom/events/event-listener-not-fully-active-navigated.html | Targets in a nested iframe whose parent document is no longer fully active | Test timed out
 WPT SUB NOTRUN dom/events/event-listener-not-fully-active-navigated.html | Targets in a nested iframe whose parent iframe was removed | 
 WPT SUB FAIL dom/events/event-listener-not-fully-active-target.html | EventTarget created in a removed iframe | promise_test: Unhandled rejection with value: object "TypeError: cannot read property 'addEventListener' of undefined"

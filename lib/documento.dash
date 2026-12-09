@@ -269,6 +269,10 @@ end
             documento_aplazar = antes
             _documento_por_js_fin = time_ms()
             _documento_por_js_ms = _documento_por_js_fin - ahora
+            if _documento_por_js_ms < 1
+                # (en un PC una maqueta pequeña tarda 0 ms: el doble de 0 no esperaba nada)
+                _documento_por_js_ms = 1
+            end
             if hecho
                 d.pintar_luego = true
                 traza("maquetada ya: el JavaScript pidió una medida")

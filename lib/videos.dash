@@ -63,6 +63,7 @@ struct Reproductor
     hd_img: Partes = nil
     hd_son: Partes = nil
     hd_probado: Int = 0      # lo que había la última vez que se probó a abrirlo
+    mostradas_desde: Int = 0 # el ms del vídeo desde el que se cuentan las mostradas (el último salto)
 end
 
 # Un fichero traído a partes de VIDEO_PARTE bytes (&range= de YouTube: pedido de una vez, lo da a la velocidad de
@@ -278,6 +279,7 @@ func _video_arrancar(r: Reproductor)
     r.pos = 0
     r.decodificadas = 0
     r.mostradas = 0
+    r.mostradas_desde = 0
     r.lista = false
     r.t_decodificar = 0
     r.estado = V_SONANDO
@@ -426,6 +428,9 @@ func videos_saltar(vs: Videos, n: Nodo, ms: Int) -> Bool
     end
     r.pos = llegado
     r.inicio = time_ms() - llegado
+    # (las imágenes por segundo, desde aquí: contando desde el principio salían 5 tras saltar al minuto 1:45)
+    r.mostradas = 0
+    r.mostradas_desde = llegado
     r.lista = false
     r.esperando = false
     # (en pausa, la imagen de donde se llegó: si no, el recuadro se quedaba en blanco hasta seguir)
@@ -703,8 +708,8 @@ func videos_estado(vs: Videos) -> String
             end
             t = time_ms() - r.inicio
             ips = 0
-            if t > 0
-                ips = r.mostradas * 10000 / t
+            if t - r.mostradas_desde > 0
+                ips = r.mostradas * 10000 / (t - r.mostradas_desde)
             end
             return "Vídeo: " + (t / 1000) + " s, " + (ips / 10) + "," + (ips % 10) + " imágenes/s" + bajando
         end

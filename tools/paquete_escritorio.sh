@@ -33,9 +33,7 @@ for SIS in $SISTEMAS; do
             "$DASH/dash" --linux --arm64 "$R/src/dashweb.dash" -o "$B/Tachyon/tachyon";;
         windows-x64)
             PATH=$LLVM_MINGW:$PATH CC=x86_64-w64-mingw32-clang AR=llvm-ar sh "$R/tools/build_anfitrion.sh" windows-x64
-            # (programa de ventanas, no de consola: con doble clic no abre también una ventana negra; la salida
-            # sigue llegando si se redirige, como en las pruebas por ssh)
-            PATH=$LLVM_MINGW:$PATH DASH_LDFLAGS="-Wl,--subsystem,windows" "$DASH/dash" --windows "$R/src/dashweb.dash" -o "$B/Tachyon/Tachyon.exe"
+            PATH=$LLVM_MINGW:$PATH "$DASH/dash" --windows "$R/src/dashweb.dash" -o "$B/Tachyon/Tachyon.exe"
             SDL=$(ls -d "$HOME"/.local/opt/sdl3-mingw/*/SDL3-*/ | tail -1)
             cp "$SDL/x86_64-w64-mingw32/bin/SDL3.dll" "$B/Tachyon/"
             cp "$SDL/LICENSE.txt" "$B/Tachyon/Licencias/SDL3"

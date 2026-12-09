@@ -2936,9 +2936,14 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
     m.pagina.dibujos.push(d)
     antes_textos = m.pagina.dibujos.length
     _svg_textos(m, d)
-    k = antes_textos
+    k = antes_textos - 1
     while k < m.pagina.dibujos.length
         m.pagina.dibujos[k].capa = d.capa
+        # (con visibility: hidden u opacity: 0, velada como las demás cajas: la miniatura negra de 480x360 que el
+        # YouTube de móvil esconde sobre su reproductor salía encima de la página)
+        if _invisible(n)
+            m.pagina.dibujos[k].velado = true
+        end
         k = k + 1
     end
 end

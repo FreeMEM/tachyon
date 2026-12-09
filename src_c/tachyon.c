@@ -860,12 +860,36 @@ STRPTR js_evaluar_modulo(LONG js, STRPTR codigo, STRPTR nombre)
     }
     return _dash_str_dup((STRPTR)"", TRUE);
 }
+/* Compila y ejecuta un script en UTF-8 (fuente[n] a 0, como pide JS_Eval): el valor, o JS_EXCEPTION. Uno de más de
+   1 MB, con 20 s más por MB y sin guardar su código fuente para toString() (QuickJS copia el texto de cada función,
+   también el de las de dentro: con el de YouTube, de 10,8 MB, eran ~15 MB más al analizarlo; sin memoria, QuickJS da
+   errores de sintaxis que no son, como "unexpected end of comment"). Compilar y ejecutar por separado, para
+   js_ms_compilar (como JS_Eval sin COMPILE_ONLY). Lo usan js_evaluar y los scripts que añade la página
+   (_jsdom_responder). */
+static JSValue _js_compilar_correr(_JsMotor *m, const char *fuente, size_t n, const char *nombre)
+{
+    int grande = n > 1048576, quitar = 0;
+    ULONG t0;
+    JSValue v;
+    if (grande) {
+        _js_extra = (LONG)(n / 1048576) * 20;
+        quitar = JS_GetStripInfo(m->rt);
+        JS_SetStripInfo(m->rt, quitar | JS_STRIP_SOURCE);
+    }
+    t0 = _js_ms();
+    v = JS_Eval(m->ctx, fuente, n, nombre, JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
+    _js_compilado_ms = (LONG)(_js_ms() - t0);
+    if (grande)
+        JS_SetStripInfo(m->rt, quitar);
+    if (!JS_IsException(v))
+        v = JS_EvalFunction(m->ctx, v);
+    return v;
+}
 STRPTR js_evaluar(LONG js, STRPTR codigo, STRPTR nombre)
 {
     _JsMotor *m = (_JsMotor *)js;
     char *fuente, *texto;
-    int copia, grande, quitar = 0;
-    ULONG t0;
+    int copia;
     JSValue v;
     STRPTR r;
     if (!m) return (STRPTR)"";
@@ -881,24 +905,8 @@ STRPTR js_evaluar(LONG js, STRPTR codigo, STRPTR nombre)
     }
     if (!fuente) { m->error = strdup("sin memoria"); return (STRPTR)""; }
     _js_empieza();
-    /* un script de más de 1 MB: 20 s más por MB y sin guardar su código fuente para toString() (QuickJS copia el
-       texto de cada función, también el de las de dentro: con el de YouTube, de 10,8 MB, eran ~15 MB más al
-       analizarlo; sin memoria, QuickJS da errores de sintaxis que no son, como "unexpected end of comment") */
-    grande = strlen(fuente) > 1048576;
-    if (grande) {
-        _js_extra = (LONG)(strlen(fuente) / 1048576) * 20;
-        quitar = JS_GetStripInfo(m->rt);
-        JS_SetStripInfo(m->rt, quitar | JS_STRIP_SOURCE);
-    }
-    /* compilar y ejecutar por separado, para js_ms_compilar (como JS_Eval sin COMPILE_ONLY) */
-    t0 = _js_ms();
-    v = JS_Eval(m->ctx, fuente, strlen(fuente), nombre ? (const char *)nombre : "<js>", JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
-    _js_compilado_ms = (LONG)(_js_ms() - t0);
-    if (grande)
-        JS_SetStripInfo(m->rt, quitar);
+    v = _js_compilar_correr(m, fuente, strlen(fuente), nombre ? (const char *)nombre : "<js>");
     if (copia) free(fuente);
-    if (!JS_IsException(v))
-        v = JS_EvalFunction(m->ctx, v);
     _js_trabajos(m->rt);
     if (JS_IsException(v)) {
         m->error = _js_excepcion(m->ctx);
@@ -3841,14 +3849,43 @@ void _jsdom_responder(LONG js, LONG id, LONG estado, STRPTR razon, STRPTR cabece
     int i;
     if (!m || !m->extra) return;
     /* (el cuerpo llega escapado, lib/red.dash red_texto_escapado: el 0 es 1 2 y el 1, 1 1; aquí, sus bytes) */
-    if (n > 0 && memchr(d, 1, n) && (des = (char *)malloc(n)) != NULL) {
+    if (n > 0 && memchr(d, 1, n) && (des = (char *)malloc(n + 1)) != NULL) {
         for (j = 0, k = 0; j < n; j++) {
             unsigned char c = (unsigned char)d[j];
             if (c == 1 && j + 1 < n) { j++; c = d[j] == 2 ? 0 : 1; }
             des[k++] = (char)c;
         }
+        des[k] = 0;
         d = des;
         n = k;
+    }
+    /* Un script con src que añadió la página y no es módulo (ejecutarScript del preludio): se compila y corre aquí,
+       desde sus bytes en UTF-8 tal como llegaron, como los de la página (js_evaluar_utf8). Por JavaScript eran tres
+       copias más, cada una un bloque seguido: su texto (el doble si lleva letras de fuera de Latin-1), su ArrayBuffer
+       y otra vez UTF-8 para eval, y eval guardaba además su código. Con el de YouTube, de 9,7 MB, en un Coffin con 146
+       MB libres pero troceados: "out of memory" (lo vio el usuario con la 0.13.6). Luego la respuesta va sin cuerpo:
+       nadie más la lee. */
+    if (n > 0 && !(error && *error) && estado >= 200 && estado < 300) {
+        JSValue b[3], si;
+        int corre;
+        b[0] = JS_NewInt32(m->ctx, id);
+        b[1] = JS_NewInt32(m->ctx, n);
+        b[2] = _jsdom_cadena(m->ctx, cabeceras);
+        si = _jsdom_llamar(m->ctx, "__dashweb_script_antes", 3, b);
+        JS_FreeValue(m->ctx, b[2]);
+        corre = JS_ToBool(m->ctx, si);
+        JS_FreeValue(m->ctx, si);
+        if (corre) {
+            JSValue v = _js_compilar_correr(m, d, (size_t)n, url ? (const char *)url : "<script>");
+            if (des) { free(des); des = NULL; }
+            d = "";
+            n = 0;
+            b[2] = JS_IsException(v) ? JS_TRUE : JS_FALSE;
+            b[1] = JS_IsException(v) ? JS_GetException(m->ctx) : JS_UNDEFINED;
+            JS_FreeValue(m->ctx, v);
+            JS_FreeValue(m->ctx, _jsdom_llamar(m->ctx, "__dashweb_script_despues", 3, b));
+            JS_FreeValue(m->ctx, b[1]);
+        }
     }
     a[0] = JS_NewInt32(m->ctx, id);
     a[1] = JS_NewInt32(m->ctx, estado);

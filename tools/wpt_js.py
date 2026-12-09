@@ -198,8 +198,29 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
             self.filename, self.value, self.file = nombre, datos, io.BytesIO(datos)
             self.headers = {"Content-Type": tipo}
 
-    class Cabeceras(Tabla):
-        minus = True
+    class Cabeceras(dict):
+        # (como RequestHeaders de wptserve: un dict de listas por nombre en minúsculas, así dict(request.headers) da
+        # las listas; [k], get y first, el primer valor)
+        def __init__(self, pares):
+            dict.__init__(self)
+            for k, v in pares:
+                dict.setdefault(self, b(k).lower(), []).append(b(v))
+        def first(self, k, defecto=None):
+            k = b(k).lower()
+            return dict.__getitem__(self, k)[0] if dict.__contains__(self, k) else defecto
+        def get(self, k, defecto=None):
+            return self.first(k, defecto)
+        def get_list(self, k):
+            return dict.get(self, b(k).lower(), [])
+        def __contains__(self, k):
+            return dict.__contains__(self, b(k).lower())
+        def __getitem__(self, k):
+            v = self.first(k)
+            if v is None:
+                raise KeyError(k)
+            return v
+        def items(self):
+            return [(k, v[0]) for k, v in dict.items(self)]
 
     cab = Cabeceras(list((cabeceras or {}).items()))
 
@@ -276,7 +297,8 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
                                      request_path=camino,
                                      raw_headers=types.SimpleNamespace(raw_items=lambda: list((cabeceras or {}).items())),
                                      cookies={}, server=types.SimpleNamespace(stash=_ALMACEN), auth=_autorizacion(cab))
-    respuesta = types.SimpleNamespace(headers=Respuesta(), status=200, content=None, add_required_headers=True)
+    # (content empieza como en wptserve: una lista; "content += ..." la alarga)
+    respuesta = types.SimpleNamespace(headers=Respuesta(), status=200, content=[], add_required_headers=True)
     respuesta.writer = Escritor(respuesta)
     respuesta.write_status_headers = lambda: None
     salida["escrito"] = respuesta.writer
@@ -301,7 +323,7 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
         # (el manejador escribe la respuesta HTTP entera con writer, línea de estado incluida: tal cual)
         return None, [], b"".join(respuesta.writer.partes), None
     if r is None:
-        r = respuesta.content if respuesta.content is not None else b"".join(respuesta.writer.partes)
+        r = respuesta.content if respuesta.content not in (None, []) else b"".join(respuesta.writer.partes)
     if isinstance(r, list):
         r = b"".join(b(x) for x in r)
     if not any(k.lower() == "content-type" for k, _ in respuesta.headers):

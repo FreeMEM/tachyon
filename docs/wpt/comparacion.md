@@ -18,12 +18,12 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 | encoding | 46 | 74.3 % | 94.2 % | 94.1 % | 98.8 % |
 | url | 44 | 90.6 % | 94.3 % | 90.8 % | 98.9 % |
 | webstorage | 52 | 65.4 % | 96.9 % | 91.9 % | 90.0 % |
-| xhr | 290 | 67.1 % | 94.9 % | 97.0 % | 95.4 % |
-| **Todo** | | **82.6 %** | **96.1 %** | **96.8 %** | **93.8 %** |
+| xhr | 290 | 76.4 % | 94.9 % | 97.0 % | 95.4 % |
+| **Todo** | | **84.1 %** | **96.1 %** | **96.8 %** | **93.8 %** |
 
-Pruebas que Tachyon pasa enteras y alguno de los tres no: 106.
+Pruebas que Tachyon pasa enteras y alguno de los tres no: 107.
 
-## Lo que más rinde: los tres la pasan entera y Tachyon no (309 pruebas, 227 pruebas enteras de pérdida)
+## Lo que más rinde: los tres la pasan entera y Tachyon no (283 pruebas, 201 pruebas enteras de pérdida)
 
 | Pierde | Carpeta | Prueba | Tachyon |
 |---:|---|---|---:|
@@ -50,7 +50,6 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 106.
 | 1.00 | domparsing | `/domparsing/svg-template.html` | 0/2 |
 | 1.00 | encoding | `/encoding/textdecoder-eof.any.html` | 0/2 |
 | 1.00 | xhr | `/xhr/access-control-sandboxed-iframe-denied-without-wildcard.htm` | 0/2 |
-| 1.00 | xhr | `/xhr/cors-upload.any.html` | 0/2 |
 | 1.00 | xhr | `/xhr/open-url-encoding.htm` | 0/2 |
 | 1.00 | xhr | `/xhr/request-content-length.any.html` | 0/2 |
 | 1.00 | xhr | `/xhr/response-body-errors.any.html` | 0/2 |
@@ -67,3 +66,4 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 106.
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-replaced-height-006.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-table-valign-001.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-table-zorder-003.xht` | 0/1 |
+| 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inlines-013.xht` | 0/1 |

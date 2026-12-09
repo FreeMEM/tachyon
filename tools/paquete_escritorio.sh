@@ -34,7 +34,19 @@ for SIS in $SISTEMAS; do
         windows-x64)
             PATH=$LLVM_MINGW:$PATH CC=x86_64-w64-mingw32-clang AR=llvm-ar sh "$R/tools/build_anfitrion.sh" windows-x64
             PATH=$LLVM_MINGW:$PATH "$DASH/dash" --windows "$R/src/dashweb.dash" -o "$B/Tachyon/Tachyon.exe"
-            SDL=$(ls -d "$HOME"/.local/opt/sdl3-mingw/*/SDL3-* | tail -1)
+            # sin DYNAMIC_BASE ni HIGH_ENTROPY_VA: se carga en su dirección fija y no hacen falta sus correcciones.
+            # Con Dash 3.0.0, el .reloc de Tachyon.exe trae una de tipo 15 (no existe) en los datos del programa;
+            # Wine (y Windows con ASLR) dejan el resto sin aplicar y el arranque cae en WinpthreadsTlsInit
+            # ("page fault on execute access to 0000000140...", lo vio tachyon-wpt). Rodeo hasta que lo arregle Dash
+            python3 - "$B/Tachyon/Tachyon.exe" <<'PY'
+import struct, sys
+p = sys.argv[1]
+d = bytearray(open(p, 'rb').read())
+o = struct.unpack_from('<I', d, 0x3c)[0] + 24 + 70      # DllCharacteristics de la cabecera opcional PE32+
+struct.pack_into('<H', d, o, struct.unpack_from('<H', d, o)[0] & ~0x60)
+open(p, 'wb').write(d)
+PY
+            SDL=$(ls -d "$HOME"/.local/opt/sdl3-mingw/*/SDL3-*/ | tail -1)
             cp "$SDL/x86_64-w64-mingw32/bin/SDL3.dll" "$B/Tachyon/"
             cp "$SDL/LICENSE.txt" "$B/Tachyon/Licencias/SDL3"
             printf '%s\n' "OpenSSL (https://www.openssl.org), enlazado dentro de Tachyon.exe: Apache License 2.0" \

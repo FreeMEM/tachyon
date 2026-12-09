@@ -8715,3 +8715,17 @@ Formato:
   que medir en un bucle no maquete cada vuelta, y en el escritorio va tan rápido que sí: falla solo ahí.
 - Pendiente: barras de desplazamiento dentro de la página, eventos de animación, SVG en línea; lo que queda de
   YouTube; otros tests que cargan documento y JavaScript pueden quedarse sin memoria en 10 MB al crecer el código.
+
+### 2026-12-09 — La 0.13.5-alfa
+- El usuario: "Si pasa, publica sin preguntar". Fusionadas fusion-dev (dev, linux, wpt, video-escritorio) y modulos.
+- Batería 217/223 (8688 s) con Dash main (10807f1). Cinco no enlazaban (test_js, test_js_infinito, test_js_infinitos,
+  test_js_tope, test_informe): el cargador de módulos pedía jsdom_modulo_url y jsdom_modulo_traer a todo programa con
+  lib/js.dash (cedd62c, ahora js_modulos desde jsdom_preparar). Tras el arreglo pasan en el A1200, con
+  test_jsdom_modulos, test_jsdom_intl y test_maqueta_contents. test_http, puerto 40851 ocupado por un proceso de
+  Claude; en el 40953 pasa.
+- Paquetes: Amiga (firma comprobada), Linux x86-64 (Wikipedia en el PC) y Linux ARM64 (Wikipedia con JavaScript en
+  qemu-aarch64). Windows fuera: con Dash main el .exe caía al arrancar (el .reloc trae una corrección de tipo 15 en
+  los datos del programa y Wine deja las demás sin aplicar; tools/paquete_escritorio.sh quita DYNAMIC_BASE como
+  rodeo) y, ya arrancado, el preludio del JavaScript falla en dashweb:1:1 sin mensaje (también con el Dash de la
+  rama dash3 y con b74fd2a, de antes de los cambios del preludio; el Tachyon.exe de f79f262 que hizo tachyon-wpt
+  sí lo ejecuta). Pendiente para la siguiente.

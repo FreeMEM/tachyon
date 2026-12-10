@@ -7982,7 +7982,9 @@ func _celdas_de(fila: Nodo, celdas: [Nodo])
             else
                 suelta.push(h)
             end
-        elif h.tipo == DOM_TEXTO and (blancos or str_trim(h.texto) != "")
+        elif h.tipo == DOM_TEXTO and (blancos or suelta.length > 0 or str_trim(h.texto) != "")
+            # (el blanco entre dos cosas de la misma celda anónima es suyo, como un espacio entre dos <span>; el de
+            # detrás de la última, fuera: _tramo_anonimo. WPT table-anonymous-objects-085)
             suelta.push(h)
         end
     end
@@ -8007,6 +8009,11 @@ func _tramo_anonimo(padre: Nodo, suelta: [Nodo], lista: [Nodo])
     if solo_blancos
         suelta.clear()
         return
+    end
+    if not _blancos_cuentan(padre)
+        while suelta[suelta.length - 1].tipo == DOM_TEXTO and str_trim(suelta[suelta.length - 1].texto) == ""
+            suelta.pop()
+        end
     end
     a = _anonima(padre)
     for h in suelta

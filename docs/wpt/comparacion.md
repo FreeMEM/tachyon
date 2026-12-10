@@ -5,7 +5,7 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 | Carpeta | Pruebas | Tachyon | Chrome | Firefox | Safari |
 |---|---:|---:|---:|---:|---:|
 | CSS2/normal-flow | 493 | 94.3 % | 99.4 % | 99.4 % | 98.2 % |
-| CSS2/tables | 300 | 96.3 % | 92.7 % | 98.3 % | 83.0 % |
+| CSS2/tables | 300 | 97.0 % | 92.7 % | 98.3 % | 83.0 % |
 | dom | 11 | 56.6 % | 90.2 % | 90.7 % | 81.2 % |
 | dom/abort | 6 | 66.7 % | 100.0 % | 100.0 % | 100.0 % |
 | dom/collections | 12 | 98.6 % | 95.8 % | 91.7 % | 100.0 % |
@@ -19,9 +19,9 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 | url | 44 | 92.1 % | 94.3 % | 90.8 % | 98.9 % |
 | webstorage | 52 | 73.1 % | 96.9 % | 91.9 % | 90.0 % |
 | xhr | 290 | 76.4 % | 94.9 % | 97.0 % | 95.4 % |
-| **Todo** | | **85.4 %** | **96.1 %** | **96.8 %** | **93.8 %** |
+| **Todo** | | **85.5 %** | **96.1 %** | **96.8 %** | **93.8 %** |
 
-Pruebas que Tachyon pasa enteras y alguno de los tres no: 107.
+Pruebas que Tachyon pasa enteras y alguno de los tres no: 109.
 
 ## Lo que más rinde: los tres la pasan entera y Tachyon no (255 pruebas, 180 pruebas enteras de pérdida)
 

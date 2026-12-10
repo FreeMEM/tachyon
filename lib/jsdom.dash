@@ -43,11 +43,19 @@ end
             end
         end
     end
+    # (:scope es raiz, si es un elemento; en un documento, su raíz: WPT dom/nodes ParentNode-querySelector-scope)
+    var nadie: Nodo = nil
+    antes = estilo_ambito(nadie)
+    if raiz.tipo == DOM_ELEMENTO
+        estilo_ambito(raiz)
+    end
     for h in raiz.hijos
         if _jsdom_buscar(h, sels, todos, r)
+            estilo_ambito(antes)
             return r
         end
     end
+    estilo_ambito(antes)
     return r
 end
 

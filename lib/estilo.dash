@@ -794,6 +794,13 @@ end
 # El elemento de :scope (el del :has() que se mira); nil fuera de uno
 var _ambito: Nodo = nil
 
+# Pone el elemento de :scope (querySelector desde un elemento, lib/jsdom.dash) y da el que había
+func estilo_ambito(n: Nodo) -> Nodo
+    antes = _ambito
+    _ambito = n
+    return antes
+end
+
 # :has(): un selector relativo a n (> hijo, + hermano siguiente, ~ hermanos siguientes, o descendiente)
 func _tiene(n: Nodo, relativo: String) -> Bool
     comb = " "

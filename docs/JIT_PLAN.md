@@ -122,3 +122,5 @@ empieza por lo que pese (estilo, maqueta, pintado) con las ideas de Velox.
 - 2026-12-10: los módulos también (los de `<script type="module">` y los de import), y 256 huecos con un tope de
   32 MB (TACHYON_CACHE_JS_MB; al pasarse, fuera los más viejos): con 48 huecos GitHub, con ~50 scripts grandes, pisaba
   la mitad en cada visita. GitHub en Linux: 42 ficheros, 15 MB; la segunda visita sale igual (captura idéntica).
+  En Coffin, segunda visita a GitHub: el módulo core (448 KB, con lo que importa) de 14,1 s a 7,8 s y code-view de 23,9 s
+  a 14,3 s. Lo que queda ya no es compilar: ejecutar (React arrancando) y leer el bytecode; J0b lo partirá.

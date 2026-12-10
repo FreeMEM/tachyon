@@ -947,10 +947,12 @@ static void _jsc_recortar(void)
     struct Fichero { char n[16]; ULONG tam; struct DateStamp f; int fuera; } *e;
     struct FileInfoBlock *fib;
     const char *v = getenv("TACHYON_CACHE_JS_MB");
-    long mb = v ? atol(v) : 32;
+    long mb = 32;
     ULONG tope, total = 0;
     int k = 0, i;
     BPTR l;
+    if (v && *v >= '0' && *v <= '9')
+        for (mb = 0; *v >= '0' && *v <= '9' && mb < 100000; v++) mb = mb * 10 + (*v - '0');
     if (mb < 1) mb = 1;
     tope = (ULONG)mb * 1048576UL;
     e = (struct Fichero *)malloc(sizeof(*e) * (_JSC_HUECOS + 16));

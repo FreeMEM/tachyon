@@ -30,11 +30,6 @@ import "cookies.dash"
 
 const HTTP_MAX_REDIRECCIONES = 5
 const HTTP_AGENTE = "Tachyon/0.7 (AmigaOS)"
-# YouTube en su versión de móvil (m.youtube.com): su JavaScript ocupa unos 21 MB frente a los 105 de la de escritorio,
-# que no cabe en un Amiga con menos de ~180 MB libres. Lo pone el programa (en el Amiga, salvo que se pida la de
-# escritorio en el menú Herramientas)
-const HTTP_AGENTE_MOVIL = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
-var http_youtube_movil: Bool = false
 
 # Accept-Language de cada petición ("es-ES,es;q=0.9,en;q=0.8"; "" sin ella): lo pone el programa con el idioma de Locale
 var http_idiomas: String = ""
@@ -246,8 +241,6 @@ func _http_peticion_con(u: Url, metodo: String, cuerpo: String, largo: Int, tipo
     ua = HTTP_AGENTE
     if agente != ""
         ua = agente
-    elif http_youtube_movil and http_es_youtube(u.host)
-        ua = HTTP_AGENTE_MOVIL
     end
     peticion = metodo + " " + ruta + " HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: " + ua
     codificacion = "identity"
@@ -616,7 +609,7 @@ end
 
 # El mayor bloque de memoria libre seguida (bytes)
 func memoria_mayor_bloque() -> Int
-    return mem_largest()
+    return memoria_mayor()
 end
 
 # Trozos: tamaño en hexadecimal, datos, salto; un trozo de tamaño 0 termina
@@ -790,7 +783,7 @@ end
 
 # ¿Cabe otro trozo dejando reserva bytes libres?
 func http_cabe_trozo(reserva: Int) -> Bool
-    return mem_largest() >= HTTP_TROZO and mem_total() - HTTP_TROZO >= reserva
+    return memoria_mayor() >= HTTP_TROZO and memoria_libre() - HTTP_TROZO >= reserva
 end
 
 func http_trozos_soltar(c: Carga)

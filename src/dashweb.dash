@@ -75,7 +75,6 @@ const ID_CERRAR_PESTANA = 50   # (Amiga-W)
 const ID_PANTALLA = 51         # menú Herramientas: en su propia pantalla (la próxima vez que se abra)
 const ID_ENLACE_PESTANA = 66   # el del botón derecho: el enlace donde se pulsó, en una pestaña nueva (tarea 81c)
 const ID_EXTERNAS_PESTANA = 67 # menú Herramientas: las direcciones de otros programas (ARexx OPEN), en pestaña nueva
-const ID_YOUTUBE_ESCRITORIO = 68 # menú Herramientas: YouTube en su versión de escritorio, no la de móvil (de serie en el Amiga)
 const ID_INSPECCIONAR = 35     # menú Herramientas: Inspeccionar la página (Amiga-U; tarea 65; era Amiga-I)
 const ID_TEXTO_MAS = 39        # menú Navegar: el texto más grande (Amiga-+; issue #18, PerspexSphinx)
 const ID_TEXTO_MENOS = 52      # (Amiga--)
@@ -220,6 +219,9 @@ var dw_cajas_en: Int = -1
 var dw_js: String = ""
 var dw_js_en: Int = -1
 var dw_js_t0: Int = 0
+# VIDEOEN=ms (argumento): a esos ms de empezar la página, el primer vídeo de ella (el reproductor de YouTube o un
+# <video>) se pone a sonar como con un clic (para probar sin ratón; -1: no)
+var dw_video_en: Int = -1
 # cuándo se devolvieron al sistema los bloques pequeños libres (memoria_recortar)
 var dw_recorte: Int = 0
 # si hubo algo desde entonces (una carga, el JavaScript, un clic): al quedarse quieto, un último tic para recortar
@@ -1044,7 +1046,7 @@ func avanzar_carga(w: Ventana)
             # de la de antes la partía en trozos de 10 MB (tarea 38c8)
             # (y con poca memoria libre en total: la de los resultados de YouTube y la del vídeo no caben las dos en
             # 256 MB, y Tachyon se caía al abrir un vídeo; tarea 64)
-            if memoria_mayor_bloque() < POCO_SEGUIDO or mem_total() / 1024 < MEMORIA_PARA_DOS
+            if memoria_mayor_bloque() < POCO_SEGUIDO or memoria_libre() / 1024 < MEMORIA_PARA_DOS
                 documento_liberar(w.actual)
                 var ninguna: Documento = nil
                 w.actual = ninguna
@@ -1779,20 +1781,20 @@ end
 # pestañas de detrás
 func js_sin_memoria(w: Ventana) -> Bool
     d = w.actual
-    if d == nil or d.js == 0 or mem_total() / 1024 >= dw_js_minima
+    if d == nil or d.js == 0 or memoria_libre() / 1024 >= dw_js_minima
         return false
     end
     descartar_pestanas_bajo(dw_js_minima)
     mem_trim()
-    if mem_total() / 1024 >= dw_js_minima
+    if memoria_libre() / 1024 >= dw_js_minima
         return false
     end
-    antes = mem_total() / 1024
+    antes = memoria_libre() / 1024
     documento_soltar_js(d)
     d.js_sin_memoria = true
     w.js_cuando = -1
     mem_trim()
-    traza("poca memoria (" + antes + " KB libres): fuera el JavaScript de la página; ahora " + mem_total() / 1024 + " KB libres")
+    traza("poca memoria (" + antes + " KB libres): fuera el JavaScript de la página; ahora " + memoria_libre() / 1024 + " KB libres")
     dw_estado(w, tr(528, "Low memory: the page's JavaScript was stopped"))
     return true
 end
@@ -1900,6 +1902,18 @@ func cajas_a_su_hora(w: Ventana)
         end
         dw_js_en = -1
         js_evaluar(w.actual.js, "setTimeout(function () { try { console.log('JS> ' + (" + dw_js + ")); } catch (e) { console.log('JS> ' + e); } }, " + resto + ")", "dashweb")
+    end
+    if dw_video_en >= 0 and w.actual != nil and w.actual.doc != nil and w.carga == nil and w.preparando == nil and time_ms() - w.empezada >= dw_video_en
+        dw_video_en = -1
+        vid = dom_por_id(w.actual.doc, "movie_player")
+        if vid == nil
+            vid = dom_buscar(w.actual.doc, "video")
+        end
+        traza("VIDEOEN: " + (vid != nil) + " con " + memoria_libre() / 1024 + " KB libres")
+        if vid != nil
+            videos_alternar(documento_videos(w.actual), vid, w.actual.direccion)
+            programar()
+        end
     end
     if dw_cajas_en >= 0 and w.actual != nil and w.actual.doc != nil and w.carga == nil and w.preparando == nil and time_ms() - w.empezada >= dw_cajas_en
         dw_cajas_en = -1
@@ -2941,8 +2955,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.13.8-alfa"
-@version "Tachyon 0.13.8-alfa"
+const DASHWEB_VERSION = "0.13.9-alfa"
+@version "Tachyon 0.13.9-alfa"
 
 func texto_version(v: String) -> String
     esc = str_char(27)
@@ -3179,7 +3193,7 @@ func descartar_pestanas_bajo(kb: Int)
     for w in dw_ventanas
         if w.abierta and w.pestanas != nil
             for i in (0..w.pestanas.length - 1)
-                if mem_total() / 1024 >= kb
+                if memoria_libre() / 1024 >= kb
                     return
                 end
                 p = w.pestanas[i]
@@ -3225,7 +3239,6 @@ func nueva_ventana(direccion: String) -> Ventana
     end
     mui_set_value(v.propia_pantalla, preferencia(FICHERO_PREFERENCIAS, "pantalla") == "si")
     mui_set_value(v.externas_pestana, preferencia(FICHERO_PREFERENCIAS, "externas_pestana") != "no")
-    mui_set_value(v.youtube_escritorio, not http_youtube_movil)
     mui_set_value(v.depuracion_red, traza_fichero != "")
     w = Ventana(v, k)
     var sin_pasos: [String] = []
@@ -3509,10 +3522,6 @@ Main
         if preferencia(FICHERO_PREFERENCIAS, "pantalla") == "si" and screen_clone_wb(PANTALLA)
             dw_pantalla = PANTALLA
         end
-        # en el Amiga, YouTube en su versión de móvil (mucha menos memoria), salvo que se pida la de escritorio; en
-        # los demás sistemas, la de escritorio salvo que se pida la ligera
-        yt = preferencia(FICHERO_PREFERENCIAS, "youtube_escritorio")
-        http_youtube_movil = yt == "no" or (yt != "si" and os_name() == "AmigaOS")
         # los vídeos de YouTube en HD (720p) fuera del Amiga, que no puede decodificar más que el MP4 de 360p
         if os_name() != "AmigaOS"
             youtube_hd = 720
@@ -3567,6 +3576,8 @@ Main
             elif str_starts(arg(i), "DESCARGAS=")
                 # DESCARGAS=dirección: los ficheros de las versiones (el catálogo propio) de ahí, pedido ya (para probarlo)
                 actualizar_descargas = arg(i)[10:]
+            elif str_starts(arg(i), "VIDEOEN=")
+                dw_video_en = Int(arg(i)[8:])
             elif str_starts(arg(i), "CAJASEN=")
                 dw_cajas_en = Int(arg(i)[8:])
             elif str_starts(arg(i), "JSEN=")
@@ -3591,7 +3602,7 @@ Main
             nueva_ventana(preferencia(FICHERO_PREFERENCIAS, "inicio"))
         end
         for i in (0..arg_count() - 1)
-            if arg(i) != "TRAZA" and not str_starts(arg(i), "TRAZA=") and arg(i) != "GCSIEMPRE" and not str_starts(arg(i), "DIBUJOS=") and not str_starts(arg(i), "VERSIONES=") and not str_starts(arg(i), "POCAMEMORIA=") and not str_starts(arg(i), "JSMINIMA=") and not str_starts(arg(i), "DESCARGAS=") and not str_starts(arg(i), "CAJAS=") and not str_starts(arg(i), "CAJASEN=") and not str_starts(arg(i), "JS=") and not str_starts(arg(i), "JSEN=")
+            if arg(i) != "TRAZA" and not str_starts(arg(i), "TRAZA=") and arg(i) != "GCSIEMPRE" and not str_starts(arg(i), "DIBUJOS=") and not str_starts(arg(i), "VERSIONES=") and not str_starts(arg(i), "POCAMEMORIA=") and not str_starts(arg(i), "JSMINIMA=") and not str_starts(arg(i), "DESCARGAS=") and not str_starts(arg(i), "CAJAS=") and not str_starts(arg(i), "CAJASEN=") and not str_starts(arg(i), "VIDEOEN=") and not str_starts(arg(i), "JS=") and not str_starts(arg(i), "JSEN=")
                 nueva_ventana(arg(i))
             end
         end
@@ -4020,22 +4031,6 @@ Main
                 for o in dw_ventanas
                     if o.abierta
                         mui_set_value(o.v.externas_pestana, si)
-                    end
-                end
-            end
-            if ev == ID_YOUTUBE_ESCRITORIO
-                si = mui_get_value(w.v.youtube_escritorio) != 0
-                http_youtube_movil = not si
-                if si
-                    preferencia_poner(FICHERO_PREFERENCIAS, "youtube_escritorio", "si")
-                    dw_estado(w, tr(536, "YouTube will open in its desktop version (reload the page)"))
-                else
-                    preferencia_poner(FICHERO_PREFERENCIAS, "youtube_escritorio", "no")
-                    dw_estado(w, tr(537, "YouTube will open in its light version (reload the page)"))
-                end
-                for o in dw_ventanas
-                    if o.abierta
-                        mui_set_value(o.v.youtube_escritorio, si)
                     end
                 end
             end

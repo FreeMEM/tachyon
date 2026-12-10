@@ -9,21 +9,21 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 | dom | 11 | 47.5 % | 90.2 % | 90.7 % | 81.2 % |
 | dom/abort | 6 | 66.7 % | 100.0 % | 100.0 % | 100.0 % |
 | dom/collections | 12 | 98.6 % | 95.8 % | 91.7 % | 100.0 % |
-| dom/events | 99 | 73.9 % | 97.7 % | 94.4 % | 95.7 % |
+| dom/events | 99 | 75.2 % | 97.7 % | 94.4 % | 95.7 % |
 | dom/lists | 5 | 97.3 % | 99.9 % | 99.9 % | 99.9 % |
-| dom/nodes | 263 | 75.4 % | 97.3 % | 97.3 % | 97.1 % |
+| dom/nodes | 263 | 75.5 % | 97.3 % | 97.3 % | 97.1 % |
 | dom/ranges | 50 | 86.5 % | 98.2 % | 96.0 % | 98.4 % |
 | dom/traversal | 18 | 87.3 % | 98.4 % | 94.4 % | 82.8 % |
 | domparsing | 49 | 64.1 % | 80.1 % | 80.7 % | 77.3 % |
 | encoding | 46 | 74.3 % | 94.2 % | 94.1 % | 98.8 % |
-| url | 44 | 90.6 % | 94.3 % | 90.8 % | 98.9 % |
-| webstorage | 52 | 65.4 % | 96.9 % | 91.9 % | 90.0 % |
+| url | 44 | 92.1 % | 94.3 % | 90.8 % | 98.9 % |
+| webstorage | 52 | 73.1 % | 96.9 % | 91.9 % | 90.0 % |
 | xhr | 290 | 76.4 % | 94.9 % | 97.0 % | 95.4 % |
-| **Todo** | | **84.7 %** | **96.1 %** | **96.8 %** | **93.8 %** |
+| **Todo** | | **85.0 %** | **96.1 %** | **96.8 %** | **93.8 %** |
 
 Pruebas que Tachyon pasa enteras y alguno de los tres no: 107.
 
-## Lo que más rinde: los tres la pasan entera y Tachyon no (269 pruebas, 192 pruebas enteras de pérdida)
+## Lo que más rinde: los tres la pasan entera y Tachyon no (263 pruebas, 186 pruebas enteras de pérdida)
 
 | Pierde | Carpeta | Prueba | Tachyon |
 |---:|---|---|---:|

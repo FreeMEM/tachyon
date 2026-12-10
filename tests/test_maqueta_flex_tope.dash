@@ -1,0 +1,46 @@
+# Test: un flex con height y max-height (YouTube: #full-bleed-container, height: calc(9/16*100vw) y max-height:
+# calc(100vh - 169px)) estira sus hijos al alto con el tope, no al de height: el reproductor, absoluto con inset: 0
+# dentro, medía 528 en vez de 394 y tapaba el título. min-height gana si chocan. Y un vídeo (el reproductor de
+# YouTube se maqueta como uno) con height: 100 % toma el alto de su contenedor fijo, no la proporción de 300x150.
+# expect-out: tope: hijo 394 | después en 394
+# expect-out: mínimo: hijo 240
+# expect-out: vídeo: 939x394
+import "../lib/documento.dash"
+
+func pagina(cuerpo: String) -> Pagina
+    doc = dom_desde_html5("<!DOCTYPE html><html><body style='margin:0'>" + cuerpo + "</body></html>")
+    estilo_aplicar(doc, estilo_hojas(doc, "http://x/"))
+    return maquetar(doc, 939)
+end
+
+# El primer dibujo de ese color de fondo: "alto" o "x,y ancho x alto"
+func fondo(p: Pagina, color: Int) -> Dibujo
+    for d in p.dibujos
+        if d.tipo == D_RECT and d.color == color
+            return d
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+func video(p: Pagina) -> String
+    for d in p.dibujos
+        if d.tipo == D_VIDEO
+            return "" + d.ancho + "x" + d.alto
+        end
+    end
+    return "?"
+end
+
+Main
+    estilo_vw = 939
+    estilo_vh = 563
+    contenedor = "<div style='display:flex;position:relative;width:100%;height:calc(9/16*100vw);max-height:calc(100vh - 169px);min-height:240px'><div style='position:relative;width:100%'><div style='position:absolute;inset:0;background:#ff0000'></div></div></div>"
+    p = pagina(contenedor + "<p style='margin:0;background:#00ff00'>x</p>")
+    Print "tope: hijo " + fondo(p, 0xFF0000).alto + " | después en " + fondo(p, 0x00FF00).y
+    p2 = pagina("<div style='display:flex;height:100px;max-height:50px;min-height:240px'><div style='width:10px;background:#ff0000'></div></div>")
+    Print "mínimo: hijo " + fondo(p2, 0xFF0000).alto
+    p3 = pagina("<div style='display:flex;height:calc(9/16*100vw);max-height:calc(100vh - 169px)'><div style='position:relative;width:100%'><div style='position:absolute;inset:0'><div style='height:100%'><div id=movie_player class=html5-video-player style='width:100%;height:100%'></div></div></div></div></div>")
+    Print "vídeo: " + video(p3)
+end

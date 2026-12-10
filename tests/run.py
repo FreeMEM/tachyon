@@ -185,6 +185,8 @@ def main():
             results[src.stem] = (True, f"compiled (emulator skipped: no {', '.join(missing)})")
         else:
             cfg = EMU_BASE + "".join(c + "\n" for c in directives(src, "emu-config"))
+            # (TACHYON_EMU_CONFIG: opciones de FS-UAE para toda la tanda, p. ej. la CPU con JIT)
+            cfg += os.environ.get("TACHYON_EMU_CONFIG", "").replace("\\n", "\n")
             # (--memcheck se lleva 2,7 MB del A1200 de 8 MB para su cuenta de cada bloque: se le dan 4 MB más, para que
             # el programa tenga lo de un A1200 de verdad y no la mitad; con el preludio compilándose, los de JavaScript
             # se quedaban sin memoria según la suerte; tarea 61)

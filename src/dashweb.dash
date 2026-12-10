@@ -75,6 +75,7 @@ const ID_CERRAR_PESTANA = 50   # (Amiga-W)
 const ID_PANTALLA = 51         # menú Herramientas: en su propia pantalla (la próxima vez que se abra)
 const ID_ENLACE_PESTANA = 66   # el del botón derecho: el enlace donde se pulsó, en una pestaña nueva (tarea 81c)
 const ID_EXTERNAS_PESTANA = 67 # menú Herramientas: las direcciones de otros programas (ARexx OPEN), en pestaña nueva
+const ID_YOUTUBE_ESCRITORIO = 68 # menú Herramientas: YouTube en su versión de escritorio, no la de móvil (de serie en el Amiga)
 const ID_INSPECCIONAR = 35     # menú Herramientas: Inspeccionar la página (Amiga-U; tarea 65; era Amiga-I)
 const ID_TEXTO_MAS = 39        # menú Navegar: el texto más grande (Amiga-+; issue #18, PerspexSphinx)
 const ID_TEXTO_MENOS = 52      # (Amiga--)
@@ -2940,8 +2941,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.13.7-alfa"
-@version "Tachyon 0.13.7-alfa"
+const DASHWEB_VERSION = "0.13.8-alfa"
+@version "Tachyon 0.13.8-alfa"
 
 func texto_version(v: String) -> String
     esc = str_char(27)
@@ -3224,6 +3225,7 @@ func nueva_ventana(direccion: String) -> Ventana
     end
     mui_set_value(v.propia_pantalla, preferencia(FICHERO_PREFERENCIAS, "pantalla") == "si")
     mui_set_value(v.externas_pestana, preferencia(FICHERO_PREFERENCIAS, "externas_pestana") != "no")
+    mui_set_value(v.youtube_escritorio, not http_youtube_movil)
     mui_set_value(v.depuracion_red, traza_fichero != "")
     w = Ventana(v, k)
     var sin_pasos: [String] = []
@@ -3506,6 +3508,14 @@ Main
         # un navegador no lanza programas que deban salir en ella (Forja sí)
         if preferencia(FICHERO_PREFERENCIAS, "pantalla") == "si" and screen_clone_wb(PANTALLA)
             dw_pantalla = PANTALLA
+        end
+        # en el Amiga, YouTube en su versión de móvil (mucha menos memoria), salvo que se pida la de escritorio; en
+        # los demás sistemas, la de escritorio salvo que se pida la ligera
+        yt = preferencia(FICHERO_PREFERENCIAS, "youtube_escritorio")
+        http_youtube_movil = yt == "no" or (yt != "si" and os_name() == "AmigaOS")
+        # los vídeos de YouTube en HD (720p) fuera del Amiga, que no puede decodificar más que el MP4 de 360p
+        if os_name() != "AmigaOS"
+            youtube_hd = 720
         end
         z = Int(preferencia(FICHERO_PREFERENCIAS, "zoom_texto"))
         if z >= 30 and z <= 300
@@ -4010,6 +4020,22 @@ Main
                 for o in dw_ventanas
                     if o.abierta
                         mui_set_value(o.v.externas_pestana, si)
+                    end
+                end
+            end
+            if ev == ID_YOUTUBE_ESCRITORIO
+                si = mui_get_value(w.v.youtube_escritorio) != 0
+                http_youtube_movil = not si
+                if si
+                    preferencia_poner(FICHERO_PREFERENCIAS, "youtube_escritorio", "si")
+                    dw_estado(w, tr(536, "YouTube will open in its desktop version (reload the page)"))
+                else
+                    preferencia_poner(FICHERO_PREFERENCIAS, "youtube_escritorio", "no")
+                    dw_estado(w, tr(537, "YouTube will open in its light version (reload the page)"))
+                end
+                for o in dw_ventanas
+                    if o.abierta
+                        mui_set_value(o.v.youtube_escritorio, si)
                     end
                 end
             end

@@ -1584,9 +1584,15 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
             end
             jsdom_script_actual = s
             t0 = time_ms()
+            cache0 = js_cache_leidos()
             js_evaluar_modulo(js, codigo, nombre)
             if traza_activa and time_ms() - t0 >= 1000
-                traza("módulo de " + codigo.length + " bytes en " + (time_ms() - t0) + " ms: " + nombre)
+                # (con los que importa: cuántos salieron ya compilados de la caché)
+                de_cache = ""
+                if js_cache_leidos() != cache0
+                    de_cache = " (" + (js_cache_leidos() - cache0) + " ya compilados en la caché)"
+                end
+                traza("módulo de " + codigo.length + " bytes en " + (time_ms() - t0) + " ms" + de_cache + ": " + nombre)
             end
             var ningun_modulo: Nodo = nil
             jsdom_script_actual = ningun_modulo
@@ -1606,6 +1612,7 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
             end
             jsdom_script_actual = s
             t0 = time_ms()
+            cache0 = js_cache_leidos()
             largo = 0
             if traido
                 # el traído, sin copiarlo a una variable (Dash copia el texto: el de YouTube son 10,8 MB, y tras otra
@@ -1631,7 +1638,11 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
                 js_evaluar(js, codigo, nombre)
             end
             if traza_activa and time_ms() - t0 >= 1000
-                traza("script de " + largo + " bytes en " + (time_ms() - t0) + " ms (compilar " + js_ms_compilar() + "): " + nombre)
+                de_cache = ""
+                if js_cache_leidos() != cache0
+                    de_cache = ", ya compilado en la caché"
+                end
+                traza("script de " + largo + " bytes en " + (time_ms() - t0) + " ms (compilar " + js_ms_compilar() + de_cache + "): " + nombre)
             end
             if traza_activa and nombre != base and largo == 0
                 traza("script vacío: " + nombre)

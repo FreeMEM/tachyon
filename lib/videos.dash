@@ -59,6 +59,121 @@ struct Reproductor
     trozos_de: Carga = nil
     barra_hasta: Int = 0     # hasta cuándo se ve la barra de controles mientras suena (el ratón pasó por encima)
     duracion: Int = -2       # lo que dura en ms (video_duracion; -1 no se sabe, -2 aún sin mirar)
+    # YouTube en HD (youtube_hd): la imagen y el sonido, cada uno en su MP4, traídos a partes (_partes_*)
+    hd_img: Partes = nil
+    hd_son: Partes = nil
+    hd_probado: Int = 0      # lo que había la última vez que se probó a abrirlo
+    mostradas_desde: Int = 0 # el ms del vídeo desde el que se cuentan las mostradas (el último salto)
+end
+
+# Un fichero traído a partes de VIDEO_PARTE bytes (&range= de YouTube: pedido de una vez, lo da a la velocidad de
+# reproducción; a partes, a la que da la red), a una tabla de trozos del vídeo (video_trozos_nuevos)
+struct Partes
+    url: String
+    agente: String
+    total: Int
+    tabla: Int = 0
+    desde: Int = 0           # donde empieza la parte que se trae (o la siguiente)
+    carga: Carga = nil
+    puestos: Int = 0         # los trozos de esta parte ya en la tabla
+    hechas: [Carga] = nil    # las partes ya traídas (sus trozos se sueltan al final)
+    listos: Int = 0
+    error: Bool = false
+    intentos: Int = 0
+end
+
+# (dos trozos de lib/http.dash: cada parte llena trozos enteros, y la tabla queda seguida)
+const VIDEO_PARTE = 2097152
+
+func _partes_nuevas(url: String, agente: String, total: Int) -> Partes
+    p = Partes(url, agente, total)
+    var hechas: [Carga] = []
+    p.hechas = hechas
+    p.tabla = video_trozos_nuevos(total)
+    if p.tabla == 0
+        p.error = true
+    end
+    return p
+end
+
+# Trae lo que toque; true cuando está entero (o falló: p.error)
+func _partes_avanzar(p: Partes) -> Bool
+    if p.error
+        return true
+    end
+    if p.carga == nil
+        if p.desde >= p.total
+            return true
+        end
+        fin = p.desde + VIDEO_PARTE
+        if fin > p.total
+            fin = p.total
+        end
+        p.carga = http_volcar_en_trozos(http_con_agente(http_empezar_a_fichero(p.url + "&range=" + p.desde + "-" + (fin - 1), "", 60000), p.agente))
+        p.puestos = 0
+    end
+    c = p.carga
+    hecha = http_avanzar(c)
+    ts = http_trozos(c)
+    base = p.desde / HTTP_TROZO
+    while p.puestos < ts.length
+        video_trozos_poner(p.tabla, base + p.puestos, ts[p.puestos])
+        p.puestos = p.puestos + 1
+    end
+    p.listos = p.desde + http_trozos_listos(c)
+    video_trozos_listos(p.tabla, p.listos)
+    if not hecha
+        return false
+    end
+    resp = c.respuesta
+    esperado = p.total - p.desde
+    if esperado > VIDEO_PARTE
+        esperado = VIDEO_PARTE
+    end
+    if resp.error != "" or resp.estado < 200 or resp.estado >= 300 or http_trozos_listos(c) < esperado
+        # (otra vez, hasta 3: sus trozos fuera de la tabla)
+        k = 0
+        while k < p.puestos
+            video_trozos_poner(p.tabla, base + k, 0)
+            k = k + 1
+        end
+        http_trozos_soltar(c)
+        p.carga = nil
+        p.listos = p.desde
+        video_trozos_listos(p.tabla, p.listos)
+        p.intentos = p.intentos + 1
+        if p.intentos > 3
+            traza("vídeo HD: no llega la parte de " + p.desde + " (" + resp.estado + " " + resp.error + ")")
+            p.error = true
+            return true
+        end
+        return false
+    end
+    p.hechas.push(c)
+    p.carga = nil
+    p.intentos = 0
+    p.desde = p.desde + esperado
+    return p.desde >= p.total
+end
+
+# (con el vídeo ya cerrado)
+func _partes_soltar(p: Partes)
+    if p == nil
+        return
+    end
+    if p.carga != nil
+        http_cancelar(p.carga)
+        http_trozos_soltar(p.carga)
+        p.carga = nil
+    end
+    for c in p.hechas
+        http_trozos_soltar(c)
+    end
+    p.hechas.clear()
+    if p.tabla != 0
+        video_trozos_soltar(p.tabla)
+        p.tabla = 0
+    end
 end
 
 # Mientras se baja, se prueba a abrir el vídeo cada tanto (un MP4 "fast start" tiene su índice al principio:
@@ -105,6 +220,14 @@ func videos_alternar(vs: Videos, n: Nodo, base: String)
     end
     if r.estado == V_PARADO or r.estado == V_ERROR
         r.error = ""
+        if r.v == 0
+            # (otra vez desde YouTube: lo de HD de antes, fuera)
+            _partes_soltar(r.hd_img)
+            _partes_soltar(r.hd_son)
+            r.hd_img = nil
+            r.hd_son = nil
+            r.hd_probado = 0
+        end
         if youtube_es(r.direccion)
             r.yt = youtube_empezar(r.direccion)
             r.estado = V_RESOLVIENDO
@@ -132,7 +255,9 @@ func videos_alternar(vs: Videos, n: Nodo, base: String)
 end
 
 func _video_empezar(r: Reproductor)
-    if r.tabla != 0
+    if r.hd_img != nil
+        r.v = video_abrir_par(r.hd_img.tabla, r.hd_son.tabla)
+    elif r.tabla != 0
         r.v = video_abrir_trozos(r.tabla)
     else
         r.v = video_abrir(r.fichero)
@@ -148,12 +273,13 @@ end
 # Con el vídeo ya abierto (entero o mientras se baja): a sonar
 func _video_arrancar(r: Reproductor)
     # H.264: el modo rápido (sin filtros caros); en la máquina objetivo, ~12 imágenes/s a 640x360
-    video_rapido(r.v, 2)
-    r.modo = 2
+    r.modo = _modo_normal()
+    video_rapido(r.v, r.modo)
     r.inicio = time_ms()
     r.pos = 0
     r.decodificadas = 0
     r.mostradas = 0
+    r.mostradas_desde = 0
     r.lista = false
     r.t_decodificar = 0
     r.estado = V_SONANDO
@@ -177,12 +303,49 @@ func videos_avanzar(vs: Videos) -> Bool
     for r in vs.lista
         if r.estado == V_RESOLVIENDO
             if youtube_avanzar(r.yt)
-                if r.yt.media != ""
+                if r.yt.hd_imagen != "" and r.hd_img == nil
+                    traza("vídeo: YouTube en " + r.yt.hd_calidad + " (" + r.yt.hd_imagen_total / 1024 + " KB de imagen y " + r.yt.hd_sonido_total / 1024 + " KB de sonido)")
+                    r.hd_img = _partes_nuevas(r.yt.hd_imagen, YT_VISION, r.yt.hd_imagen_total)
+                    r.hd_son = _partes_nuevas(r.yt.hd_sonido, YT_VISION, r.yt.hd_sonido_total)
+                    r.estado = V_TRAYENDO
+                elif r.yt.media != ""
                     r.carga = http_volcar_en_trozos(http_con_agente(http_empezar_a_fichero(r.yt.media, "", 60000), r.yt.agente))
                     r.estado = V_TRAYENDO
                 else
                     r.estado = V_ERROR
                     r.error = r.yt.error
+                end
+                cambio = true
+            end
+        elif r.estado == V_TRAYENDO and r.hd_img != nil
+            # (HD: con la primera parte de las dos, a sonar; lo demás llega mientras suena: core/mr_mov.c lee los
+            # fragmentos según llegan)
+            a = _partes_avanzar(r.hd_img)
+            b = _partes_avanzar(r.hd_son)
+            hay = r.hd_img.listos + r.hd_son.listos
+            primera = (a or r.hd_img.listos >= VIDEO_PARTE) and (b or r.hd_son.listos >= VIDEO_PARTE)
+            if primera and not r.hd_img.error and not r.hd_son.error and hay > r.hd_probado
+                r.hd_probado = hay
+                r.v = video_abrir_par(r.hd_img.tabla, r.hd_son.tabla)
+                if r.v != 0
+                    _video_arrancar(r)
+                    cambio = true
+                end
+            end
+            if r.v == 0 and ((a and b) or r.hd_img.error or r.hd_son.error)
+                # (no vale: el MP4 de 360p, si lo hay)
+                traza("vídeo HD: no se pudo (imagen " + r.hd_img.error + ", sonido " + r.hd_son.error + "): el de 360p")
+                _partes_soltar(r.hd_img)
+                _partes_soltar(r.hd_son)
+                r.hd_img = nil
+                r.hd_son = nil
+                if r.yt.media != ""
+                    r.error = ""
+                    r.carga = http_volcar_en_trozos(http_con_agente(http_empezar_a_fichero(r.yt.media, "", 60000), r.yt.agente))
+                    r.estado = V_TRAYENDO
+                else
+                    r.estado = V_ERROR
+                    r.error = "no se pudo traer"
                 end
                 cambio = true
             end
@@ -217,6 +380,10 @@ func videos_avanzar(vs: Videos) -> Bool
         elif r.estado == V_SONANDO
             if r.carga != nil
                 _video_bajar(r)
+            end
+            if r.hd_img != nil
+                _partes_avanzar(r.hd_img)
+                _partes_avanzar(r.hd_son)
             end
             if r.fin_vuelta > 0
                 r.fuera = r.fuera + time_ms() - r.fin_vuelta
@@ -261,6 +428,9 @@ func videos_saltar(vs: Videos, n: Nodo, ms: Int) -> Bool
     end
     r.pos = llegado
     r.inicio = time_ms() - llegado
+    # (las imágenes por segundo, desde aquí: contando desde el principio salían 5 tras saltar al minuto 1:45)
+    r.mostradas = 0
+    r.mostradas_desde = llegado
     r.lista = false
     r.esperando = false
     # (en pausa, la imagen de donde se llegó: si no, el recuadro se quedaba en blanco hasta seguir)
@@ -359,6 +529,9 @@ end
 
 # Lo traído y el total (para la barra y el estado); 0 y 0 sin carga
 func _video_listos(r: Reproductor) -> Int
+    if _hd_bajando(r)
+        return r.hd_img.listos + r.hd_son.listos
+    end
     if r.carga == nil
         return 0
     end
@@ -366,10 +539,26 @@ func _video_listos(r: Reproductor) -> Int
 end
 
 func _video_total(r: Reproductor) -> Int
+    if _hd_bajando(r)
+        return r.hd_img.total + r.hd_son.total
+    end
     if r.carga == nil
         return 0
     end
     return http_trozos_total(r.carga)
+end
+
+# HD: ¿falta por llegar de la imagen o del sonido?
+func _hd_bajando(r: Reproductor) -> Bool
+    if r.hd_img == nil
+        return false
+    end
+    return (r.hd_img.listos < r.hd_img.total and not r.hd_img.error) or (r.hd_son.listos < r.hd_son.total and not r.hd_son.error)
+end
+
+# ¿Aún llega algo del vídeo? (el de 360p, en una carga; el HD, a partes)
+func _video_llega(r: Reproductor) -> Bool
+    return r.carga != nil or _hd_bajando(r)
 end
 
 # Sin memoria para que siga llegando: se deja de traer (sin cerrar la carga: el vídeo lee de su memoria) y suena lo
@@ -434,7 +623,7 @@ func _video_decodificar(r: Reproductor)
     t0 = time_ms()
     s = video_siguiente(r.v)
     r.t_decodificar = r.t_decodificar + time_ms() - t0
-    if s == 2 and not r.bajada_rota and not r.sin_memoria and r.carga != nil
+    if s == 2 and not r.bajada_rota and not r.sin_memoria and _video_llega(r)
         # aún no ha llegado: el vídeo se para (también su sonido) hasta que llegue
         if not r.esperando
             r.esperando = true
@@ -469,11 +658,19 @@ func _video_decodificar(r: Reproductor)
     if retraso > 200 and modo < 3
         modo = 3
     elif retraso <= 0
-        modo = 2
+        modo = _modo_normal()
     end
     if modo != r.modo and video_rapido(r.v, modo)
         r.modo = modo
     end
+end
+
+# H.264 cuando va a tiempo: en el Amiga, el modo rápido; en un PC sobra para la calidad entera
+func _modo_normal() -> Int
+    if os_name() == "AmigaOS"
+        return 2
+    end
+    return 0
 end
 
 func _fps(v: Int) -> Int
@@ -490,6 +687,9 @@ func videos_estado(vs: Videos) -> String
         if r.estado == V_RESOLVIENDO
             return "Vídeo: preguntando a YouTube..."
         elif r.estado == V_TRAYENDO
+            if r.hd_img != nil
+                return "Vídeo: trayéndolo en " + r.yt.hd_calidad + ", " + (_video_listos(r) / (_video_total(r) / 100 + 1)) + " % de " + (_video_total(r) / 1024) + " KB"
+            end
             t = http_recibidos(r.carga) / 1024
             if _video_total(r) > 0
                 return "Vídeo: trayéndolo, " + (_video_listos(r) / (_video_total(r) / 100 + 1)) + " % de " + (_video_total(r) / 1024) + " KB"
@@ -508,8 +708,8 @@ func videos_estado(vs: Videos) -> String
             end
             t = time_ms() - r.inicio
             ips = 0
-            if t > 0
-                ips = r.mostradas * 10000 / t
+            if t - r.mostradas_desde > 0
+                ips = r.mostradas * 10000 / (t - r.mostradas_desde)
             end
             return "Vídeo: " + (t / 1000) + " s, " + (ips / 10) + "," + (ips % 10) + " imágenes/s" + bajando
         end
@@ -534,7 +734,7 @@ func videos_espera(vs: Videos) -> Int
                 if video_con_sonido(r.v) and e > 20
                     e = 20       # Paula pide búferes nuevos a menudo
                 end
-                if r.carga != nil and e > 50
+                if _video_llega(r) and e > 50
                     e = 50       # la descarga sigue
                 end
                 if e < 1
@@ -864,6 +1064,8 @@ func videos_liberar(vs: Videos)
             video_trozos_soltar(r.tabla)
             r.tabla = 0
         end
+        _partes_soltar(r.hd_img)
+        _partes_soltar(r.hd_son)
         if str_starts(r.fichero, "T:dashweb_video")
             file_delete(r.fichero)
         end

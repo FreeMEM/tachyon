@@ -29,6 +29,31 @@ typedef struct {
     mr_video_info      video;
     mr_audio_info      audio;
     uint8_t            rawvideo_config[4]; /* LE source row stride         */
+    /* dashweb: fragmented MP4 (moof/traf/trun), and two files one after the
+     * other in the same source (YouTube's video-only + audio-only DASH
+     * streams): each file starts at an ftyp, its offsets count from there */
+    uint8_t           *metadata2;  /* the second file's moov payload       */
+    size_t             base;       /* start of the file being parsed       */
+    int                fragmented; /* a moov with mvex was seen            */
+    struct {
+        uint32_t id, timescale, def_dur, def_size, def_flags;
+        int is_video;
+        size_t base;               /* the file it belongs to               */
+    }                  trk[4];
+    int                ntrk;
+    uint64_t           vdur_sum;   /* video sample durations, for the fps  */
+    uint32_t           vdur_n;
+    /* dashweb: a fragmented file may still be downloading. Each file's end
+     * comes from its sidx; "next" is the first atom not yet read (== end:
+     * all read). Only the samples up to the time every incomplete file has
+     * reached are delivered (nready), so audio does not run ahead */
+    struct {
+        size_t base, next, end;
+        uint32_t last_ms;          /* its last indexed sample              */
+    }                  file[2];
+    int                nfile;
+    uint32_t           nready;     /* samples[0..nready) can be delivered  */
+    uint32_t           total_ms;   /* from the sidx (0: unknown)           */
 } mr_mov;
 
 mr_status mr_mov_open(mr_mov *m, const uint8_t *buf, size_t len);

@@ -81,3 +81,36 @@ empieza por lo que pese (estilo, maqueta, pintado) con las ideas de Velox.
     llegar imágenes y las ideas de Velox (filtro de antepasados para el CSS, valores convertidos al leer la hoja,
     tabla de anchos de letra, decodificar ya en pequeño, repintar solo franjas, páginas maquetadas en disco, trabajo
     por trozos), (5) J0b y, si ejecutar pesa, J1-J2.
+- 2026-12-10, J0a corregido: el JIT de FS-UAE traduce el código del 68k la primera vez que lo ve, así que la primera
+  página de cada arranque sale inflada (el preludio, 2,9 s en la primera y 0,3 en la segunda; maquetar morph.zone, 2,1
+  y 0,6). Y cada prueba arranca con un disco limpio: PROGDIR:Tachyon.bc no está y el preludio se compila (en el uso
+  normal se guarda y no). Medida buena: cada web cargada dos veces en el mismo arranque (`JS=location.href=...`,
+  `JSEN=60000`), contando solo la segunda. Suma de lo que dice la traza en los ~80-170 s siguientes, en segundos:
+
+  | Web | Preludio | Compilar scripts | Ejecutar scripts | Estilo | Maquetar | Maquetar otra vez (imágenes) | Cambios del JS (estilo + maqueta) | Pintar |
+  |---|---|---|---|---|---|---|---|---|
+  | YouTube (vídeo) | 0,5 | 40,8 | 3,5 | 12,2 | 0 | 2,7 | 25,5 | 2,9 |
+  | GitHub (repositorio) | 0,9 | 66,8 (módulos: compilar y ejecutar juntos) | | | | | | 0,5 |
+  | Wikipedia | 0,5 | 0,5 | 1,8 | 7,0 | 2,4 | | 15,9 | 7,9 |
+  | amigaworld | 0,5 | | | | 2,3 | 8,0 | | 0,1 |
+  | morph.zone | 0,5 | | | | 0,9 | 4,3 | | 0,9 |
+  | pouet | 0,5 | 1,1 | 0,2 | | 3,1 | 5,5 | 0 | 0,2 |
+
+  Conclusión: ejecutar JavaScript pesa poco (3,5 s en YouTube); lo que pesa es **compilarlo** (QuickJS analizando
+  1-2 MB de scripts: 41 s en YouTube, ~67 en GitHub), **rehacer estilo y maqueta** tras los cambios del JS (25 s en
+  YouTube, 16 en Wikipedia) y **maquetar otra vez** cuando llegan imágenes (4-8 s). Un JIT acelera ejecutar, no
+  compilar: hoy ganaría poco. Orden nuevo:
+  1. Caché en disco del bytecode de cada script (por dirección y suma del texto): la segunda visita no compila.
+  2. El analizador de QuickJS más rápido en el 68k (perfilarlo: J0b empieza por ahí) y compilar las funciones solo
+     cuando se llaman la primera vez (como V8: la mayoría de las de YouTube nunca se llaman).
+  3. Rehacer estilo y maqueta solo de lo que cambia tras el JS, y no rehacer la página entera al llegar una imagen
+     cuyo hueco ya se conocía.
+  4. Ideas de Velox que faltan (repaso del código del 2026-12-10): valores de CSS ya convertidos al leer la hoja
+     (hoy son texto y las longitudes se analizan cada vez); tabla de anchos por letra (hoy `font_text_width` por
+     palabra, con caché por nodo); PNG y GIF decodificados ya en pequeño (JPEG, WebP y SVG ya lo hacen); repintar solo
+     lo que cambia también al desplazar y al llegar imágenes (hoy, la ventana entera); páginas ya maquetadas para
+     atrás y adelante; el trabajo por trozos para que la ventana responda. Ya hechos: índice de reglas por
+     etiqueta/id/clase y filtro exacto de antepasados.
+  5. JIT (J2) cuando ejecutar sea lo que más pese.
+  - Lo de "decodificada en 2,5 s (1280x1024)" no es un fallo: 1280x1024 es el tope pedido, no el tamaño, y el tiempo
+    es espera (el decodificador va en otro proceso con prioridad -1 y solo se le pregunta una vez por vuelta).

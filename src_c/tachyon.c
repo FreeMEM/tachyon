@@ -860,6 +860,119 @@ STRPTR js_evaluar_modulo(LONG js, STRPTR codigo, STRPTR nombre)
     }
     return _dash_str_dup((STRPTR)"", TRUE);
 }
+/* Caché en disco de los scripts ya compilados (JIT_PLAN.md, J0a: compilar es lo que más pesa en el Amiga; el
+   reproductor de YouTube, 41 s de compilar en cada visita en el emulado como 68040). En PROGDIR:Tachyon.js/, 48 huecos
+   (el fichero de cada script, por su dirección y su suma: uno nuevo pisa al que caía en su hueco, y así el disco no
+   crece sin fin). Cabecera "TJS1", largo del texto, su suma, la compilación de Tachyon, largo de la dirección y del
+   bytecode; luego la dirección y el bytecode. Solo vale si coinciden la dirección entera (otra web no puede dejar un
+   script para la de otro sitio aunque su suma coincida), el largo y la suma. Solo scripts de 16 KB o más con
+   dirección http(s); TACHYON_SIN_CACHE_JS (variable de entorno) la apaga. */
+#define _JSC_HUECOS 48
+#define _JSC_MINIMO 16384
+static ULONG _js_bc_compilacion(void);
+static int _jsc_estado = -1;   /* -1: sin mirar; 0: apagada o sin carpeta; 1: lista */
+static LONG _js_cache_js_leidos = 0;   /* scripts leídos de la caché (para las pruebas) */
+LONG js_cache_leidos(void) { return _js_cache_js_leidos; }
+/* (por palabras de 32 bits, no por bytes: el texto de YouTube son 1,8 MB y en un 68020 cada vuelta cuenta) */
+static ULONG _jsc_suma(const char *t, size_t n)
+{
+    ULONG h = 5381, w;
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) {
+        memcpy(&w, t + i, 4);
+        h = (h << 5) + h + w;
+    }
+    for (; i < n; i++) h = (h << 5) + h + (unsigned char)t[i];
+    return h ^ (ULONG)n;
+}
+static int _jsc_lista(void)
+{
+    if (_jsc_estado < 0) {
+        BPTR l;
+        _jsc_estado = 0;
+        if (getenv("TACHYON_SIN_CACHE_JS")) return 0;
+        l = Lock((STRPTR)"PROGDIR:Tachyon.js", ACCESS_READ);
+        if (!l) l = CreateDir((STRPTR)"PROGDIR:Tachyon.js");
+        if (l) { UnLock(l); _jsc_estado = 1; }
+    }
+    return _jsc_estado;
+}
+static void _jsc_fichero(char *f, const char *url, ULONG suma)
+{
+    ULONG h = suma;
+    const char *p;
+    for (p = url; *p; p++) h = h * 33 + (unsigned char)*p;
+    sprintf(f, "PROGDIR:Tachyon.js/%02lu.bc", (unsigned long)(h % _JSC_HUECOS));
+}
+/* El script de esa dirección, ya compilado (una función para JS_EvalFunction), o JS_UNDEFINED */
+static JSValue _jsc_leer(_JsMotor *m, const char *url, size_t n, ULONG suma)
+{
+    char f[64];
+    BPTR fh;
+    ULONG cab[6];
+    size_t lu = strlen(url);
+    JSValue v = JS_UNDEFINED;
+    _jsc_fichero(f, url, suma);
+    fh = Open((STRPTR)f, MODE_OLDFILE);
+    if (!fh) return v;
+    if (Read(fh, cab, sizeof(cab)) == sizeof(cab) && cab[0] == 0x544a5331UL && cab[1] == (ULONG)n && cab[2] == suma
+        && cab[3] == _js_bc_compilacion() && cab[4] == (ULONG)lu && cab[5] > 0 && cab[5] < 64000000UL) {
+        char *u = (char *)malloc(lu + 1);
+        uint8_t *bc = NULL;
+        if (u && Read(fh, u, (LONG)lu) == (LONG)lu) {
+            u[lu] = 0;
+            if (strcmp(u, url) == 0) {
+                bc = (uint8_t *)malloc(cab[5]);
+                if (bc && Read(fh, bc, (LONG)cab[5]) == (LONG)cab[5]) {
+                    v = JS_ReadObject(m->ctx, bc, cab[5], JS_READ_OBJ_BYTECODE);
+                    if (JS_IsException(v)) {
+                        JSValue x = JS_GetException(m->ctx);
+                        JS_FreeValue(m->ctx, x);
+                        v = JS_UNDEFINED;
+                    }
+                }
+            }
+        }
+        free(bc);
+        free(u);
+    }
+    Close(fh);
+    return v;
+}
+/* Lo compilado (sin ejecutar aún) a su hueco, por un nombre aparte y luego al de verdad (dos Tachyon a la vez) */
+static void _jsc_guardar(_JsMotor *m, JSValue f, const char *url, size_t n, ULONG suma)
+{
+    char nom[64], nuevo[72];
+    size_t largo = 0, lu = strlen(url);
+    uint8_t *b;
+    BPTR fh;
+    ULONG cab[6];
+    LONG bien;
+    b = JS_WriteObject(m->ctx, &largo, f, JS_WRITE_OBJ_BYTECODE);
+    if (!b) {
+        JSValue x = JS_GetException(m->ctx);
+        JS_FreeValue(m->ctx, x);
+        return;
+    }
+    _jsc_fichero(nom, url, suma);
+    strcpy(nuevo, nom);
+    strcat(nuevo, ".nuevo");
+    fh = Open((STRPTR)nuevo, MODE_NEWFILE);
+    if (fh) {
+        cab[0] = 0x544a5331UL; cab[1] = (ULONG)n; cab[2] = suma; cab[3] = _js_bc_compilacion(); cab[4] = (ULONG)lu;
+        cab[5] = (ULONG)largo;
+        bien = Write(fh, cab, sizeof(cab)) == sizeof(cab) && Write(fh, (APTR)url, (LONG)lu) == (LONG)lu
+            && Write(fh, b, (LONG)largo) == (LONG)largo;
+        Close(fh);
+        if (bien) {
+            DeleteFile((STRPTR)nom);
+            bien = Rename((STRPTR)nuevo, (STRPTR)nom);
+        }
+        if (!bien) DeleteFile((STRPTR)nuevo);
+    }
+    js_free(m->ctx, b);
+}
+
 /* Compila y ejecuta un script en UTF-8 (fuente[n] a 0, como pide JS_Eval): el valor, o JS_EXCEPTION. Uno de mÃ¡s de
    1 MB, con 20 s mÃ¡s por MB y sin guardar su cÃ³digo fuente para toString() (QuickJS copia el texto de cada funciÃ³n,
    tambiÃ©n el de las de dentro: con el de YouTube, de 10,8 MB, eran ~15 MB mÃ¡s al analizarlo; sin memoria, QuickJS da
@@ -868,8 +981,8 @@ STRPTR js_evaluar_modulo(LONG js, STRPTR codigo, STRPTR nombre)
    (_jsdom_responder). */
 static JSValue _js_compilar_correr(_JsMotor *m, const char *fuente, size_t n, const char *nombre)
 {
-    int grande = n > 1048576, quitar = 0;
-    ULONG t0;
+    int grande = n > 1048576, quitar = 0, cache;
+    ULONG t0, suma = 0;
     JSValue v;
     if (grande) {
         _js_extra = (LONG)(n / 1048576) * 20;
@@ -877,7 +990,22 @@ static JSValue _js_compilar_correr(_JsMotor *m, const char *fuente, size_t n, co
         JS_SetStripInfo(m->rt, quitar | JS_STRIP_SOURCE);
     }
     t0 = _js_ms();
+    /* (de la caché en disco si ya se compiló otra vez; si no, se compila y se guarda, con memoria para el bytecode) */
+    cache = n >= _JSC_MINIMO && (strncmp(nombre, "http:", 5) == 0 || strncmp(nombre, "https:", 6) == 0) && _jsc_lista();
+    if (cache) {
+        suma = _jsc_suma(fuente, n);
+        v = _jsc_leer(m, nombre, n, suma);
+        if (!JS_IsUndefined(v)) {
+            _js_compilado_ms = (LONG)(_js_ms() - t0);
+            _js_cache_js_leidos++;
+            if (grande)
+                JS_SetStripInfo(m->rt, quitar);
+            return JS_EvalFunction(m->ctx, v);
+        }
+    }
     v = JS_Eval(m->ctx, fuente, n, nombre, JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
+    if (cache && !JS_IsException(v) && AvailMem(MEMF_ANY | MEMF_LARGEST) > 4 * n + 4UL * 1024 * 1024)
+        _jsc_guardar(m, v, nombre, n, suma);
     _js_compilado_ms = (LONG)(_js_ms() - t0);
     if (grande)
         JS_SetStripInfo(m->rt, quitar);

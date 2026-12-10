@@ -1,0 +1,50 @@
+# Test: la caché en disco de los scripts ya compilados (PROGDIR:Tachyon.js/, docs/JIT_PLAN.md). Un script de más de
+# 16 KB con dirección http se compila y se guarda; el mismo en otro motor se lee de la caché y da lo mismo. Otro texto
+# con la misma dirección, otra dirección con el mismo texto y uno sin dirección http no la usan.
+# expect-out: primero: 5718000 0
+# expect-out: otra vez: 5718000 1
+# expect-out: cambiado: 5718001 1
+# expect-out: otra web: 5718000 1
+# expect-out: sin http: 5718000 1
+
+import "../lib/js.dash"
+
+func grande(extra: Int) -> String
+    c = ""
+    for i in (0..39)
+        t = "var tabla" + i + " = ["
+        for j in (0..299)
+            if j > 0
+                t = t + ","
+            end
+            t = t + ((j * 7) % 1000)
+        end
+        c = c + t + "];\n"
+    end
+    c = c + "var s = " + extra + "; for (var i = 0; i < 40; i++) { var t = this['tabla' + i]; for (var j = 0; j < t.length; j++) s += t[j]; } s"
+    return c
+end
+
+func probar(titulo: String, codigo: String, nombre: String)
+    js = js_nuevo()
+    r = js_evaluar(js, codigo, nombre)
+    Print titulo + ": " + r + " " + js_cache_leidos()
+    js_liberar(js)
+end
+
+Main
+    # (la caché de otra vez fuera, para que el primero se compile)
+    for k in (0..47)
+        n = "" + k
+        if k < 10
+            n = "0" + n
+        end
+        file_delete("PROGDIR:Tachyon.js/" + n + ".bc")
+    end
+    c = grande(0)
+    probar("primero", c, "http://x.test/grande.js")
+    probar("otra vez", c, "http://x.test/grande.js")
+    probar("cambiado", grande(1), "http://x.test/grande.js")
+    probar("otra web", c, "http://y.test/grande.js")
+    probar("sin http", c, "grande.js")
+end

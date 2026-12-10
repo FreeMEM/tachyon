@@ -114,3 +114,9 @@ empieza por lo que pese (estilo, maqueta, pintado) con las ideas de Velox.
   5. JIT (J2) cuando ejecutar sea lo que más pese.
   - Lo de "decodificada en 2,5 s (1280x1024)" no es un fallo: 1280x1024 es el tope pedido, no el tamaño, y el tiempo
     es espera (el decodificador va en otro proceso con prioridad -1 y solo se le pregunta una vez por vuelta).
+- 2026-12-10, paso 1 hecho: caché en disco de los scripts compilados (`src_c/tachyon.c`, `_jsc_*`; PROGDIR:Tachyon.js/,
+  48 huecos; dirección entera, largo y suma del texto; scripts de 16 KB o más con dirección http; apagable con
+  la variable de entorno TACHYON_SIN_CACHE_JS). Prueba `tests/test_js_cache.dash`. En Coffin, segunda visita al
+  vídeo de YouTube: el reproductor (1,8 MB) de 20,4 s a 1,3 s y ytmweb (1,6 MB) de 16,3 s a 3,0 s; compilar en total,
+  de 40,8 s a 1,5 s (lo que queda es el script de la propia página, que cambia en cada visita). Falta: los módulos
+  (GitHub, 67 s) no pasan por aquí.

@@ -8729,3 +8729,35 @@ Formato:
   rodeo) y, ya arrancado, el preludio del JavaScript falla en dashweb:1:1 sin mensaje (también con el Dash de la
   rama dash3 y con b74fd2a, de antes de los cambios del preludio; el Tachyon.exe de f79f262 que hizo tachyon-wpt
   sí lo ejecuta). Pendiente para la siguiente.
+
+### 2026-12-10 — WPT, tanda 3: rangos, nodos, eventos de storage, CORS y la comparación con los navegadores (encargo del usuario)
+- tools/wpt_comparar.py pone a Tachyon junto a Chrome, Firefox y Safari en las mismas pruebas (sus resultados, de
+  wpt.fyi), como hace wpt.fyi: cada prueba vale 1. docs/wpt/comparacion.md trae la tabla y la lista de lo que los tres
+  pasan y Tachyon no; por ahí se elige qué atacar. Idea de gettab.dev.
+- Tachyon en Linux: 79,6 % → 85,0 % (Chrome 96,1 %, Firefox 96,8 %, Safari 93,8 %).
+
+  | | Antes | Ahora |
+  |---|---|---|
+  | dom/ranges | 39070/44026 | 44435/44525 |
+  | dom/nodes | 11711/13044 | 12093/13044 |
+  | dom/events | 568/678 | 573/678 |
+  | webstorage | 1243/1281 | 1275/1289 |
+  | xhr | 969/1183 | 1053/1183 |
+  | url | 8417/8708 | 8421/8708 |
+
+- Lo que cambió en Tachyon: los marcos HTML del mismo origen ejecutan sus scripts; rangos vivos que siguen a los
+  cambios de texto, a normalize e insertNode que comprueba antes de tocar nada; StaticRange; temporizadores de uno en
+  uno con las promesas entre medias; eventos storage entre ventanas; los nombres de elementos y atributos como DOM
+  desde 2025; CORS en XMLHttpRequest (Origin, consulta previa con caché, credenciales, cabeceras expuestas);
+  append, prepend, before, after y replaceWith como DOM; isTrusted que la página no cambia; los manejadores de la
+  ventana en <body>; el error de un marco, a su ventana.
+- Acid3 manda sobre WPT. Tres casos de los nombres de DOM 2025 los pide Acid3 como antes (un < en un elemento, un
+  prefijo o local vacío, un doctype que empieza o acaba en ":"): siguen como antes, y name-validation.html se queda en
+  0/5. Sin esa regla, dom/nodes daría 12097 en vez de 12008.
+- De xhr, 970 → 1020 es del corredor, no de Tachyon: tools/wpt_js.py hace ya las sustituciones de wptserve en los
+  .sub. y sirve un segundo puerto, y en nativo la página va desde localhost. El resto, 1020 → 1053, es el CORS.
+- En el Amiga con 2ab2e04: Acid2 2/2, Acid3 100/100 y los 57 de jsdom. La batería del Amiga encontró que replaceWith no avisaba al
+  MutationObserver (test_jsdom_sin_doble); arreglado. test_jsdom_iframe falló una vez con 4f9cf5f y pasó después.
+- Dejado a propósito: tagName de SVG y XML (habría que mirar los padres en cada tagName), las NodeList de
+  querySelectorAll como objeto propio (más lento en 68k), WebAssembly (el usuario: más adelante), los tests que piden
+  testdriver o animaciones de CSS, y las redirecciones de CORS (Tachyon las sigue por dentro, sin consulta previa).

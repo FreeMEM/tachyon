@@ -1,11 +1,14 @@
 # Test: la caché en disco de los scripts ya compilados (PROGDIR:Tachyon.js/, docs/JIT_PLAN.md). Un script de más de
 # 16 KB con dirección http se compila y se guarda; el mismo en otro motor se lee de la caché y da lo mismo. Otro texto
-# con la misma dirección, otra dirección con el mismo texto y uno sin dirección http no la usan.
+# con la misma dirección, otra dirección con el mismo texto y uno sin dirección http no la usan. Un módulo con el mismo
+# texto y dirección que un script no coge el del script, y la segunda vez sale de la caché.
 # expect-out: primero: 5718000 0
 # expect-out: otra vez: 5718000 1
 # expect-out: cambiado: 5718001 1
 # expect-out: otra web: 5718000 1
 # expect-out: sin http: 5718000 1
+# expect-out: módulo: 5718000 1
+# expect-out: módulo otra vez: 5718000 2
 
 import "../lib/js.dash"
 
@@ -34,9 +37,9 @@ end
 
 Main
     # (la caché de otra vez fuera, para que el primero se compile)
-    for k in (0..47)
+    for k in (0..255)
         n = "" + k
-        if k < 10
+        while n.length < 3
             n = "0" + n
         end
         file_delete("PROGDIR:Tachyon.js/" + n + ".bc")
@@ -47,4 +50,15 @@ Main
     probar("cambiado", grande(1), "http://x.test/grande.js")
     probar("otra web", c, "http://y.test/grande.js")
     probar("sin http", c, "grande.js")
+    # (en un módulo no hay this ni el valor de la última línea)
+    m = str_replace(str_replace(c, "this['tabla' + i]", "eval('tabla' + i)"), "} s", "} globalThis.r = s;")
+    probar_modulo("módulo", m)
+    probar_modulo("módulo otra vez", m)
+end
+
+func probar_modulo(titulo: String, codigo: String)
+    js = js_nuevo()
+    js_evaluar_modulo(js, codigo, "http://x.test/grande.js")
+    Print titulo + ": " + js_evaluar(js, "r", "t.js") + " " + js_cache_leidos()
+    js_liberar(js)
 end

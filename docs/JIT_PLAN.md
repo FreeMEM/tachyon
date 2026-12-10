@@ -118,5 +118,7 @@ empieza por lo que pese (estilo, maqueta, pintado) con las ideas de Velox.
   48 huecos; dirección entera, largo y suma del texto; scripts de 16 KB o más con dirección http; apagable con
   la variable de entorno TACHYON_SIN_CACHE_JS). Prueba `tests/test_js_cache.dash`. En Coffin, segunda visita al
   vídeo de YouTube: el reproductor (1,8 MB) de 20,4 s a 1,3 s y ytmweb (1,6 MB) de 16,3 s a 3,0 s; compilar en total,
-  de 40,8 s a 1,5 s (lo que queda es el script de la propia página, que cambia en cada visita). Falta: los módulos
-  (GitHub, 67 s) no pasan por aquí.
+  de 40,8 s a 1,5 s (lo que queda es el script de la propia página, que cambia en cada visita).
+- 2026-12-10: los módulos también (los de `<script type="module">` y los de import), y 256 huecos con un tope de
+  32 MB (TACHYON_CACHE_JS_MB; al pasarse, fuera los más viejos): con 48 huecos GitHub, con ~50 scripts grandes, pisaba
+  la mitad en cada visita. GitHub en Linux: 42 ficheros, 15 MB; la segunda visita sale igual (captura idéntica).

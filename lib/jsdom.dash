@@ -1584,9 +1584,15 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
             end
             jsdom_script_actual = s
             t0 = time_ms()
+            cache0 = js_cache_leidos()
             js_evaluar_modulo(js, codigo, nombre)
             if traza_activa and time_ms() - t0 >= 1000
-                traza("módulo de " + codigo.length + " bytes en " + (time_ms() - t0) + " ms: " + nombre)
+                # (con los que importa: cuántos salieron ya compilados de la caché)
+                de_cache = ""
+                if js_cache_leidos() != cache0
+                    de_cache = " (" + (js_cache_leidos() - cache0) + " ya compilados en la caché)"
+                end
+                traza("módulo de " + codigo.length + " bytes en " + (time_ms() - t0) + " ms" + de_cache + ": " + nombre)
             end
             var ningun_modulo: Nodo = nil
             jsdom_script_actual = ningun_modulo

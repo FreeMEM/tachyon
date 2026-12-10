@@ -1,0 +1,82 @@
+# Test: un cambio del JavaScript dentro de una caja de ancho fijo (width en px) que está en una caja flex se maqueta
+# solo, sin rehacer la página (YouTube cambia así sus iconos y Wikipedia su menú; idea del usuario: JavaScript más
+# rápido en el Amiga). Cada caso se compara con la página maquetada entera desde el principio con el mismo cambio.
+# Un icono de 24x24 dentro de un enlace flex; un texto que cambia sin cambiar de alto en una caja de 120px de ancho;
+# uno que sí cambia de alto (la maqueta entera); uno en una caja que encoge en una fila que no cabe (la maqueta
+# entera: su ancho mínimo sale de lo de dentro); uno alineado por la línea base (la maqueta entera).
+# expect-out: icono: true true
+# expect-out: mismo alto: true true
+# expect-out: otro alto: false true
+# expect-out: encoge: false true
+# expect-out: línea base: false true
+
+import "../lib/documento.dash"
+
+func firma(p: Pagina) -> [String]
+    var l: [String] = []
+    for d in p.dibujos
+        l.push(d.tipo + " " + d.x + "," + d.y + " " + d.ancho + "x" + d.alto + " " + d.color + " " + str_trim(d.texto) + " " + d.velado)
+    end
+    return l
+end
+
+# los mismos dibujos, en el orden que sea
+func iguales(a: [String], b: [String]) -> Bool
+    if a.length != b.length
+        return false
+    end
+    var cuenta: {String: Int} = {}
+    for s in a
+        cuenta[s] = cuenta.get(s, 0) + 1
+    end
+    for s in b
+        if cuenta.get(s, 0) <= 0
+            return false
+        end
+        cuenta[s] = cuenta[s] - 1
+    end
+    return true
+end
+
+func texto(l: [String]) -> String
+    r = ""
+    for s in l
+        r = r + s + "\n"
+    end
+    return r
+end
+
+# el cambio en una página ya maquetada: ¿la misma página (maquetada sola)? ¿igual que maquetarla entera con él?
+func probar(nombre: String, h: String, js: String)
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    # (el primer cambio tras maquetar rehace el índice de las hojas: estilo entero)
+    js_evaluar(d.js, "document.body.setAttribute('data-x', '1')", "t.js")
+    documento_al_dia(d)
+    p = d.pagina
+    js_evaluar(d.js, js, "t.js")
+    documento_al_dia(d)
+    misma = d.pagina == p
+    f1 = firma(d.pagina)
+    d2 = documento_html("http://x/", h)
+    js_evaluar(d2.js, "document.body.setAttribute('data-x', '1')", "t.js")
+    js_evaluar(d2.js, js, "t.js")
+    documento_al_dia(d2)
+    documento_maquetar(d2, 400)
+    f2 = firma(d2.pagina)
+    igual = iguales(f1, f2)
+    if not igual
+        Print "--- " + nombre + " sola:\n" + texto(f1) + "--- entera:\n" + texto(f2)
+    end
+    Print nombre + ": " + misma + " " + igual
+    documento_liberar(d)
+    documento_liberar(d2)
+end
+
+Main
+    probar("icono", "<body style='margin:0'><div style='display:flex'><a style='display:flex' href=x><div><i style='display:block;width:24px;height:24px;background:red'><span id=s>i</span></i></div><span>Inicio</span></a><div style='flex:1'>otro</div></div><p>debajo</p><script>var z = 1;</script></body>", "document.getElementById('s').textContent = 'WW'")
+    probar("mismo alto", "<body style='margin:0'><nav style='display:flex'><div style='width:120px;flex-shrink:0;background:#eee'><div><p id=t style='margin:0'>uno</p></div></div><div>lado</div></nav><p>debajo</p><script>var z = 1;</script></body>", "document.getElementById('t').textContent = 'cuatro'")
+    probar("otro alto", "<body style='margin:0'><nav style='display:flex'><div style='width:120px;background:#eee'><div><p id=t style='margin:0'>uno</p></div></div><div>lado</div></nav><p>debajo</p><script>var z = 1;</script></body>", "document.getElementById('t').innerHTML = 'uno<br>dos'")
+    probar("encoge", "<body style='margin:0'><nav style='display:flex;width:200px'><div style='width:150px;background:#eee'><div><p id=t style='margin:0'>uno</p></div></div><div style='width:150px'>lado</div></nav><script>var z = 1;</script></body>", "document.getElementById('t').textContent = 'larguísimapalabra'")
+    probar("línea base", "<body style='margin:0'><nav style='display:flex;align-items:baseline'><div style='width:120px;flex-shrink:0'><div><p id=t style='margin:0'>uno</p></div></div><div>lado</div></nav><script>var z = 1;</script></body>", "document.getElementById('t').textContent = 'cuatro'")
+end

@@ -1212,6 +1212,74 @@ func _flujo_cadena(b: Nodo) -> Bool
     return true
 end
 
+# Si lo de fuera de b no es todo bloques hasta <html> (_flujo_cadena: hay una caja flex o grid, como en YouTube y
+# Wikipedia), vale un ancla: b o uno de fuera, con solo bloques entre medias, cuyo ancho no sale de lo de dentro. Si b
+# no cambia de alto ni de márgenes, el ancla tampoco, y lo de fuera de ella ve lo mismo
+func _flujo_anclado(b: Nodo) -> Bool
+    x = b
+    while x != nil and x.tipo == DOM_ELEMENTO
+        if _ancla_flujo(x)
+            return true
+        end
+        a = x.padre
+        if a == nil or a.tipo != DOM_ELEMENTO
+            return false
+        end
+        e = a.estilo
+        d = _val(e, "display", "inline")
+        if d != "block" and d != "flow-root" and d != "list-item"
+            return false
+        end
+        if _val(e, "float", "none") != "none" or e.has("column-count") or e.has("columns")
+            return false
+        end
+        pos = _val(e, "position", "static")
+        if pos == "absolute" or pos == "fixed"
+            return false
+        end
+        x = a
+    end
+    return false
+end
+
+# Un ancla (de un bloque en el flujo): width en px (y min- y max-width sin poner o en px), sin flotar ni ir fuera
+# del flujo, y que su padre no la coloca por la línea base ni la encoge hasta lo que mide lo de dentro (en una fila
+# flex que no cabe, el mínimo de un elemento sin min-width es lo que mide su contenido)
+func _ancla_flujo(x: Nodo) -> Bool
+    e = x.estilo
+    if e == nil or not _px_fijo(e, "width") or _val(e, "float", "none") != "none"
+        return false
+    end
+    pos = _val(e, "position", "static")
+    if pos == "absolute" or pos == "fixed"
+        return false
+    end
+    for k in ["min-width", "max-width"]
+        if e.has(k) and e[k] != "none" and e[k] != "auto" and not _px_fijo(e, k)
+            return false
+        end
+    end
+    a = x.padre
+    if a == nil or a.tipo != DOM_ELEMENTO
+        return false
+    end
+    pd = _val(a.estilo, "display", "inline")
+    if pd == "flex" or pd == "inline-flex" or pd == "grid" or pd == "inline-grid"
+        al = _val(e, "align-self", "auto")
+        if al == "auto"
+            al = _val(a.estilo, "align-items", "normal")
+        end
+        if str_find(al, "baseline") >= 0
+            return false
+        end
+        if (pd == "flex" or pd == "inline-flex") and _val(e, "flex-shrink", "1") != "0" and not _px_fijo(e, "min-width")
+            return false
+        end
+        return true
+    end
+    return pd == "block" or pd == "flow-root" or pd == "list-item"
+end
+
 # ¿Su caja tiene el mismo tamaño cambie lo que cambie dentro? Un bloque en el flujo con height en px (y min- y
 # max-height sin poner o en px), cuyo ancho sale del de fuera (los de fuera no encogen a su contenido). Como el #dom
 # de la página de pruebas de la comparativa: 120px de alto con 2400 <div> dentro que cambian de clase
@@ -9996,8 +10064,13 @@ func _maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
     if ref.anim != nil or ref.fijo or ref.pega != nil
         return nada
     end
+    # (con una caja flex o grid fuera, solo con un ancla y sin cambiar de alto: lo de después no se corre)
+    anclado = false
     if l.flujo and not _flujo_cadena(b)
-        return nada
+        if not _flujo_anclado(b)
+            return nada
+        end
+        anclado = true
     end
     for d in p.dibujos
         if (d.anim != nil or (l.flujo and (d.fijo or d.pega != nil))) and _de_limite(d, b)
@@ -10060,7 +10133,9 @@ func _maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
             alto_ok = otra.fmt == l.fmt and otra.fmb == l.fmb and otra.fvacio == l.fvacio
         end
         # otro alto: lo de después baja (o sube) lo mismo, si se puede (tarea 76, c2)
-        if alto_ok and r2 != l.falto
+        if alto_ok and r2 != l.falto and anclado
+            alto_ok = false
+        elif alto_ok and r2 != l.falto
             dy_flujo = r2 - l.falto
             alto_ok = caja_ok and not l.fvacio and _correr_puede(p, b, ytop, yb, dy_flujo, doc.caja_pase)
         end

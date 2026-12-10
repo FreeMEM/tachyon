@@ -8779,5 +8779,5 @@ Formato:
   [href] y [*|href] siguen viéndolos. En una fila de tabla, el blanco entre dos cosas de la misma celda anónima es
   suyo y el de detrás de la última no. window[0], window[1]... y window.length son las ventanas de los marcos; cada
   marco tiene su DOMParser, con su dirección. :scope en querySelector es el elemento desde el que se busca.
-- En el Amiga con e6e066c: Acid2 2/2, Acid3 100/100 y 62 de jsdom, SVG y tablas. Faltan test_jsdom_xhr_sinc y
-  test_http_binario, que usan la red y esperaban al emulador (pasaron con 9376cb9; esta tanda no toca XHR ni red).
+- En el Amiga con e6e066c: Acid2 2/2, Acid3 100/100 y los 64 de jsdom, SVG y tablas. Tras unir
+  origin/dev (63e17bb), Acid2 2/2 y Acid3 100/100 otra vez.

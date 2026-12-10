@@ -3953,11 +3953,19 @@ LONG jsdom_temporizadores(LONG js)
     _JsMotor *m = (_JsMotor *)js;
     JSValue r;
     int32_t ms = -1;
+    JSValue uno = JS_TRUE;
+    int vueltas;
     if (!m || !m->extra) return -1;
-    r = _jsdom_llamar(m->ctx, "__dashweb_tick", 0, NULL);
-    if (JS_IsNumber(r)) JS_ToInt32(m->ctx, &ms, r);
-    JS_FreeValue(m->ctx, r);
-    return ms;
+    /* one timer per call, and the promises (run by _jsdom_llamar) between them, as between two HTML tasks; -2: more
+       timers of this round are due */
+    for (vueltas = 0; vueltas < 1000; vueltas++) {
+        ms = -1;
+        r = _jsdom_llamar(m->ctx, "__dashweb_tick", 1, &uno);
+        if (JS_IsNumber(r)) JS_ToInt32(m->ctx, &ms, r);
+        JS_FreeValue(m->ctx, r);
+        if (ms != -2) break;
+    }
+    return ms == -2 ? 0 : ms;
 }
 LONG jsdom_evento(LONG js, struct _Dash_Nodo * n, STRPTR tipo)
 {

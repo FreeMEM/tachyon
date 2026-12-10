@@ -26,6 +26,8 @@
 # Lo recibido se guarda en bytes (un buffer): las líneas y los textos se sacan de ahí (los bytes 0 pasan a
 # espacios) y red_copiar lleva los bytes sin tocar a un fichero (imágenes).
 
+import "memoria.dash"
+
 const RED_TROZO = 4096
 
 struct Conexion
@@ -300,7 +302,7 @@ func red_cabe_crecer(c: Conexion, reserva: Int) -> Bool
         return true
     end
     nuevo = _red_crecido(c.cap)
-    return nuevo <= mem_largest() and nuevo <= mem_total() - reserva
+    return nuevo <= memoria_mayor() and nuevo <= memoria_libre() - reserva
 end
 
 # Trae otro trozo (espera hasta c.espera); false si la conexión se cerró o no llegó nada a tiempo

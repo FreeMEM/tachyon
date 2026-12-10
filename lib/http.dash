@@ -609,7 +609,7 @@ end
 
 # El mayor bloque de memoria libre seguida (bytes)
 func memoria_mayor_bloque() -> Int
-    return mem_largest()
+    return memoria_mayor()
 end
 
 # Trozos: tamaño en hexadecimal, datos, salto; un trozo de tamaño 0 termina
@@ -783,7 +783,7 @@ end
 
 # ¿Cabe otro trozo dejando reserva bytes libres?
 func http_cabe_trozo(reserva: Int) -> Bool
-    return mem_largest() >= HTTP_TROZO and mem_total() - HTTP_TROZO >= reserva
+    return memoria_mayor() >= HTTP_TROZO and memoria_libre() - HTTP_TROZO >= reserva
 end
 
 func http_trozos_soltar(c: Carga)

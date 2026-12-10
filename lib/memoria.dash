@@ -1,0 +1,24 @@
+# La memoria que Tachyon puede gastar sin dejar al Amiga sin la suya. La chip la necesitan la pantalla, el ratón y el
+# sonido; los búferes de Tachyon van a cualquier memoria, y cuando se acaba la fast toman la chip: si también se acaba,
+# el Amiga entero se queda congelado. Lo vio el usuario en YouTube: "poca memoria" y, al darle a reproducir un vídeo,
+# congelado; los topes (el JavaScript, los vídeos, las pestañas, la red) contaban la chip como libre (8 MB en un
+# A1200). Por eso miran solo la fast; sin fast (fuera del Amiga, o un Amiga sin ella), toda.
+#
+#   memoria_libre()     # bytes libres que se pueden gastar
+#   memoria_mayor()     # el mayor bloque seguido de esos
+
+func memoria_libre() -> Int
+    if mem_fast_total() > 0
+        return mem_fast_free()
+    end
+    return mem_total()
+end
+
+func memoria_mayor() -> Int
+    m = mem_largest()
+    l = memoria_libre()
+    if l < m
+        return l
+    end
+    return m
+end

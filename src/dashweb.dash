@@ -219,6 +219,9 @@ var dw_cajas_en: Int = -1
 var dw_js: String = ""
 var dw_js_en: Int = -1
 var dw_js_t0: Int = 0
+# VIDEOEN=ms (argumento): a esos ms de empezar la página, el primer vídeo de ella (el reproductor de YouTube o un
+# <video>) se pone a sonar como con un clic (para probar sin ratón; -1: no)
+var dw_video_en: Int = -1
 # cuándo se devolvieron al sistema los bloques pequeños libres (memoria_recortar)
 var dw_recorte: Int = 0
 # si hubo algo desde entonces (una carga, el JavaScript, un clic): al quedarse quieto, un último tic para recortar
@@ -1043,7 +1046,7 @@ func avanzar_carga(w: Ventana)
             # de la de antes la partía en trozos de 10 MB (tarea 38c8)
             # (y con poca memoria libre en total: la de los resultados de YouTube y la del vídeo no caben las dos en
             # 256 MB, y Tachyon se caía al abrir un vídeo; tarea 64)
-            if memoria_mayor_bloque() < POCO_SEGUIDO or mem_total() / 1024 < MEMORIA_PARA_DOS
+            if memoria_mayor_bloque() < POCO_SEGUIDO or memoria_libre() / 1024 < MEMORIA_PARA_DOS
                 documento_liberar(w.actual)
                 var ninguna: Documento = nil
                 w.actual = ninguna
@@ -1778,20 +1781,20 @@ end
 # pestañas de detrás
 func js_sin_memoria(w: Ventana) -> Bool
     d = w.actual
-    if d == nil or d.js == 0 or mem_total() / 1024 >= dw_js_minima
+    if d == nil or d.js == 0 or memoria_libre() / 1024 >= dw_js_minima
         return false
     end
     descartar_pestanas_bajo(dw_js_minima)
     mem_trim()
-    if mem_total() / 1024 >= dw_js_minima
+    if memoria_libre() / 1024 >= dw_js_minima
         return false
     end
-    antes = mem_total() / 1024
+    antes = memoria_libre() / 1024
     documento_soltar_js(d)
     d.js_sin_memoria = true
     w.js_cuando = -1
     mem_trim()
-    traza("poca memoria (" + antes + " KB libres): fuera el JavaScript de la página; ahora " + mem_total() / 1024 + " KB libres")
+    traza("poca memoria (" + antes + " KB libres): fuera el JavaScript de la página; ahora " + memoria_libre() / 1024 + " KB libres")
     dw_estado(w, tr(528, "Low memory: the page's JavaScript was stopped"))
     return true
 end
@@ -1899,6 +1902,18 @@ func cajas_a_su_hora(w: Ventana)
         end
         dw_js_en = -1
         js_evaluar(w.actual.js, "setTimeout(function () { try { console.log('JS> ' + (" + dw_js + ")); } catch (e) { console.log('JS> ' + e); } }, " + resto + ")", "dashweb")
+    end
+    if dw_video_en >= 0 and w.actual != nil and w.actual.doc != nil and w.carga == nil and w.preparando == nil and time_ms() - w.empezada >= dw_video_en
+        dw_video_en = -1
+        vid = dom_por_id(w.actual.doc, "movie_player")
+        if vid == nil
+            vid = dom_buscar(w.actual.doc, "video")
+        end
+        traza("VIDEOEN: " + (vid != nil) + " con " + memoria_libre() / 1024 + " KB libres")
+        if vid != nil
+            videos_alternar(documento_videos(w.actual), vid, w.actual.direccion)
+            programar()
+        end
     end
     if dw_cajas_en >= 0 and w.actual != nil and w.actual.doc != nil and w.carga == nil and w.preparando == nil and time_ms() - w.empezada >= dw_cajas_en
         dw_cajas_en = -1
@@ -3178,7 +3193,7 @@ func descartar_pestanas_bajo(kb: Int)
     for w in dw_ventanas
         if w.abierta and w.pestanas != nil
             for i in (0..w.pestanas.length - 1)
-                if mem_total() / 1024 >= kb
+                if memoria_libre() / 1024 >= kb
                     return
                 end
                 p = w.pestanas[i]
@@ -3561,6 +3576,8 @@ Main
             elif str_starts(arg(i), "DESCARGAS=")
                 # DESCARGAS=dirección: los ficheros de las versiones (el catálogo propio) de ahí, pedido ya (para probarlo)
                 actualizar_descargas = arg(i)[10:]
+            elif str_starts(arg(i), "VIDEOEN=")
+                dw_video_en = Int(arg(i)[8:])
             elif str_starts(arg(i), "CAJASEN=")
                 dw_cajas_en = Int(arg(i)[8:])
             elif str_starts(arg(i), "JSEN=")
@@ -3585,7 +3602,7 @@ Main
             nueva_ventana(preferencia(FICHERO_PREFERENCIAS, "inicio"))
         end
         for i in (0..arg_count() - 1)
-            if arg(i) != "TRAZA" and not str_starts(arg(i), "TRAZA=") and arg(i) != "GCSIEMPRE" and not str_starts(arg(i), "DIBUJOS=") and not str_starts(arg(i), "VERSIONES=") and not str_starts(arg(i), "POCAMEMORIA=") and not str_starts(arg(i), "JSMINIMA=") and not str_starts(arg(i), "DESCARGAS=") and not str_starts(arg(i), "CAJAS=") and not str_starts(arg(i), "CAJASEN=") and not str_starts(arg(i), "JS=") and not str_starts(arg(i), "JSEN=")
+            if arg(i) != "TRAZA" and not str_starts(arg(i), "TRAZA=") and arg(i) != "GCSIEMPRE" and not str_starts(arg(i), "DIBUJOS=") and not str_starts(arg(i), "VERSIONES=") and not str_starts(arg(i), "POCAMEMORIA=") and not str_starts(arg(i), "JSMINIMA=") and not str_starts(arg(i), "DESCARGAS=") and not str_starts(arg(i), "CAJAS=") and not str_starts(arg(i), "CAJASEN=") and not str_starts(arg(i), "VIDEOEN=") and not str_starts(arg(i), "JS=") and not str_starts(arg(i), "JSEN=")
                 nueva_ventana(arg(i))
             end
         end

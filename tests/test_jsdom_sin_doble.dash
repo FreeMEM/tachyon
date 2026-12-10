@@ -2,12 +2,13 @@
 # insertBefore y removeChild que ponga la página (tarea 38c9). El polyfill de customElements de YouTube envuelve
 # unos y otros con sus reacciones (connectedCallback...): si los primeros llamaban a los segundos, cada movimiento
 # le llegaba dos veces y el buscador de la página de un vídeo se pintaba dos veces. Con los de la página envueltos
-# como hace el polyfill, cada método hace lo suyo sin tocarlos; el MutationObserver sigue viendo cada cambio.
+# como hace el polyfill, cada método hace lo suyo sin tocarlos; el MutationObserver sigue viendo cada cambio
+# (replaceWith es un solo registro, con el nuevo y el que sale, como replaceChild en DOM: 11).
 # memcheck
 # emu-config: zorro_iii_memory = 65536
 # expect-out: llamadas: 0
 # expect-out: árbol: x,a,b,y,c,d,e,f
-# expect-out: mutaciones: 12
+# expect-out: mutaciones: 11
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/documento.dash"

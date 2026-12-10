@@ -614,10 +614,21 @@ func _tiene_clase(n: Nodo, clase: String) -> Bool
 end
 
 func _cumple_atributo(n: Nodo, a: SelAtributo) -> Bool
-    if not dom_tiene_atributo(n, a.nombre)
-        return false
+    nombre = a.nombre
+    if not dom_tiene_atributo(n, nombre)
+        # (el analizador guarda xlink:href y xml:lang de SVG con su prefijo; [*|href] y [href], como antes, los ven)
+        if nombre == "href"
+            nombre = "xlink:href"
+        elif nombre == "lang"
+            nombre = "xml:lang"
+        else
+            return false
+        end
+        if not dom_tiene_atributo(n, nombre)
+            return false
+        end
     end
-    v = dom_atributo(n, a.nombre)
+    v = dom_atributo(n, nombre)
     if a.op == ""
         return true
     end

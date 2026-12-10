@@ -5,7 +5,8 @@
 # A1200). Por eso miran solo la fast; sin fast (fuera del Amiga, o un Amiga sin ella), toda.
 #
 #   memoria_libre()     # bytes libres que se pueden gastar
-#   memoria_mayor()     # el mayor bloque seguido de esos
+#   memoria_mayor()     # el mayor bloque seguido de esos (Dash 13902af: mem_fast_largest; Dash ya no baja a la chip
+#                       # por debajo de una reserva, PR #301)
 
 func memoria_libre() -> Int
     if mem_fast_total() > 0
@@ -15,10 +16,8 @@ func memoria_libre() -> Int
 end
 
 func memoria_mayor() -> Int
-    m = mem_largest()
-    l = memoria_libre()
-    if l < m
-        return l
+    if mem_fast_total() > 0
+        return mem_fast_largest()
     end
-    return m
+    return mem_largest()
 end

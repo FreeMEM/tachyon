@@ -72,11 +72,12 @@ empieza por lo que pese (estilo, maqueta, pintado) con las ideas de Velox.
     compilar; el core de GitHub (448 KB), 15,1 s.
   - Maquetar: Aminet 6,6 s (6.948 bloques) y otra vez 6,2 s cuando llegan 3 imágenes; amigaworld 2,9 s y 1,9 s;
     pouet 3,0 y 1,9; Wikipedia 2,5.
-  - Imágenes diminutas decodificadas a 1280x1024: un PNG de 4x4 en pouet, 3,1 s; cuatro máscaras de 1x1 o 20x20 en
-    Wikipedia, 2,5 s cada una. Parece un fallo (¿un fondo repetido que se prepara del tamaño de la pantalla?).
+  - Imágenes diminutas con "decodificada en 2,5-3,1 s (1280x1024)": un PNG de 4x4 en pouet, máscaras de 1x1 y 20x20 en
+    Wikipedia. Sin mirar: puede que el tiempo sea de espera (se decodifican aparte y acaban justo tras la maqueta) y
+    que 1280x1024 sea la pantalla, no la imagen. Hay que comprobarlo antes de darlo por fallo.
   - Ejecutar JavaScript no destaca en lo medido: J0b (contadores dentro de QuickJS) dirá cuánto es.
-  - Orden propuesto: (1) el preludio compilado una vez (bytecode de QuickJS al compilar Tachyon), (2) las imágenes
-    diminutas, (3) caché en disco del bytecode de cada script (la segunda visita no compila), (4) maquetar menos al
+  - Orden propuesto: (1) el preludio compilado una vez (bytecode de QuickJS al compilar Tachyon), (2) mirar las
+    imágenes diminutas, (3) caché en disco del bytecode de cada script (la segunda visita no compila), (4) maquetar menos al
     llegar imágenes y las ideas de Velox (filtro de antepasados para el CSS, valores convertidos al leer la hoja,
     tabla de anchos de letra, decodificar ya en pequeño, repintar solo franjas, páginas maquetadas en disco, trabajo
     por trozos), (5) J0b y, si ejecutar pesa, J1-J2.

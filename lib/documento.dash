@@ -37,6 +37,9 @@ struct Documento
     cert_host: String = ""
     cert_huella: String = ""
     recursos: Recursos = nil   # documento_empezar: las hojas y scripts que están llegando
+    # la cabecera HTTP Refresh de la respuesta (lo mismo que un <meta http-equiv="refresh">): Anubis, la prueba
+    # antirrobots de eab.abime.net, la pone unas veces en la cabecera y otras en la página
+    refresco_cabecera: String = ""
     hojas_firma: String = ""   # estilo_firma de cuando se hicieron las hojas: si cambia, el JS metió o tocó un <style>
     vh: Int = 0                # el alto de la vista con que se maquetó (vh, position: fixed con top y bottom)
     zoom_texto: Int = 100      # el estilo_zoom_texto con que se calculó su estilo (issue #18)
@@ -409,6 +412,7 @@ func documento_desde_respuesta(direccion: String, r: Respuesta) -> Documento
         return documento_desde_html(d, "<title>Error</title><h1>" + tr(412, "Couldn't load the page") + "</h1><p>" + r.error + "</p>", t0)
     end
     d.direccion = r.url
+    d.refresco_cabecera = _refresco_de_respuesta(r)
     return documento_desde_html(d, _documento_de_tipo(r), t0)
 end
 
@@ -426,6 +430,7 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
         texto = "<title>Error</title><h1>" + tr(412, "Couldn't load the page") + "</h1><p>" + r.error + "</p>"
     else
         d.direccion = r.url
+        d.refresco_cabecera = _refresco_de_respuesta(r)
         texto = _documento_de_tipo(r)
         if r.cuerpo.length <= DOCUMENTO_FUENTE_MAX
             d.fuente = r.cuerpo
@@ -2253,12 +2258,15 @@ end
 # "http://x/a.html#b" -> "http://x/a.html" y "b"
 # <meta http-equiv="refresh" content="5; url=...">: "5 dirección" (resuelta; sin ella, la misma página si espera un
 # segundo o más), o "" si no hay (tarea 51; la de dentro de un <noscript> no cuenta: hay JavaScript)
+# (o, sin él, la cabecera HTTP Refresh, que dice lo mismo)
 func documento_refresco(d: Documento) -> String
     m = _refresco_meta(d.doc)
-    if m == nil
-        return ""
+    c = ""
+    if m != nil
+        c = str_trim(dom_atributo(m, "content"))
+    else
+        c = str_trim(d.refresco_cabecera)
     end
-    c = str_trim(dom_atributo(m, "content"))
     i = 0
     while i < c.length and str_code(c, i) >= 48 and str_code(c, i) <= 57
         i = i + 1
@@ -2294,6 +2302,13 @@ func documento_refresco(d: Documento) -> String
         return "" + segundos + " " + d.direccion
     end
     return "" + segundos + " " + url_text(url_resolve(url_parse(d.direccion), resto))
+end
+
+func _refresco_de_respuesta(r: Respuesta) -> String
+    if r.cabeceras.has("refresh")
+        return r.cabeceras["refresh"]
+    end
+    return ""
 end
 
 func _refresco_meta(n: Nodo) -> Nodo

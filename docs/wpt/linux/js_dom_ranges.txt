@@ -1,7 +1,7 @@
-WPT TOTAL dom/ranges: 44435/44525 subpruebas en 50 de 50 ficheros
+WPT TOTAL dom/ranges: 44453/44525 subpruebas en 50 de 50 ficheros
 
 WPT FILE dom/ranges/Range-adopt-test.html 4/4 OK
-WPT FILE dom/ranges/Range-attribute-nodes.html 9/26 OK
+WPT FILE dom/ranges/Range-attribute-nodes.html 26/26 OK
 WPT FILE dom/ranges/Range-attributes.html 1/1 OK
 WPT FILE dom/ranges/Range-cloneContents-around-shadow.html 17/25 OK
 WPT FILE dom/ranges/Range-cloneContents-around-shadow.tentative.html 2/5 OK
@@ -49,25 +49,8 @@ WPT FILE dom/ranges/Range-selectNode.html 296/296 OK
 WPT FILE dom/ranges/Range-set.html 10920/10920 OK
 WPT FILE dom/ranges/Range-stringifier.html 5/5 OK
 WPT FILE dom/ranges/Range-surroundContents.html 1840/1840 OK
-WPT FILE dom/ranges/StaticRange-constructor.html 16/17 OK
+WPT FILE dom/ranges/StaticRange-constructor.html 17/17 OK
 
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | setStart() to an Attr node at offset 0 is allowed | parameter 1 is not of type 'Node'.
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | setEnd() to an Attr node at offset 0 is allowed | parameter 1 is not of type 'Node'.
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | setStart() to an Attr node past its length (0) throws IndexSizeError | assert_throws_dom: function "() => range.setStart(attr, 1)" threw object "TypeError: parameter 1 is not of type 'Node'." that is not a DOMException IndexSizeError: property "code" is equal to undefined, expected 1
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | setEnd() to an Attr node past its length (0) throws IndexSizeError | assert_throws_dom: function "() => range.setEnd(attr, 1)" threw object "TypeError: parameter 1 is not of type 'Node'." that is not a DOMException IndexSizeError: property "code" is equal to undefined, expected 1
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | selectNodeContents() on an Attr node selects an empty range rooted at the Attr | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | comparePoint() with an Attr node sharing the range's root | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | isPointInRange() with an Attr node sharing the range's root | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | intersectsNode() with an Attr node sharing the range's root returns true | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | compareBoundaryPoints() across an Attr-rooted range and a document-rooted range throws WrongDocumentError | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | compareBoundaryPoints() between two ranges rooted at the same Attr node returns 0 | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | deleteContents() on an Attr-rooted range is a no-op | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | extractContents() on an Attr-rooted range returns an empty fragment | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | cloneContents() on an Attr-rooted range returns an empty fragment | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | insertNode() into an Attr-rooted range throws HierarchyRequestError | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | surroundContents() on an Attr-rooted range throws HierarchyRequestError | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | cloneRange() preserves an Attr-rooted range | cannot read property 'length' of undefined
-WPT SUB FAIL dom/ranges/Range-attribute-nodes.html | stringifying an Attr-rooted range returns the empty string | cannot read property 'length' of undefined
 WPT SUB FAIL dom/ranges/Range-cloneContents-around-shadow.html | Range.cloneContents() when "<p>abc[def</p><div><shadow-root><span>InnerText</span></shadow-root><span>UnassignedText</span>}</div>": range.cloneContents() shouldn't clone the host with the shadow | assert_equals: expected (object) null but got (undefined) undefined
 WPT SUB FAIL dom/ranges/Range-cloneContents-around-shadow.html | Range.cloneContents() when "<p>abc[def</p><div><shadow-root><span>InnerText</span></shadow-root><span>Unassigned]Text</span></div>": range.cloneContents() shouldn't clone the host with the shadow | assert_equals: expected (object) null but got (undefined) undefined
 WPT SUB FAIL dom/ranges/Range-cloneContents-around-shadow.html | Range.cloneContents() when "<div><shadow-root><span>InnerText</span></shadow-root>{<span>UnassignedText</span></div><p>abc]def</p>": range.cloneContents() shouldn't clone the host with the shadow | assert_equals: expected (object) null but got (undefined) undefined
@@ -140,4 +123,3 @@ WPT SUB FAIL dom/ranges/Range-mutations-replaceChild.html | testDiv.replaceChild
 WPT SUB FAIL dom/ranges/Range-mutations-replaceChild.html | testDiv.replaceChild(paras[0], paras[0]), with unselected range on testDiv from 1 to 2 | assert_equals: Wrong end offset expected 2 but got 0
 WPT SUB FAIL dom/ranges/Range-mutations-replaceChild.html | testDiv.replaceChild(paras[0], paras[0]), with unselected range collapsed at (testDiv, 2) | assert_equals: Wrong start offset expected 2 but got 0
 WPT SUB FAIL dom/ranges/Range-mutations-replaceChild.html | foreignDoc.replaceChild(detachedComment, foreignDoc.doctype), with unselected range on foreignDoc from 0 to 2 | assert_equals: Wrong end offset expected 2 but got 1
-WPT SUB FAIL dom/ranges/StaticRange-constructor.html | Throw on DocumentType or Attr container | assert_throws_dom: throw a InvalidNodeTypeError when a Attr is passed as a startContainer or endContainer function "function() { const testAttrNode = testDiv.getAttributeNode('id'); const staticRange = new StaticRange({startContainer: testAttrNode, startOffset: 0, endContainer: testAttrNode, endOffset: 0}); }" threw object "TypeError: Failed to construct 'StaticRange': member startContainer is not

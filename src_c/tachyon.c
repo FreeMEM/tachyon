@@ -4276,7 +4276,11 @@ static LONG _h5_posicion(_H5 *h, LONG padre, LONG hijo) {
 
 static void _h5_atributo(_H5 *h, LONG id, const hubbub_attribute *a) {
     _H5Nodo *x = _H5N(h, id);
-    char *nombre = _h5_copia(a->name.ptr, a->name.len, TRUE);
+    /* (los de SVG y MathML que hubbub deja sin prefijo, xlink:href, xml:lang, xmlns:xlink: con el, como los guarda el
+       DOM en su nombre; el prefijo sigue delante en el texto. WPT dom/nodes Attr-prefix) */
+    size_t pre = a->ns == HUBBUB_NS_XLINK ? 6 : a->ns == HUBBUB_NS_XML ? 4
+               : a->ns == HUBBUB_NS_XMLNS && !(a->name.len == 5 && !memcmp(a->name.ptr, "xmlns", 5)) ? 6 : 0;
+    char *nombre = _h5_copia(a->name.ptr - pre, a->name.len + pre, TRUE);
     LONG i;
     if (!nombre) { h->mal = TRUE; return; }
     for (i = 0; i < x->na; i++) if (!strcmp(x->an[i], nombre)) { free(nombre); return; }

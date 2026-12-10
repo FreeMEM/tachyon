@@ -8761,3 +8761,23 @@ Formato:
 - Dejado a propósito: tagName de SVG y XML (habría que mirar los padres en cada tagName), las NodeList de
   querySelectorAll como objeto propio (más lento en 68k), WebAssembly (el usuario: más adelante), los tests que piden
   testdriver o animaciones de CSS, y las redirecciones de CORS (Tachyon las sigue por dentro, sin consulta previa).
+
+### 2026-12-10 — WPT, tanda 4: nodos Attr, celdas anónimas, ventanas de los marcos y :scope (encargo del usuario)
+- Tachyon en Linux: 85,0 % → 86,1 % (Chrome 96,1 %, Firefox 96,8 %, Safari 93,8 %).
+
+  | | Antes | Ahora |
+  |---|---|---|
+  | dom/nodes | 12094/13044 | 12171/13045 |
+  | dom | 110/142 | 114/142 |
+  | dom/ranges | 44435/44525 | 44453/44525 |
+  | domparsing | 855/1090 | 1021/1090 |
+  | CSS2 tablas | 289/300 | 291/300 |
+
+- Lo que cambió: los atributos son nodos Attr que heredan de Node (el mismo objeto mientras está puesto, valor vivo;
+  al quitarlo se queda con su valor), con getAttributeNodeNS, setAttributeNode/NS, removeAttributeNode y
+  createAttributeNS. El analizador guarda xlink:href, xml:lang y xmlns:xlink de SVG con su prefijo; los selectores
+  [href] y [*|href] siguen viéndolos. En una fila de tabla, el blanco entre dos cosas de la misma celda anónima es
+  suyo y el de detrás de la última no. window[0], window[1]... y window.length son las ventanas de los marcos; cada
+  marco tiene su DOMParser, con su dirección. :scope en querySelector es el elemento desde el que se busca.
+- En el Amiga con e6e066c: Acid2 2/2, Acid3 100/100 y 62 de jsdom, SVG y tablas. Faltan test_jsdom_xhr_sinc y
+  test_http_binario, que usan la red y esperaban al emulador (pasaron con 9376cb9; esta tanda no toca XHR ni red).

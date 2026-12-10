@@ -614,10 +614,21 @@ func _tiene_clase(n: Nodo, clase: String) -> Bool
 end
 
 func _cumple_atributo(n: Nodo, a: SelAtributo) -> Bool
-    if not dom_tiene_atributo(n, a.nombre)
-        return false
+    nombre = a.nombre
+    if not dom_tiene_atributo(n, nombre)
+        # (el analizador guarda xlink:href y xml:lang de SVG con su prefijo; [*|href] y [href], como antes, los ven)
+        if nombre == "href"
+            nombre = "xlink:href"
+        elif nombre == "lang"
+            nombre = "xml:lang"
+        else
+            return false
+        end
+        if not dom_tiene_atributo(n, nombre)
+            return false
+        end
     end
-    v = dom_atributo(n, a.nombre)
+    v = dom_atributo(n, nombre)
     if a.op == ""
         return true
     end
@@ -782,6 +793,13 @@ end
 
 # El elemento de :scope (el del :has() que se mira); nil fuera de uno
 var _ambito: Nodo = nil
+
+# Pone el elemento de :scope (querySelector desde un elemento, lib/jsdom.dash) y da el que había
+func estilo_ambito(n: Nodo) -> Nodo
+    antes = _ambito
+    _ambito = n
+    return antes
+end
 
 # :has(): un selector relativo a n (> hijo, + hermano siguiente, ~ hermanos siguientes, o descendiente)
 func _tiene(n: Nodo, relativo: String) -> Bool

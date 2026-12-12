@@ -2177,14 +2177,15 @@ func documento_soltar_js(d: Documento)
         jsdom_quitar_hojas(d.doc)
         js_liberar(d.js)
         d.js = 0
-        var quedan: [Documento] = []
-        for o in _documentos_js
-            if o != d
-                quedan.push(o)
-            end
-        end
-        _documentos_js = quedan
     end
+    # (también sin motor: js_nuevo dio 0 y ya estaba en la lista)
+    var quedan: [Documento] = []
+    for o in _documentos_js
+        if o != d
+            quedan.push(o)
+        end
+    end
+    _documentos_js = quedan
 end
 
 # La dirección (absoluta) del enlace <a href> que contiene a n, o ""

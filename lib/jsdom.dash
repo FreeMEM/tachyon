@@ -1832,6 +1832,13 @@ end
 
 func jsdom_preparar(js: Int, doc: Nodo)
     jsdom_sin_preludio = false
+    # (js_nuevo dio 0: ni para el motor había memoria; antes seguía como si nada y la página no tenía JavaScript sin
+    # decirlo)
+    if js == 0
+        jsdom_sin_preludio = true
+        registro_decir("JavaScript: no hay memoria para prepararlo; la página sigue sin JavaScript")
+        return
+    end
     js_modulos(js)
     # (los de la página anterior, fuera)
     var ninguno_definido: {String: Int} = {}
@@ -1860,11 +1867,14 @@ func jsdom_preparar(js: Int, doc: Nodo)
             end
         end
     end
+    # (sin el preludio, con el error que sea, el motor no sirve: cada script y cada evento darían un error,
+    # "__dashweb_cargado is not defined"; en el A1200 de 10 MB, "sin bytecode" tras quedarse sin memoria)
     if str_find(e, "sin memoria") >= 0 or str_find(e, "out of memory") >= 0
         jsdom_sin_preludio = true
         registro_decir("JavaScript: no hay memoria para prepararlo; la página sigue sin JavaScript")
     elif e != ""
-        registro_decir("JS: " + e)
+        jsdom_sin_preludio = true
+        registro_decir("JavaScript: no se pudo preparar (" + e + "); la página sigue sin JavaScript")
     end
     traza("JavaScript preparado en " + (time_ms() - t0) + " ms (el preludio, " + (time_ms() - t1) + " ms)")
 end
@@ -1885,11 +1895,11 @@ func jsdom_preludio_pronto()
     _jsdom_preludio_listo = true
 end
 
-# Compila el preludio sin ejecutarlo; su error o "". Aparte de jsdom_preparar para que su texto, un temporal, se
-# suelte al volver de aquí, antes de ejecutarlo
+# Compila el preludio sin ejecutarlo; su error o "". Su texto es una constante (lib/jsdom_preludio.dash): va en el
+# ejecutable y no pide memoria
 func _jsdom_preludio_compilar(js: Int) -> String
     js_guardado_solo_compilar(true)
-    js_evaluar_guardado(js, jsdom_preludio_js(), "dashweb")
+    js_evaluar_guardado(js, JSDOM_PRELUDIO, "dashweb")
     js_guardado_solo_compilar(false)
     return js_error(js)
 end

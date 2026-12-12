@@ -8810,3 +8810,19 @@ Formato:
   92 sin red y Acid2 2/2, Acid3 100; con 97135b2 (el final), Acid2 2/2, Acid3 100 y 50/50 (jsdom y maqueta).
 - test_maqueta_sola_flex se queda sin tiempo en el Amiga también con el dev de antes de la tanda (73a84c0, con su
   librería en C): no es de esta tanda. En Linux pasa.
+
+### 2026-12-12 — WPT, tanda 6: texto recortado por los lados y nombres de atributo (encargo del usuario)
+- Tachyon en Linux: 87,1 % → 87,5 %. CSS2 normal-flow 469 → 474/493 (max-width-105 a 107, min-height-104 y 106),
+  dom/nodes 12259 → 12322/13045 (attributes, processing-instruction-attributes, name-validation 1/5), dom/ranges
+  44453 → 44454.
+- Pintor: el texto de una caja con overflow que asoma por los lados pinta solo las letras que empiezan dentro (antes,
+  la línea entera; una palabra más ancha que su caja salía fuera). Solo se mide letra a letra cuando asoma.
+- JS: setAttribute y toggleAttribute dan InvalidCharacterError con un nombre vacío o con blancos, NUL, /, = o >;
+  intersectsNode sin un nodo, TypeError.
+- Dejado: el resto de name-validation (":div", "a:", "di<v" y el doctype ":" los pide Acid3 al revés, y manda Acid3);
+  los NodeList-static-length-getter-tampered (lo de querySelectorAll tendría que dejar de ser un Array, y en el Amiga
+  cada l[i] y l.length irían más lentos).
+- Amiga (51ad25f): Acid2 2/2, Acid3 100, 48 de 49. La que falla es test_maqueta_sola_flex, que ya se quedaba sin tiempo
+  con el dev de antes de la tanda 5. Ahora dice además "SyntaxError: invalid assignment left-hand side" en una línea
+  buena del preludio (1734, this.value = ''), al compilarlo por segunda vez (sin bytecode) en el A1200 de 10 MB.
+  Parece falta de memoria; está por mirar aparte.

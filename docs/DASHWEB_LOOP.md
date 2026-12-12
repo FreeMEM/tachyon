@@ -8826,3 +8826,15 @@ Formato:
   con el dev de antes de la tanda 5. Ahora dice además "SyntaxError: invalid assignment left-hand side" en una línea
   buena del preludio (1734, this.value = ''), al compilarlo por segunda vez (sin bytecode) en el A1200 de 10 MB.
   Parece falta de memoria; está por mirar aparte.
+
+### 2026-12-12 — WPT, tanda 7: nodeValue, MutationObserver y createRange (encargo del usuario)
+- Tachyon en Linux: 87,5 % → 87,6 %. dom/nodes 12322 → 12331/13045, dom/ranges 44454 → 44476/44525. Pasan enteras
+  Range-cloneRange, MutationObserver-sanity y Node-nodeValue.
+- JS: nodeValue con null o undefined deja "" (textos, comentarios e instrucciones de proceso); observe() trata sus
+  opciones como DOM (attributeOldValue o attributeFilter encienden attributes si no se dice, y con attributes en false,
+  TypeError; igual con characterData); createRange() de otro documento empieza en ese documento.
+- Unido origin/dev (1f4b6f6, el preludio como constante y "sin memoria" en vez del SyntaxError): conflicto solo en
+  lib/jsdom_preludio.dash, regenerado con tools/preludio.py. En Linux hay que recompilar las librerías
+  (tools/build_anfitrion.sh) para que test_js_sin_memoria pase.
+- Amiga: con 523883f, Acid2 2/2, Acid3 100 y 48/48 de jsdom; con la unión, Acid2 2/2, Acid3 100, test_js_sin_memoria
+  bien. test_maqueta_sola_flex sigue sin tiempo (676 s), también con origin/dev tal cual: no es de aquí.

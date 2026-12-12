@@ -8781,3 +8781,32 @@ Formato:
   marco tiene su DOMParser, con su dirección. :scope en querySelector es el elemento desde el que se busca.
 - En el Amiga con e6e066c: Acid2 2/2, Acid3 100/100 y los 64 de jsdom, SVG y tablas. Tras unir
   origin/dev (63e17bb), Acid2 2/2 y Acid3 100/100 otra vez.
+
+### 2026-12-12 — WPT, tanda 5: childNodes vivo, comprobaciones al insertar, flotantes y XHR (encargo del usuario)
+- Tachyon en Linux: 86,1 % → 87,1 % (Chrome 96,1 %, Firefox 96,8 %, Safari 93,8 %).
+
+  | | Antes | Ahora |
+  |---|---|---|
+  | dom/nodes | 12171/13045 | 12259/13045 |
+  | dom | 114/142 | 116/142 |
+  | xhr | 1054/1183 | 1061/1183 |
+  | CSS2 normal-flow | 465/493 | 469/493 |
+
+- Lo que cambió: childNodes es una NodeList viva y siempre la misma (la colección de children con todos los hijos;
+  recorrerla sigue siendo lineal); lo de querySelectorAll tiene item(). insertBefore, appendChild y replaceChild
+  comprueban como DOM y en su orden. textContent de un documento o doctype es null; null o undefined dejan "";
+  parentElement solo con un elemento de padre; window hereda addEventListener y los demás de EventTarget.prototype.
+  :disabled mira los <fieldset disabled> de fuera. XHR: open() no repite readystatechange, window.stop() corta las
+  peticiones, la subida se apunta antes del loadstart.
+- Maqueta: un bloque que es un contexto aparte (overflow: hidden, flow-root, flex, grid) va al lado de los flotantes
+  si cabe, como en los navegadores; antes iba debajo (la foto flotante y el texto con overflow: hidden de tantas
+  webs). Si el min-height estira un bloque, el margen de abajo de su último hijo se pierde. Un <iframe> con
+  height="50%" sin contenedor de alto fijo mide 150.
+- Dejado: los atributos con el mismo nombre en dos espacios de nombres (habría que cambiar cómo se guardan), los id
+  como variables globales (o un Proxy que rompe ReferenceError, o recorrer los id antes de cada script, caro en el
+  Amiga), el SVG absoluto con height en % (se dibuja antes de saber su alto), html con height en % (el alto de la
+  página sale de su caja), XPath, Big5 y las animaciones de CSS.
+- Amiga: con 28fdb1f, Acid2 2/2, Acid3 100 y 61/61 (jsdom, jquery, js, svg_pagina, maqueta_tabla); con 553c96c, 91 de
+  92 sin red y Acid2 2/2, Acid3 100; con 97135b2 (el final), Acid2 2/2, Acid3 100 y 50/50 (jsdom y maqueta).
+- test_maqueta_sola_flex se queda sin tiempo en el Amiga también con el dev de antes de la tanda (73a84c0, con su
+  librería en C): no es de esta tanda. En Linux pasa.

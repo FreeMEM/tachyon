@@ -24,6 +24,10 @@ cd "$DASH"
 PYTHONPATH=$DASH ./dash --fpu "$R/src/dashweb.dash" -o "$B/Tachyon/Tachyon"
 python3 "$R/tools/iconos.py" >/dev/null
 cp -r "$R/iconos" "$B/Tachyon/iconos"   # la barra de herramientas (PROGDIR:iconos/)
+# el preludio del JavaScript ya compilado (PROGDIR:Tachyon.bc): con poca memoria no cabía guardarlo y cada página lo
+# compilaba otra vez (tools/preludio_bc.py; lo encargó jefe-dash)
+python3 "$R/tools/preludio_bc.py" >/dev/null
+cp "$R/build/Tachyon.bc" "$B/Tachyon/Tachyon.bc"
 # los catálogos de idiomas (PROGDIR:Catalogs/<idioma>/Tachyon.catalog; tarea 45g): uno por catalogos/*.ct
 (cd "$B/Tachyon" && for ct in "$R"/catalogos/*.ct; do python3 "$DASH/tools/catalogo.py" catalog "$ct" >/dev/null; done)
 # el LEEME y el guion del Installer en Latin-1 (MultiView y el Installer no leen UTF-8)

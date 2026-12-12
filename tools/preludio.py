@@ -20,7 +20,8 @@ def cadena_dash(s: str) -> str:
     return '"' + s + '\\n"'
 
 
-def generar() -> str:
+def texto_js() -> str:
+    """El texto del preludio tal como lo compila Tachyon (sin comentarios ni sangría; tools/preludio_bc.py)"""
     lineas = []
     for l in FUENTE.read_text(encoding="utf-8").splitlines():
         l = l.strip()
@@ -30,11 +31,16 @@ def generar() -> str:
         if any(ord(c) > 127 for c in l):
             sys.exit(f"lib/jsdom_preludio.js: carácter que no es ASCII fuera de un comentario (escríbelo con \\u): {l[:80]}")
         lineas.append(l)
+    return "\n".join(lineas) + "\n"
+
+
+def generar() -> str:
+    texto = texto_js()
     # (una sola constante, no sumas: el texto va en el ejecutable y llega a QuickJS tal cual, sin pedir memoria. Con
     # las 111 sumas de 4 KB, en el A1200 de 10 MB de los tests, una suma que no encontraba sitio dejaba el texto como
     # estaba, sin avisar, y QuickJS daba un SyntaxError en una línea correcta (test_maqueta_sola_flex); además cada
     # suma movía hasta 440 KB y troceaba la memoria del motor)
-    texto = cadena_dash("\n".join(lineas)).replace(chr(10), chr(92) + "n")
+    texto = cadena_dash(texto[:-1]).replace(chr(10), chr(92) + "n")
     return ("# Generado por tools/preludio.py desde lib/jsdom_preludio.js: no editar a mano.\n\n"
             "const JSDOM_PRELUDIO = " + texto + "\n")
 

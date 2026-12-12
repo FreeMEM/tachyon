@@ -130,8 +130,8 @@ else
     (cd "$R" && "$DASH/dash" $SO src/dashweb.dash --cabecera "$B/dash_tipos.h" > /dev/null)
 fi
 $CC $CF -ffunction-sections -fdata-sections -I"$B" -I"$DASH/runtime/anfitrion/include" -I"$DASH/runtime/dashos" -I"$DASH/runtime/anfitrion" \
-    -DDASH_PLAT_POSIX -I"$Q" -I"$H/libhubbub/include" -I"$H/libparserutils/include" \
-    -c "$R/src_c/tachyon.c" -o "$B/tachyon.o"
+    -DDASH_PLAT_POSIX -D_JS_BC_HUELLA=$(python3 "$R/tools/huella_qjs.py")UL -I"$Q" -I"$H/libhubbub/include" \
+    -I"$H/libparserutils/include" -c "$R/src_c/tachyon.c" -o "$B/tachyon.o"
 rm -f "$B/libpegamento.a"
 $AR rcs "$B/libpegamento.a" "$B/tachyon.o"
 echo "$LINEA" > "$B/linea"

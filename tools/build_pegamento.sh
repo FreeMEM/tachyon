@@ -30,7 +30,8 @@ CF="-noixemul -O2 -fno-branch-count-reg -fomit-frame-pointer -fbbb=abcfhilmnpz0 
     -ffunction-sections -fdata-sections -I$R/build -I$R/third_party/quickjs -I$R/third_party/quickjs/amiga
     -I$H/libhubbub/include -I$H/libparserutils/include $DASH_CFLAGS"
 . "$R/tools/emu68_cf.sh"
-$GCC $CF -c "$R/src_c/tachyon.c" -o "$B/tachyon.o"
+# (la huella de QuickJS del Tachyon.bc del paquete: tools/huella_qjs.py)
+$GCC $CF -D_JS_BC_HUELLA=$(python3 "$R/tools/huella_qjs.py")UL -c "$R/src_c/tachyon.c" -o "$B/tachyon.o"
 rm -f "$B/libpegamento.a"
 ${AR:-/opt/amiga/bin/m68k-amigaos-ar} rcs "$B/libpegamento.a" "$B/tachyon.o"
 echo "$LINEA" > "$B/linea"

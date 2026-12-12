@@ -19,6 +19,7 @@ DASH=${DASH:-$HOME/Projects/FreeMEMLang}
 export DASH
 SISTEMAS=${*:-linux-x64 linux-arm64 windows-x64}
 LLVM_MINGW=${LLVM_MINGW:-$(ls -d "$HOME"/.local/opt/toolchains/llvm-mingw-*/bin 2>/dev/null | tail -1)}
+python3 "$R/tools/preludio_bc.py" >/dev/null   # build/Tachyon.bc: el preludio ya compilado, el mismo para todos
 for SIS in $SISTEMAS; do
     B=$R/build/escritorio/$SIS
     rm -rf "$B"
@@ -42,6 +43,7 @@ for SIS in $SISTEMAS; do
         *) echo "sistema desconocido: $SIS" >&2; exit 1;;
     esac
     cp -r "$R/iconos" "$B/Tachyon/iconos"
+    cp "$R/build/Tachyon.bc" "$B/Tachyon/Tachyon.bc"   # el preludio ya compilado (tools/preludio_bc.py)
     # la letra de las páginas sin fuente propia (lib/maqueta.dash _fuente_libre): en el escritorio no hay helvetica.font
     mkdir -p "$B/Tachyon/fuentes"
     cp "$R"/third_party/liberation/*.ttf "$B/Tachyon/fuentes/"

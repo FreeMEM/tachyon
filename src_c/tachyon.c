@@ -170,9 +170,9 @@ static int _js_avisado = 0;
 /* more time for a big script: 20 s per MB past the first (YouTube's 10.8 MB takes ~47 s just to parse in the emulated
    RTG machine, and then builds its whole app: it was cut at 120 s; tarea 38a) */
 static LONG _js_extra = 0;
-/* Cu·ntas veces QuickJS no encontrÛ memoria (_jm_fallo), y cu·ntas habÌa al empezar lo ˙ltimo que se evaluÛ: si cambiÛ,
-   el error de eso se dice como "sin memoria". El analizador de QuickJS, sin memoria a media compilaciÛn, no siempre lo
-   dice: daba "SyntaxError: invalid assignment left-hand side" en una lÌnea correcta del preludio (un A1200 de 10 MB,
+/* Cu√°ntas veces QuickJS no encontr√≥ memoria (_jm_fallo), y cu·ntas habÌa al empezar lo √∫ltimo que se evalu√≥: si cambi√≥,
+   el error de eso se dice como "sin memoria". El analizador de QuickJS, sin memoria a media compilaci√≥n, no siempre lo
+   dice: daba "SyntaxError: invalid assignment left-hand side" en una l√≠nea correcta del preludio (un A1200 de 10 MB,
    test_maqueta_sola_flex; lo encargÛ jefe-dash) */
 static ULONG _jm_sin_memoria = 0, _jm_marca = 0;
 static void _js_empieza(void) { _js_desde = _js_ms(); _js_avisado = 0; _js_extra = 0; _jm_marca = _jm_sin_memoria; }
@@ -483,7 +483,7 @@ static void _js_trabajos(JSRuntime *rt) {
     ULONG marca = _jm_marca;
     _js_empieza();
     for (i = 0; i < 10000 && JS_ExecutePendingJob(rt, &c) > 0; i++) ;
-    /* (la marca de lo que se evaluÛ antes, que a˙n dir· su error: si se quedÛ sin memoria, que lo diga asÌ) */
+    /* (la marca de lo que se evalu√≥ antes, que a√∫n dir√° su error: si se qued√≥ sin memoria, que lo diga asÌ) */
     _jm_marca = marca;
     _js_rechazos_decir();
 #ifdef _JS_GUARDAS
@@ -1151,19 +1151,47 @@ static ULONG _js_bc_compilacion(void)
     return h;
 }
 
+/* La huella de QuickJS del bytecode del preludio (tools/huella_qjs.py, que pasan tools/build_pegamento.sh y
+   tools/build_anfitrion.sh): su versi√≥n, la del formato y sus tablas de instrucciones y de nombres. Con ella vale el
+   Tachyon.bc del paquete (tools/preludio_bc.py, hecho en el PC) y el de otra versi√≥n de Tachyon con el mismo QuickJS
+   y el mismo preludio. Sin ella (compilado a mano), la fecha de la compilaci√≥n, como antes */
+static ULONG _js_bc_huella(void)
+{
+#ifdef _JS_BC_HUELLA
+    return (ULONG)_JS_BC_HUELLA;
+#else
+    return _js_bc_compilacion();
+#endif
+}
+/* La cabecera del Tachyon.bc: "TPB3", largo del texto, su suma, la huella y largo del bytecode, en big-endian (el
+   mismo fichero para el Amiga y para Linux y Windows) */
+static void _js_bc_cab_poner(unsigned char *c, ULONG n, ULONG suma, ULONG largo)
+{
+    ULONG v[5];
+    int i;
+    v[0] = 0x54504233UL; v[1] = n; v[2] = suma; v[3] = _js_bc_huella(); v[4] = largo;
+    for (i = 0; i < 20; i++) c[i] = (unsigned char)(v[i / 4] >> (24 - 8 * (i % 4)));
+}
+static void _js_bc_cab_leer(const unsigned char *c, ULONG *v)
+{
+    int i;
+    for (i = 0; i < 5; i++)
+        v[i] = ((ULONG)c[4 * i] << 24) | ((ULONG)c[4 * i + 1] << 16) | ((ULONG)c[4 * i + 2] << 8) | c[4 * i + 3];
+}
+
 /* El bytecode del preludio a ese fichero (a un nombre aparte y luego al de verdad); 0 si no se pudo */
 static int _js_bc_guardar(const char *nombre, size_t n, ULONG suma, const uint8_t *bc, size_t largo)
 {
     char nuevo[64], viejo[64];
     BPTR f2;
-    ULONG cab[5];
+    unsigned char cab[20];
     LONG bien;
     strcpy(viejo, nombre);
     strcpy(nuevo, nombre);
     strcat(nuevo, ".nuevo");
     f2 = Open((STRPTR)nuevo, MODE_NEWFILE);
     if (!f2) return 0;
-    cab[0] = 0x54504232UL; cab[1] = n; cab[2] = suma; cab[3] = _js_bc_compilacion(); cab[4] = largo;
+    _js_bc_cab_poner(cab, (ULONG)n, suma, (ULONG)largo);
     bien = Write(f2, cab, sizeof(cab)) == sizeof(cab) && Write(f2, (APTR)bc, largo) == (LONG)largo;
     Close(f2);
     if (bien) {
@@ -1189,6 +1217,7 @@ STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
     static uint8_t *bc = NULL;
     static size_t bc_largo = 0, bc_fuente = 0;
     static ULONG bc_suma = 0;
+    static int bc_malo = 0;     /* (el de los ficheros no se pudo leer: no se mira otra vez) */
     _JsMotor *m = (_JsMotor *)js;
     const char *t = codigo ? (const char *)codigo : "";
     size_t n = strlen(t), i;
@@ -1206,16 +1235,20 @@ STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
     ya = n == 0 && (bc != NULL || (_jg_ctx == m->ctx && !JS_IsUndefined(_jg_f)));
     if (n == 0 && !ya) { m->error = strdup("sin bytecode"); return (STRPTR)""; }
     /* el de otra vez, de PROGDIR:Tachyon.bc (en el disco: dura entre arranques y no ocupa memoria; tarea 61: compilar
-       el preludio es 1,4 s de la primera p√°gina con scripts en el emulador r√°pido) o de T: (cabecera: "TPB2", largo
-       del texto, su suma, la compilaci√≥n de este programa y largo del bytecode: el de otra versi√≥n no vale) */
-    if (!ya && (!bc || bc_fuente != n || bc_suma != suma)) {
+       el preludio es 1,4 s de la primera p√°gina con scripts en el emulador r√°pido) o de T: (_js_bc_cab_poner: el de
+       otro preludio o de otro QuickJS no vale). El paquete ya lo trae hecho (tools/preludio_bc.py): en un A1200 de
+       10 MB no cab√≠a guardarlo y cada p√°gina compilaba el preludio otra vez */
+    if (!ya && !bc_malo && (!bc || bc_fuente != n || bc_suma != suma)) {
         static const char *nombres[2] = { "PROGDIR:Tachyon.bc", "T:tachyon_preludio.bc" };
         int k;
         for (k = 0; k < 2 && (!bc || bc_fuente != n || bc_suma != suma); k++) {
             BPTR f2 = Open((STRPTR)nombres[k], MODE_OLDFILE);
             if (f2) {
+                unsigned char c[20];
                 ULONG cab[5];
-                if (Read(f2, cab, sizeof(cab)) == sizeof(cab) && cab[0] == 0x54504232UL && cab[1] == n && cab[2] == suma && cab[3] == _js_bc_compilacion() && cab[4] > 0 && cab[4] < 4000000UL) {
+                cab[0] = 0;
+                if (Read(f2, c, sizeof(c)) == sizeof(c)) _js_bc_cab_leer(c, cab);
+                if (cab[0] == 0x54504233UL && cab[1] == n && cab[2] == suma && cab[3] == _js_bc_huella() && cab[4] > 0 && cab[4] < 4000000UL) {
                     uint8_t *nb = (uint8_t *)malloc(cab[4]);
                     if (nb && Read(f2, nb, cab[4]) == (LONG)cab[4]) { free(bc); bc = nb; bc_largo = cab[4]; bc_fuente = n; bc_suma = suma; }
                     else free(nb);
@@ -1339,6 +1372,15 @@ STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
         if (JS_IsException(f)) {
             m->error = _js_excepcion(m->ctx);
             if (!m->error) m->error = strdup("error");
+            /* (si no es por falta de memoria, el bytecode no vale: fuera, y con "sin bytecode" quien llama compila el
+               preludio con su texto, como sin Tachyon.bc) */
+            if (!strstr(m->error, "sin memoria") && !strstr(m->error, "out of memory")) {
+                free(bc);
+                bc = NULL;
+                bc_malo = 1;
+                free(m->error);
+                m->error = strdup("sin bytecode");
+            }
             return (STRPTR)"";
         }
     }

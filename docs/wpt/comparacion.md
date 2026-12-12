@@ -4,7 +4,7 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 
 | Carpeta | Pruebas | Tachyon | Chrome | Firefox | Safari |
 |---|---:|---:|---:|---:|---:|
-| CSS2/normal-flow | 493 | 94.3 % | 99.4 % | 99.4 % | 98.2 % |
+| CSS2/normal-flow | 493 | 94.9 % | 99.4 % | 99.4 % | 98.2 % |
 | CSS2/tables | 300 | 97.0 % | 92.7 % | 98.3 % | 83.0 % |
 | dom | 11 | 56.6 % | 90.2 % | 90.7 % | 81.2 % |
 | dom/abort | 6 | 66.7 % | 100.0 % | 100.0 % | 100.0 % |
@@ -19,11 +19,11 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 | url | 44 | 92.1 % | 94.3 % | 90.8 % | 98.9 % |
 | webstorage | 52 | 75.0 % | 96.9 % | 91.9 % | 90.0 % |
 | xhr | 290 | 79.2 % | 94.9 % | 97.0 % | 95.4 % |
-| **Todo** | | **86.7 %** | **96.1 %** | **96.8 %** | **93.8 %** |
+| **Todo** | | **86.8 %** | **96.1 %** | **96.8 %** | **93.8 %** |
 
 Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 
-## Lo que más rinde: los tres la pasan entera y Tachyon no (231 pruebas, 161 pruebas enteras de pérdida)
+## Lo que más rinde: los tres la pasan entera y Tachyon no (228 pruebas, 158 pruebas enteras de pérdida)
 
 | Pierde | Carpeta | Prueba | Tachyon |
 |---:|---|---|---:|
@@ -49,17 +49,14 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-formatting-contexts-015.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-in-inline-margins-003.html` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-replaced-height-006.xht` | 0/1 |
-| 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-replaced-height-007.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-replaced-width-006.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/height-percentage-003.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-block-replaced-height-006.xht` | 0/1 |
-| 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-block-replaced-height-007.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-block-zorder-003.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-replaced-height-006.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-table-valign-001.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-table-zorder-003.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inlines-013.xht` | 0/1 |
-| 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/margin-collapse-min-height-001.html` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/margin-collapse-min-height-003.html` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/max-width-105.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/max-width-106.xht` | 0/1 |
@@ -67,3 +64,6 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/min-height-104.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/min-height-percentage-003.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/replaced-intrinsic-003.xht` | 0/1 |
+| 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/replaced-intrinsic-005.xht` | 0/1 |
+| 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/root-box-001.xht` | 0/1 |
+| 1.00 | CSS2/tables | `/css/CSS2/tables/border-collapse-empty-row.html` | 0/1 |

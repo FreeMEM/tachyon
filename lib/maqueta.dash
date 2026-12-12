@@ -1658,8 +1658,16 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         end
         _cat_atomica = cat_antes
     elif n.nombre == "iframe"
-        # (su contenido no se pinta: el alto, el del atributo o 150 px, como en los navegadores)
-        alto = Int(dom_atributo(n, "height"))
+        # (su contenido no se pinta: el alto, el del atributo o 150 px, como en los navegadores; height="50%", del alto
+        # fijo de su contenedor, y si no lo tiene, 150: WPT normal-flow block-replaced-height-007)
+        ah = dom_atributo(n, "height")
+        alto = Int(ah)
+        if str_ends(ah, "%")
+            alto = 0
+            if antes_definido >= 0
+                alto = estilo_px(ah, 16, antes_definido)
+            end
+        end
         if alto <= 0
             alto = 150
         end
@@ -4227,7 +4235,7 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
     end
     # el margen que queda abajo se junta con el de n (8.3.1) y va fuera de él
-    if margen_previo != 0 and _colapsa_abajo(n)
+    if margen_previo != 0 and (_colapsa_abajo(n) or _min_pierde_margen(n, cy - margen_previo - y))
         cy = cy - margen_previo
     end
     if en_fila and fondo > cy
@@ -4543,6 +4551,29 @@ func _colapsa_abajo(n: Nodo) -> Bool
 end
 
 func _colapsa_abajo_mirar(n: Nodo) -> Bool
+    mh = _val(n.estilo, "min-height", "0")
+    if mh != "auto" and _px(n.estilo, "min-height", 10000) != 0
+        return false
+    end
+    return _colapsa_abajo_salvo_min(n)
+end
+
+# Con min-height, el de abajo del último hijo no sale (ver _colapsa_abajo); si además el min-height estira la caja
+# (lo de dentro, sin ese margen, no llega), los navegadores lo pierden: ni sale ni cuenta en el alto (WPT normal-flow
+# margin-collapse-min-height-001). Si lo de dentro pasa del min-height, saldría, pero eso se sabe después de
+# maquetar y aquí sigue dentro (margin-collapse-min-height-003)
+func _min_pierde_margen(n: Nodo, dentro: Int) -> Bool
+    e = n.estilo
+    mh = _val(e, "min-height", "0")
+    if mh == "auto" or str_ends(mh, "%") or _val(e, "box-sizing", "content-box") == "border-box"
+        return false
+    end
+    minimo = _px(e, "min-height", 0)
+    return minimo > 0 and dentro < minimo and _colapsa_abajo_salvo_min(n)
+end
+
+# _colapsa_abajo sin mirar min-height
+func _colapsa_abajo_salvo_min(n: Nodo) -> Bool
     if not _junta_hijos(n)
         return false
     end
@@ -4552,10 +4583,6 @@ func _colapsa_abajo_mirar(n: Nodo) -> Bool
     end
     hh = _val(e, "height", "auto")
     if hh != "auto" and not str_ends(hh, "%")
-        return false
-    end
-    mh = _val(e, "min-height", "0")
-    if mh != "auto" and _px(e, "min-height", 10000) != 0
         return false
     end
     if _val(e, "aspect-ratio", "auto") != "auto"

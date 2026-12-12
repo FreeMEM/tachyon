@@ -153,6 +153,25 @@ func pintar(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: Int, a
                         gfx_text_at(lx, y + font_baseline(), letra)
                         lx = lx + font_text_width(letra) + d.espaciado
                     end
+                elif d.recorte and (x < vx0 or x + d.ancho - 1 > vx1)
+                    # lo que asoma por los lados del recorte de un overflow: solo las letras que empiezan dentro (antes
+                    # salía la línea entera, y una palabra más ancha que su caja se veía fuera; WPT min-height-104,
+                    # max-width-105). Solo cuando asoma: lo normal no mide letra a letra
+                    i0 = 0
+                    lx = x
+                    while i0 < d.texto.length and lx + font_text_width(d.texto[i0:i0 + 1]) <= vx0
+                        lx = lx + font_text_width(d.texto[i0:i0 + 1])
+                        i0 = i0 + 1
+                    end
+                    i1 = i0
+                    ex = lx
+                    while i1 < d.texto.length and ex <= vx1
+                        ex = ex + font_text_width(d.texto[i1:i1 + 1])
+                        i1 = i1 + 1
+                    end
+                    if i1 > i0
+                        gfx_text_at(lx, y + font_baseline(), d.texto[i0:i1])
+                    end
                 else
                     gfx_text_at(x, y + font_baseline(), d.texto)
                 end

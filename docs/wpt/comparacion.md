@@ -11,19 +11,19 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 | dom/collections | 12 | 98.6 % | 95.8 % | 91.7 % | 100.0 % |
 | dom/events | 99 | 75.2 % | 97.7 % | 94.4 % | 95.7 % |
 | dom/lists | 5 | 97.3 % | 99.9 % | 99.9 % | 99.9 % |
-| dom/nodes | 263 | 78.8 % | 97.3 % | 97.3 % | 97.1 % |
+| dom/nodes | 263 | 79.7 % | 97.3 % | 97.3 % | 97.1 % |
 | dom/ranges | 50 | 88.0 % | 98.2 % | 96.0 % | 98.4 % |
 | dom/traversal | 18 | 87.3 % | 98.4 % | 94.4 % | 82.8 % |
 | domparsing | 49 | 74.0 % | 80.1 % | 80.7 % | 77.3 % |
 | encoding | 46 | 74.3 % | 94.2 % | 94.1 % | 98.8 % |
 | url | 44 | 92.1 % | 94.3 % | 90.8 % | 98.9 % |
 | webstorage | 52 | 75.0 % | 96.9 % | 91.9 % | 90.0 % |
-| xhr | 290 | 76.8 % | 94.9 % | 97.0 % | 95.4 % |
-| **Todo** | | **86.1 %** | **96.1 %** | **96.8 %** | **93.8 %** |
+| xhr | 290 | 79.2 % | 94.9 % | 97.0 % | 95.4 % |
+| **Todo** | | **86.7 %** | **96.1 %** | **96.8 %** | **93.8 %** |
 
 Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 
-## Lo que más rinde: los tres la pasan entera y Tachyon no (242 pruebas, 170 pruebas enteras de pérdida)
+## Lo que más rinde: los tres la pasan entera y Tachyon no (231 pruebas, 161 pruebas enteras de pérdida)
 
 | Pierde | Carpeta | Prueba | Tachyon |
 |---:|---|---|---:|
@@ -31,7 +31,6 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 | 1.00 | xhr | `/xhr/status.h2.window.html` | 0/7 |
 | 1.00 | dom/events | `/dom/events/EventListener-invoke-legacy.html` | 0/6 |
 | 1.00 | dom/nodes | `/dom/nodes/name-validation.html` | 0/5 |
-| 1.00 | dom/nodes | `/dom/nodes/NodeList-live-mutations.window.html` | 0/4 |
 | 1.00 | dom/nodes | `/dom/nodes/getElementById-namespaced-id.html` | 0/4 |
 | 1.00 | encoding | `/encoding/remove-only-one-bom.html` | 0/3 |
 | 1.00 | xhr | `/xhr/xhr-authorization-redirect.any.html` | 0/3 |
@@ -67,3 +66,4 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/max-width-107.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/min-height-104.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/min-height-percentage-003.xht` | 0/1 |
+| 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/replaced-intrinsic-003.xht` | 0/1 |

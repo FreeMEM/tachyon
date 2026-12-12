@@ -2323,29 +2323,31 @@ static JSValue _jsdom_parentNode(JSContext *ctx, JSValueConst this_val) {
 }
 
 /* magic 0: children (elements), 1: childNodes */
-/* children: una HTMLCollection viva (tarea 41d; el preludio da siempre la misma); childNodes: un Array */
+/* children: una HTMLCollection viva (tarea 41d; el preludio da siempre la misma); childNodes: una NodeList viva */
 static JSValue _col_nueva(JSContext *ctx, _Dash_Nodo *raiz, int tipo, char *sel, JSValueConst filtro);
+static JSClassID _col_clase;
 static JSValue _jsdom_hijos(JSContext *ctx, JSValueConst this_val, int magic) {
-    JSValue a, v;
-    int32_t ver = -1;
-    LONG ahora;
+    JSValue a;
     _JSDOM_ESTE;
     if (magic == 0) return _col_nueva(ctx, n, 0, NULL, JS_UNDEFINED);
-    /* childNodes: el mismo Array mientras no entre ni salga ningún hijo (dom_version_arbol), guardado en el objeto del
-       nodo (__cn, __cnv; no enumerables). Antes se hacía uno nuevo en cada lectura y un bucle
-       for (i < el.childNodes.length) el.childNodes[i] era cuadrático: ~0,43 ms por lectura en la máquina RTG; tarea 76 */
-    ahora = dom_version_arbol_actual();
-    v = JS_GetPropertyStr(ctx, this_val, "__cnv");
-    if (JS_IsNumber(v) && !JS_ToInt32(ctx, &ver, v) && ver == (int32_t)ahora) {
-        a = JS_GetPropertyStr(ctx, this_val, "__cn");
-        if (JS_IsArray(ctx, a) > 0) return a;
-        JS_FreeValue(ctx, a);
-    }
-    JS_FreeValue(ctx, v);
-    a = _jsdom_lista(ctx, jsdom_hijos(n, 0));
+    /* childNodes: una NodeList viva (WPT NodeList-live-mutations), siempre la misma, guardada en el objeto del nodo
+       (__cn, no enumerable). Va por la misma colecci�n que children (tipo 3, todos los hijos): se rehace solo cuando
+       entra o sale alg�n hijo (dom_version_arbol), as� que for (i < el.childNodes.length) el.childNodes[i] sigue
+       siendo lineal (tarea 76) */
+    a = JS_GetPropertyStr(ctx, this_val, "__cn");
+    if (JS_IsObject(a) && JS_GetOpaque(a, _col_clase)) return a;
+    JS_FreeValue(ctx, a);
+    a = _col_nueva(ctx, n, 3, NULL, JS_UNDEFINED);
     if (JS_IsException(a)) return a;
+    {   /* (su prototipo, el NodeList.prototype del preludio, si ya est�) */
+        JSValue gl = JS_GetGlobalObject(ctx), nl = JS_GetPropertyStr(ctx, gl, "NodeList");
+        JSValue pr = JS_IsObject(nl) ? JS_GetPropertyStr(ctx, nl, "prototype") : JS_UNDEFINED;
+        if (JS_IsObject(pr)) JS_SetPrototype(ctx, a, pr);
+        JS_FreeValue(ctx, pr);
+        JS_FreeValue(ctx, nl);
+        JS_FreeValue(ctx, gl);
+    }
     JS_DefinePropertyValueStr(ctx, this_val, "__cn", JS_DupValue(ctx, a), JS_PROP_CONFIGURABLE | JS_PROP_WRITABLE);
-    JS_DefinePropertyValueStr(ctx, this_val, "__cnv", JS_NewInt32(ctx, (int32_t)ahora), JS_PROP_CONFIGURABLE | JS_PROP_WRITABLE);
     return a;
 }
 
@@ -2554,11 +2556,11 @@ static char *_jsdom_clases_selector(const char *s) {
    Velocidad: la lista son los nodos en un array de C (sin Array de JS); c[i] y c.length van directos a él, y el
    objeto de JS de cada elemento sale de la tabla de _jsdom_objeto. Mientras dom_version no cambia, ningún nodo de la
    lista ha salido de su árbol (la raíz se retiene), así que los punteros valen sin retenerlos. */
-static JSClassID _col_clase;
 
 typedef struct {
     _Dash_Nodo *raiz;
-    int tipo;            /* 0: los hijos elemento; 1: los de raiz que casan con sel; 2: los de raiz que pasan filtro */
+    int tipo;            /* 0: los hijos elemento; 1: los de raiz que casan con sel; 2: los de raiz que pasan filtro;
+                            3: todos los hijos (childNodes: una NodeList, sin nombres) */
     char *sel;
     JSValue filtro;
     LONG version;        /* -1: sin lista */
@@ -2629,13 +2631,13 @@ static int _col_al_dia(JSContext *ctx, _JsCol *c) {
     if (c->version == v) return 0;
     _col_soltar_objs(JS_GetRuntime(ctx), c);
     c->n = 0;
-    if (c->tipo == 0) {
-        /* los hijos elemento, directos de la lista de hijos (sin hacer otra en Dash) */
+    if (c->tipo == 0 || c->tipo == 3) {
+        /* los hijos (elemento, o todos), directos de la lista de hijos (sin hacer otra en Dash) */
         l = c->raiz->hijos;
         k = l ? (uint32_t)DashArray_length(l) : 0;
         for (i = 0; i < k; i++) {
             _Dash_Nodo *nd = (_Dash_Nodo *)DashArray_get(l, i);
-            if (nd->tipo == DOM_ELEMENTO && !_col_meter(c, nd)) { c->version = -1; JS_ThrowOutOfMemory(ctx); return -1; }
+            if ((c->tipo == 3 || nd->tipo == DOM_ELEMENTO) && !_col_meter(c, nd)) { c->version = -1; JS_ThrowOutOfMemory(ctx); return -1; }
         }
         c->version = v;
         return 0;
@@ -2696,7 +2698,7 @@ static int _col_de_html(JSContext *ctx, _Dash_Nodo *nd) {
 /* el primero de la lista con id k, o con name k si es de HTML; NULL si ninguno */
 static _Dash_Nodo *_col_por_nombre(JSContext *ctx, _JsCol *c, const char *k) {
     uint32_t i;
-    if (!k[0]) return NULL;
+    if (!k[0] || c->tipo == 3) return NULL;
     for (i = 0; i < c->n; i++) {
         _Dash_Nodo *nd = c->nodos[i];
         if ((jsdom_tiene_atributo(nd, (STRPTR)"id") && !strcmp((const char *)jsdom_atributo(nd, (STRPTR)"id"), k))
@@ -2818,7 +2820,7 @@ static int _col_nombres(JSContext *ctx, JSPropertyEnum **ptab, uint32_t *plen, J
         t[k].is_enumerable = TRUE;
         t[k++].atom = JS_NewAtomUInt32(ctx, i);
     }
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < n && c->tipo != 3; i++) {
         _Dash_Nodo *nd = c->nodos[i];
         int m;
         for (m = 0; m < 2; m++) {
@@ -2903,7 +2905,7 @@ static JSValue _col_nueva(JSContext *ctx, _Dash_Nodo *raiz, int tipo, char *sel,
     c->filtro = JS_DupValue(ctx, filtro);
     c->version = -1;
     /* los hijos, o un nombre de etiqueta (o "*"): solo cambian si entra o sale alguno */
-    c->arbol = tipo == 0;
+    c->arbol = tipo == 0 || tipo == 3;
     if (tipo == 1 && sel && sel[0]) {
         const char *q = sel;
         while (*q && ((*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') || (*q >= '0' && *q <= '9') || *q == '-' || *q == '_' || *q == '*')) q++;

@@ -6,12 +6,12 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 |---|---:|---:|---:|---:|---:|
 | CSS2/normal-flow | 493 | 95.1 % | 99.4 % | 99.4 % | 98.2 % |
 | CSS2/tables | 300 | 97.0 % | 92.7 % | 98.3 % | 83.0 % |
-| dom | 11 | 56.6 % | 90.2 % | 90.7 % | 81.2 % |
+| dom | 11 | 62.7 % | 90.2 % | 90.7 % | 81.2 % |
 | dom/abort | 6 | 66.7 % | 100.0 % | 100.0 % | 100.0 % |
 | dom/collections | 12 | 98.6 % | 95.8 % | 91.7 % | 100.0 % |
 | dom/events | 99 | 75.2 % | 97.7 % | 94.4 % | 95.7 % |
 | dom/lists | 5 | 97.3 % | 99.9 % | 99.9 % | 99.9 % |
-| dom/nodes | 263 | 80.6 % | 97.3 % | 97.3 % | 97.1 % |
+| dom/nodes | 263 | 80.9 % | 97.3 % | 97.3 % | 97.1 % |
 | dom/ranges | 50 | 88.0 % | 98.2 % | 96.0 % | 98.4 % |
 | dom/traversal | 18 | 87.3 % | 98.4 % | 94.4 % | 82.8 % |
 | domparsing | 49 | 74.0 % | 80.1 % | 80.7 % | 77.3 % |
@@ -19,11 +19,11 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 | url | 44 | 92.1 % | 94.3 % | 90.8 % | 98.9 % |
 | webstorage | 52 | 75.0 % | 96.9 % | 91.9 % | 90.0 % |
 | xhr | 290 | 79.2 % | 94.9 % | 97.0 % | 95.4 % |
-| **Todo** | | **87.0 %** | **96.1 %** | **96.8 %** | **93.8 %** |
+| **Todo** | | **87.1 %** | **96.1 %** | **96.8 %** | **93.8 %** |
 
 Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 
-## Lo que más rinde: los tres la pasan entera y Tachyon no (224 pruebas, 154 pruebas enteras de pérdida)
+## Lo que más rinde: los tres la pasan entera y Tachyon no (220 pruebas, 153 pruebas enteras de pérdida)
 
 | Pierde | Carpeta | Prueba | Tachyon |
 |---:|---|---|---:|

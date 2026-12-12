@@ -1,0 +1,44 @@
+# Test: QuickJS sin memoria a media compilación da un error que lo dice ("sin memoria" o "out of memory"), no un
+# SyntaxError de una línea correcta (en el A1200 de 10 MB, el preludio daba "SyntaxError: invalid assignment
+# left-hand side"; lo encargó jefe-dash). Un script largo y correcto con topes de 20 KB a 600 KB: con los bajos no
+# compila (en Linux, con 200 KB, QuickJS daba ese SyntaxError); con el tope de siempre, va.
+# expect-out: sin memoria: true
+# expect-out: otros errores: 0
+# expect-out: sin tope: 4950
+
+import "../lib/js.dash"
+
+func script() -> String
+    var l: [String] = []
+    l.push("var t = 0;")
+    for i in (0..99)
+        l.push("function f" + i + "(a, b) { var x = a + b * " + i + "; if (x > 3) { x = x - 1; } else { x = x + [1, 2, 3].length; } return { v: x, w: 'texto " + i + "' }; }")
+        l.push("t = t + " + i + ";")
+    end
+    l.push("t")
+    return str_join(l, "\n")
+end
+
+Main
+    s = script()
+    sin_memoria = false
+    otros = 0
+    for k in (1..30)
+        js = js_nuevo()
+        js_limite(js, k * 20000 + 1)
+        js_evaluar(js, s, "t.js")
+        e = js_error(js)
+        if str_find(e, "sin memoria") >= 0 or str_find(e, "out of memory") >= 0
+            sin_memoria = true
+        elif e != ""
+            otros = otros + 1
+            Print (k * 20000) + ": " + e
+        end
+        js_liberar(js)
+    end
+    Print "sin memoria: " + sin_memoria
+    Print "otros errores: " + otros
+    js = js_nuevo()
+    Print "sin tope: " + js_evaluar(js, s, "t.js")
+    js_liberar(js)
+end

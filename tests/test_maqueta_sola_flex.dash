@@ -58,6 +58,9 @@ func probar(nombre: String, h: String, js: String)
     documento_al_dia(d)
     misma = d.pagina == p
     f1 = firma(d.pagina)
+    # (suelta antes de la otra: las dos con su JavaScript no caben en el A1200 de 10 MB, con el ejecutable de 5,9 MB y
+    # unos 1,8 MB por motor con el preludio; la segunda se quedaba sin él)
+    documento_liberar(d)
     d2 = documento_html("http://x/", h)
     js_evaluar(d2.js, "document.body.setAttribute('data-x', '1')", "t.js")
     js_evaluar(d2.js, js, "t.js")
@@ -69,7 +72,6 @@ func probar(nombre: String, h: String, js: String)
         Print "--- " + nombre + " sola:\n" + texto(f1) + "--- entera:\n" + texto(f2)
     end
     Print nombre + ": " + misma + " " + igual
-    documento_liberar(d)
     documento_liberar(d2)
 end
 

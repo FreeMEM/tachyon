@@ -30,19 +30,13 @@ def generar() -> str:
         if any(ord(c) > 127 for c in l):
             sys.exit(f"lib/jsdom_preludio.js: carácter que no es ASCII fuera de un comentario (escríbelo con \\u): {l[:80]}")
         lineas.append(l)
-    # (en trozos de unos 4 KB, no línea a línea: eran 7800 sumas, cada una con una copia de todo lo de antes; en el
-    # A1200 de 10 MB de los tests, los huecos que dejaban esas copias, de hasta 430 KB, ya no dejaban sitio al motor)
-    trozos, trozo = [], []
-    for l in lineas:
-        if trozo and sum(len(x) + 1 for x in trozo) + len(l) > 4000:
-            trozos.append(trozo)
-            trozo = []
-        trozo.append(l)
-    if trozo:
-        trozos.append(trozo)
-    cuerpo = "\n".join(f"    j = j + {cadena_dash(chr(10).join(tr)).replace(chr(10), chr(92) + 'n')}" for tr in trozos)
+    # (una sola constante, no sumas: el texto va en el ejecutable y llega a QuickJS tal cual, sin pedir memoria. Con
+    # las 111 sumas de 4 KB, en el A1200 de 10 MB de los tests, una suma que no encontraba sitio dejaba el texto como
+    # estaba, sin avisar, y QuickJS daba un SyntaxError en una línea correcta (test_maqueta_sola_flex); además cada
+    # suma movía hasta 440 KB y troceaba la memoria del motor)
+    texto = cadena_dash("\n".join(lineas)).replace(chr(10), chr(92) + "n")
     return ("# Generado por tools/preludio.py desde lib/jsdom_preludio.js: no editar a mano.\n\n"
-            "func jsdom_preludio_js() -> String\n    j = \"\"\n" + cuerpo + "\n    return j\nend\n")
+            "const JSDOM_PRELUDIO = " + texto + "\n")
 
 
 def main():

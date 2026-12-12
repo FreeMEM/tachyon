@@ -170,7 +170,12 @@ static int _js_avisado = 0;
 /* more time for a big script: 20 s per MB past the first (YouTube's 10.8 MB takes ~47 s just to parse in the emulated
    RTG machine, and then builds its whole app: it was cut at 120 s; tarea 38a) */
 static LONG _js_extra = 0;
-static void _js_empieza(void) { _js_desde = _js_ms(); _js_avisado = 0; _js_extra = 0; }
+/* Cuántas veces QuickJS no encontró memoria (_jm_fallo), y cuántas había al empezar lo último que se evaluó: si cambió,
+   el error de eso se dice como "sin memoria". El analizador de QuickJS, sin memoria a media compilación, no siempre lo
+   dice: daba "SyntaxError: invalid assignment left-hand side" en una línea correcta del preludio (un A1200 de 10 MB,
+   test_maqueta_sola_flex; lo encargó jefe-dash) */
+static ULONG _jm_sin_memoria = 0, _jm_marca = 0;
+static void _js_empieza(void) { _js_desde = _js_ms(); _js_avisado = 0; _js_extra = 0; _jm_marca = _jm_sin_memoria; }
 /* lo que tardÃ³ en compilarse el Ãºltimo script de js_evaluar */
 static LONG _js_compilado_ms = 0;
 /* el cÃ³digo de js_evaluar ya estÃ¡ en UTF-8 (js_evaluar_utf8): va a QuickJS tal cual */
@@ -425,6 +430,7 @@ static int _jm_cabe(JSMallocState *s, size_t n) {
 static int _jm_fallos = 0;
 static void _jm_fallo(JSMallocState *s, size_t n, const char *por) {
     char b[200];
+    _jm_sin_memoria++;
     if (!_traza_c[0] || _jm_fallos >= 20) return;
     _jm_fallos++;
     sprintf(b, "[C] QuickJS sin memoria (%s): pide %lu, lleva %lu de %lu; libre %lu, mayor bloque %lu\n", por,
@@ -474,8 +480,11 @@ static void _js_rechazos_decir(void);
 static void _js_trabajos(JSRuntime *rt) {
     JSContext *c;
     int i;
+    ULONG marca = _jm_marca;
     _js_empieza();
     for (i = 0; i < 10000 && JS_ExecutePendingJob(rt, &c) > 0; i++) ;
+    /* (la marca de lo que se evaluó antes, que aún dirá su error: si se quedó sin memoria, que lo diga así) */
+    _jm_marca = marca;
     _js_rechazos_decir();
 #ifdef _JS_GUARDAS
     _jg_todo();
@@ -620,6 +629,13 @@ static char *_js_excepcion(JSContext *ctx) {
         JS_FreeValue(ctx, pila);
     }
     JS_FreeValue(ctx, ex);
+    if (_jm_sin_memoria != _jm_marca && texto && !strstr(texto, "out of memory")) {
+        char *s = (char *)malloc(strlen(texto) + 40);
+        free(lugar);
+        if (s) sprintf(s, "sin memoria (QuickJS dice: %s)", texto);
+        free(texto);
+        return s ? s : strdup("sin memoria");
+    }
     if (!lugar || !*lugar) { free(lugar); return texto; }
     r = (char *)malloc((texto ? strlen(texto) : 0) + strlen(lugar) + 2);
     if (r) sprintf(r, "%s\n%s", texto ? texto : "", lugar);

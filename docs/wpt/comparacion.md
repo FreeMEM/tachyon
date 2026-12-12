@@ -4,7 +4,7 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 
 | Carpeta | Pruebas | Tachyon | Chrome | Firefox | Safari |
 |---|---:|---:|---:|---:|---:|
-| CSS2/normal-flow | 493 | 94.9 % | 99.4 % | 99.4 % | 98.2 % |
+| CSS2/normal-flow | 493 | 95.1 % | 99.4 % | 99.4 % | 98.2 % |
 | CSS2/tables | 300 | 97.0 % | 92.7 % | 98.3 % | 83.0 % |
 | dom | 11 | 56.6 % | 90.2 % | 90.7 % | 81.2 % |
 | dom/abort | 6 | 66.7 % | 100.0 % | 100.0 % | 100.0 % |
@@ -19,11 +19,11 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 | url | 44 | 92.1 % | 94.3 % | 90.8 % | 98.9 % |
 | webstorage | 52 | 75.0 % | 96.9 % | 91.9 % | 90.0 % |
 | xhr | 290 | 79.2 % | 94.9 % | 97.0 % | 95.4 % |
-| **Todo** | | **86.8 %** | **96.1 %** | **96.8 %** | **93.8 %** |
+| **Todo** | | **86.9 %** | **96.1 %** | **96.8 %** | **93.8 %** |
 
 Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 
-## Lo que más rinde: los tres la pasan entera y Tachyon no (228 pruebas, 158 pruebas enteras de pérdida)
+## Lo que más rinde: los tres la pasan entera y Tachyon no (227 pruebas, 157 pruebas enteras de pérdida)
 
 | Pierde | Carpeta | Prueba | Tachyon |
 |---:|---|---|---:|
@@ -46,7 +46,6 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 | 1.00 | xhr | `/xhr/request-content-length.any.html` | 0/2 |
 | 1.00 | xhr | `/xhr/response-body-errors.any.html` | 0/2 |
 | 1.00 | xhr | `/xhr/send-conditional-cors.htm` | 0/2 |
-| 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-formatting-contexts-015.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-in-inline-margins-003.html` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-replaced-height-006.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-replaced-width-006.xht` | 0/1 |
@@ -67,3 +66,4 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 110.
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/replaced-intrinsic-005.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/root-box-001.xht` | 0/1 |
 | 1.00 | CSS2/tables | `/css/CSS2/tables/border-collapse-empty-row.html` | 0/1 |
+| 1.00 | CSS2/tables | `/css/CSS2/tables/border-collapse-offset-002.xht` | 0/1 |

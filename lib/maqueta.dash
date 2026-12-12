@@ -4107,7 +4107,19 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             # suma a eso: es la holgura de 9.5.2); lo que es un contexto aparte va debajo, con su margen
             limpia = _val(h.estilo, "clear", "none") != "none"
             tope = -1
-            if en_fila and not por_debajo
+            # un contexto aparte (overflow, flow-root, flex, grid) que cabe en el hueco que dejan los flotantes, a su
+            # lado, como en los navegadores (CSS 2.1 9.5: no se monta sobre ellos; la "media" de tantas webs, foto
+            # flotante y texto con overflow: hidden, salía debajo de la foto; WPT block-formatting-contexts-015)
+            lado_x = -1
+            lado_ancho = 0
+            if en_fila and not por_debajo and not limpia and fondo > cy and _todos_reales(flotantes)
+                franja = _franja_libre(h, flotantes, x, cy, ancho)
+                if franja != nil
+                    lado_x = franja[0]
+                    lado_ancho = franja[1] - franja[0]
+                end
+            end
+            if en_fila and not por_debajo and lado_x < 0
                 en_fila = false
                 if limpia
                     tope = fondo
@@ -4152,7 +4164,13 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 _flot_fuera = rodea
             end
             b0 = m.pagina.dibujos.length
-            ocupa = _bloque(m, h, x, yb, ancho)
+            bx = x
+            bancho = ancho
+            if lado_x >= 0
+                bx = lado_x
+                bancho = lado_ancho
+            end
+            ocupa = _bloque(m, h, bx, yb, bancho)
             _flot_fuera = nil
             if en_fila
                 # los flotantes se pintan encima del fondo del bloque que les pasa por debajo (CSS 2.1, apéndice E)
@@ -4360,6 +4378,46 @@ func _todos_reales(flotantes: [Flotante]) -> Bool
         end
     end
     return true
+end
+
+# El hueco [izquierda, derecha] que dejan los flotantes a la altura y para h, un contexto aparte de bloque (no una
+# tabla ni un reemplazado), si cabe en él con su ancho, sus márgenes, bordes y rellenos; nil si no (va debajo)
+func _franja_libre(h: Nodo, flotantes: [Flotante], x: Int, y: Int, ancho: Int) -> [Int]
+    var nada: [Int] = nil
+    e = h.estilo
+    d = _val(e, "display", "block")
+    if (d != "block" and d != "list-item" and d != "flow-root" and d != "flex" and d != "grid") or _reemplazado(h) or dom_es_video(h) or h.nombre == "canvas"
+        return nada
+    end
+    izq = x
+    der = x + ancho
+    for f in flotantes
+        if f.y <= y and f.y + f.alto > y
+            if f.izquierda and f.x + f.ancho > izq
+                izq = f.x + f.ancho
+            end
+            if not f.izquierda and f.x < der
+                der = f.x
+            end
+        end
+    end
+    if izq == x and der == x + ancho
+        return nada
+    end
+    resto = _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho) + _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
+    w = _val(e, "width", "auto")
+    pide = resto + 1
+    if w != "auto"
+        pide = _px(e, "width", ancho)
+        if _val(e, "box-sizing", "content-box") != "border-box"
+            pide = pide + _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
+        end
+        pide = pide + _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho)
+    end
+    if pide > der - izq
+        return nada
+    end
+    return [izq, der]
 end
 
 # Un bloque que pasa por debajo de los flotantes (sus líneas los rodean): uno normal, sin clear, que no es un

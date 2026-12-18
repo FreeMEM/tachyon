@@ -14,11 +14,11 @@
 # readable memory. -fwrapv: QuickJS relies on wrapping signed arithmetic.
 #
 # Without an FPU, doubles come from GCC's fp-bit (runtime/softfloat of Dash, in $DASH,
-# default ../FreeMEMLang), linked before -lm: libnix's -lm uses the ROM's
+# default ../dash, or ../FreeMEMLang), linked before -lm: libnix's -lm uses the ROM's
 # mathieeedoubbas, which gives wrong results (0.1 + 0.2 printed 0.3).
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
-DASH=${DASH:-$R/../FreeMEMLang}
+DASH=${DASH:-$( [ -e "$R/../dash/dash" ] || [ ! -e "$R/../FreeMEMLang/dash" ] && echo "$R/../dash" || echo "$R/../FreeMEMLang")}
 V=${1:?variant}; shift
 if [ "$V" = lib ]; then
   set -- ${QJS_CPU--m68020 -m68881} "$@"

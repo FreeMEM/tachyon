@@ -23,10 +23,13 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DASH = Path(os.environ.get("DASH", Path.home() / "Projects" / "FreeMEMLang"))
+# Dash está en ~/Projects/dash; en las máquinas que aún lo tienen con su nombre de antes, en ~/Projects/FreeMEMLang
+_DASH_DIRS = [Path.home() / "Projects" / d for d in ("dash", "FreeMEMLang")]
+DASH = Path(os.environ.get("DASH", next((d for d in _DASH_DIRS if (d / "dash").exists()), _DASH_DIRS[0])))
 WPT = Path(os.environ.get("WPT", Path.home() / ".cache" / "dashweb" / "wpt"))
 PUERTO = 40880
-DASH3 = Path(os.environ.get("DASH3", Path.home() / "Projects" / "FreeMEMLang" / ".worktrees" / "dash3"))
+# Dash 3 (./dash --linux): ya está en el main de Dash; donde siga aparte, en su worktree dash3
+DASH3 = Path(os.environ.get("DASH3", DASH / ".worktrees" / "dash3" if (DASH / ".worktrees" / "dash3" / "dash").exists() else DASH))
 sys.path.insert(0, str(DASH / "tools"))
 sys.path.insert(0, str(ROOT / "tools"))
 from emu_run import run_programs          # noqa: E402

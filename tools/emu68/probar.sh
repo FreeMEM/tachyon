@@ -13,7 +13,8 @@
 # (como Tachyon): $DASH/dashc/runtime. Sin salida en el tiempo dado: se colgó.
 set -e
 R=$(cd "$(dirname "$0")/../.." && pwd)
-DASH=${DASH:-$HOME/Projects/FreeMEMLang}
+# (Dash, en ~/Projects/dash; donde aún tiene su nombre de antes, en ~/Projects/FreeMEMLang)
+DASH=${DASH:-$( [ -e "$HOME/Projects/dash/dash" ] || [ ! -e "$HOME/Projects/FreeMEMLang/dash" ] && echo "$HOME/Projects/dash" || echo "$HOME/Projects/FreeMEMLang")}
 QUE=${1:?caso_mul o qjs}
 VER=${2:-v1.1.0-beta.1}
 GCC=${GCC:-/opt/amiga/bin/m68k-amigaos-gcc}

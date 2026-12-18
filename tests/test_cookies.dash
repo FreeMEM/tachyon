@@ -11,6 +11,7 @@
 # expect-out: guardadas: true 1 [dura=1]
 # expect-out: js: [dura=1; js=1] [js=1]
 # expect-out: página: true true 1970-01-01 2026-07-21 2038-01-19 | borrar: 1 0
+# expect-out: control: 1 [y=1] 1 [] | contaminado: 1 [q=1]
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/jsdom.dash"
@@ -55,4 +56,25 @@ Main
     m = cookies_todas.length
     cookies_borrar("")
     Print "página: " + (str_find(h, "dura") >= 0) + " " + (str_find(h, "borrar=127.0.0.1") >= 0) + " " + cookies_dia(0) + " " + cookies_dia(1784618880) + " " + cookies_dia(2147483000) + " | borrar: " + (n - m - 1) + " " + cookies_todas.length
+    # un salto de línea o un tabulador (en el valor, en un atributo o en Set-Cookie) descarta la cookie: si no, al
+    # guardar quedaba en el fichero una línea con una cookie de otro dominio
+    doc2 = dom_desde_html("<body><script>document.cookie = 'v=x\\nevil.com\\t0\\t/\\t1\\t1\\t2147483000\\tsid\\tmalo; max-age=999'; document.cookie = 'w=1; max-age=999; path=/\\nevil.com\\t0\\t/\\t1\\t1\\t2147483000\\tsid\\tmalo'; document.cookie = 'y=1; max-age=999';</script></body>")
+    js2 = js_nuevo()
+    jsdom_preparar(js2, doc2)
+    jsdom_ejecutar_scripts(js2, doc2, base + "/pagina.html")
+    js_liberar(js2)
+    cookies_recibir(url_parse(base + "/"), "z=1\tevil; Max-Age=999")
+    puestas = cookies_todas.length
+    cookies_guardar("T:galletas2")
+    cookies_borrar("")
+    cookies_cargar("T:galletas2")
+    cargadas = cookies_todas.length
+    otras = cookies_para(url_parse("https://evil.com/"))
+    linea = cookies_para(url_parse(base + "/"))
+    # un fichero ya contaminado: la línea con más de 8 campos no entra
+    cookies_borrar("")
+    file_write_text("T:galletas3", "evil.com\ttrue\t/\ttrue\ttrue\t2147483000\tsid\tx\tevil.com\ttrue\t/\ttrue\ttrue\t2147483000\tsid\tmalo\n127.0.0.1\ttrue\t/\tfalse\tfalse\t2147483000\tq\t1\n")
+    cookies_cargar("T:galletas3")
+    Print "control: " + puestas + " [" + linea + "] " + cargadas + " [" + otras + "] | contaminado: " + cookies_todas.length + " [" + cookies_para(url_parse(base + "/")) + "]"
+    cookies_borrar("")
 end

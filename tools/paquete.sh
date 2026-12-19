@@ -6,12 +6,13 @@
 # build/Tachyon.gz, el ejecutable solo con gzip, que va también en cada versión publicada: con él se actualiza Tachyon
 # desde sí mismo (lib/actualizar.dash, tarea 44; no sabe abrir .lha), con build/Tachyon.gz.sig, su firma
 # (tools/firmar.py): el actualizador no instala nada sin ella. Necesita el toolchain y Dash (DASH, por
-# defecto ~/Projects/FreeMEMLang) y el SDK de MUI de Dash; `lha` (Lhasa) para comprobarlo.
+# defecto ~/Projects/dash) y el SDK de MUI de Dash; `lha` (Lhasa) para comprobarlo.
 #
 #   tools/paquete.sh
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
-DASH=${DASH:-$HOME/Projects/FreeMEMLang}
+# (Dash, en ~/Projects/dash; donde aún tiene su nombre de antes, en ~/Projects/FreeMEMLang)
+DASH=${DASH:-$( [ -e "$HOME/Projects/dash/dash" ] || [ ! -e "$HOME/Projects/FreeMEMLang/dash" ] && echo "$HOME/Projects/dash" || echo "$HOME/Projects/FreeMEMLang")}
 B=$R/build/paquete
 rm -rf "$B"
 mkdir -p "$B/Tachyon/Licencias"

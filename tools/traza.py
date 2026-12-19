@@ -7,7 +7,9 @@
 import os, sys, tempfile, subprocess
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
-DASH = Path(os.environ.get("DASH", Path.home() / "Projects" / "FreeMEMLang"))
+# Dash está en ~/Projects/dash; en las máquinas que aún lo tienen con su nombre de antes, en ~/Projects/FreeMEMLang
+_DASH_DIRS = [Path.home() / "Projects" / d for d in ("dash", "FreeMEMLang")]
+DASH = Path(os.environ.get("DASH", next((d for d in _DASH_DIRS if (d / "dash").exists()), _DASH_DIRS[0])))
 sys.path.insert(0, str(DASH / "tools"))
 from emu_run import run_programs
 

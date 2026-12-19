@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """dashweb test runner.
 
-Compiles tests/test_*.dash with Dash ($DASH, default ~/Projects/FreeMEMLang) for a 68020
+Compiles tests/test_*.dash with Dash ($DASH, default ~/Projects/dash, or ~/Projects/FreeMEMLang) for a 68020
 with FPU and runs the ones with "# expect-out:" lines in FS-UAE (Dash's tools/emu_run.py),
 comparing what they print, line by line.
 
@@ -37,7 +37,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DASH = Path(os.environ.get("DASH", Path.home() / "Projects" / "FreeMEMLang"))
+# Dash está en ~/Projects/dash; en las máquinas que aún lo tienen con su nombre de antes, en ~/Projects/FreeMEMLang
+_DASH_DIRS = [Path.home() / "Projects" / d for d in ("dash", "FreeMEMLang")]
+DASH = Path(os.environ.get("DASH", next((d for d in _DASH_DIRS if (d / "dash").exists()), _DASH_DIRS[0])))
 # tarea 58: DASH_LINEA=gcc compila por el camino de C (./dash --gcc), con su build/pegamento-lib
 LINEA = os.environ.get("DASH_LINEA", "dashc")
 BUILD = ROOT / "build" / "tests"

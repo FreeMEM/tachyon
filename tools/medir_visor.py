@@ -7,7 +7,7 @@ a page in the visor and prints the times it reports (load, html, style, layout, 
     tools/medir_visor.py --pagina otra.html --captura visor.png
     tools/medir_visor.py --sistema ~/.cache/dash-emu/sys31web     # with fonts (tools/emu_sys_fuentes.sh)
 
-Needs $DASH_KICKSTART and $DASH_EMU_SYS, like tests/run.py; Dash is $DASH (default ~/Projects/FreeMEMLang).
+Needs $DASH_KICKSTART and $DASH_EMU_SYS, like tests/run.py; Dash is $DASH (default ~/Projects/dash, or ~/Projects/FreeMEMLang).
 """
 import argparse
 import atexit
@@ -20,7 +20,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DASH = Path(os.environ.get("DASH", Path.home() / "Projects" / "FreeMEMLang"))
+# Dash está en ~/Projects/dash; en las máquinas que aún lo tienen con su nombre de antes, en ~/Projects/FreeMEMLang
+_DASH_DIRS = [Path.home() / "Projects" / d for d in ("dash", "FreeMEMLang")]
+DASH = Path(os.environ.get("DASH", next((d for d in _DASH_DIRS if (d / "dash").exists()), _DASH_DIRS[0])))
 PORT = 40861
 MAQUINAS = {
     "a1200": "fpu = 68882\n",    # (dashweb va con --fpu, como en tools/paquete.sh y los tests)
@@ -98,7 +100,7 @@ def main():
                     "like TRAZA=DH0:traza.txt (written as it goes; with --guardar it stays in that folder)")
     ap.add_argument("--perfil", action="store_true", help="build with ./dash --profile (the table goes to the output)")
     ap.add_argument("--mapa", metavar="FILE", help="with --perfil: the linker map of this build (DASHC_MAPA=1), for "
-                    "FreeMEMLang/dashc/tests/perfil_pc.py FILE output")
+                    "dashc/tests/perfil_pc.py FILE output (in Dash)")
     ap.add_argument("--guardar", metavar="DIR", help="keep the emulated disk there (outputs: out0.txt, bg0.txt)")
     ap.add_argument("--segundos", type=int, default=40, help="the visor closes itself after this")
     ap.add_argument("--host", default="127.0.0.1", help="the server name in the addresses (e.g. x.lento with --dns-lento)")

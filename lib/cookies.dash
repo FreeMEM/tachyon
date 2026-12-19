@@ -135,6 +135,16 @@ end
 
 # desde_http false: document.cookie (no puede poner ni pisar una HttpOnly)
 func cookies_poner(u: Url, cabecera: String, desde_http: Bool)
+    # con un carácter de control (también el tabulador) se descarta entera, como pide RFC 6265bis: un salto de línea
+    # o un tabulador en el valor o en un atributo metía en el fichero de cookies_guardar una cookie de otro dominio
+    i = 0
+    while i < cabecera.length
+        k = str_code(cabecera, i)
+        if k < 32 or k == 127
+            return
+        end
+        i = i + 1
+    end
     partes = _cookies_trozos(cabecera, ";")
     if partes.length == 0
         return
@@ -316,7 +326,8 @@ func cookies_cargar(fichero: String)
     ahora = cookies_ahora()
     for linea in _cookies_trozos(t, "\n")
         p = _cookies_trozos(linea, "\t")
-        if p.length >= 8
+        # exactamente 8 campos: una línea con más viene de un fichero contaminado
+        if p.length == 8
             caduca = Int(p[5])
             if caduca > ahora
                 cookies_todas.push(Cookie(p[6], p[7], p[0], p[1] == "1" or p[1] == "true", p[2], caduca, p[3] == "1" or p[3] == "true", p[4] == "1" or p[4] == "true"))

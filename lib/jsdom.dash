@@ -1206,6 +1206,7 @@ struct SocketJS
     peticion: String = ""
     sse: Bool = false      # EventSource: un GET de text/event-stream que no se cierra, no un Upgrade
     pagina: String = ""    # el origen de la página (EventSource de otro origen: Access-Control-Allow-Origin)
+    de_internet: Bool = false   # la página es de internet: no puede llegar a una IP de la red local (net_bg_peer)
 end
 
 var jsdom_sockets: [SocketJS] = []
@@ -1275,6 +1276,7 @@ var jsdom_sockets: [SocketJS] = []
     s.peticion = t + "\r\n\r\n"
     s.sse = sse
     s.pagina = pagina
+    s.de_internet = (pu.esquema == "http" or pu.esquema == "https") and not url_red_local(pu)
     if sse and pagina != "" and url_origen(u) == pagina
         s.pagina = ""
     end
@@ -1372,6 +1374,18 @@ func jsdom_sockets_avanzar(js: Int) -> Int
             if r == 0
                 i = i + 1
                 continue
+            end
+            # DNS rebinding (cambio websocket-ip-real): un nombre de internet que lleva a una IP de la red de casa
+            # (192.168.1.1.nip.io); como en lib/http.dash, se mira la IP a la que se conectó antes de mandar el saludo
+            if s.de_internet
+                ip = net_bg_peer(c.sock)
+                if ip != "" and url_red_local(url_parse("http://" + ip + "/"))
+                    jsdom_sockets.remove(i)
+                    red_cerrar(c)
+                    _jsdom_ws_llegada(js, s.id, "error", 0, 0, "bloqueado (red local)")
+                    avisos = avisos + 1
+                    continue
+                end
             end
             red_enviar(c, s.peticion)
             s.fase = 1
@@ -1950,6 +1964,11 @@ end
 
 @export func jsdom_almacen_poner(js: Int, origen: String, cambios: String, todo: Bool)
     if not jsdom_mismo_origen(js, origen)
+        return
+    end
+    # (el preludio lo manda todo en ASCII con \u: un salto de línea o un tabulador solo llega llamando directamente a
+    # __dashweb_almacen_poner, y en Tachyon.almacen sería una línea de otro origen; cambio almacen-sin-saltos)
+    if not _jsdom_sin_control(origen) or not _jsdom_sin_control(cambios)
         return
     end
     if todo

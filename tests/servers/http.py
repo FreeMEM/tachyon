@@ -331,7 +331,10 @@ def tls_autofirmado():
     import os
     import ssl
     from pathlib import Path
-    pem = Path(os.environ.get("DASH", Path.home() / "Projects" / "FreeMEMLang")) / "tests" / "certs" / "autofirmado_a.pem"
+    # (Dash en ~/Projects/dash, o en ~/Projects/FreeMEMLang donde aún tiene su nombre de antes, como tests/run.py)
+    dirs = [Path.home() / "Projects" / d for d in ("dash", "FreeMEMLang")]
+    dash = Path(os.environ.get("DASH", next((d for d in dirs if (d / "dash").exists()), dirs[0])))
+    pem = dash / "tests" / "certs" / "autofirmado_a.pem"
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(pem)
     return context

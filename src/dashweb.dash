@@ -1147,7 +1147,8 @@ func empezar_descarga(w: Ventana, r: Respuesta)
     end
     # un PDF: a T: y, al acabar, con el visor del sistema, sin preguntar dónde (como en Amelinium; tarea 63h)
     if documento_es_pdf(r)
-        descargas_empezar_abriendo(direccion, "T:" + url_fichero_nombre(nombre), nombre)
+        # (nombre ya sale limpio de documento_nombre_descarga: otra vez url_fichero_nombre deshacía %2522 en comillas)
+        descargas_empezar_abriendo(direccion, "T:" + nombre, nombre)
         dw_estado(w, hueco(tr(530, "Opening %1 with the system's viewer..."), nombre))
         descargas_tic()
         actualizar_giro(w)
@@ -2170,34 +2171,15 @@ func envio_del_js(w: Ventana)
     end
 end
 
-# Una página propia sin lo que hace algo (borrar, quitar, usar, enviar...): lo que queda en atrás y adelante, para
-# que volver no lo haga otra vez; las búsquedas (tachyon:buscar?q=, tachyon:historial?buscar=) se quedan
-func tachyon_sin_accion(d: String) -> String
-    p = str_find(d, "?")
-    if not str_starts(d, "tachyon:") or p < 0 or str_starts(d, "tachyon:buscar?")
-        return d
-    end
-    if str_starts(d, "tachyon:historial?buscar=")
-        f = str_find(d, "&")
-        if f >= 0
-            return d[:f]
-        end
-        return d
-    end
-    return d[:p]
-end
-
-# Lo que pide hacer algo en una página propia solo vale desde otra página propia: una web no puede
-# borrar el historial, las cookies o los marcadores con un enlace (ni con location ni un refresh)
+# Lo que pide hacer algo en una página propia solo vale desde otra página propia (tachyon_destino_permitido, en
+# lib/url.dash): una web no puede borrar el historial, las cookies o los marcadores con un enlace (ni con location ni
+# un refresh)
 func destino_permitido(w: Ventana, destino: String) -> String
-    if tachyon_sin_accion(destino) == destino or (w.actual != nil and str_starts(w.actual.direccion, "tachyon:"))
-        return destino
+    actual = ""
+    if w.actual != nil
+        actual = w.actual.direccion
     end
-    # (extraer un comprimido: desde su página, que es file:; pide dónde con el diálogo, así que no hace nada solo)
-    if str_starts(destino, "tachyon:archivo?extraer=") and w.actual != nil and str_starts(w.actual.direccion, "file:")
-        return destino
-    end
-    return tachyon_sin_accion(destino)
+    return tachyon_destino_permitido(actual, destino)
 end
 
 # Ir a una dirección nueva: lo que había delante en el historial se descarta. Un enlace a otra parte

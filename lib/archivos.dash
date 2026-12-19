@@ -40,6 +40,10 @@ end
 func _archivo_ordenes(tipo: String, ruta: String) -> [String]
     q = _archivo_q(ruta)
     var r: [String] = []
+    # (una ruta con comillas o caracteres de control no va a la Shell: el .lha se abre igual con lib/lha.dash)
+    if not url_ruta_para_shell(ruta)
+        return r
+    end
     if tipo == "lha" and _archivo_hay("lha")
         r = ["lha v " + q, "lha -m x " + q + " %d"]
     elif tipo == "lzx" and _archivo_hay("lzx")
@@ -127,6 +131,10 @@ func archivo_extraer(ruta: String, destino: String) -> String
         d = d[:d.length - 1]
     end
     ordenes = _archivo_ordenes(tipo, ruta)
+    if not url_ruta_para_shell(d)
+        var ninguna: [String] = []
+        ordenes = ninguna
+    end
     if ordenes.length > 0
         dir_create(d)
         salida = run_capture(str_replace(ordenes[1], "%d", _archivo_q(d + "/")), 120000)

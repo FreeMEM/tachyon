@@ -15,6 +15,7 @@
 # expect-out: WebSocket connection to 'ws://127.0.0.1:1/' failed: conexión rechazada
 # expect-out: mal: error close 1006 false | nadie: error close 1006 false | abriendo: 2 error close 1006 false
 # expect-out: a mano: error:no upgrade:0 | error:bad request:0
+# expect-out: ip real: error:bloqueado (red local):0 | error:bloqueado (red local):0
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/jsdom.dash"
@@ -68,4 +69,17 @@ Main
     Print js_evaluar(js, "'a mano: ' + vio.sort().reverse().join(' | ')", "t.js")
     jsdom_peticiones_cancelar(js)
     js_liberar(js)
+    # (cambio websocket-ip-real: desde una página de internet, un nombre que no parece local pero lleva a 127.0.0.1
+    # (localhost.localdomain) no recibe el saludo: se mira la IP a la que se conectó, el WebSocket y el EventSource)
+    doc2 = dom_desde_html5("<html><body><p>x</p></body></html>")
+    js2 = js_nuevo()
+    jsdom_preparar(js2, doc2)
+    jsdom_lugar(js2, "http://ejemplo.org/x.html")
+    c = "var vio = [], orig = __dashweb_ws; __dashweb_ws = function (id, t, b, x) { if (id >= 900) vio.push(t + ':' + x + ':' + b.byteLength); else orig.apply(this, arguments); };"
+    c = c + "__dashweb_ws_abrir(903, 'ws://localhost.localdomain:40873/', '', 'k'); __dashweb_ws_abrir(904, 'http://localhost.localdomain:40873/', '', '', 'sse');"
+    js_evaluar(js2, c, "t.js")
+    esperar(js2, "vio.length >= 2")
+    Print js_evaluar(js2, "'ip real: ' + vio.join(' | ')", "t.js")
+    jsdom_peticiones_cancelar(js2)
+    js_liberar(js2)
 end

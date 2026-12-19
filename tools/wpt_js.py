@@ -16,7 +16,7 @@ Escribe cada fichero (subpruebas que pasan / total, y el estado del harness) y e
 pasan / subpruebas. Con --guardar, docs/wpt/js_<carpeta>.txt con el resumen y las subpruebas que fallan.
 
 Con --nativo, sin emulador: el corredor se compila para Linux x86-64 con Dash 3 ($DASH3, por defecto el worktree
-dash3 de FreeMEMLang; ./dash --linux) y corre aquí mismo, sin ventana (SDL_VIDEO_DRIVER=offscreen), con un puerto
+el main de Dash, o su worktree dash3; ./dash --linux) y corre aquí mismo, sin ventana (SDL_VIDEO_DRIVER=offscreen), con un puerto
 libre y su propia lista: se pueden lanzar varios a la vez. --exe reusa un corredor ya compilado. Con --guardar va a
 docs/wpt/linux/. El producto es el Amiga: lo de aquí es para iterar, y cada tanda se confirma en el emulador.
 """
@@ -30,7 +30,9 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DASH = Path(os.environ.get("DASH", Path.home() / "Projects" / "FreeMEMLang"))
+# Dash está en ~/Projects/dash; en las máquinas que aún lo tienen con su nombre de antes, en ~/Projects/FreeMEMLang
+_DASH_DIRS = [Path.home() / "Projects" / d for d in ("dash", "FreeMEMLang")]
+DASH = Path(os.environ.get("DASH", next((d for d in _DASH_DIRS if (d / "dash").exists()), _DASH_DIRS[0])))
 WPT = Path(os.environ.get("WPT", Path.home() / ".cache" / "dashweb" / "wpt"))
 PUERTO = 40881
 PUERTO2 = 0          # (el segundo puerto de wptserve, {{ports[http][1]}}: otro servidor igual)
@@ -78,7 +80,8 @@ def _sustituir(texto, camino, cabeceras):
             return str(uuid.uuid4())
         return m.group(0)
     return re.sub(r"\{\{(.*?)\}\}", uno, texto)
-DASH3 = Path(os.environ.get("DASH3", Path.home() / "Projects" / "FreeMEMLang" / ".worktrees" / "dash3"))
+# Dash 3 (./dash --linux): ya está en el main de Dash; donde siga aparte, en su worktree dash3
+DASH3 = Path(os.environ.get("DASH3", DASH / ".worktrees" / "dash3" if (DASH / ".worktrees" / "dash3" / "dash").exists() else DASH))
 sys.path.insert(0, str(DASH / "tools"))
 sys.path.insert(0, str(ROOT / "tools"))
 from emu_run import run_programs          # noqa: E402

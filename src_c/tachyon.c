@@ -3703,23 +3703,31 @@ static JSValue _lz_leer(JSContext *ctx, JSValueConst this_val, int argc, JSValue
 /* __poner(datos, w, h, dx, dy, x0, y0, x1, y1): putImageData; datos, el Uint8ClampedArray; solo el trozo
    [x0, x1) x [y0, y1) de la imagen; sin matriz ni mezcla (los píxeles tal cual, como dice HTML) */
 static JSValue _lz_poner(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
-    LONG w = (LONG)_LZ_A(1), h = (LONG)_LZ_A(2), dx = (LONG)floor(_LZ_A(3)), dy = (LONG)floor(_LZ_A(4));
-    LONG x0 = (LONG)_LZ_A(5), y0 = (LONG)_LZ_A(6), x1 = (LONG)_LZ_A(7), y1 = (LONG)_LZ_A(8), i, j, k, bx, by, a, f;
+    /* (los números, en double antes de pasarlos a LONG: la página puede llamar a __poner con lo que quiera. Con w y h
+       de hasta 16384 y w*h de hasta 16777216, como _lz_leer, w*h*4 y (j*w+i)*4 caben en 32 bits; si no, en el Amiga,
+       con size_t de 32 bits, w=65536 y h=16384 daban 0 y se leía fuera de los datos) */
+    double wd = _LZ_A(1), hd = _LZ_A(2), dxd = floor(_LZ_A(3)), dyd = floor(_LZ_A(4));
+    double x0d = _LZ_A(5), y0d = _LZ_A(6), x1d = _LZ_A(7), y1d = _LZ_A(8);
+    LONG w, h, dx, dy, x0, y0, x1, y1, i, j, k, bx, by, a, f;
     size_t off = 0, len = 0, por = 0, tam = 0;
     UBYTE *d, *q, *p;
     JSValue ab;
     _LZ_ESTE;
+    if (!(wd >= 1 && wd <= 16384 && hd >= 1 && hd <= 16384) || wd * hd > 16777216.0) return JS_UNDEFINED;
+    if (!(dxd >= -16777216.0 && dxd <= 16777216.0 && dyd >= -16777216.0 && dyd <= 16777216.0)) return JS_UNDEFINED;
+    w = (LONG)wd; h = (LONG)hd; dx = (LONG)dxd; dy = (LONG)dyd;
+    /* (el trozo, recortado a la imagen antes de pasarlo a LONG) */
+    x0 = x0d < 0 ? 0 : x0d > w ? w : (LONG)x0d;
+    y0 = y0d < 0 ? 0 : y0d > h ? h : (LONG)y0d;
+    x1 = x1d < 0 ? 0 : x1d > w ? w : (LONG)x1d;
+    y1 = y1d < 0 ? 0 : y1d > h ? h : (LONG)y1d;
     if (argc < 1 || !l->rgb) return JS_UNDEFINED;
     ab = JS_GetTypedArrayBuffer(ctx, argv[0], &off, &len, &por);
     if (JS_IsException(ab)) return ab;
     d = JS_GetArrayBuffer(ctx, &tam, ab);
     JS_FreeValue(ctx, ab);
-    if (!d || w <= 0 || h <= 0 || len < (size_t)w * h * 4 || off + len > tam) return JS_UNDEFINED;
+    if (!d || (double)len < wd * hd * 4 || off + len > tam) return JS_UNDEFINED;
     d += off;
-    if (x0 < 0) x0 = 0;
-    if (y0 < 0) y0 = 0;
-    if (x1 > w) x1 = w;
-    if (y1 > h) y1 = h;
     for (j = y0; j < y1; j++)
         for (i = x0; i < x1; i++) {
             if (dx + i < 0 || dy + j < 0 || dx + i >= l->w || dy + j >= l->h) continue;

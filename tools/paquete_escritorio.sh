@@ -9,13 +9,14 @@
 #
 #   tools/paquete_escritorio.sh [linux-x64] [linux-arm64] [windows-x64]     (sin nada, los tres)
 #
-# Necesita Dash 3.0 (DASH, por defecto ~/Projects/FreeMEMLang), DASH_DASHOS (las cabeceras de DashOS que usa
+# Necesita Dash 3.0 (DASH, por defecto ~/Projects/dash), DASH_DASHOS (las cabeceras de DashOS que usa
 # --linux), para ARM64 el sysroot de Dash (python3 $DASH/tools/sysroot_linux.py) y clang, y para Windows llvm-mingw
 # (LLVM_MINGW, la carpeta bin) y SDL3 para mingw en ~/.local/opt/sdl3-mingw. Pedido por el usuario el 2026-12-08:
 # cada versión con los ejecutables de todos los sistemas, no solo el del Amiga.
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
-DASH=${DASH:-$HOME/Projects/FreeMEMLang}
+# (Dash, en ~/Projects/dash; donde aún tiene su nombre de antes, en ~/Projects/FreeMEMLang)
+DASH=${DASH:-$( [ -e "$HOME/Projects/dash/dash" ] || [ ! -e "$HOME/Projects/FreeMEMLang/dash" ] && echo "$HOME/Projects/dash" || echo "$HOME/Projects/FreeMEMLang")}
 export DASH
 SISTEMAS=${*:-linux-x64 linux-arm64 windows-x64}
 LLVM_MINGW=${LLVM_MINGW:-$(ls -d "$HOME"/.local/opt/toolchains/llvm-mingw-*/bin 2>/dev/null | tail -1)}

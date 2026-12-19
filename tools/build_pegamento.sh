@@ -4,7 +4,7 @@
 # @link. Antes, build/dash_tipos.h con dashc --cabecera: los structs de Dash tal como los coloca dashc, la API del
 # runtime (dl_*) y las funciones @export de los .dash que llama este C. Para 68020 + FPU, como libqjs y libimg.
 #
-#   tools/build_pegamento.sh            (DASH: la carpeta de Dash, por defecto ~/Projects/FreeMEMLang)
+#   tools/build_pegamento.sh            (DASH: la carpeta de Dash, por defecto ~/Projects/dash)
 #   DASH_LINEA=gcc tools/build_pegamento.sh
 #   DASH_CFLAGS=-DJS_PERFIL tools/build_pegamento.sh     (con el perfil del JavaScript; tools/build_qjs.sh lib -DJS_PERFIL)
 #
@@ -13,7 +13,8 @@
 # de lib/js.dash, html5.dash y lienzo.dash); build/pegamento-lib/linea dice para cuál está hecha (dashc o gcc).
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
-DASH=${DASH:-$HOME/Projects/FreeMEMLang}
+# (Dash, en ~/Projects/dash; donde aún tiene su nombre de antes, en ~/Projects/FreeMEMLang)
+DASH=${DASH:-$( [ -e "$HOME/Projects/dash/dash" ] || [ ! -e "$HOME/Projects/FreeMEMLang/dash" ] && echo "$HOME/Projects/dash" || echo "$HOME/Projects/FreeMEMLang")}
 GCC=${GCC:-/opt/amiga/bin/m68k-amigaos-gcc}
 LINEA=${DASH_LINEA:-dashc}
 B=$R/build/pegamento-lib

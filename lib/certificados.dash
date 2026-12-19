@@ -1,10 +1,13 @@
 # Certificados que no se pueden comprobar (autofirmados, caducados, de otro nombre...), aceptados tras avisar, como
-# en los navegadores (lo pidió el usuario). Dash los acepta con tls_trust mientras dura el programa; aquí se guardan
-# para siempre, uno por línea: "huella servidor fecha" (la huella SHA-256 con dos puntos, la fecha AAAA-MM-DD).
+# en los navegadores (lo pidió el usuario). Dash los acepta con tls_trust_host mientras dura el programa, cada uno solo
+# para su servidor (cambio certificados-por-servidor: el certificado de fábrica de un router, el mismo en todos, no
+# vale para cualquier web); aquí se guardan para siempre, uno por línea: "huella servidor fecha" (la huella SHA-256
+# con dos puntos, la fecha AAAA-MM-DD). El mismo certificado puede estar aceptado para varios servidores, una línea
+# cada uno.
 #
-#   certificados_cargar("PROGDIR:Tachyon.certificados")     # al arrancar: tls_trust de cada uno
+#   certificados_cargar("PROGDIR:Tachyon.certificados")     # al arrancar: tls_trust_host de cada uno
 #   html = certificado_aviso_html(url, host, motivo)        # la página de aviso (tls_last_cert(host))
-#   certificados_aceptar(fichero, huella, host)             # tls_trust y al fichero
+#   certificados_aceptar(fichero, huella, host)             # tls_trust_host y al fichero
 #   certificados_olvidar(fichero, huella)                   # tls_untrust y fuera ("": todos)
 #   html = certificados_html(fichero)                       # tachyon:certificados: los aceptados
 
@@ -90,11 +93,12 @@ func _cert_escribir(fichero: String, lista: [CertAceptado]) -> Bool
     return file_write_text(fichero, t)
 end
 
-# Al arrancar: Dash acepta cada uno de los guardados; cuántos
+# Al arrancar: Dash acepta cada uno de los guardados, solo para su servidor; cuántos. Una línea sin servidor ("?",
+# de cuando no se supo) no vale para ninguno
 func certificados_cargar(fichero: String) -> Int
     n = 0
     for c in certificados_leer(fichero)
-        if tls_trust(c.huella)
+        if c.host != "" and c.host != "?" and tls_trust_host(c.huella, c.host)
             n = n + 1
         end
     end
@@ -112,22 +116,19 @@ func certificados_tiene(fichero: String, huella: String) -> Bool
     return false
 end
 
-# Acepta el certificado (tls_trust) y lo guarda con su servidor y la fecha de hoy; false si no es una huella, si ya
-# hay demasiados (64, los de Dash) o si no se pudo escribir
+# Acepta el certificado para ese servidor (tls_trust_host) y lo guarda con él y la fecha de hoy; false si no es una
+# huella, si no hay servidor, si ya hay demasiados (64, los de Dash) o si no se pudo escribir
 func certificados_aceptar(fichero: String, huella: String, host: String) -> Bool
     h = certificado_huella_limpia(huella)
-    if h == "" or not tls_trust(h)
+    servidor = str_replace(str_replace(str_replace(host, " ", ""), "\n", ""), "\r", "")
+    if h == "" or servidor == "" or not tls_trust_host(h, servidor)
         return false
     end
     lista = certificados_leer(fichero)
     for c in lista
-        if certificado_huella_limpia(c.huella) == h
+        if certificado_huella_limpia(c.huella) == h and str_lower(c.host) == str_lower(servidor)
             return true
         end
-    end
-    servidor = str_replace(str_replace(host, " ", ""), "\n", "")
-    if servidor == ""
-        servidor = "?"
     end
     lista.push(CertAceptado(certificado_huella_bonita(h), servidor, cookies_dia(time_unix())))
     return _cert_escribir(fichero, lista)

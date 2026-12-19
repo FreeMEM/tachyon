@@ -4,13 +4,14 @@
 # junto a las del Amiga (build/qjs-lib/linux-x64/libqjs.a...): el @link de los .dash apunta a las del Amiga y Dash,
 # en el escritorio, coge las de ese cajón si están.
 #
-#   tools/build_anfitrion.sh                (linux-x64; DASH: la carpeta de Dash, por defecto ~/Projects/FreeMEMLang)
+#   tools/build_anfitrion.sh                (linux-x64; DASH: la carpeta de Dash, por defecto ~/Projects/dash)
 #   DASH_LINEA=gcc tools/build_anfitrion.sh (el pegamento para ./dash --linux --gcc; sin él, para el directo)
 #
 # El vídeo: MintVID en C (sin su ensamblador de 68k), con el sonido por SDL3 en vez de Paula.
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
-DASH=${DASH:-$HOME/Projects/FreeMEMLang}
+# (Dash, en ~/Projects/dash; donde aún tiene su nombre de antes, en ~/Projects/FreeMEMLang)
+DASH=${DASH:-$( [ -e "$HOME/Projects/dash/dash" ] || [ ! -e "$HOME/Projects/FreeMEMLang/dash" ] && echo "$HOME/Projects/dash" || echo "$HOME/Projects/FreeMEMLang")}
 SIS=${1:-linux-x64}
 CC=${CC:-cc}
 AR=${AR:-ar}

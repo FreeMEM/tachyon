@@ -89,7 +89,8 @@ func almacen_cargar(fichero: String)
         end
         linea = t[desde:fin]
         tab = str_find(linea, "\t")
-        if tab > 0 and not almacen_sitios.has(linea[0:tab])
+        # (una línea con más de un tabulador no entra: un fichero ya contaminado no cuela nada; cambio almacen-sin-saltos)
+        if tab > 0 and str_find_from(linea, "\t", tab + 1) < 0 and not almacen_sitios.has(linea[0:tab])
             almacen_anadir(linea[0:tab], linea[tab + 1:])
         end
         desde = fin + 1

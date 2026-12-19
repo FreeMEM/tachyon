@@ -87,7 +87,8 @@ end
 
 # "<div id=x class=a b>": la etiqueta de un elemento como en el árbol
 func _insp_etiqueta(n: Nodo) -> String
-    t = "&lt;" + n.nombre
+    # (el nombre también: en HTML5 puede llevar <, y x<plaintext estropeaba la vista; cambio inspeccionar-nombre-escapado)
+    t = "&lt;" + _insp_escapar(n.nombre)
     id = dom_id(n)
     if id != ""
         t = t + " <span class=atr>id</span>=<span class=val>" + _insp_escapar(id) + "</span>"

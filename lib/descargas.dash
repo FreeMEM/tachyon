@@ -59,6 +59,10 @@ func descargas_abrir_documento(ruta: String) -> Bool
     if wb_open(ruta)
         return true
     end
+    # (la ruta va entre comillas a la Shell: con una comilla o un carácter de control no se ejecuta nada)
+    if not url_ruta_para_shell(ruta)
+        return false
+    end
     return run_program("SYS:Utilities/MultiView \"" + ruta + "\"")
 end
 

@@ -7,6 +7,7 @@
 # expect-out: multiply: 128,64,0,255 | ignora: multiply
 # expect-out: vacío: 0,0,0,0 | medio: 255,0,0,127 | borrado: 0,0,0,0 | destination-out: 0,0,0,0
 # expect-out: put: 10,20,30,255 | 201,99,49,77 | fuera: 0,0,0,0
+# expect-out: desborde: 0,0,0,0 | 0,0,0,0 | 0,0,0,0
 # expect-out: imagedata: 24 2 3 | IndexSizeError
 # expect-out: path2d: 0,255,0,255 | 0,0,0,0 | 0,0,255,255 | copia 0,0,255,255
 # expect-out: foco: function
@@ -31,6 +32,12 @@ Main
     c = "c = lienzo(4, 4); var im = c.createImageData(2, 1); im.data.set([10, 20, 30, 255, 200, 100, 50, 77]); c.putImageData(im, 1, 1); c.putImageData(im, 3, 3, 0, 0, 1, 1);"
     c = c + "'put: ' + px(c, 1, 1) + ' | ' + px(c, 2, 1) + ' | fuera: ' + [].join.call(c.getImageData(-2, -2, 1, 1).data, ',')"
     Print js_evaluar(js, c, "t4")
+    # __poner llamado por la página con un w*h*4 que da 0 en 32 bits (65536 x 16384) o que se pasa de 32 bits (2^30): no
+    # lee nada de fuera de sus 4 bytes (antes, el píxel (0,1) salía de 256 KB más allá, de lo que hubiera en big)
+    c = "c = lienzo(2, 2); var big = new Uint8ClampedArray(524288); for (var i = 262144; i < 262152; i++) big[i] = (i & 1) ? 255 : 77; var v = big.subarray(0, 4);"
+    c = c + "c.__poner(v, 65536, 16384, 0, 0, 0, 0, 2, 2); var r = ['desborde: ' + px(c, 0, 1)]; c.__poner(v, 1073741824, 4, 0, 0, 0, 0, 2, 2); r.push(px(c, 1, 1));"
+    c = c + "c.__poner(v, 1, 1, 1e300, -1e300, -1e300, 0, 1e300, 1); r.push(px(c, 1, 0)); r.join(' | ')"
+    Print js_evaluar(js, c, "t4b")
     Print js_evaluar(js, "var d = new ImageData(2, 3), e = ''; try { new ImageData(new Uint8ClampedArray(6), 1); } catch (x) { e = x.name; } 'imagedata: ' + d.data.length + ' ' + d.width + ' ' + d.height + ' | ' + e", "t5")
     c = "c = document.getElementById('a').getContext('2d'); var p = new Path2D(); p.rect(0, 0, 10, 10); c.fillStyle = '#0f0'; c.fill(p);"
     c = c + "var q = new Path2D('M10 10 h5 v5 H10 z'), q2 = new Path2D(q); c.fillStyle = '#00f'; c.fill(q);"

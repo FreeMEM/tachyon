@@ -11,6 +11,7 @@
 # expect-out: file: 0 | vacio: 0
 # expect-out: compactado: 30 cambios ["k","29"] | otra vez: 29
 # expect-out: fichero: true ["k","v \u00e9 \u2603"],["x","1"] | origenes 1
+# expect-out: plantado: 0 0 | contaminado: 0 1
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/jsdom.dash"
@@ -30,6 +31,13 @@ func pagina(direccion: String, codigo: String) -> String
     js_evaluar(js, "1", "t.js")
     js_liberar(js)
     return r
+end
+
+func otro() -> String
+    file_write_text("RAM:talmacen", "http://x.example\t[\"a\",\"1\"]\thttps://banco.example\n" + "http://y.example\t[\"b\",\"2\"]\n")
+    almacen_sitios.clear()
+    almacen_cargar("RAM:talmacen")
+    return "" + almacen_leer("http://x.example").length + " " + almacen_sitios.length
 end
 
 Main
@@ -58,4 +66,13 @@ Main
     almacen_cargar("RAM:talmacen")
     Print "fichero: " + ok + " " + almacen_leer("http://a.example") + " | origenes " + almacen_sitios.length
     file_delete("RAM:talmacen")
+    # (una página que llama directamente a __dashweb_almacen_poner con un salto de línea no planta nada para otro
+    # origen; y un fichero ya contaminado, con una línea de dos tabuladores, tampoco)
+    pagina("http://malo.example/", "__dashweb_almacen_poner(location.origin, '[\"a\",\"1\"]\\nhttps://banco.example\\t[\"sesion\",\"plantada\"]', true); ''")
+    almacen_guardar("RAM:talmacen")
+    almacen_sitios.clear()
+    almacen_cargar("RAM:talmacen")
+    Print "plantado: " + almacen_leer("https://banco.example").length + " " + almacen_leer("http://malo.example").length + " | contaminado: " + otro()
+    file_delete("RAM:talmacen")
 end
+

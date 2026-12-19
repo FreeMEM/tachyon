@@ -1,7 +1,9 @@
 # Test: aceptar un certificado que no se puede comprobar tras avisar (lib/certificados.dash; lo pidió el usuario).
 # El servidor de 40885 tiene el certificado autofirmado de las pruebas de Dash: la carga falla con el motivo real y
 # r.cert_host; la página de aviso trae los datos y el enlace para aceptarlo; aceptado, se guarda en el fichero y
-# conecta; tras borrar los de Dash, certificados_cargar los vuelve a aceptar (como al arrancar); olvidado, falla otra vez.
+# conecta, pero solo con ese nombre: con localhost (el mismo servidor y certificado) sigue avisando; tras borrar los de
+# Dash, certificados_cargar los vuelve a aceptar (como al arrancar), también solo para su servidor; olvidado, falla otra
+# vez.
 # emu-server: http.py 40885 autofirmado
 # emu-needs: amisslmaster.library
 # expect-out: fallo: self-signed certificate | 127.0.0.1
@@ -14,8 +16,10 @@
 # expect-out: limpia: 92864C8EED2CAC97A77BD4F53C9E523E363B8FD126E2DA1371054069CFC4BB77 64 / mala: []
 # expect-out: aceptado: true, en el fichero: true
 # expect-out: con el: 200 [hola] []
+# expect-out: otro nombre: self-signed certificate | localhost
 # expect-out: cargados: 1
 # expect-out: tras arrancar: 200 [hola]
+# expect-out: otro nombre tras arrancar: self-signed certificate | localhost
 # expect-out: lista: true true
 # expect-out: olvidado: true, quedan 0
 # expect-out: olvidado, sin carga: self-signed certificate | 127.0.0.1
@@ -64,11 +68,19 @@ Main
     r = cargar(URL)
     Print "con el: " + r.estado + " [" + r.cuerpo + "] [" + r.error + "]"
     http_cerrar_libres()
+    # (cambio certificados-por-servidor: aceptado para 127.0.0.1, el mismo servidor y certificado con otro nombre sigue
+    # avisando)
+    r = cargar("https://localhost:40885/hola")
+    Print "otro nombre: " + r.error + " | " + r.cert_host
+    http_fallos_certificado()
     tls_trust_clear()
     Print "cargados: " + certificados_cargar(F)
     r = cargar(URL)
     Print "tras arrancar: " + r.estado + " [" + r.cuerpo + "]"
     http_cerrar_libres()
+    r = cargar("https://localhost:40885/hola")
+    Print "otro nombre tras arrancar: " + r.error + " | " + r.cert_host
+    http_fallos_certificado()
     lista = certificados_html(F)
     con_host = str_find(lista, "127.0.0.1") >= 0
     con_enlace = str_find(lista, "tachyon:certificados?olvidar=" + limpia) >= 0

@@ -10,6 +10,7 @@
 # expect-out: sueltas: true false | true false false | true false | true | true | true
 # expect-out: pestañas: Elements Console Network Application Memory Timings
 # expect-out: lado: false true true | ruta de vuelta: 0.1.0
+# expect-out: nombre con <: false true
 
 import "../lib/inspeccionar.dash"
 
@@ -48,4 +49,9 @@ Main
     l = inspeccionar_elegido_html(d, "0.1.0")
     Print "lado: " + tiene(e, "Box: ") + " " + tiene(l, "Box: ") + " " + tiene(l, "<td>color</td>") + " | ruta de vuelta: " + inspeccionar_ruta(d.doc, inspeccionar_nodo(d.doc, "0.1.0"))
     documento_liberar(d)
+    # (un nombre de etiqueta con < sale escapado: no mete etiquetas en Inspeccionar)
+    d2 = documento_html("http://x.com/b", "<html><body><x<a/href=tachyon:cookies?borrar=1>hola</x<a></body></html>")
+    h2 = inspeccionar_seccion_html(d2, INSP_ELEMENTOS, "", "")
+    Print "nombre con <: " + tiene(h2, "x<a") + " " + tiene(h2, "x&lt;a")
+    documento_liberar(d2)
 end

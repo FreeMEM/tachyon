@@ -4,7 +4,7 @@
 # (tarea 75: lo contaron David Martínez y BordanBordan, issue #16).
 case " $CF " in
   *" -m68020"*)
-    E68=${DASH:-$HOME/Projects/FreeMEMLang}/compiler/emu68
+    E68=${DASH:-$( [ -e "$HOME/Projects/dash/dash" ] || [ ! -e "$HOME/Projects/FreeMEMLang/dash" ] && echo "$HOME/Projects/dash" || echo "$HOME/Projects/FreeMEMLang")}/compiler/emu68
     [ -x "$E68/as" ] || { echo "Falta $E68/as (Dash con el rodeo de Emu68): DASH=<carpeta de Dash>" >&2; exit 2; }
     CF="$CF -B$E68/" ;;
 esac

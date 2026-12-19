@@ -1923,6 +1923,11 @@ end
     if not jsdom_mismo_origen(js, origen)
         return
     end
+    # (el preludio lo manda todo en ASCII con \u: un salto de línea o un tabulador solo llega llamando directamente a
+    # __dashweb_almacen_poner, y en Tachyon.almacen sería una línea de otro origen; cambio almacen-sin-saltos)
+    if not _jsdom_sin_control(origen) or not _jsdom_sin_control(cambios)
+        return
+    end
     if todo
         almacen_poner(origen, cambios)
     else

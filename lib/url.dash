@@ -468,13 +468,41 @@ func url_rastreador(direccion: String) -> Bool
     return false
 end
 
-# Un nombre de fichero que valga en el Amiga: los %XX deshechos y sin ":" ni "/" (como mucho 100 caracteres)
+# Un nombre de fichero que valga en el Amiga: los %XX deshechos y sin ":" ni "/" (como mucho 100 caracteres). Va
+# también a las órdenes de la Shell (MultiView en AmigaOS 3.1, los comprimidos): los caracteres de control y los que
+# la Shell interpreta (" * < > ; ` | ? #) y el espacio del principio pasan a ser "_" (un %22 de la web cerraba las
+# comillas y >Tachyon pisaba el programa)
 func url_fichero_nombre(n: String) -> String
-    t = str_replace(str_replace(_url_deshacer(n), ":", "_"), "/", "_")
+    d = _url_deshacer(n)
+    t = ""
+    i = 0
+    while i < d.length
+        c = str_code(d, i)
+        if c < 32 or c == 127 or str_find(":/\"*<>;`|?#", d[i:i + 1]) >= 0 or (c == 32 and t == "")
+            t = t + "_"
+        else
+            t = t + d[i:i + 1]
+        end
+        i = i + 1
+    end
     if t.length > 100
         t = t[t.length - 100:]
     end
     return t
+end
+
+# Si una ruta puede ir entre comillas en una orden de la Shell (MultiView, los comprimidos): sin comillas ni
+# caracteres de control
+func url_ruta_para_shell(ruta: String) -> Bool
+    i = 0
+    while i < ruta.length
+        c = str_code(ruta, i)
+        if c < 32 or c == 127 or c == 34
+            return false
+        end
+        i = i + 1
+    end
+    return true
 end
 
 # El origen de una URL (esquema, host y puerto: "https://ejemplo.org:443"), para la regla del mismo origen de las

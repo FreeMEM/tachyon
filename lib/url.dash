@@ -505,6 +505,45 @@ func url_ruta_para_shell(ruta: String) -> Bool
     return true
 end
 
+# Una página propia sin lo que hace algo (borrar, quitar, usar, enviar...): lo que queda en atrás y adelante, para
+# que volver no lo haga otra vez; las búsquedas (tachyon:buscar?q=, tachyon:historial?buscar=) se quedan
+func tachyon_sin_accion(d: String) -> String
+    p = str_find(d, "?")
+    if not str_starts(d, "tachyon:") or p < 0 or str_starts(d, "tachyon:buscar?")
+        return d
+    end
+    if str_starts(d, "tachyon:historial?buscar=")
+        f = str_find(d, "&")
+        if f >= 0
+            return d[:f]
+        end
+        return d
+    end
+    return d[:p]
+end
+
+# El destino de un enlace (o de location, un refresh...) desde la página actual: una dirección tachyon: con acción solo
+# la conserva si se va desde una página propia. tachyon:lectura y tachyon:inspeccionar no cuentan como propias porque
+# enseñan contenido de la web (cambio lectura-sin-acciones); desde Inspeccionar valen sus propios enlaces
+# (tachyon:inspeccionar?nodo=, ?js=)
+func tachyon_destino_permitido(actual: String, destino: String) -> String
+    if tachyon_sin_accion(destino) == destino
+        return destino
+    end
+    if str_starts(actual, "tachyon:inspeccionar")
+        if str_starts(destino, "tachyon:inspeccionar")
+            return destino
+        end
+    elif str_starts(actual, "tachyon:") and not str_starts(actual, "tachyon:lectura")
+        return destino
+    end
+    # (extraer un comprimido: desde su página, que es file:; pide dónde con el diálogo, así que no hace nada solo)
+    if str_starts(destino, "tachyon:archivo?extraer=") and str_starts(actual, "file:")
+        return destino
+    end
+    return tachyon_sin_accion(destino)
+end
+
 # El origen de una URL (esquema, host y puerto: "https://ejemplo.org:443"), para la regla del mismo origen de las
 # cookies, el localStorage y las peticiones del JavaScript (aviso de seguridad del 31/10/2026)
 func url_origen(u: Url) -> String

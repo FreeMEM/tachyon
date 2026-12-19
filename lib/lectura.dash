@@ -188,11 +188,17 @@ func lectura_bloque(doc: Nodo) -> Nodo
     return mejor
 end
 
+# Solo http:, https: y file: (cambio lectura-sin-acciones): tachyon:lectura es una página propia y un enlace
+# tachyon:cookies?borrar= del artículo borraba las cookies con un clic; javascript:, data: y los demás, tampoco
 func _lectura_dir(base: Url, d: String) -> String
-    if d == "" or str_starts(str_lower(d), "javascript:")
+    if d == ""
         return ""
     end
-    return url_text(url_resolve(base, d))
+    u = url_resolve(base, d)
+    if u.esquema != "http" and u.esquema != "https" and u.esquema != "file"
+        return ""
+    end
+    return url_text(u)
 end
 
 # n por dentro, limpio, en h

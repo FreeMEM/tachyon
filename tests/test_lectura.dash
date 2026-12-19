@@ -6,6 +6,8 @@
 # expect-out: limpio: true true true true true true
 # expect-out: dirs: true true true
 # expect-out: article: true | sin nada: []
+# expect-out: enlaces tachyon: false false false true
+# expect-out: destinos: tachyon:cookies tachyon:inspeccionar?nodo=0.1 tachyon:cookies tachyon:cookies?borrar=1 tachyon:historial
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/lectura.dash"
@@ -31,4 +33,10 @@ Main
     end
     a = "<html><body><div>" + p + p + p + "</div><article><p>" + largo + "</p></article></body></html>"
     Print "article: " + str_contains(lectura_html(dom_desde_html5(a), "http://a.org/", "A"), "Lo de verdad.") + " | sin nada: [" + lectura_html(dom_desde_html5("<html><body><p>hola</p></body></html>"), "http://a.org/", "") + "]"
+    # (cambio lectura-sin-acciones: los enlaces del artículo solo a http:, https: y file:; y desde tachyon:lectura una
+    # dirección tachyon: pierde su acción, como desde una web)
+    e = "<html><body><article><p>" + largo + " <a href=\"tachyon:cookies?borrar=1\">uno</a> <a href=\"javascript:malo()\">dos</a> <a href=\"data:text/html,x\">tres</a> <a href=\"/bien\">cuatro</a></p></article></body></html>"
+    le = lectura_html(dom_desde_html5(e), "http://a.org/", "E")
+    Print "enlaces tachyon: " + str_contains(le, "tachyon:") + " " + str_contains(le, "javascript:") + " " + str_contains(le, "data:") + " " + str_contains(le, "href=\"http://a.org/bien\"")
+    Print "destinos: " + tachyon_destino_permitido("tachyon:lectura", "tachyon:cookies?borrar=1") + " " + tachyon_destino_permitido("tachyon:inspeccionar", "tachyon:inspeccionar?nodo=0.1") + " " + tachyon_destino_permitido("tachyon:inspeccionar", "tachyon:cookies?borrar=1") + " " + tachyon_destino_permitido("tachyon:cookies", "tachyon:cookies?borrar=1") + " " + tachyon_destino_permitido("http://a.org/", "tachyon:historial?borrar=1")
 end

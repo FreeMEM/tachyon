@@ -15,7 +15,7 @@ publicar la 0.7.2; luego la 53 (las webs de chat).**
 Amelinium en todo".** Manda sobre lo de abajo: la tarea 80 (y lo de velocidad de la 76), midiendo contra los tiempos de
 Amelinium de ~/.cache/video-comparativa/datos.json. Metas (la mitad de su tiempo en el vídeo): Wikipedia 3,5 s (él
 7,0; Tachyon 0.9.8, 12,4), GitHub 14,9 (él 29,7; Tachyon 16,2), JavaScript total 3,8 (él 7,6; Tachyon 8,4), arranque
-0,95 (él 1,9; Tachyon 2,0). El bucle lo lleva desde hoy otra sesión (cuenta ftapias), que para al 20 % semanal.
+0,95 (él 1,9; Tachyon 2,0). El bucle lo lleva desde hoy otra sesión, que para al 20 % de su uso semanal.
 
 **Encargo anterior (usuario, 2026-11-17): "ahora tenemos que conseguir que Tachyon sea absurdamente más rápido que
 Amelinium, y que funcione el html5test".** Manda sobre todo lo de abajo: la tarea 76 (cada punto que perdió en la
@@ -8435,8 +8435,8 @@ Formato:
 - Hecha también la D87 (TLS, PR #230 fusionado).
 
 ### 2026-11-30 — La 0.13.0-alfa, y el bucle cambia de sesión
-- El usuario pasó el trabajo de la sesión "tachyon" (cuenta de desarrollo, al 91 % semanal) a otra sesión, en la
-  cuenta ftapias: sigue el bucle ahí y para cuando esa cuenta llegue al 20 % semanal. Encargo nuevo, arriba: doblar
+- El usuario pasó el trabajo de la sesión "tachyon" (al 91 % de su uso semanal) a otra sesión, con otra
+  cuenta: sigue el bucle ahí y para cuando esa cuenta llegue al 20 % semanal. Encargo nuevo, arriba: doblar
   en velocidad a Amelinium en todo.
 - La 0.13.0-alfa (el usuario, 29-11: "Y lanza release"): batería 215/215 (6581 s); tools/paquete.sh, con la firma
   comprobada con la clave pública; actualización de verdad desde el Tachyon.gz de la 0.12.0 publicada (RTG, MUI 3.8,

@@ -4,7 +4,8 @@
  * MOV is a tree of atoms [size:4][type:4][payload]. We locate the video track's
  * sample tables and flatten them into a per-frame (offset,size) index into the
  * file, so mr_mov_next_packet just walks that index. Only what the player needs
- * is parsed - no edit lists, no fragmented MP4.
+ * is parsed - no edit lists. dashweb: fragmented MP4 (moof) too, and two such
+ * files one after the other (video-only + audio-only, as YouTube serves HD).
  */
 #include "mr_mov.h"
 #include "mr_rawvideo.h"
@@ -268,6 +269,7 @@ static mr_status push_seg(mr_mov *m, uint32_t off, uint32_t size, int is_video,
     m->samples[m->nsamples].is_video    = (uint8_t)is_video;
     m->samples[m->nsamples].is_keyframe = (uint8_t)is_keyframe;
     m->nsamples++;
+    if (m->nfile && t_ms > m->file[m->nfile - 1].last_ms) m->file[m->nfile - 1].last_ms = t_ms;
     return MR_OK;
 }
 
@@ -369,8 +371,8 @@ static mr_status read_stbl_segments(mr_mov *m, const uint8_t *stbl,
         uint32_t chunk;
         for (chunk = first; chunk <= last && chunk <= nchunks && si < nsamp;
              chunk++) {
-            uint64_t off = co64 ? rb64(co + (uint64_t)(chunk - 1) * 8)
-                                : rb32(co + (uint64_t)(chunk - 1) * 4);
+            uint64_t off = (co64 ? rb64(co + (uint64_t)(chunk - 1) * 8)
+                                 : rb32(co + (uint64_t)(chunk - 1) * 4)) + m->base;
             uint32_t k;
             if (coalesce_chunks) {
                 uint32_t start = (uint32_t)off, total = 0, seg_ms = 0;
@@ -495,6 +497,22 @@ static void parse_trak(mr_mov *m, const uint8_t *trak, uint32_t trak_sz)
                                     T('s','t','b','l'), &stbl_sz);
     if (!stbl) return;
 
+    {   /* dashweb: the track's id and timescale, for its fragments (moof) */
+        uint32_t tk_sz, md_sz;
+        const uint8_t *tkhd = find_atom(trak, trak + trak_sz, T('t','k','h','d'), &tk_sz);
+        const uint8_t *mdhd = find_atom(mdia, mdia + mdia_sz, T('m','d','h','d'), &md_sz);
+        if (tkhd && tk_sz >= 24 && m->ntrk < 4 &&
+            ((htype == T('v','i','d','e') && !m->video.valid) ||
+             (htype == T('s','o','u','n') && !m->audio.valid))) {
+            int t = m->ntrk++;
+            memset(&m->trk[t], 0, sizeof m->trk[t]);
+            m->trk[t].id = rb32(tkhd + (tkhd[0] == 1 ? 20 : 12));
+            m->trk[t].is_video = htype == T('v','i','d','e');
+            m->trk[t].base = m->base;
+            if (mdhd && md_sz >= 24)
+                m->trk[t].timescale = rb32(mdhd + (mdhd[0] == 1 ? 20 : 12));
+        }
+    }
     if (htype == T('v','i','d','e') && !m->video.valid)
         parse_video(m, stbl, stbl_sz, mdia, mdia_sz);
     else if (htype == T('s','o','u','n') && !m->audio.valid) {
@@ -504,6 +522,149 @@ static void parse_trak(mr_mov *m, const uint8_t *trak, uint32_t trak_sz)
         if (mdhd && mdhd_sz >= 20) ts = rb32(mdhd + 12);   /* media timescale */
         parse_audio(m, stbl, stbl_sz, ts);
     }
+}
+
+static void parse_trex(mr_mov *m, const uint8_t *moov, uint32_t sz)
+{
+    uint32_t mvex_sz, trex_sz;
+    const uint8_t *mvex = find_atom(moov, moov + sz, T('m','v','e','x'), &mvex_sz);
+    const uint8_t *p, *end;
+    if (!mvex) return;
+    m->fragmented = 1;
+    p = mvex; end = mvex + mvex_sz;
+    for (;;) {
+        const uint8_t *trex = find_atom(p, end, T('t','r','e','x'), &trex_sz);
+        int t;
+        if (!trex) break;
+        if (trex_sz >= 24)
+            for (t = 0; t < m->ntrk; t++)
+                if (m->trk[t].id == rb32(trex + 4) && m->trk[t].base == m->base) {
+                    m->trk[t].def_dur = rb32(trex + 12);
+                    m->trk[t].def_size = rb32(trex + 16);
+                    m->trk[t].def_flags = rb32(trex + 20);
+                }
+        p = trex + trex_sz;
+    }
+}
+
+/* dashweb: the samples of a moof (its trafs and their truns) into the index.
+ * moof_pos: where the moof atom starts in the source */
+static mr_status parse_moof(mr_mov *m, const uint8_t *moof, uint32_t sz, size_t moof_pos)
+{
+    const uint8_t *p = moof, *end = moof + sz;
+    for (;;) {
+        uint32_t traf_sz, tfhd_sz, tfdt_sz, trun_sz;
+        const uint8_t *traf = find_atom(p, end, T('t','r','a','f'), &traf_sz);
+        const uint8_t *tfhd, *tfdt, *q, *tend;
+        uint32_t fl, dur, size, sflags, timescale;
+        uint64_t data, dts = 0;
+        int t, video;
+        if (!traf) break;
+        p = traf + traf_sz;
+        tend = traf + traf_sz;
+        tfhd = find_atom(traf, tend, T('t','f','h','d'), &tfhd_sz);
+        if (!tfhd || tfhd_sz < 8) continue;
+        fl = rb32(tfhd) & 0xFFFFFFu;
+        for (t = 0; t < m->ntrk && (m->trk[t].id != rb32(tfhd + 4) || m->trk[t].base != m->base); t++) ;
+        if (t == m->ntrk) continue;
+        video = m->trk[t].is_video;
+        timescale = m->trk[t].timescale ? m->trk[t].timescale : 1;
+        dur = m->trk[t].def_dur; size = m->trk[t].def_size; sflags = m->trk[t].def_flags;
+        data = moof_pos;
+        q = tfhd + 8;
+        if (fl & 0x1)  { data = m->base + rb64(q); q += 8; }
+        if (fl & 0x2)  q += 4;
+        if (fl & 0x8)  { dur = rb32(q); q += 4; }
+        if (fl & 0x10) { size = rb32(q); q += 4; }
+        if (fl & 0x20) { sflags = rb32(q); q += 4; }
+        tfdt = find_atom(traf, tend, T('t','f','d','t'), &tfdt_sz);
+        if (tfdt && tfdt_sz >= 8)
+            dts = tfdt[0] == 1 && tfdt_sz >= 12 ? rb64(tfdt + 4) : rb32(tfdt + 4);
+        q = traf;
+        for (;;) {
+            const uint8_t *trun = find_atom(q, tend, T('t','r','u','n'), &trun_sz);
+            const uint8_t *r, *rend;
+            uint32_t tf, n, i, first_flags = 0;
+            int has_first = 0;
+            if (!trun || trun_sz < 8) break;
+            q = trun + trun_sz;
+            rend = trun + trun_sz;
+            tf = rb32(trun) & 0xFFFFFFu;
+            n = rb32(trun + 4);
+            r = trun + 8;
+            if (tf & 0x1) { data = (fl & 0x1 ? m->base + rb64(tfhd + 8) : moof_pos) + (int32_t)rb32(r); r += 4; }
+            if (tf & 0x4) { first_flags = rb32(r); has_first = 1; r += 4; }
+            for (i = 0; i < n; i++) {
+                uint32_t sd = dur, ss = size, sf = sflags;
+                if (tf & 0x100) { if (r + 4 > rend) return MR_EFORMAT; sd = rb32(r); r += 4; }
+                if (tf & 0x200) { if (r + 4 > rend) return MR_EFORMAT; ss = rb32(r); r += 4; }
+                if (tf & 0x400) { if (r + 4 > rend) return MR_EFORMAT; sf = rb32(r); r += 4; }
+                else if (i == 0 && has_first) sf = first_flags;
+                if (tf & 0x800) { if (r + 4 > rend) return MR_EFORMAT; r += 4; }
+                if (data > 0xFFFFFFFFu) return MR_EFORMAT;
+                if (push_seg(m, (uint32_t)data, ss, video, (uint32_t)(dts * 1000u / timescale),
+                             video ? !(sf & 0x10000u) : 0) != MR_OK)
+                    return MR_ENOMEM;
+                if (video) { m->vdur_sum += sd; m->vdur_n++; }
+                data += ss;
+                dts += sd;
+            }
+        }
+    }
+    return MR_OK;
+}
+
+/* dashweb: the samples every incomplete file has reached in time */
+static void set_ready(mr_mov *m)
+{
+    uint32_t h = 0xFFFFFFFFu;
+    int f;
+    for (f = 0; f < m->nfile; f++)
+        if (m->file[f].next < m->file[f].end && m->file[f].last_ms < h) h = m->file[f].last_ms;
+    m->nready = m->nsamples;
+    if (h != 0xFFFFFFFFu)
+        while (m->nready > m->cursor && m->samples[m->nready - 1].t_ms > h) m->nready--;
+}
+
+/* dashweb: sidx -> where the file ends (its subsegments) and how long it is */
+static void parse_sidx(mr_mov *m, const uint8_t *s, uint32_t sz, size_t after)
+{
+    uint32_t timescale, n, i;
+    uint64_t first, total = 0, dur = 0;
+    const uint8_t *r;
+    if (sz < 24 || !m->nfile) return;
+    timescale = rb32(s + 8);
+    if (s[0] == 0) { first = rb32(s + 16); r = s + 20; }
+    else { if (sz < 32) return; first = rb64(s + 20); r = s + 28; }
+    n = rb32(r) & 0xFFFF;
+    r += 4;
+    if ((size_t)(s + sz - r) < (size_t)n * 12) return;
+    for (i = 0; i < n; i++, r += 12) {
+        total += rb32(r) & 0x7FFFFFFFu;
+        dur += rb32(r + 4);
+    }
+    m->file[m->nfile - 1].end = after + (size_t)first + (size_t)total;
+    if (timescale && dur) {
+        uint32_t ms = (uint32_t)(dur * 1000u / timescale);
+        if (ms > m->total_ms) m->total_ms = ms;
+    }
+}
+
+/* After every moov (and moof): the delivery order and the frame rate */
+static mr_status finish_index(mr_mov *m)
+{
+    if (!m->video.valid || !m->samples) return MR_EFORMAT;
+    if (m->fragmented && m->vdur_n) {
+        uint32_t i;
+        for (i = 0; i < (uint32_t)m->ntrk; i++)
+            if (m->trk[i].is_video && m->trk[i].timescale) m->video.rate = m->trk[i].timescale;
+        m->video.scale = (uint32_t)((m->vdur_sum + m->vdur_n / 2) / m->vdur_n);
+        if (!m->video.scale) m->video.scale = 1;
+    }
+    qsort(m->samples, m->nsamples, sizeof *m->samples, cmp_time);
+    m->nready = m->nsamples;
+    set_ready(m);
+    return MR_OK;
 }
 
 static mr_status parse_moov(mr_mov *m, const uint8_t *moov, uint32_t sz)
@@ -517,6 +678,9 @@ static mr_status parse_moov(mr_mov *m, const uint8_t *moov, uint32_t sz)
         parse_trak(m, trak, tsz);
         p = trak + tsz;                         /* advance past this trak   */
     }
+    parse_trex(m, moov, sz);
+    /* (fragmented: the samples come with the moofs) */
+    if (m->fragmented) return MR_OK;
 
     if (!m->video.valid || !m->samples) return MR_EFORMAT;
 
@@ -526,6 +690,7 @@ static mr_status parse_moov(mr_mov *m, const uint8_t *moov, uint32_t sz)
      * chunk regions; the source's read-ahead buffer absorbs that so it does not
      * turn into a range re-request per packet. */
     qsort(m->samples, m->nsamples, sizeof *m->samples, cmp_time);
+    m->nready = m->nsamples;
     return MR_OK;
 }
 
@@ -566,7 +731,15 @@ mr_status mr_mov_open_source(mr_mov *m, mr_source *source, size_t len)
         uint32_t type;
         size_t hdr = 8;
 
-        if (!file_read_at(m, pos, head, 8)) return MR_EFORMAT;
+        if (!file_read_at(m, pos, head, 8)) {
+            /* (dashweb) not here yet: the next file, if this one's end is known */
+            if (m->fragmented && m->nfile && pos < m->file[m->nfile - 1].end) {
+                m->file[m->nfile - 1].next = pos;
+                pos = m->file[m->nfile - 1].end;
+                continue;
+            }
+            return m->fragmented && m->nsamples ? finish_index(m) : MR_EFORMAT;
+        }
         atom_size = rb32(head);
         type = rb32(head + 4);
         if (atom_size == 1) {
@@ -580,22 +753,60 @@ mr_status mr_mov_open_source(mr_mov *m, mr_source *source, size_t len)
         if (atom_size < hdr || atom_size > (uint64_t)(len - pos))
             return MR_EFORMAT;
 
-        if (type == T('m','o','o','v')) {
+        if (type == T('f','t','y','p')) {
+            m->base = pos;              /* (dashweb) a file starts here */
+            if (m->nfile < 2) {
+                m->file[m->nfile].base = pos;
+                m->file[m->nfile].next = m->file[m->nfile].end = len;
+                m->file[m->nfile].last_ms = 0;
+                m->nfile++;
+            }
+        } else if (type == T('s','i','d','x') && m->nfile) {
+            uint8_t sx[1024];
+            uint64_t n = atom_size - hdr;
+            if (n <= sizeof sx && file_read_at(m, pos + hdr, sx, (size_t)n)) {
+                parse_sidx(m, sx, (uint32_t)n, pos + (size_t)atom_size);
+                m->file[m->nfile - 1].next = m->file[m->nfile - 1].end;
+            }
+        } else if (type == T('m','o','o','v') && (!m->metadata || (m->fragmented && !m->metadata2))) {
             uint64_t payload64 = atom_size - hdr;
             uint32_t payload;
+            uint8_t *md;
             mr_status st;
             if (payload64 > 32UL * 1024 * 1024) return MR_EFORMAT;
             payload = (uint32_t)payload64;
-            m->metadata = (uint8_t *)malloc(payload);
-            if (!m->metadata) return MR_ENOMEM;
-            if (!file_read_at(m, pos + hdr, m->metadata, payload))
+            md = (uint8_t *)malloc(payload);
+            if (!md) return MR_ENOMEM;
+            if (m->metadata) m->metadata2 = md; else m->metadata = md;
+            if (!file_read_at(m, pos + hdr, md, payload))
                 return MR_EFORMAT;
-            st = parse_moov(m, m->metadata, payload);
-            return st;
+            st = parse_moov(m, md, payload);
+            if (st != MR_OK) return st;
+            /* a normal MP4: its index is all in moov */
+            if (!m->fragmented) return MR_OK;
+        } else if (type == T('m','o','o','f') && m->fragmented) {
+            uint64_t payload64 = atom_size - hdr;
+            uint8_t *mf;
+            mr_status st;
+            if (payload64 > 4UL * 1024 * 1024) return MR_EFORMAT;
+            mf = (uint8_t *)malloc((size_t)payload64);
+            if (!mf) return MR_ENOMEM;
+            if (!file_read_at(m, pos + hdr, mf, (size_t)payload64)) {
+                free(mf);
+                if (m->nfile && pos < m->file[m->nfile - 1].end) {
+                    m->file[m->nfile - 1].next = pos;
+                    pos = m->file[m->nfile - 1].end;
+                    continue;
+                }
+                return MR_EFORMAT;
+            }
+            st = parse_moof(m, mf, (uint32_t)payload64, pos);
+            free(mf);
+            if (st != MR_OK) return st;
         }
         pos += (size_t)atom_size;
     }
-    return MR_EFORMAT;
+    return m->fragmented ? finish_index(m) : MR_EFORMAT;
 }
 
 static uint32_t avc1_read_nal_size(const uint8_t *p, unsigned bytes)
@@ -695,9 +906,59 @@ static mr_status filter_avc1_parameter_sets(mr_mov *m,
     return MR_OK;
 }
 
+/* dashweb: the moofs that have arrived since, from where each incomplete file
+ * stopped; 1 if there are new samples to deliver */
+static int extend(mr_mov *m)
+{
+    uint32_t before = m->nready, old_n = m->nsamples;
+    int f;
+    for (f = 0; f < m->nfile; f++) {
+        size_t pos = m->file[f].next;
+        m->base = m->file[f].base;
+        while (pos + 8 <= m->file[f].end) {
+            uint8_t head[8];
+            uint32_t asz, type;
+            if (!file_read_at(m, pos, head, 8)) break;
+            asz = rb32(head);
+            type = rb32(head + 4);
+            if (asz < 8 || asz > m->file[f].end - pos) { pos = m->file[f].end; break; }
+            if (type == T('m','o','o','f')) {
+                uint8_t *mf;
+                int nf = m->nfile;
+                if (asz > 4UL * 1024 * 1024 + 8) { pos = m->file[f].end; break; }
+                mf = (uint8_t *)malloc(asz - 8);
+                if (!mf) break;
+                if (!file_read_at(m, pos + 8, mf, asz - 8)) { free(mf); break; }
+                /* (push_seg records last_ms in the last file: point it at this one) */
+                m->nfile = f + 1;
+                parse_moof(m, mf, asz - 8, pos);
+                m->nfile = nf;
+                free(mf);
+            }
+            pos += asz;
+        }
+        m->file[f].next = pos < m->file[f].end ? pos : m->file[f].end;
+    }
+    if (m->nsamples > old_n || m->nready < m->nsamples) {
+        /* everything before nready is <= every new sample (see set_ready) */
+        qsort(m->samples + before, m->nsamples - before, sizeof *m->samples, cmp_time);
+        set_ready(m);
+    }
+    return m->nready > before;
+}
+
 mr_status mr_mov_next_packet(mr_mov *m, mr_packet *pkt)
 {
-    while (m->cursor < m->nsamples) {
+    for (;;) {
+    if (m->cursor >= m->nready) {
+        if (m->nready < m->nsamples || (m->nfile && (m->file[0].next < m->file[0].end ||
+                                                     (m->nfile > 1 && m->file[1].next < m->file[1].end)))) {
+            if (extend(m)) continue;
+            return MR_EFORMAT;          /* (still downloading: dwv_siguiente waits) */
+        }
+        break;
+    }
+    while (m->cursor < m->nready) {
         struct mov_sample *s = &m->samples[m->cursor++];
         mr_status filter_status;
         if ((size_t)s->off > m->len ||
@@ -734,6 +995,7 @@ mr_status mr_mov_next_packet(mr_mov *m, mr_packet *pkt)
         }
         return MR_OK;
     }
+    }
     return MR_EAGAIN;
 }
 
@@ -748,26 +1010,29 @@ void mr_mov_rewind(mr_mov *m) { m->cursor = 0; }
 mr_status mr_mov_seek(mr_mov *m, uint64_t target_ms, uint64_t *out_ms)
 {
     uint32_t lo, hi, mid, hit, i;
-    if (!m->nsamples) return MR_EUNSUPPORTED;
+    /* (dashweb) the fragments that have arrived, so a jump forward can reach them */
+    if (m->nfile && (m->file[0].next < m->file[0].end || (m->nfile > 1 && m->file[1].next < m->file[1].end)))
+        extend(m);
+    if (!m->nready) return MR_EUNSUPPORTED;
 
-    lo = 0; hi = m->nsamples;             /* [lo,hi): first index with t_ms >= target */
+    lo = 0; hi = m->nready;             /* [lo,hi): first index with t_ms >= target */
     while (lo < hi) {
         mid = lo + (hi - lo) / 2;
         if ((uint64_t)m->samples[mid].t_ms < target_ms) lo = mid + 1;
         else hi = mid;
     }
-    hit = m->nsamples;                    /* nsamples = "not found yet"      */
+    hit = m->nready;                      /* nready = "not found yet"        */
     for (i = lo; i > 0; i--) {
         uint32_t j = i - 1;
         if (m->samples[j].is_video && m->samples[j].is_keyframe) { hit = j; break; }
     }
-    if (hit == m->nsamples) {
+    if (hit == m->nready) {
         /* target is before every keyframe (or before the first one at/after
          * it) - use the first video keyframe in the file, i.e. seek-to-start. */
-        for (i = 0; i < m->nsamples; i++)
+        for (i = 0; i < m->nready; i++)
             if (m->samples[i].is_video && m->samples[i].is_keyframe) { hit = i; break; }
     }
-    if (hit == m->nsamples) return MR_EUNSUPPORTED; /* no video keyframe at all */
+    if (hit == m->nready) return MR_EUNSUPPORTED; /* no video keyframe at all */
 
     m->cursor = hit;
     if (out_ms) *out_ms = m->samples[hit].t_ms;
@@ -797,6 +1062,8 @@ void mr_mov_close(mr_mov *m)
     if (!m) return;
     free(m->samples);
     free(m->metadata);
+    free(m->metadata2);
+    m->metadata2 = NULL;
     free(m->packet_buf);
     m->samples = NULL;
     m->metadata = NULL;

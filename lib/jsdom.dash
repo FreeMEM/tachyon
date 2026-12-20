@@ -43,11 +43,19 @@ end
             end
         end
     end
+    # (:scope es raiz, si es un elemento; en un documento, su raíz: WPT dom/nodes ParentNode-querySelector-scope)
+    var nadie: Nodo = nil
+    antes = estilo_ambito(nadie)
+    if raiz.tipo == DOM_ELEMENTO
+        estilo_ambito(raiz)
+    end
     for h in raiz.hijos
         if _jsdom_buscar(h, sels, todos, r)
+            estilo_ambito(antes)
             return r
         end
     end
+    estilo_ambito(antes)
     return r
 end
 
@@ -1598,9 +1606,15 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
             end
             jsdom_script_actual = s
             t0 = time_ms()
+            cache0 = js_cache_leidos()
             js_evaluar_modulo(js, codigo, nombre)
             if traza_activa and time_ms() - t0 >= 1000
-                traza("módulo de " + codigo.length + " bytes en " + (time_ms() - t0) + " ms: " + nombre)
+                # (con los que importa: cuántos salieron ya compilados de la caché)
+                de_cache = ""
+                if js_cache_leidos() != cache0
+                    de_cache = " (" + (js_cache_leidos() - cache0) + " ya compilados en la caché)"
+                end
+                traza("módulo de " + codigo.length + " bytes en " + (time_ms() - t0) + " ms" + de_cache + ": " + nombre)
             end
             var ningun_modulo: Nodo = nil
             jsdom_script_actual = ningun_modulo
@@ -1620,6 +1634,7 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
             end
             jsdom_script_actual = s
             t0 = time_ms()
+            cache0 = js_cache_leidos()
             largo = 0
             if traido
                 # el traído, sin copiarlo a una variable (Dash copia el texto: el de YouTube son 10,8 MB, y tras otra
@@ -1645,7 +1660,11 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
                 js_evaluar(js, codigo, nombre)
             end
             if traza_activa and time_ms() - t0 >= 1000
-                traza("script de " + largo + " bytes en " + (time_ms() - t0) + " ms (compilar " + js_ms_compilar() + "): " + nombre)
+                de_cache = ""
+                if js_cache_leidos() != cache0
+                    de_cache = ", ya compilado en la caché"
+                end
+                traza("script de " + largo + " bytes en " + (time_ms() - t0) + " ms (compilar " + js_ms_compilar() + de_cache + "): " + nombre)
             end
             if traza_activa and nombre != base and largo == 0
                 traza("script vacío: " + nombre)
@@ -1827,6 +1846,13 @@ end
 
 func jsdom_preparar(js: Int, doc: Nodo)
     jsdom_sin_preludio = false
+    # (js_nuevo dio 0: ni para el motor había memoria; antes seguía como si nada y la página no tenía JavaScript sin
+    # decirlo)
+    if js == 0
+        jsdom_sin_preludio = true
+        registro_decir("JavaScript: no hay memoria para prepararlo; la página sigue sin JavaScript")
+        return
+    end
     js_modulos(js)
     # (los de la página anterior, fuera)
     var ninguno_definido: {String: Int} = {}
@@ -1855,11 +1881,14 @@ func jsdom_preparar(js: Int, doc: Nodo)
             end
         end
     end
+    # (sin el preludio, con el error que sea, el motor no sirve: cada script y cada evento darían un error,
+    # "__dashweb_cargado is not defined"; en el A1200 de 10 MB, "sin bytecode" tras quedarse sin memoria)
     if str_find(e, "sin memoria") >= 0 or str_find(e, "out of memory") >= 0
         jsdom_sin_preludio = true
         registro_decir("JavaScript: no hay memoria para prepararlo; la página sigue sin JavaScript")
     elif e != ""
-        registro_decir("JS: " + e)
+        jsdom_sin_preludio = true
+        registro_decir("JavaScript: no se pudo preparar (" + e + "); la página sigue sin JavaScript")
     end
     traza("JavaScript preparado en " + (time_ms() - t0) + " ms (el preludio, " + (time_ms() - t1) + " ms)")
 end
@@ -1880,11 +1909,11 @@ func jsdom_preludio_pronto()
     _jsdom_preludio_listo = true
 end
 
-# Compila el preludio sin ejecutarlo; su error o "". Aparte de jsdom_preparar para que su texto, un temporal, se
-# suelte al volver de aquí, antes de ejecutarlo
+# Compila el preludio sin ejecutarlo; su error o "". Su texto es una constante (lib/jsdom_preludio.dash): va en el
+# ejecutable y no pide memoria
 func _jsdom_preludio_compilar(js: Int) -> String
     js_guardado_solo_compilar(true)
-    js_evaluar_guardado(js, jsdom_preludio_js(), "dashweb")
+    js_evaluar_guardado(js, JSDOM_PRELUDIO, "dashweb")
     js_guardado_solo_compilar(false)
     return js_error(js)
 end

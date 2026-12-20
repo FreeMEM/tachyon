@@ -7,13 +7,15 @@
 # traza_a_fichero, cada línea va además a ese fichero, abriéndolo, añadiendo al final y cerrándolo, para que lo
 # escrito siga ahí aunque haya que reiniciar el Amiga (más lento: solo mientras se depura).
 
+import "memoria.dash"
+
 var traza_activa: Bool = false
 var traza_t0: Int = 0
 var traza_fichero: String = ""
 
 func traza(texto: String)
     if traza_activa
-        l = "[" + (time_ms() - traza_t0) + " " + mem_total() / 1024 + "K/" + mem_largest() / 1024 + "K] " + texto
+        l = "[" + (time_ms() - traza_t0) + " " + memoria_libre() / 1024 + "K/" + memoria_mayor() / 1024 + "K c" + mem_chip_free() / 1024 + "K] " + texto
         if traza_fichero != ""
             _traza_al_fichero(l)
         else

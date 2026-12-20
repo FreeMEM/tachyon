@@ -8729,3 +8729,112 @@ Formato:
   rodeo) y, ya arrancado, el preludio del JavaScript falla en dashweb:1:1 sin mensaje (también con el Dash de la
   rama dash3 y con b74fd2a, de antes de los cambios del preludio; el Tachyon.exe de f79f262 que hizo tachyon-wpt
   sí lo ejecuta). Pendiente para la siguiente.
+
+### 2026-12-10 — WPT, tanda 3: rangos, nodos, eventos de storage, CORS y la comparación con los navegadores (encargo del usuario)
+- tools/wpt_comparar.py pone a Tachyon junto a Chrome, Firefox y Safari en las mismas pruebas (sus resultados, de
+  wpt.fyi), como hace wpt.fyi: cada prueba vale 1. docs/wpt/comparacion.md trae la tabla y la lista de lo que los tres
+  pasan y Tachyon no; por ahí se elige qué atacar. Idea de gettab.dev.
+- Tachyon en Linux: 79,6 % → 85,0 % (Chrome 96,1 %, Firefox 96,8 %, Safari 93,8 %).
+
+  | | Antes | Ahora |
+  |---|---|---|
+  | dom/ranges | 39070/44026 | 44435/44525 |
+  | dom/nodes | 11711/13044 | 12093/13044 |
+  | dom/events | 568/678 | 573/678 |
+  | webstorage | 1243/1281 | 1275/1289 |
+  | xhr | 969/1183 | 1053/1183 |
+  | url | 8417/8708 | 8421/8708 |
+
+- Lo que cambió en Tachyon: los marcos HTML del mismo origen ejecutan sus scripts; rangos vivos que siguen a los
+  cambios de texto, a normalize e insertNode que comprueba antes de tocar nada; StaticRange; temporizadores de uno en
+  uno con las promesas entre medias; eventos storage entre ventanas; los nombres de elementos y atributos como DOM
+  desde 2025; CORS en XMLHttpRequest (Origin, consulta previa con caché, credenciales, cabeceras expuestas);
+  append, prepend, before, after y replaceWith como DOM; isTrusted que la página no cambia; los manejadores de la
+  ventana en <body>; el error de un marco, a su ventana.
+- Acid3 manda sobre WPT. Tres casos de los nombres de DOM 2025 los pide Acid3 como antes (un < en un elemento, un
+  prefijo o local vacío, un doctype que empieza o acaba en ":"): siguen como antes, y name-validation.html se queda en
+  0/5. Sin esa regla, dom/nodes daría 12097 en vez de 12008.
+- De xhr, 970 → 1020 es del corredor, no de Tachyon: tools/wpt_js.py hace ya las sustituciones de wptserve en los
+  .sub. y sirve un segundo puerto, y en nativo la página va desde localhost. El resto, 1020 → 1053, es el CORS.
+- En el Amiga con 2ab2e04: Acid2 2/2, Acid3 100/100 y los 57 de jsdom. La batería del Amiga encontró que replaceWith no avisaba al
+  MutationObserver (test_jsdom_sin_doble); arreglado. test_jsdom_iframe falló una vez con 4f9cf5f y pasó después.
+- Dejado a propósito: tagName de SVG y XML (habría que mirar los padres en cada tagName), las NodeList de
+  querySelectorAll como objeto propio (más lento en 68k), WebAssembly (el usuario: más adelante), los tests que piden
+  testdriver o animaciones de CSS, y las redirecciones de CORS (Tachyon las sigue por dentro, sin consulta previa).
+
+### 2026-12-10 — WPT, tanda 4: nodos Attr, celdas anónimas, ventanas de los marcos y :scope (encargo del usuario)
+- Tachyon en Linux: 85,0 % → 86,1 % (Chrome 96,1 %, Firefox 96,8 %, Safari 93,8 %).
+
+  | | Antes | Ahora |
+  |---|---|---|
+  | dom/nodes | 12094/13044 | 12171/13045 |
+  | dom | 110/142 | 114/142 |
+  | dom/ranges | 44435/44525 | 44453/44525 |
+  | domparsing | 855/1090 | 1021/1090 |
+  | CSS2 tablas | 289/300 | 291/300 |
+
+- Lo que cambió: los atributos son nodos Attr que heredan de Node (el mismo objeto mientras está puesto, valor vivo;
+  al quitarlo se queda con su valor), con getAttributeNodeNS, setAttributeNode/NS, removeAttributeNode y
+  createAttributeNS. El analizador guarda xlink:href, xml:lang y xmlns:xlink de SVG con su prefijo; los selectores
+  [href] y [*|href] siguen viéndolos. En una fila de tabla, el blanco entre dos cosas de la misma celda anónima es
+  suyo y el de detrás de la última no. window[0], window[1]... y window.length son las ventanas de los marcos; cada
+  marco tiene su DOMParser, con su dirección. :scope en querySelector es el elemento desde el que se busca.
+- En el Amiga con e6e066c: Acid2 2/2, Acid3 100/100 y los 64 de jsdom, SVG y tablas. Tras unir
+  origin/dev (63e17bb), Acid2 2/2 y Acid3 100/100 otra vez.
+
+### 2026-12-12 — WPT, tanda 5: childNodes vivo, comprobaciones al insertar, flotantes y XHR (encargo del usuario)
+- Tachyon en Linux: 86,1 % → 87,1 % (Chrome 96,1 %, Firefox 96,8 %, Safari 93,8 %).
+
+  | | Antes | Ahora |
+  |---|---|---|
+  | dom/nodes | 12171/13045 | 12259/13045 |
+  | dom | 114/142 | 116/142 |
+  | xhr | 1054/1183 | 1061/1183 |
+  | CSS2 normal-flow | 465/493 | 469/493 |
+
+- Lo que cambió: childNodes es una NodeList viva y siempre la misma (la colección de children con todos los hijos;
+  recorrerla sigue siendo lineal); lo de querySelectorAll tiene item(). insertBefore, appendChild y replaceChild
+  comprueban como DOM y en su orden. textContent de un documento o doctype es null; null o undefined dejan "";
+  parentElement solo con un elemento de padre; window hereda addEventListener y los demás de EventTarget.prototype.
+  :disabled mira los <fieldset disabled> de fuera. XHR: open() no repite readystatechange, window.stop() corta las
+  peticiones, la subida se apunta antes del loadstart.
+- Maqueta: un bloque que es un contexto aparte (overflow: hidden, flow-root, flex, grid) va al lado de los flotantes
+  si cabe, como en los navegadores; antes iba debajo (la foto flotante y el texto con overflow: hidden de tantas
+  webs). Si el min-height estira un bloque, el margen de abajo de su último hijo se pierde. Un <iframe> con
+  height="50%" sin contenedor de alto fijo mide 150.
+- Dejado: los atributos con el mismo nombre en dos espacios de nombres (habría que cambiar cómo se guardan), los id
+  como variables globales (o un Proxy que rompe ReferenceError, o recorrer los id antes de cada script, caro en el
+  Amiga), el SVG absoluto con height en % (se dibuja antes de saber su alto), html con height en % (el alto de la
+  página sale de su caja), XPath, Big5 y las animaciones de CSS.
+- Amiga: con 28fdb1f, Acid2 2/2, Acid3 100 y 61/61 (jsdom, jquery, js, svg_pagina, maqueta_tabla); con 553c96c, 91 de
+  92 sin red y Acid2 2/2, Acid3 100; con 97135b2 (el final), Acid2 2/2, Acid3 100 y 50/50 (jsdom y maqueta).
+- test_maqueta_sola_flex se queda sin tiempo en el Amiga también con el dev de antes de la tanda (73a84c0, con su
+  librería en C): no es de esta tanda. En Linux pasa.
+
+### 2026-12-12 — WPT, tanda 6: texto recortado por los lados y nombres de atributo (encargo del usuario)
+- Tachyon en Linux: 87,1 % → 87,5 %. CSS2 normal-flow 469 → 474/493 (max-width-105 a 107, min-height-104 y 106),
+  dom/nodes 12259 → 12322/13045 (attributes, processing-instruction-attributes, name-validation 1/5), dom/ranges
+  44453 → 44454.
+- Pintor: el texto de una caja con overflow que asoma por los lados pinta solo las letras que empiezan dentro (antes,
+  la línea entera; una palabra más ancha que su caja salía fuera). Solo se mide letra a letra cuando asoma.
+- JS: setAttribute y toggleAttribute dan InvalidCharacterError con un nombre vacío o con blancos, NUL, /, = o >;
+  intersectsNode sin un nodo, TypeError.
+- Dejado: el resto de name-validation (":div", "a:", "di<v" y el doctype ":" los pide Acid3 al revés, y manda Acid3);
+  los NodeList-static-length-getter-tampered (lo de querySelectorAll tendría que dejar de ser un Array, y en el Amiga
+  cada l[i] y l.length irían más lentos).
+- Amiga (51ad25f): Acid2 2/2, Acid3 100, 48 de 49. La que falla es test_maqueta_sola_flex, que ya se quedaba sin tiempo
+  con el dev de antes de la tanda 5. Ahora dice además "SyntaxError: invalid assignment left-hand side" en una línea
+  buena del preludio (1734, this.value = ''), al compilarlo por segunda vez (sin bytecode) en el A1200 de 10 MB.
+  Parece falta de memoria; está por mirar aparte.
+
+### 2026-12-12 — WPT, tanda 7: nodeValue, MutationObserver y createRange (encargo del usuario)
+- Tachyon en Linux: 87,5 % → 87,6 %. dom/nodes 12322 → 12331/13045, dom/ranges 44454 → 44476/44525. Pasan enteras
+  Range-cloneRange, MutationObserver-sanity y Node-nodeValue.
+- JS: nodeValue con null o undefined deja "" (textos, comentarios e instrucciones de proceso); observe() trata sus
+  opciones como DOM (attributeOldValue o attributeFilter encienden attributes si no se dice, y con attributes en false,
+  TypeError; igual con characterData); createRange() de otro documento empieza en ese documento.
+- Unido origin/dev (1f4b6f6, el preludio como constante y "sin memoria" en vez del SyntaxError): conflicto solo en
+  lib/jsdom_preludio.dash, regenerado con tools/preludio.py. En Linux hay que recompilar las librerías
+  (tools/build_anfitrion.sh) para que test_js_sin_memoria pase.
+- Amiga: con 523883f, Acid2 2/2, Acid3 100 y 48/48 de jsdom; con la unión, Acid2 2/2, Acid3 100, test_js_sin_memoria
+  bien. test_maqueta_sola_flex sigue sin tiempo (676 s), también con origin/dev tal cual: no es de aquí.

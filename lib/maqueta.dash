@@ -1212,6 +1212,74 @@ func _flujo_cadena(b: Nodo) -> Bool
     return true
 end
 
+# Si lo de fuera de b no es todo bloques hasta <html> (_flujo_cadena: hay una caja flex o grid, como en YouTube y
+# Wikipedia), vale un ancla: b o uno de fuera, con solo bloques entre medias, cuyo ancho no sale de lo de dentro. Si b
+# no cambia de alto ni de márgenes, el ancla tampoco, y lo de fuera de ella ve lo mismo
+func _flujo_anclado(b: Nodo) -> Bool
+    x = b
+    while x != nil and x.tipo == DOM_ELEMENTO
+        if _ancla_flujo(x)
+            return true
+        end
+        a = x.padre
+        if a == nil or a.tipo != DOM_ELEMENTO
+            return false
+        end
+        e = a.estilo
+        d = _val(e, "display", "inline")
+        if d != "block" and d != "flow-root" and d != "list-item"
+            return false
+        end
+        if _val(e, "float", "none") != "none" or e.has("column-count") or e.has("columns")
+            return false
+        end
+        pos = _val(e, "position", "static")
+        if pos == "absolute" or pos == "fixed"
+            return false
+        end
+        x = a
+    end
+    return false
+end
+
+# Un ancla (de un bloque en el flujo): width en px (y min- y max-width sin poner o en px), sin flotar ni ir fuera
+# del flujo, y que su padre no la coloca por la línea base ni la encoge hasta lo que mide lo de dentro (en una fila
+# flex que no cabe, el mínimo de un elemento sin min-width es lo que mide su contenido)
+func _ancla_flujo(x: Nodo) -> Bool
+    e = x.estilo
+    if e == nil or not _px_fijo(e, "width") or _val(e, "float", "none") != "none"
+        return false
+    end
+    pos = _val(e, "position", "static")
+    if pos == "absolute" or pos == "fixed"
+        return false
+    end
+    for k in ["min-width", "max-width"]
+        if e.has(k) and e[k] != "none" and e[k] != "auto" and not _px_fijo(e, k)
+            return false
+        end
+    end
+    a = x.padre
+    if a == nil or a.tipo != DOM_ELEMENTO
+        return false
+    end
+    pd = _val(a.estilo, "display", "inline")
+    if pd == "flex" or pd == "inline-flex" or pd == "grid" or pd == "inline-grid"
+        al = _val(e, "align-self", "auto")
+        if al == "auto"
+            al = _val(a.estilo, "align-items", "normal")
+        end
+        if str_find(al, "baseline") >= 0
+            return false
+        end
+        if (pd == "flex" or pd == "inline-flex") and _val(e, "flex-shrink", "1") != "0" and not _px_fijo(e, "min-width")
+            return false
+        end
+        return true
+    end
+    return pd == "block" or pd == "flow-root" or pd == "list-item"
+end
+
 # ¿Su caja tiene el mismo tamaño cambie lo que cambie dentro? Un bloque en el flujo con height en px (y min- y
 # max-height sin poner o en px), cuyo ancho sale del de fuera (los de fuera no encogen a su contenido). Como el #dom
 # de la página de pruebas de la comparativa: 120px de alto con 2400 <div> dentro que cambian de clase
@@ -1540,6 +1608,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if _alto_definido < 0
             _alto_definido = 0
         end
+        _alto_definido = _alto_con_topes(e, _alto_definido, bt + bb + pt + pb)
     end
     alto = 0
     cap_a = 0
@@ -1559,6 +1628,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             if alto_fijo < 0
                 alto_fijo = 0
             end
+            alto_fijo = _alto_con_topes(e, alto_fijo, bt + bb + pt + pb)
         end
         # (sus cajas se pintan enteras, como un inline-block)
         cat_antes = _cat_atomica
@@ -1588,8 +1658,16 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         end
         _cat_atomica = cat_antes
     elif n.nombre == "iframe"
-        # (su contenido no se pinta: el alto, el del atributo o 150 px, como en los navegadores)
-        alto = Int(dom_atributo(n, "height"))
+        # (su contenido no se pinta: el alto, el del atributo o 150 px, como en los navegadores; height="50%", del alto
+        # fijo de su contenedor, y si no lo tiene, 150: WPT normal-flow block-replaced-height-007)
+        ah = dom_atributo(n, "height")
+        alto = Int(ah)
+        if str_ends(ah, "%")
+            alto = 0
+            if antes_definido >= 0
+                alto = estilo_px(ah, 16, antes_definido)
+            end
+        end
         if alto <= 0
             alto = 150
         end
@@ -2912,7 +2990,18 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
     elif hh == "auto" and _val(e, "top", "auto") != "auto" and _val(e, "bottom", "auto") != "auto" and n.nombre != "svg" and dom_atributo(n, "height") == "" and ch > 0
         ih = ch - _px(e, "top", ch) - _px(e, "bottom", ch)
     end
-    if src == "" or iw <= 0 or ih <= 0
+    # un <img> aún sin src: sin dibujo, pero con su caja (la que le dé el CSS, o 0x0), para el JavaScript. Las
+    # miniaturas del YouTube de móvil se piden cuando su <img> vacío entra en la vista (IntersectionObserver): sin
+    # caja no entraba nunca y salían grises
+    sin_src = src == "" and n.nombre == "img"
+    if sin_src
+        if not (e.has("width") and e["width"] != "auto")
+            iw = 0
+        end
+        if not (e.has("height") and e["height"] != "auto")
+            ih = 0
+        end
+    elif src == "" or iw <= 0 or ih <= 0
         return
     end
     x = ax
@@ -2927,6 +3016,13 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
     elif _val(e, "bottom", "auto") != "auto"
         y = cy + ch - _px(e, "bottom", ch) - ih
     end
+    if sin_src
+        if _midiendo == 0 and m.cajas != nil
+            var sin: Dibujo = nil
+            m.cajas.push(CajaNodo(n, sin, 0, 0, x, y, iw, ih))
+        end
+        return
+    end
     d = _dibujo(D_IMAGEN, x, y, iw, ih, 0)
     d.texto = src
     d.nodo = n
@@ -2936,9 +3032,14 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
     m.pagina.dibujos.push(d)
     antes_textos = m.pagina.dibujos.length
     _svg_textos(m, d)
-    k = antes_textos
+    k = antes_textos - 1
     while k < m.pagina.dibujos.length
         m.pagina.dibujos[k].capa = d.capa
+        # (con visibility: hidden u opacity: 0, velada como las demás cajas: la miniatura negra de 480x360 que el
+        # YouTube de móvil esconde sobre su reproductor salía encima de la página)
+        if _invisible(n)
+            m.pagina.dibujos[k].velado = true
+        end
         k = k + 1
     end
 end
@@ -4006,7 +4107,19 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             # suma a eso: es la holgura de 9.5.2); lo que es un contexto aparte va debajo, con su margen
             limpia = _val(h.estilo, "clear", "none") != "none"
             tope = -1
-            if en_fila and not por_debajo
+            # un contexto aparte (overflow, flow-root, flex, grid) que cabe en el hueco que dejan los flotantes, a su
+            # lado, como en los navegadores (CSS 2.1 9.5: no se monta sobre ellos; la "media" de tantas webs, foto
+            # flotante y texto con overflow: hidden, salía debajo de la foto; WPT block-formatting-contexts-015)
+            lado_x = -1
+            lado_ancho = 0
+            if en_fila and not por_debajo and not limpia and fondo > cy and _todos_reales(flotantes)
+                franja = _franja_libre(h, flotantes, x, cy, ancho)
+                if franja != nil
+                    lado_x = franja[0]
+                    lado_ancho = franja[1] - franja[0]
+                end
+            end
+            if en_fila and not por_debajo and lado_x < 0
                 en_fila = false
                 if limpia
                     tope = fondo
@@ -4051,7 +4164,13 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 _flot_fuera = rodea
             end
             b0 = m.pagina.dibujos.length
-            ocupa = _bloque(m, h, x, yb, ancho)
+            bx = x
+            bancho = ancho
+            if lado_x >= 0
+                bx = lado_x
+                bancho = lado_ancho
+            end
+            ocupa = _bloque(m, h, bx, yb, bancho)
             _flot_fuera = nil
             if en_fila
                 # los flotantes se pintan encima del fondo del bloque que les pasa por debajo (CSS 2.1, apéndice E)
@@ -4134,7 +4253,7 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
     end
     # el margen que queda abajo se junta con el de n (8.3.1) y va fuera de él
-    if margen_previo != 0 and _colapsa_abajo(n)
+    if margen_previo != 0 and (_colapsa_abajo(n) or _min_pierde_margen(n, cy - margen_previo - y))
         cy = cy - margen_previo
     end
     if en_fila and fondo > cy
@@ -4259,6 +4378,46 @@ func _todos_reales(flotantes: [Flotante]) -> Bool
         end
     end
     return true
+end
+
+# El hueco [izquierda, derecha] que dejan los flotantes a la altura y para h, un contexto aparte de bloque (no una
+# tabla ni un reemplazado), si cabe en él con su ancho, sus márgenes, bordes y rellenos; nil si no (va debajo)
+func _franja_libre(h: Nodo, flotantes: [Flotante], x: Int, y: Int, ancho: Int) -> [Int]
+    var nada: [Int] = nil
+    e = h.estilo
+    d = _val(e, "display", "block")
+    if (d != "block" and d != "list-item" and d != "flow-root" and d != "flex" and d != "grid") or _reemplazado(h) or dom_es_video(h) or h.nombre == "canvas"
+        return nada
+    end
+    izq = x
+    der = x + ancho
+    for f in flotantes
+        if f.y <= y and f.y + f.alto > y
+            if f.izquierda and f.x + f.ancho > izq
+                izq = f.x + f.ancho
+            end
+            if not f.izquierda and f.x < der
+                der = f.x
+            end
+        end
+    end
+    if izq == x and der == x + ancho
+        return nada
+    end
+    resto = _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho) + _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
+    w = _val(e, "width", "auto")
+    pide = resto + 1
+    if w != "auto"
+        pide = _px(e, "width", ancho)
+        if _val(e, "box-sizing", "content-box") != "border-box"
+            pide = pide + _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
+        end
+        pide = pide + _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho)
+    end
+    if pide > der - izq
+        return nada
+    end
+    return [izq, der]
 end
 
 # Un bloque que pasa por debajo de los flotantes (sus líneas los rodean): uno normal, sin clear, que no es un
@@ -4450,6 +4609,29 @@ func _colapsa_abajo(n: Nodo) -> Bool
 end
 
 func _colapsa_abajo_mirar(n: Nodo) -> Bool
+    mh = _val(n.estilo, "min-height", "0")
+    if mh != "auto" and _px(n.estilo, "min-height", 10000) != 0
+        return false
+    end
+    return _colapsa_abajo_salvo_min(n)
+end
+
+# Con min-height, el de abajo del último hijo no sale (ver _colapsa_abajo); si además el min-height estira la caja
+# (lo de dentro, sin ese margen, no llega), los navegadores lo pierden: ni sale ni cuenta en el alto (WPT normal-flow
+# margin-collapse-min-height-001). Si lo de dentro pasa del min-height, saldría, pero eso se sabe después de
+# maquetar y aquí sigue dentro (margin-collapse-min-height-003)
+func _min_pierde_margen(n: Nodo, dentro: Int) -> Bool
+    e = n.estilo
+    mh = _val(e, "min-height", "0")
+    if mh == "auto" or str_ends(mh, "%") or _val(e, "box-sizing", "content-box") == "border-box"
+        return false
+    end
+    minimo = _px(e, "min-height", 0)
+    return minimo > 0 and dentro < minimo and _colapsa_abajo_salvo_min(n)
+end
+
+# _colapsa_abajo sin mirar min-height
+func _colapsa_abajo_salvo_min(n: Nodo) -> Bool
     if not _junta_hijos(n)
         return false
     end
@@ -4459,10 +4641,6 @@ func _colapsa_abajo_mirar(n: Nodo) -> Bool
     end
     hh = _val(e, "height", "auto")
     if hh != "auto" and not str_ends(hh, "%")
-        return false
-    end
-    mh = _val(e, "min-height", "0")
-    if mh != "auto" and _px(e, "min-height", 10000) != 0
         return false
     end
     if _val(e, "aspect-ratio", "auto") != "auto"
@@ -4823,6 +5001,13 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         end
         if e.has("height") and e["height"] != "auto" and not str_ends(e["height"], "%")
             ch = _px(e, "height", 0)
+            if ch > 0
+                h = ch
+            end
+        elif e.has("height") and str_ends(e["height"], "%") and _alto_definido >= 0
+            # (en %, del alto de su contenedor si es fijo: el reproductor de YouTube, height: 100 %, salía con la
+            # proporción de 300x150 y tapaba el título y la barra de controles)
+            ch = _px(e, "height", _alto_definido)
             if ch > 0
                 h = ch
             end
@@ -7950,7 +8135,9 @@ func _celdas_de(fila: Nodo, celdas: [Nodo])
             else
                 suelta.push(h)
             end
-        elif h.tipo == DOM_TEXTO and (blancos or str_trim(h.texto) != "")
+        elif h.tipo == DOM_TEXTO and (blancos or suelta.length > 0 or str_trim(h.texto) != "")
+            # (el blanco entre dos cosas de la misma celda anónima es suyo, como un espacio entre dos <span>; el de
+            # detrás de la última, fuera: _tramo_anonimo. WPT table-anonymous-objects-085)
             suelta.push(h)
         end
     end
@@ -7975,6 +8162,11 @@ func _tramo_anonimo(padre: Nodo, suelta: [Nodo], lista: [Nodo])
     if solo_blancos
         suelta.clear()
         return
+    end
+    if not _blancos_cuentan(padre)
+        while suelta[suelta.length - 1].tipo == DOM_TEXTO and str_trim(suelta[suelta.length - 1].texto) == ""
+            suelta.pop()
+        end
     end
     a = _anonima(padre)
     for h in suelta
@@ -8564,6 +8756,34 @@ func _flex_resolver(m: Maquetador, items: [FlexHijo], ini: Int, fin: Int, princi
             end
         end
     end
+end
+
+# Un alto fijado (height en px, vh, calc...) dentro de su max-height y su min-height, que gana si chocan (CSS 2.1
+# 10.7); los dos en px (un % no cuenta aquí). bordes: lo que suman bordes y rellenos (con border-box, fuera). Lo
+# necesitan el estirado de los hijos de un flex y los absolutos de dentro (YouTube: #full-bleed-container, con
+# height: calc(9/16*100vw) y max-height: calc(100vh - 169px), estiraba el reproductor al alto sin tope y tapaba
+# el título)
+func _alto_con_topes(e: {String: String}, alto: Int, bordes: Int) -> Int
+    resta = 0
+    if e.has("box-sizing") and e["box-sizing"] == "border-box"
+        resta = bordes
+    end
+    if e.has("max-height") and e["max-height"] != "none" and not str_ends(e["max-height"], "%")
+        maximo = _px(e, "max-height", 0) - resta
+        if maximo < 0
+            maximo = 0
+        end
+        if alto > maximo
+            alto = maximo
+        end
+    end
+    if e.has("min-height") and e["min-height"] != "auto" and not str_ends(e["min-height"], "%")
+        minimo = _px(e, "min-height", 0) - resta
+        if alto < minimo
+            alto = minimo
+        end
+    end
+    return alto
 end
 
 # Coloca el contenido flex de n en (x, y) con ese ancho; alto_fijo: el alto de su contenido si está fijado (o -1).
@@ -9936,8 +10156,13 @@ func _maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
     if ref.anim != nil or ref.fijo or ref.pega != nil
         return nada
     end
+    # (con una caja flex o grid fuera, solo con un ancla y sin cambiar de alto: lo de después no se corre)
+    anclado = false
     if l.flujo and not _flujo_cadena(b)
-        return nada
+        if not _flujo_anclado(b)
+            return nada
+        end
+        anclado = true
     end
     for d in p.dibujos
         if (d.anim != nil or (l.flujo and (d.fijo or d.pega != nil))) and _de_limite(d, b)
@@ -10000,7 +10225,9 @@ func _maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
             alto_ok = otra.fmt == l.fmt and otra.fmb == l.fmb and otra.fvacio == l.fvacio
         end
         # otro alto: lo de después baja (o sube) lo mismo, si se puede (tarea 76, c2)
-        if alto_ok and r2 != l.falto
+        if alto_ok and r2 != l.falto and anclado
+            alto_ok = false
+        elif alto_ok and r2 != l.falto
             dy_flujo = r2 - l.falto
             alto_ok = caja_ok and not l.fvacio and _correr_puede(p, b, ytop, yb, dy_flujo, doc.caja_pase)
         end

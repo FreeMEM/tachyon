@@ -1392,6 +1392,16 @@ static void map_delete_weakrefs(JSRuntime *rt, JSWeakRefHeader *wh);
 static void weakref_delete_weakref(JSRuntime *rt, JSWeakRefHeader *wh);
 static void finrec_delete_weakref(JSRuntime *rt, JSWeakRefHeader *wh);
 static void JS_RunGCInternal(JSRuntime *rt, BOOL remove_weak_objects);
+#ifdef JS_PERFIL
+/* dashweb: what QuickJS is doing, for the profile's samples (JS_PerfilMuestra): 1 parsing, 2 building the function
+   from the parse (resolving variables and labels), 3 reading bytecode (the disk cache), 4 the cycle collector */
+static volatile int js_perfil_fase;
+#define PERFIL_FASE(f) int perfil_antes = js_perfil_fase; js_perfil_fase = (f)
+#define PERFIL_FIN() (js_perfil_fase = perfil_antes)
+#else
+#define PERFIL_FASE(f)
+#define PERFIL_FIN()
+#endif
 static JSValue js_array_from_iterator(JSContext *ctx, uint32_t *plen,
                                       JSValueConst obj, JSValueConst method);
 static int js_string_find_invalid_codepoint(JSString *p);
@@ -6895,6 +6905,7 @@ static void gc_free_cycles(JSRuntime *rt)
 
 static void JS_RunGCInternal(JSRuntime *rt, BOOL remove_weak_objects)
 {
+    PERFIL_FASE(4);
     if (remove_weak_objects) {
         /* free the weakly referenced object or symbol structures, delete
            the associated Map/Set entries and queue the finalization
@@ -6911,6 +6922,7 @@ static void JS_RunGCInternal(JSRuntime *rt, BOOL remove_weak_objects)
 
     /* free the GC objects in a cycle */
     gc_free_cycles(rt);
+    PERFIL_FIN();
 }
 
 void JS_RunGC(JSRuntime *rt)
@@ -7958,7 +7970,7 @@ static const char *get_prop_string(JSContext *ctx, JSValueConst obj, JSAtom prop
    every function on the stack, once, as "total". JS_PerfilVolcar writes the heaviest ones. */
 #define JS_PERFIL_N 4096
 static struct { void *b; int nativa; unsigned long propio, total, visto; } js_perfil[JS_PERFIL_N];
-static unsigned long js_perfil_muestras, js_perfil_nativas, js_perfil_sin_marco;
+static unsigned long js_perfil_muestras, js_perfil_nativas, js_perfil_sin_marco, js_perfil_fases[5];
 
 static int js_perfil_hueco(void *b)
 {
@@ -7977,7 +7989,9 @@ void JS_PerfilMuestra(JSRuntime *rt)
     JSStackFrame *sf;
     int primero = 1, i, n = 0;
     js_perfil_muestras++;
-    if (!rt->current_stack_frame) js_perfil_sin_marco++;
+    if (js_perfil_fase) js_perfil_fases[js_perfil_fase]++;
+    else if (!rt->current_stack_frame) js_perfil_sin_marco++;
+    else js_perfil_fases[0]++;
     for (sf = rt->current_stack_frame; sf != NULL && n < 64; sf = sf->prev_frame, n++) {
         JSObject *p;
         void *clave;
@@ -8005,6 +8019,9 @@ void JS_PerfilVolcar(JSContext *ctx, int cuantas)
     char nombre[64];
     printf("perfil JS: %lu muestras (VBlank), %lu con una funcion nativa arriba, %lu fuera de toda funcion\n",
            js_perfil_muestras, js_perfil_nativas, js_perfil_sin_marco);
+    printf("perfil JS: fases en s: ejecutar %.1f, analizar %.1f, crear funciones %.1f, leer bytecode %.1f, recolector %.1f, fuera del JS %.1f\n",
+           js_perfil_fases[0] / 50.0, js_perfil_fases[1] / 50.0, js_perfil_fases[2] / 50.0, js_perfil_fases[3] / 50.0,
+           js_perfil_fases[4] / 50.0, js_perfil_sin_marco / 50.0);
     for (k = 0; k < cuantas; k++) {
         mejor = -1;
         for (i = 0; i < JS_PERFIL_N; i++)
@@ -8034,6 +8051,10 @@ void JS_PerfilVolcar(JSContext *ctx, int cuantas)
         }
         js_perfil[mejor].visto = (unsigned long)-1;
     }
+    /* from zero again: each page its own profile */
+    memset(js_perfil, 0, sizeof(js_perfil));
+    memset(js_perfil_fases, 0, sizeof(js_perfil_fases));
+    js_perfil_muestras = js_perfil_nativas = js_perfil_sin_marco = 0;
 }
 #endif
 
@@ -37538,7 +37559,11 @@ static JSValue __JS_EvalInternal(JSContext *ctx, JSValueConst this_obj,
     push_scope(s); /* body scope */
     fd->body_scope = fd->scope_level;
 
-    err = js_parse_program(s);
+    {
+        PERFIL_FASE(1);
+        err = js_parse_program(s);
+        PERFIL_FIN();
+    }
     if (err) {
     fail:
         free_token(s, &s->token);
@@ -37550,7 +37575,11 @@ static JSValue __JS_EvalInternal(JSContext *ctx, JSValueConst this_obj,
         m->has_tla = fd->has_await;
 
     /* create the function object and all the enclosed functions */
-    fun_obj = js_create_function(ctx, fd);
+    {
+        PERFIL_FASE(2);
+        fun_obj = js_create_function(ctx, fd);
+        PERFIL_FIN();
+    }
     if (JS_IsException(fun_obj))
         goto fail1;
     /* Could add a flag to avoid resolution if necessary */
@@ -39769,10 +39798,14 @@ JSValue JS_ReadObject(JSContext *ctx, const uint8_t *buf, size_t buf_len,
         s->first_atom = JS_ATOM_END;
     else
         s->first_atom = 1;
-    if (JS_ReadObjectAtoms(s)) {
-        obj = JS_EXCEPTION;
-    } else {
-        obj = JS_ReadObjectRec(s);
+    {
+        PERFIL_FASE(3);
+        if (JS_ReadObjectAtoms(s)) {
+            obj = JS_EXCEPTION;
+        } else {
+            obj = JS_ReadObjectRec(s);
+        }
+        PERFIL_FIN();
     }
     bc_reader_free(s);
     return obj;

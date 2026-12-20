@@ -323,6 +323,7 @@ uint32_t mr_demux_duration_ms(const mr_demux *d)
 {
     uint32_t i, n, last = 0, step = 0;
     if (!d || d->kind != MR_CONTAINER_MOV) return 0;
+    if (d->u.mov.total_ms) return d->u.mov.total_ms;   /* (dashweb: the sidx, even if still downloading) */
     n = mr_mov_sample_count(&d->u.mov);
     for (i = 0; i < n; i++) {
         uint64_t t = 0;

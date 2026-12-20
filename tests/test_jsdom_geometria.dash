@@ -5,7 +5,8 @@
 # innerHeight, scrollY y el desplazamiento restado en getBoundingClientRect. Desplazar desde el JavaScript
 # (tarea 37c): scrollTo, scrollBy, scrollIntoView y scrollTop dejan la petición (jsdom_desplazamiento), scrollY la
 # ve ya, y jsdom_desplazado lanza scroll en document y window. IntersectionObserver (tarea 37e): la primera vez
-# avisa de todos; luego, al cruzar (con threshold 0.5 y rootMargin), y nada si nada cambia.
+# avisa de todos; luego, al cruzar (con threshold 0.5 y rootMargin), y nada si nada cambia. Un <img> absoluto aún sin src
+# (y escondido) tiene su caja: el YouTube de móvil le pone la miniatura cuando entra en la vista.
 # memcheck
 # expect-out: ninguna 0 0
 # expect-out: a 10 10 114 64 | f 350 50 | ninguna 0 0
@@ -18,6 +19,7 @@
 # expect-out: io2 nada
 # expect-out: io3 a:true:22
 # expect-out: sticky 10 10 | 300 | fijo 5 null
+# expect-out: miniaturas m1:true 20 160x90 | m2:false 3000 | 0x0
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/maqueta.dash"
@@ -68,4 +70,18 @@ Main
     jsdom_vista(js2, 800, 600, 300, p2.alto)
     Print js_evaluar(js2, "var t = function (id) { return Math.round(document.getElementById(id).getBoundingClientRect().top); }; 'sticky ' + t('s') + ' ' + t('d') + ' | ' + scrollY + ' | fijo ' + t('f') + ' ' + document.getElementById('f').offsetParent", "t.js")
     js_liberar(js2)
+    c = "position:relative;width:160px;height:90px"
+    img = "<img alt='' style='position:absolute;top:0;left:0;width:100%;height:100%;visibility:hidden' id="
+    h3 = "<html><head><style>body { margin: 0 }</style></head><body><div style='height:20px'></div><div style='" + c + "'>" + img + "m1></div>"
+    h3 = h3 + "<div style='height:2890px'></div><div style='" + c + "'>" + img + "m2></div><div style='" + c + "'><img id=m3 alt='' style='position:absolute'></div></body></html>"
+    doc3 = dom_desde_html5(h3)
+    estilo_aplicar(doc3, estilo_hojas(doc3, "prueba.html"))
+    js3 = js_nuevo()
+    jsdom_preparar(js3, doc3)
+    p3 = maquetar(doc3, 800)
+    jsdom_vista(js3, 800, 600, 0, p3.alto)
+    js_evaluar(js3, "var vistos = []; var io = new IntersectionObserver(function (es) { es.forEach(function (e) { vistos.push(e.target.id + ':' + e.isIntersecting); }); }, {threshold: 0.01, rootMargin: '10%'}); io.observe(document.getElementById('m1')); io.observe(document.getElementById('m2'));", "t.js")
+    jsdom_intersecciones(js3, true)
+    Print js_evaluar(js3, "var b = function (id) { return document.getElementById(id).getBoundingClientRect(); }; 'miniaturas ' + vistos[0] + ' ' + b('m1').top + ' ' + b('m1').width + 'x' + b('m1').height + ' | ' + vistos[1] + ' ' + b('m2').top + ' | ' + b('m3').width + 'x' + b('m3').height", "t.js")
+    js_liberar(js3)
 end

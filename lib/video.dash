@@ -48,6 +48,7 @@
 @extern("dashweb_video.h") func dwv_trozos_listos(t: Int, listos: Int)
 @extern("dashweb_video.h") func dwv_abrir_trozos(t: Int) -> Int
 @extern("dashweb_video.h") func dwv_trozos_soltar(t: Int)
+@extern("dashweb_video.h") func dwv_abrir_par(imagen: Int, sonido: Int) -> Int
 
 
 func video_abrir(fichero: String) -> Int
@@ -82,6 +83,12 @@ end
 
 func video_abrir_trozos(t: Int) -> Int
     return dwv_abrir_trozos(t)
+end
+
+# Dos tablas de trozos, la imagen y el sonido de un vídeo (YouTube en HD: dos MP4 por fragmentos), como un solo vídeo;
+# 0 si aún no se puede. Las tablas se sueltan aparte, con el vídeo ya cerrado
+func video_abrir_par(imagen: Int, sonido: Int) -> Int
+    return dwv_abrir_par(imagen, sonido)
 end
 
 func video_trozos_soltar(t: Int)

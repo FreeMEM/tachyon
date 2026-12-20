@@ -1,12 +1,17 @@
 # Test: la página pide ir a otra (tarea 51; la de salto de DuckDuckGo, window.parent.location.replace(destino), se
 # quedaba en blanco): location.replace (sustituye en el historial), assign, href = y window.location = (no), relativas
 # a la página, y location.href sigue diciendo la de la página; <meta http-equiv="refresh"> con dirección (entre
-# comillas, en mayúsculas), sin ella (la misma, si espera un segundo o más) y la de dentro de un <noscript>.
+# comillas, en mayúsculas), sin ella (la misma, si espera un segundo o más) y la de dentro de un <noscript>. Y la de
+# Anubis (eab.abime.net): en el cuerpo, tras unos <script> de datos, con &amp; en la dirección. Y su otra forma, la
+# cabecera HTTP Refresh, sin <meta> en la página (se quedaba en "Making sure you're not a bot!"): con la página
+# entera (documento_desde_respuesta) y por partes (documento_empezar, la del navegador).
 # memcheck
 # emu-config: zorro_iii_memory = 65536
 # expect-out: replace: http://x.com/dash 1 | href: http://x.com/a/b?q=1
 # expect-out: assign: http://x.com/a/c | href =: http://y.com/ | window.location =: http://x.com/a/w
 # expect-out: refresh: 3 http://x.com/z | 0 http://dd.com/ | sin dirección: 30 http://x.com/a/b?q=1 | []
+# expect-out: anubis: 2 http://x.com/.within.website/x/cmd/anubis/api/pass-challenge?challenge=ab12&id=01a2&redir=%2F
+# expect-out: cabecera: 2 http://x.com/.within.website/x/cmd/anubis/api/pass-challenge?challenge=cd34&id=02b3&redir=%2F | por partes: igual | sin cabecera: []
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/documento.dash"
@@ -38,4 +43,30 @@ Main
     l = l + " | " + refresco("<html><head><meta http-equiv=refresh content='0;url=http://dd.com/'></head></html>")
     l = l + " | sin dirección: " + refresco("<meta http-equiv=refresh content=30>")
     Print l + " | [" + refresco("<meta http-equiv=refresh content=0>") + "]"
+    a = "<html><head><script id=\"anubis_challenge\" type=\"application/json\">{\"rules\":{\"algorithm\":\"metarefresh\"}}</script></head>"
+    a = a + "<body id=\"top\"><script type=\"ignore\"><a href=\"/honeypot\">Don't click me</a></script><main><div><p id=\"status\">Loading...</p>"
+    a = a + "<meta http-equiv=\"refresh\" content=\"2; url=/.within.website/x/cmd/anubis/api/pass-challenge?challenge=ab12&amp;id=01a2&amp;redir=%2F\"></div></main></body></html>"
+    Print "anubis: " + refresco(a)
+    var cab: {String: String} = {}
+    cab["refresh"] = "2; url=/.within.website/x/cmd/anubis/api/pass-challenge?challenge=cd34&id=02b3&redir=%2F"
+    sin_meta = "<html><body><main><p id=\"status\">Loading...</p></main></body></html>"
+    r = Respuesta(200, "OK", cab, sin_meta, "http://x.com/", "text/html", "", "", 0)
+    d = documento_desde_respuesta("http://x.com/", r)
+    uno = documento_refresco(d)
+    documento_liberar(d)
+    d = documento_empezar("http://x.com/", r)
+    dos = documento_refresco(d)
+    documento_liberar(d)
+    var nada: {String: String} = {}
+    r2 = Respuesta(200, "OK", nada, sin_meta, "http://x.com/", "text/html", "", "", 0)
+    d = documento_desde_respuesta("http://x.com/", r2)
+    tres = documento_refresco(d)
+    documento_liberar(d)
+    l = "cabecera: " + uno + " | por partes: "
+    if dos == uno
+        l = l + "igual"
+    else
+        l = l + dos
+    end
+    Print l + " | sin cabecera: [" + tres + "]"
 end

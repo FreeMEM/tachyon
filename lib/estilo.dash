@@ -614,10 +614,21 @@ func _tiene_clase(n: Nodo, clase: String) -> Bool
 end
 
 func _cumple_atributo(n: Nodo, a: SelAtributo) -> Bool
-    if not dom_tiene_atributo(n, a.nombre)
-        return false
+    nombre = a.nombre
+    if not dom_tiene_atributo(n, nombre)
+        # (el analizador guarda xlink:href y xml:lang de SVG con su prefijo; [*|href] y [href], como antes, los ven)
+        if nombre == "href"
+            nombre = "xlink:href"
+        elif nombre == "lang"
+            nombre = "xml:lang"
+        else
+            return false
+        end
+        if not dom_tiene_atributo(n, nombre)
+            return false
+        end
     end
-    v = dom_atributo(n, a.nombre)
+    v = dom_atributo(n, nombre)
     if a.op == ""
         return true
     end
@@ -736,9 +747,9 @@ func _cumple_pseudo(n: Nodo, p: String) -> Bool
         end
         return n.nombre == "option" and dom_marcado(n)
     elif p == "disabled"
-        return _se_desactiva(n.nombre) and dom_tiene_atributo(n, "disabled")
+        return _se_desactiva(n.nombre) and _desactivado(n)
     elif p == "enabled"
-        return _se_desactiva(n.nombre) and not dom_tiene_atributo(n, "disabled")
+        return _se_desactiva(n.nombre) and not _desactivado(n)
     elif p == "first-of-type"
         return _posicion(n, true, false) == 1
     elif p == "last-of-type"
@@ -782,6 +793,13 @@ end
 
 # El elemento de :scope (el del :has() que se mira); nil fuera de uno
 var _ambito: Nodo = nil
+
+# Pone el elemento de :scope (querySelector desde un elemento, lib/jsdom.dash) y da el que había
+func estilo_ambito(n: Nodo) -> Nodo
+    antes = _ambito
+    _ambito = n
+    return antes
+end
 
 # :has(): un selector relativo a n (> hijo, + hermano siguiente, ~ hermanos siguientes, o descendiente)
 func _tiene(n: Nodo, relativo: String) -> Bool
@@ -928,6 +946,43 @@ func css_pseudo_conocida(p: String) -> Bool
             end
         end
         return true
+    end
+    return false
+end
+
+# Desactivado de verdad (HTML "actually disabled"): con disabled, o dentro de un <fieldset disabled> salvo en su
+# primer <legend> (un control o un fieldset), o un <option> de un <optgroup disabled> (WPT
+# Element-matches-disabled-pseudo-class)
+func _desactivado(n: Nodo) -> Bool
+    if dom_tiene_atributo(n, "disabled")
+        return true
+    end
+    if n.nombre == "option"
+        p = n.padre
+        return p != nil and p.tipo == DOM_ELEMENTO and p.nombre == "optgroup" and dom_tiene_atributo(p, "disabled")
+    end
+    if n.nombre == "optgroup"
+        return false
+    end
+    hijo = n
+    a = n.padre
+    while a != nil and a.tipo == DOM_ELEMENTO
+        if a.nombre == "fieldset" and dom_tiene_atributo(a, "disabled")
+            primera = false
+            if hijo.nombre == "legend"
+                for h in a.hijos
+                    if h.tipo == DOM_ELEMENTO and h.nombre == "legend"
+                        primera = h == hijo
+                        break
+                    end
+                end
+            end
+            if not primera
+                return true
+            end
+        end
+        hijo = a
+        a = a.padre
     end
     return false
 end

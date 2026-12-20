@@ -220,6 +220,12 @@ func _http_peticion(u: Url, metodo: String, cuerpo: String, tipo: String, agente
 end
 
 # La cabecera de la petición (hasta la línea en blanco), con el largo del cuerpo que irá detrás
+# youtube.com o uno de sus nombres (www, m...)
+func http_es_youtube(host: String) -> Bool
+    h = str_lower(host)
+    return h == "youtube.com" or str_ends(h, ".youtube.com")
+end
+
 func _http_peticion_con(u: Url, metodo: String, cuerpo: String, largo: Int, tipo: String, agente: String, seguir: Bool, comprimir: Bool, extra: String) -> String
     ruta = u.ruta
     if ruta == ""
@@ -603,7 +609,7 @@ end
 
 # El mayor bloque de memoria libre seguida (bytes)
 func memoria_mayor_bloque() -> Int
-    return mem_largest()
+    return memoria_mayor()
 end
 
 # Trozos: tamaño en hexadecimal, datos, salto; un trozo de tamaño 0 termina
@@ -777,7 +783,7 @@ end
 
 # ¿Cabe otro trozo dejando reserva bytes libres?
 func http_cabe_trozo(reserva: Int) -> Bool
-    return mem_largest() >= HTTP_TROZO and mem_total() - HTTP_TROZO >= reserva
+    return memoria_mayor() >= HTTP_TROZO and memoria_libre() - HTTP_TROZO >= reserva
 end
 
 func http_trozos_soltar(c: Carga)

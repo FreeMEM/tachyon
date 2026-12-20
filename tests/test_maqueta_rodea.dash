@@ -2,13 +2,14 @@
 # de 100x40, las líneas de al lado empiezan en 100 y caben en 100 px; las de debajo del flotante, en 0 y en 200 px.
 # Con uno a la derecha, las de al lado acaban antes. Una palabra que no cabe al lado baja hasta donde acaba. Un <p>
 # detrás del flotante le pasa por debajo (empieza arriba, sus líneas al lado) y su fondo se pinta antes que el
-# flotante; uno con overflow: hidden o con clear va debajo.
+# flotante; uno con overflow: hidden (un contexto aparte) no le pasa por debajo: va a su lado si cabe, como en los
+# navegadores (WPT block-formatting-contexts-015); uno con clear va debajo.
 # memcheck
 # expect-out: izquierda: true true true
 # expect-out: derecha: true true
 # expect-out: no cabe: true
 # expect-out: por debajo: true true true
-# expect-out: debajo: true true
+# expect-out: al lado y debajo: true true
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 import "../lib/documento.dash"
 
@@ -79,5 +80,6 @@ Main
     Print "por debajo: " + (p4.caja_y == 0) + " " + al_lado4 + " " + (ifondo >= 0 and iflot > ifondo)
     d5 = doc("<div class=c><div class=f style='float: left'></div><p id=a style='overflow: hidden'>x</p></div><div class=c><div class=f style='float: left'></div><p id=b style='clear: both'>y</p></div>")
     maquetar(d5, 400)
-    Print "debajo: " + (dom_por_id(d5, "a").caja_y >= 40) + " " + (dom_por_id(d5, "b").caja_y >= 80)
+    pa = dom_por_id(d5, "a")
+    Print "al lado y debajo: " + (pa.caja_y < 40 and pa.caja_x >= 100) + " " + (dom_por_id(d5, "b").caja_y >= 80)
 end

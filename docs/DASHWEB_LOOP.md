@@ -8838,3 +8838,20 @@ Formato:
   (tools/build_anfitrion.sh) para que test_js_sin_memoria pase.
 - Amiga: con 523883f, Acid2 2/2, Acid3 100 y 48/48 de jsdom; con la unión, Acid2 2/2, Acid3 100, test_js_sin_memoria
   bien. test_maqueta_sola_flex sigue sin tiempo (676 s), también con origin/dev tal cual: no es de aquí.
+
+### 2026-12-21 — La 0.13.11-alfa
+- El usuario: "si hay de Tachyon [...] adelante". Lo que trae: los arreglos de seguridad del 18 y 19 de diciembre
+  (certificados por servidor con tls_trust_host, nombres de descarga, cookies, WebSocket y EventSource, localStorage,
+  modo lectura, Inspeccionar, putImageData) y las tandas 4 a 7 de WPT. Compilada con Dash 3.2.0 (43f247b0).
+- Batería del Amiga con JIT (cpu 68040, jit_compiler, sin memoria Zorro III): 194/228 (1536 s). Los 34 que fallan son
+  los de red (sin bsdsocket.library) y los de JavaScript sin memoria; el código de la 0.13.10 falla igual con esa
+  configuración (probados test_js_crypto, test_documento_flujo_solo y test_documento_ligero). Los 34, repetidos sin
+  JIT (el A1200 de tests/run.py), pasan todos: 34/34 (1374 s). En total, 228/228.
+- Linux (tools/tests_nativo.py): 187/210; con el código de la 0.13.10, 186/208, con los mismos 22 fallos. El de más es
+  test_nombre_shell, nuevo: en Linux wb_open abre el documento sin Shell y devuelve true (el test espera lo del Amiga).
+  Cinco "no compila" fueron un fallo de ld.lld (Bus error); repetidos, pasan.
+- Paquetes: tools/paquete.sh (firma comprobada con la clave pública de lib/actualizar.dash; Tachyon.gz 594cd50e...) y
+  tools/paquete_escritorio.sh. Humo: amigaworld.net y es.wikipedia.org en el Amiga RTG con MUI 3.8 (sys32rtg38),
+  en Linux x86-64, en Linux ARM64 (Debian 13 arm64 en qemu) y en Windows 11 (QEMU). En el Amiga RTG, Acid3 100/100
+  (/acid3/ de tests/servers/http.py) y Acid2 en la batería. No se repitió la prueba de actualización desde la versión
+  anterior (lib/actualizar.dash no cambió).

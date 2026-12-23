@@ -122,19 +122,20 @@ func _parametro(consulta: String, nombre: String) -> String
     return ""
 end
 
-# La página que sale en su lugar: qué ha pasado y la misma búsqueda en los demás buscadores de la web. seguir: la
-# dirección de la comprobación de Google, para quien quiera intentarla
+# La página que sale en su lugar: qué ha pasado y dónde buscar: en Google, pasando su comprobación
+# (seguir: su dirección), o en los demás buscadores de la web
 func google_bloqueo_html(texto: String, seguir: String) -> String
     h = "<html><head><title>" + tr(539, "Google has blocked this search") + "</title><style>body { font-family: sans-serif; margin: 16px 24px; color: #222 } "
     h = h + "h1 { color: #1d3557 } .e { margin: 8px 0; padding: 8px 12px; background: #f3f5f9; border-radius: 6px } "
     h = h + ".nota { color: #555; font-size: 13px }</style></head><body><h1>" + tr(539, "Google has blocked this search") + "</h1>"
     h = h + "<p>" + tr(540, "Google suspects that a robot is searching and asks for a check before giving the results. It isn't your fault: it often does this with browsers it doesn't know, like Tachyon.") + "</p>"
-    h = h + "<p>" + tr(541, "The same search in another engine:") + "</p>"
+    h = h + "<p>" + tr(541, "Where to search:") + "</p>"
+    # (Google, el primero: es donde se quería buscar, y su comprobación se puede pasar; lo pidió el usuario)
+    h = h + "<div class=e><a href=\"" + _escapar(seguir) + "\">" + _escapar(str_replace(tr(544, "Search %1 with Google (you will have to prove you are not a robot)"), "%1", texto)) + "</a></div>"
     for id in ["ddg", "bing", "brave"]
         b = buscador_de(id)
         h = h + "<div class=e><a href=\"" + _escapar(buscar_url(id, texto)) + "\">" + _escapar(str_replace(str_replace(tr(542, "Search %1 with %2"), "%2", b.nombre), "%1", texto)) + "</a></div>"
     end
     h = h + "<p class=nota><a href=\"tachyon:buscadores\">" + tr(543, "Choose the search engine Tachyon uses") + "</a></p>"
-    h = h + "<p class=nota><a href=\"" + _escapar(seguir) + "\">" + tr(544, "Try Google's check anyway") + "</a></p>"
     return h + "</body></html>"
 end

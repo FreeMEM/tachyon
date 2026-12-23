@@ -1091,7 +1091,7 @@ func _bloque_de_ya(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedo
     # position: relative: se desplaza lo dibujado (left o right, top o bottom) sin mover a los demás (CSS 2.1, 9.4.3)
     _k(n)
     if _midiendo == 0 and n.k_pos == KP_RELATIVE
-        _relativo(m, n, antes, contenedor)
+        _relativo(m, n, antes, contenedor, -1)
     end
     # sticky con top: lo suyo se mueve con el desplazamiento (_cajas_finales pone dónde está y hasta dónde llega)
     if _midiendo == 0 and n.k_pos == KP_STICKY and _val(n.estilo, "top", "auto") != "auto"
@@ -1345,6 +1345,30 @@ func _pct_en(e: {String: String}, k: String) -> Bool
     return e.has(k) and str_find(e[k], "%") >= 0
 end
 
+# ¿Está n dentro de un <center> (o de un align=center)? Centran también los bloques más estrechos que su contenedor, no
+# solo el texto (el text-align: -webkit-center de los navegadores): el buscador de la portada sencilla de Google, una
+# tabla dentro de <center>, salía a la izquierda
+func _en_centro(n: Nodo) -> Bool
+    p = n.padre
+    while p != nil and p.tipo == DOM_ELEMENTO and p.estilo != nil
+        if _val(p.estilo, "text-align", "") != "center"
+            return false
+        end
+        if p.nombre == "center"
+            return true
+        end
+        al = str_lower(dom_atributo(p, "align"))
+        if (al == "center" or al == "middle") and p.nombre != "table"
+            return true
+        end
+        if p.nombre == "table"
+            return false
+        end
+        p = p.padre
+    end
+    return false
+end
+
 func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: Int) -> Int
     _si_colapsa(n)
     e = n.estilo
@@ -1396,6 +1420,8 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
                 ml = (ancho - w - bl - br - pl - pr) / 2
             elif auto_i or (not auto_d and _contenedor_rtl(n))
                 ml = ancho - mr - w - bl - br - pl - pr
+            elif not auto_d and w < interior and _en_centro(n)
+                ml = ml + (interior - w) / 2
             end
             interior = w
         elif w > interior and ((x + ml + bl + br + pl + pr + w <= estilo_vw and not _contenedor_rtl(n)) or (_contenedor_rtl(n) and x + ancho - mr - w - bl - br - pl - pr >= 0))
@@ -1432,6 +1458,8 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if wt > 0 and wt < interior
             if e.has("margin-left") and e.has("margin-right") and e["margin-left"] == "auto" and e["margin-right"] == "auto"
                 ml = (ancho - wt - bl - br - pl - pr) / 2
+            elif _val(e, "margin-left", "0") != "auto" and _val(e, "margin-right", "0") != "auto" and _en_centro(n)
+                ml = ml + (interior - wt) / 2
             end
             interior = wt
         end
@@ -2938,19 +2966,24 @@ func _recortado_fuera(n: Nodo) -> Bool
     return false
 end
 
-func _relativo(m: Maquetador, n: Nodo, antes: Int, contenedor: Int)
+# (top y bottom en %: del alto de su contenedor si es fijo (alto_c; -1, no lo es y no mueven; CSS 2.1 9.3.2)
+func _relativo(m: Maquetador, n: Nodo, antes: Int, contenedor: Int, alto_c: Int)
     e = n.estilo
     rx = 0
     ry = 0
+    ref_y = alto_c
+    if ref_y < 0
+        ref_y = 0
+    end
     if _val(e, "left", "auto") != "auto"
         rx = _px(e, "left", contenedor)
     elif _val(e, "right", "auto") != "auto"
         rx = -_px(e, "right", contenedor)
     end
-    if _val(e, "top", "auto") != "auto" and not str_ends(e["top"], "%")
-        ry = _px(e, "top", 0)
-    elif _val(e, "bottom", "auto") != "auto" and not str_ends(e["bottom"], "%")
-        ry = -_px(e, "bottom", 0)
+    if _val(e, "top", "auto") != "auto" and (alto_c >= 0 or not str_ends(e["top"], "%"))
+        ry = _px(e, "top", ref_y)
+    elif _val(e, "bottom", "auto") != "auto" and (alto_c >= 0 or not str_ends(e["bottom"], "%"))
+        ry = -_px(e, "bottom", ref_y)
     end
     if rx == 0 and ry == 0
         return
@@ -5218,6 +5251,17 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     while m.pagina.dibujos.length > antes
         m.pagina.dibujos.pop()
     end
+    # (al medir un ancho, el de uno con width fijo es el suyo, asome lo que asome de dentro: el <svg> sin tamaño del
+    # icono de aplicaciones de Google, de 40 px, contaba como 300 y dejaba un hueco en la barra)
+    wf = _val(n.estilo, "width", "auto")
+    if _midiendo > 0 and wf != "auto" and not str_ends(wf, "%") and w > 0
+        var dibs_w: [Dibujo] = []
+        dibs = dibs_w
+        # (de su padre: el relleno de n ya va en w)
+        marca = _dibujo(D_TEXTO, 0, 0, w, h, 0)
+        marca.nodo = n.padre
+        dibs.push(marca)
+    end
     # vertical-align con una longitud (px, em de su letra): la caja sube eso sobre la línea base (las cajas en escalera
     # de Acid3, con vertical-align: 2em; tarea 41c)
     va = _val(n.estilo, "vertical-align", "baseline")
@@ -5280,6 +5324,19 @@ func _campo_de_texto(n: Nodo) -> Bool
     return t == "" or t == "text" or t == "search" or t == "email" or t == "url" or t == "tel" or t == "password" or t == "number"
 end
 
+# ¿Un <input> de botón que la página dibuja a su manera (fondo, borde o appearance: none)? No lleva el relieve de siempre
+func _boton_de_pagina(n: Nodo) -> Bool
+    if n.nombre != "input"
+        return false
+    end
+    t = str_lower(dom_atributo(n, "type"))
+    if t != "submit" and t != "reset" and t != "button"
+        return false
+    end
+    e = n.estilo
+    return e.has("background-color") or e.has("border-top-style") or _url_en(e, "background-image") or _val(e, "appearance", "") == "none" or _val(e, "-webkit-appearance", "") == "none"
+end
+
 func _boton_propio(n: Nodo) -> Bool
     if n.nombre != "button"
         return false
@@ -5323,6 +5380,20 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         w = font_text_width(formulario_etiqueta(n)) + 16
         h = alto_texto + 8
         b = 4 + base
+        if _boton_de_pagina(n)
+            # (con el relleno y los bordes de la página; sin relleno suyo, el de los navegadores, 6 px a los lados)
+            rl = 6
+            rr = 6
+            if e.has("padding-left")
+                rl = _px(e, "padding-left", 0)
+            end
+            if e.has("padding-right")
+                rr = _px(e, "padding-right", 0)
+            end
+            w = font_text_width(formulario_etiqueta(n)) + rl + rr + _borde(e, "left") + _borde(e, "right")
+            h = alto_texto + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0) + _borde(e, "top") + _borde(e, "bottom") + 2
+            b = (h - alto_texto) / 2 + base
+        end
     elif tipo == "checkbox" or tipo == "radio"
         w = alto_texto
         if w < 11
@@ -5371,6 +5442,24 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         if hc > h
             b = b + (hc - h) / 2
             h = hc
+        end
+    end
+    # su height de la página en px (un botón es border-box; un campo, con su relleno y su borde, 2 px si no pone otro);
+    # el texto va centrado (el buscador de Google, height: 25px, salía bajo)
+    if n.nombre == "input" and tipo != "checkbox" and tipo != "radio" and _val(e, "height", "auto") != "auto" and not str_ends(e["height"], "%")
+        hp = _px(e, "height", 0)
+        if hp > 0 and tipo != "submit" and tipo != "reset" and tipo != "button" and _val(e, "box-sizing", "content-box") != "border-box"
+            hp = hp + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0)
+            if e.has("border-top-style")
+                hp = hp + _borde(e, "top") + _borde(e, "bottom")
+            else
+                hp = hp + 4
+            end
+        end
+        # (no menos que su letra: el pintor no escribe un texto que se sale)
+        if hp >= alto_texto
+            b = (hp - alto_texto) / 2 + base
+            h = hp
         end
     end
     pz = Pieza("", w, h, b, f, 0, 0, false, enlace, m.blanco, false, false)
@@ -6048,6 +6137,52 @@ func _palabras_partidas(piezas: [Pieza], ancho: Int) -> [Pieza]
     return r
 end
 
+# La caja de una imagen o un botón en la línea, en x, y: mc, sus bordes y rellenos (_img_marco)
+func _caja_de_pieza(m: Maquetador, nodo: Nodo, mc: [Int], x: Int, y: Int, ancho: Int, alto: Int)
+    # su fondo (redondo con border-radius), su imagen de fondo (en el relleno) y sus bordes; la imagen, dentro
+    ne = nodo.estilo
+    if ne.has("background-color") and css_alfa(ne["background-color"]) > 0
+        fd = _dibujo(D_RECT, x, y, ancho, alto, css_color_opaco(ne["background-color"]))
+        if _redonda(ne, ancho, alto)
+            fd.tipo = D_ELIPSE
+            fd.estilo = 0
+        else
+            rd = _radios(ne, ancho, alto)
+            if rd != 0
+                fd.tipo = D_REDONDO
+                fd.radio = rd
+                fd.estilo = 0
+            end
+        end
+        fd.nodo = nodo
+        m.pagina.dibujos.push(fd)
+    end
+    if ne.has("background-image") and str_starts(str_trim(ne["background-image"]), "url(")
+        ff = _dibujo(D_FONDO, x + mc[3], y + mc[0], ancho - mc[1] - mc[3], alto - mc[0] - mc[2], 0)
+        ff.texto = css_url(ne["background-image"])
+        ff.nodo = nodo
+        m.pagina.dibujos.push(ff)
+    end
+    # (redondo, como el borde de un bloque: un rectángulo alrededor del círculo no se ve en un navegador)
+    redonda = _redonda(ne, ancho, alto)
+    rds = _radios(ne, ancho, alto)
+    b0 = mc[0]
+    if (redonda or rds != 0) and _borde_invisible(ne)
+        b0 = 0
+    elif (redonda or rds != 0) and b0 > 0 and b0 == mc[1] and b0 == mc[2] and b0 == mc[3]
+        bd = _dibujo(D_ELIPSE, x, y, ancho, alto, _color_borde(ne, "top"))
+        if not redonda
+            bd.tipo = D_REDONDO
+            bd.radio = rds
+        end
+        bd.estilo = b0
+        bd.nodo = nodo
+        m.pagina.dibujos.push(bd)
+    else
+        _bordes(m, ne, x, y, ancho, alto, mc[0], mc[1], mc[2], mc[3])
+    end
+end
+
 # Una línea: alto y línea base de lo más alto, alineación, y las palabras seguidas con el mismo
 # aspecto juntas en un solo texto (pintar texto es lo que más cuesta)
 # (la línea que se pone es la última de su tramo o va antes de un salto forzado: text-align-last)
@@ -6281,10 +6416,20 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             end
             actual = nil
         elif p.control
+            propio = p.nodo != nil and _boton_de_pagina(p.nodo)
+            if propio
+                mb = _img_marco(p.nodo.estilo, ancho)
+                if mb != nil and not _invisible(p.nodo)
+                    _caja_de_pieza(m, p.nodo, mb, cx, y + base - pbase + uno, p.ancho, p.alto)
+                end
+            end
             ctl = _dibujo(D_CONTROL, cx, y + base - pbase + uno, p.ancho, p.alto, 0)
             ctl.fuente = p.fuente
             ctl.nodo = p.nodo
             ctl.enlace = p.enlace
+            if propio
+                ctl.estilo = 2
+            end
             # (con opacity: 0 o visibility: hidden, velado: la casilla invisible que abre los menús de Wikipedia salía
             # como un recuadro junto a sus iconos; tarea 42g)
             if p.nodo != nil and p.nodo.tipo == DOM_ELEMENTO and _invisible(p.nodo)
@@ -6314,6 +6459,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             m.pagina.dibujos.push(ic)
             actual = nil
         elif p.imagen
+            i_img = m.pagina.dibujos.length
             iy = y + base - pbase + uno
             ix = cx
             iw = p.ancho
@@ -6323,48 +6469,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 mc = _img_marco(p.nodo.estilo, ancho)
             end
             if mc != nil
-                # su fondo (redondo con border-radius), su imagen de fondo (en el relleno) y sus bordes; la imagen, dentro
-                ne = p.nodo.estilo
-                if ne.has("background-color") and css_alfa(ne["background-color"]) > 0
-                    fd = _dibujo(D_RECT, cx, iy, p.ancho, p.alto, css_color_opaco(ne["background-color"]))
-                    if _redonda(ne, p.ancho, p.alto)
-                        fd.tipo = D_ELIPSE
-                        fd.estilo = 0
-                    else
-                        rd = _radios(ne, p.ancho, p.alto)
-                        if rd != 0
-                            fd.tipo = D_REDONDO
-                            fd.radio = rd
-                            fd.estilo = 0
-                        end
-                    end
-                    fd.nodo = p.nodo
-                    m.pagina.dibujos.push(fd)
-                end
-                if ne.has("background-image") and str_starts(str_trim(ne["background-image"]), "url(")
-                    ff = _dibujo(D_FONDO, cx + mc[3], iy + mc[0], p.ancho - mc[1] - mc[3], p.alto - mc[0] - mc[2], 0)
-                    ff.texto = css_url(ne["background-image"])
-                    ff.nodo = p.nodo
-                    m.pagina.dibujos.push(ff)
-                end
-                # (redondo, como el borde de un bloque: un rectángulo alrededor del círculo no se ve en un navegador)
-                redonda = _redonda(ne, p.ancho, p.alto)
-                rds = _radios(ne, p.ancho, p.alto)
-                b0 = mc[0]
-                if (redonda or rds != 0) and _borde_invisible(ne)
-                    b0 = 0
-                elif (redonda or rds != 0) and b0 > 0 and b0 == mc[1] and b0 == mc[2] and b0 == mc[3]
-                    bd = _dibujo(D_ELIPSE, cx, iy, p.ancho, p.alto, _color_borde(ne, "top"))
-                    if not redonda
-                        bd.tipo = D_REDONDO
-                        bd.radio = rds
-                    end
-                    bd.estilo = b0
-                    bd.nodo = p.nodo
-                    m.pagina.dibujos.push(bd)
-                else
-                    _bordes(m, ne, cx, iy, p.ancho, p.alto, mc[0], mc[1], mc[2], mc[3])
-                end
+                _caja_de_pieza(m, p.nodo, mc, cx, iy, p.ancho, p.alto)
                 ix = cx + mc[3] + mc[7]
                 iy = iy + mc[0] + mc[4]
                 iw = p.ancho - mc[1] - mc[3] - mc[5] - mc[7]
@@ -6376,6 +6481,11 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             img.nodo = p.nodo
             m.pagina.dibujos.push(img)
             _svg_textos(m, img)
+            # (las imágenes de la prueba de reCAPTCHA: una sola de 3x3 fotos, y cada casilla enseña la suya con
+            # left: -100% y top: -100%; salían las nueve iguales)
+            if _midiendo == 0 and p.nodo != nil and p.nodo.tipo == DOM_ELEMENTO and _val(p.nodo.estilo, "position", "static") == "relative"
+                _relativo(m, p.nodo, i_img, ancho, _alto_definido)
+            end
             actual = nil
         elif actual != nil and actual.fuente == p.fuente and actual.estilo == p.estilo and actual.color == p.color and actual.enlace == p.enlace and actual.nodo == p.nodo and actual.espaciado == p.espaciado
             actual.texto = actual.texto + _espacios(p.espacio, actual) + p.texto
@@ -6972,6 +7082,54 @@ end
 var _tabla_cap_a: Int = 0
 var _tabla_cap_b: Int = 0
 
+# Pone en minc y maxc las columnas en % (valpc, en milésimas de 100) de una tabla sin width, y da lo que mide ella por
+# dentro (como mucho, disponible), o -1 si no hay ninguna o piden el 100 % y hay más
+func _columnas_en_pct(minc: [Int], maxc: [Int], minpc: [Int], maxpc: [Int], valpc: [Int], disponible: Int) -> Int
+    suma = 0
+    otras = 0
+    total = 0
+    for i in (0..minc.length - 1)
+        if valpc[i] > 0
+            suma = suma + valpc[i]
+            # (sin pasarse de 32 bits: el contenido, como mucho 4000, por 1000)
+            pide = maxpc[i] * 1000 / (valpc[i] / 100 + 1)
+            if valpc[i] >= 1000
+                pide = maxpc[i] * 100 / (valpc[i] / 1000)
+            end
+            if pide > total
+                total = pide
+            end
+        elif maxc[i] > minc[i]
+            otras = otras + maxc[i]
+        else
+            otras = otras + minc[i]
+        end
+    end
+    if suma == 0 or (suma >= 100000 and otras > 0)
+        return -1
+    end
+    if otras > 0
+        pide = otras * 1000 / ((100000 - suma) / 100)
+        if pide > total
+            total = pide
+        end
+    end
+    if total > disponible
+        total = disponible
+    end
+    for i in (0..minc.length - 1)
+        if valpc[i] > 0
+            a = total * (valpc[i] / 100) / 1000
+            if a < minpc[i]
+                a = minpc[i]
+            end
+            minc[i] = a
+            maxc[i] = a
+        end
+    end
+    return total
+end
+
 func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     e = t.estilo
     esp = 0
@@ -7056,6 +7214,14 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         pct.push(false)
         minpc.push(0)
     end
+    # (las de width en % de una tabla sin width: su %, en milésimas, y lo que ocupa su contenido sin partir)
+    var valpc: [Int] = []
+    var maxpc: [Int] = []
+    for i in (0..ncols - 1)
+        valpc.push(0)
+        maxpc.push(0)
+    end
+    tabla_auto = _val(e, "width", "auto") == "auto"
     fijo = _val(e, "table-layout", "auto") == "fixed" and _val(e, "width", "auto") != "auto"
     for span in (1..ncols)
         for cel in celdas
@@ -7077,6 +7243,16 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
                         pct[cel.col] = true
                         if minimo > minpc[cel.col]
                             minpc[cel.col] = minimo
+                        end
+                        if tabla_auto and ancho > 1
+                            v = _mil(ce["width"][:ce["width"].length - 1])
+                            if v > valpc[cel.col]
+                                valpc[cel.col] = v
+                            end
+                            mxc = _ancho_flotante(m, cel.nodo, FLEX_GRANDE)
+                            if mxc > maxpc[cel.col]
+                                maxpc[cel.col] = mxc
+                            end
                         end
                     end
                     if minimo > mn
@@ -7117,6 +7293,13 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 end
             end
         end
+    end
+    # Una tabla sin width con columnas en % es lo justo para que quepan: que cada columna en % sea su parte del total, y
+    # las demás, el resto (CSS 2.1 17.5.2.2, como los navegadores); el % era del contenedor, y el buscador de Google
+    # (25 %, el campo, 25 %) no quedaba en el centro
+    ancho_pc = -1
+    if tabla_auto and not fijo and ancho > 1
+        ancho_pc = _columnas_en_pct(minc, maxc, minpc, maxpc, valpc, ancho - esp * (ncols + 1))
     end
     suma_min = 0
     suma_max = 0
@@ -7161,6 +7344,9 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     con_ancho_tabla = _val(e, "width", "auto") != "auto"
     if not con_ancho_tabla and suma_max < ancho_tabla
         ancho_tabla = suma_max
+        if ancho_pc > suma_max
+            ancho_tabla = ancho_pc
+        end
     end
     var anchos: [Int] = []
     # las columnas (<col>, <colgroup>): su ancho con table-layout: fixed y su fondo
@@ -8334,7 +8520,7 @@ func maqueta_nodo_en_vista(p: Pagina, x: Int, y: Int, desde: Int) -> Nodo
         elif d.pega != nil
             yy = yy - maqueta_pega_dy(d.pega, desde)
         end
-        if d.nodo != nil and not d.velado and x >= d.x and x < d.x + d.ancho and yy >= d.y and yy < d.y + d.alto and not _en_hueco(d, x, yy)
+        if d.nodo != nil and not d.velado and x >= d.x and x < d.x + d.ancho and yy >= d.y and yy < d.y + d.alto and not _en_hueco(d, x, yy) and not _recortado(d, x, yy)
             # (en un <iframe> que se pinta, lo de su página)
             if d.tipo == D_MARCO
                 dentro = marco_pagina(d.nodo)
@@ -8357,13 +8543,19 @@ func maqueta_nodo_en(p: Pagina, x: Int, y: Int) -> Nodo
     i = p.dibujos.length - 1
     while i >= 0
         d = p.dibujos[i]
-        if d.nodo != nil and x >= d.x and x < d.x + d.ancho and y >= d.y and y < d.y + d.alto and not _en_hueco(d, x, y)
+        if d.nodo != nil and x >= d.x and x < d.x + d.ancho and y >= d.y and y < d.y + d.alto and not _en_hueco(d, x, y) and not _recortado(d, x, y)
             return d.nodo
         end
         i = i - 1
     end
     var nada: Nodo = nil
     return nada
+end
+
+# ¿El overflow de un elemento de fuera no deja ver d en x, y? Lo que no se ve no recibe el ratón (una imagen recortada
+# por su casilla tapaba las de al lado: la prueba de imágenes de reCAPTCHA)
+func _recortado(d: Dibujo, x: Int, y: Int) -> Bool
+    return d.recorte and (x < d.rx0 or x >= d.rx1 or y < d.ry0 or y >= d.ry1)
 end
 
 # ¿x, y cae en el hueco de un borde redondo (D_REDONDO o D_ELIPSE con estilo, el grosor: un aro, no un relleno)? Va

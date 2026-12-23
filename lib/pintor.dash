@@ -397,6 +397,21 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
         _campo_propio_pintar(d, n, tipo, x, y, w, h, y0, y1)
         return
     end
+    if d.estilo == 2
+        # un botón que dibuja la página: su caja ya está puesta (lib/maqueta.dash _caja_de_pieza); aquí, su texto
+        if texto_visible
+            font_use(d.fuente)
+            font_style(0)
+            etiqueta = formulario_etiqueta(n)
+            color = 0
+            if n.estilo.has("color") and css_color(n.estilo["color"]) >= 0
+                color = css_color(n.estilo["color"])
+            end
+            gfx_pen(_lapiz(color))
+            gfx_text_at(x + (w - font_text_width(etiqueta)) / 2, y + (h - font_height()) / 2 + font_baseline(), etiqueta)
+        end
+        return
+    end
     if n.nombre == "button" or tipo == "submit" or tipo == "reset" or tipo == "button"
         _rect_recortado(x, y, w, h, x0, y0, x1, y1, _lapiz(13684944))
         _rect_recortado(x, y, w, 1, x0, y0, x1, y1, claro)

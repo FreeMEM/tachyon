@@ -5744,6 +5744,14 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         end
     end
     va = str_lower(str_trim(dom_atributo(n, "valign")))
+    if va == "" and (nombre == "td" or nombre == "th")
+        # (el de su fila o su grupo de filas: en los navegadores, vertical-align: inherit; "Búsqueda avanzada" de Google)
+        p = n.padre
+        while va == "" and p != nil and p.tipo == DOM_ELEMENTO and p.nombre != "table"
+            va = str_lower(str_trim(dom_atributo(p, "valign")))
+            p = p.padre
+        end
+    end
     if va != ""
         _pista(r, "vertical-align", va)
     end

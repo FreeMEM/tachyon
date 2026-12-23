@@ -1,0 +1,55 @@
+# Test: lo que descuadraba la portada sencilla de Google (lo contó el usuario). Una tabla sin width con columnas en %
+# mide lo justo para que cada una sea su parte (25 %, el campo, 25 %: el doble del campo) y un <center> la centra;
+# el valign de una fila es el de sus celdas; un campo hace caso de su height y un botón con border: none no lleva
+# relieve; una caja de width fijo mide eso al encoger lo de fuera, aunque dentro asome un <svg> sin tamaño; y </image>
+# dentro de un <svg> cierra la imagen.
+# expect-out: tabla 200,400 | celdas 100 200 100
+# expect-out: align 200,400 | con width 300,200 | sin centro 0,400
+# expect-out: valign: arriba true
+# expect-out: campo 34, border-box 30 | botón 30, relieve false true
+# expect-out: icono 48
+# expect-out: svg: imagen cerrada true, fuera true
+
+import "../lib/documento.dash"
+
+func caja(d: Documento, id: String) -> String
+    n = dom_por_id(d.doc, id)
+    return "" + n.caja_x + "," + n.caja_w
+end
+
+func ancho(d: Documento, id: String) -> Int
+    return dom_por_id(d.doc, id).caja_w
+end
+
+func control(d: Documento, id: String) -> Dibujo
+    n = dom_por_id(d.doc, id)
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_CONTROL and dib.nodo == n
+            return dib
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+func tabla(id: String) -> String
+    return "<table cellspacing=0 cellpadding=0 id=" + id + "><tr><td width=25% id=" + id + "1>&nbsp;</td><td id=" + id + "2><div style='width: 200px'>x</div></td><td width=25% id=" + id + "3>y</td></tr></table>"
+end
+
+Main
+    h = "<style>body { margin: 0 }</style><center><form>" + tabla("a") + "</form></center><div align=center>" + tabla("b") + "<div id=w style='width: 200px'>w</div></div>" + tabla("c")
+    h = h + "<table cellspacing=0 cellpadding=0><tr valign=top><td><div style='height: 90px'>x</div></td><td id=v><div id=vd>y</div></td></tr></table>"
+    h = h + "<div><input id=i1 style='height: 25px; padding: 5px 8px 0 6px'><input id=i2 style='height: 30px; box-sizing: border-box'></div>"
+    h = h + "<div><input type=submit id=e1 value=Buscar style='border: none; height: 30px'><input type=submit id=e2 value=Buscar></div>"
+    h = h + "<div style='float: right' id=r><div style='display: inline-block; padding: 4px'><a style='display: inline-block; box-sizing: border-box; width: 40px; height: 40px; padding: 8px'><svg viewBox='0 0 24 24'><image width=24></image></svg></a></div></div>"
+    h = h + "<p id=p><svg id=s><image id=im></image><rect id=re></rect></svg><b id=fu>fin</b></p>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 800)
+    Print "tabla " + caja(d, "a") + " | celdas " + ancho(d, "a1") + " " + ancho(d, "a2") + " " + ancho(d, "a3")
+    Print "align " + caja(d, "b") + " | con width " + caja(d, "w") + " | sin centro " + caja(d, "c")
+    Print "valign: arriba " + (dom_por_id(d.doc, "vd").caja_y == dom_por_id(d.doc, "v").caja_y)
+    Print "campo " + control(d, "i1").alto + ", border-box " + control(d, "i2").alto + " | botón " + control(d, "e1").alto + ", relieve " + (control(d, "e1").estilo == 0) + " " + (control(d, "e2").estilo == 0)
+    Print "icono " + ancho(d, "r")
+    Print "svg: imagen cerrada " + (dom_por_id(d.doc, "re").padre == dom_por_id(d.doc, "s")) + ", fuera " + (dom_por_id(d.doc, "fu").padre == dom_por_id(d.doc, "p"))
+    documento_liberar(d)
+end

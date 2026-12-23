@@ -381,6 +381,42 @@ static void foreign_break_out(hubbub_treebuilder *treebuilder)
 }
 
 /**
+ * End tag in foreign content (HTML 13.2.6.5, "any other end tag"): closes the
+ * nearest open foreign element of that type (Tachyon: </image> inside <svg>
+ * was ignored, as in HTML, and the rest of the page went into the image).
+ *
+ * \return true if it closed one, false to process it as in the secondary mode
+ */
+static bool foreign_end_tag(hubbub_treebuilder *treebuilder, element_type type)
+{
+	element_context *stack = treebuilder->context.element_stack;
+	uint32_t node = treebuilder->context.current_node;
+
+	while (node > 0 && stack[node].ns != HUBBUB_NS_HTML &&
+			stack[node].type != type)
+		node--;
+
+	if (node == 0 || stack[node].ns == HUBBUB_NS_HTML)
+		return false;
+
+	while (treebuilder->context.current_node >= node) {
+		hubbub_ns ns;
+		element_type popped;
+		void *n;
+
+		element_stack_pop(treebuilder, &ns, &popped, &n);
+
+		treebuilder->tree_handler->unref_node(
+				treebuilder->tree_handler->ctx, n);
+	}
+
+	if (!element_in_scope_in_non_html_ns(treebuilder))
+		treebuilder->context.mode = treebuilder->context.second_mode;
+
+	return true;
+}
+
+/**
  * Handle tokens in "in foreign content" insertion mode
  *
  * \param treebuilder  The treebuilder instance
@@ -492,7 +528,9 @@ hubbub_error handle_in_foreign_content(hubbub_treebuilder *treebuilder,
 	}
 		break;
 	case HUBBUB_TOKEN_END_TAG:
-		err = process_as_in_secondary(treebuilder, token);
+		if (!foreign_end_tag(treebuilder, element_type_from_name(
+				treebuilder, &token->data.tag.name)))
+			err = process_as_in_secondary(treebuilder, token);
 		break;
 	case HUBBUB_TOKEN_EOF:
 		foreign_break_out(treebuilder);

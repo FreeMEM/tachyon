@@ -9,7 +9,7 @@
 # expect-out: desconocido: DuckDuckGo
 # expect-out: página: 6 buscadores, en uso Brave true, 5 para usar
 # expect-out: bloqueo: [amiga 1200] [] [] [] [c&a]
-# expect-out: aviso: 3 buscadores, DuckDuckGo true, seguir true, sin etiquetas true
+# expect-out: aviso: 4 buscadores, Google el primero true, DuckDuckGo true, sin etiquetas true
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/buscadores.dash"
@@ -40,5 +40,5 @@ Main
         n = n + 1
         p = str_find_from(a, "class=e>", p + 1)
     end
-    Print "aviso: " + n + " buscadores, DuckDuckGo " + (str_find(a, "duckduckgo.com/html/?q=%3Cb%3Eamiga") >= 0) + ", seguir " + (str_find(a, "/sorry/index?continue=") >= 0) + ", sin etiquetas " + (str_find(a, "<b>amiga") < 0)
+    Print "aviso: " + n + " buscadores, Google el primero " + (str_find(a, "/sorry/index?continue=") >= 0 and str_find(a, "/sorry/index?continue=") < str_find(a, "duckduckgo.com")) + ", DuckDuckGo " + (str_find(a, "duckduckgo.com/html/?q=%3Cb%3Eamiga") >= 0) + ", sin etiquetas " + (str_find(a, "<b>amiga") < 0)
 end

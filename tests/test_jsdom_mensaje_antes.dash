@@ -1,0 +1,36 @@
+# Test: un mensaje que llega mientras un script ocupa la CPU se entrega antes que un temporizador largo ya vencido (un
+# límite de espera; la casilla de reCAPTCHA en un Amiga: el "ya estoy" de su <iframe> llegaba después del límite de
+# 20 s de la página). Los temporizadores cortos siguen por su orden, y el largo acaba saliendo aunque los mensajes no paren.
+# emu-config: zorro_iii_memory = 65536
+# expect-out: corto mensaje respuesta tope
+# expect-out: el largo sale: true
+
+import "../lib/jsdom.dash"
+
+func vueltas(js: Int, n: Int)
+    i = 0
+    while i < n
+        jsdom_temporizadores(js)
+        time_delay(1)
+        i = i + 1
+    end
+end
+
+Main
+    doc = dom_desde_html("<body></body>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    c = "var s = [], k = new MessageChannel(); k.port1.onmessage = function () { s.push('respuesta'); };"
+    c = c + "addEventListener('message', function (e) { if (e.data == 'uno') { s.push('mensaje'); k.port2.postMessage(1); } });"
+    c = c + "setTimeout(function () { s.push('tope'); }, 1000); setTimeout(function () { s.push('corto'); }, 5);"
+    c = c + "var t = Date.now(); while (Date.now() - t < 1200) {} postMessage('uno', '*');"
+    js_evaluar(js, c, "t.js")
+    vueltas(js, 20)
+    Print js_evaluar(js, "s.join(' ')", "t.js")
+    c = "var sale = false, p = new MessageChannel(); p.port1.onmessage = function () { p.port2.postMessage(1); }; p.port2.postMessage(1);"
+    c = c + "setTimeout(function () { sale = true; }, 1000); t = Date.now(); while (Date.now() - t < 1100) {}"
+    js_evaluar(js, c, "t.js")
+    vueltas(js, 300)
+    Print "el largo sale: " + js_evaluar(js, "sale", "t.js")
+    js_liberar(js)
+end

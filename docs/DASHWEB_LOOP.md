@@ -8838,3 +8838,24 @@ Formato:
   (tools/build_anfitrion.sh) para que test_js_sin_memoria pase.
 - Amiga: con 523883f, Acid2 2/2, Acid3 100 y 48/48 de jsdom; con la unión, Acid2 2/2, Acid3 100, test_js_sin_memoria
   bien. test_maqueta_sola_flex sigue sin tiempo (676 s), también con origin/dev tal cual: no es de aquí.
+
+### 2026-12-23 — Google bloquea las búsquedas (lo contó Miguel, de C= Amiga Factory; encargo del usuario)
+- Google manda a /sorry/index ("tráfico inusual", reCAPTCHA) las búsquedas de Tachyon, desde cualquier conexión que se
+  haya probado. Antes sirve una comprobación en JavaScript: Tachyon la ejecuta entera y devuelve su cookie (SG_SS), pero
+  no la acepta. Con "Mozilla/5.0 (AmigaOS; m68k) Tachyon/0.7" sale "Update your browser". Su API oficial de búsqueda
+  está cerrada a clientes nuevos y acaba el 1-1-2027. No se hace pasar por Chrome ni se pulsa la casilla con un
+  programa: lo que se busca es que una persona la vea y la pulse.
+- Aviso propio en lugar de esa página, con la misma búsqueda en DuckDuckGo, Bing y Brave y un enlace para intentar la
+  comprobación (lib/buscadores.dash, google_bloqueo). La lista de buscadores lo dice. Textos 538 a 544.
+- navigator.userAgent es HTTP_AGENTE, lo mismo que la cabecera; antes, "Mozilla/5.0 ...". YouTube (vídeo y búsqueda),
+  igual que en dev.
+- Los <iframe> del mismo origen que ejecutan scripts se pintan en su hueco (D_MARCO), con sus hojas y sus imágenes, y
+  reciben ratón y clics. Mensajes entre ventanas con source, origin y MessagePort; window['nombre'] de un marco.
+- Un mensaje va por delante de los temporizadores de 1 s o más ya vencidos: en el Amiga el script de reCAPTCHA ocupa la
+  CPU unos 17 s, y el límite de 20 s de la página saltaba antes que el "ya estoy" de su marco.
+- Tabla con height en %: llena el alto fijo de su contenedor.
+- Dejado: la línea base de un inline-block sin texto con otro dentro (hoy, su borde de abajo: "I'm not a robot" sale en
+  el fondo del cuadro); hay que apuntarla al poner la línea, porque caja_y y caja_h aún no están. En la salida,
+  "solveSimpleChallenge is not defined" es de la página de Google, no nuestro.
+- Ojo al medir: TACHYON_EMU_CONFIG tiene que acabar en \n; sin él se pierde la línea siguiente (la red del emulador o
+  los 4 MB de --memcheck) y fallan los tests de servidor o salen "sin memoria".

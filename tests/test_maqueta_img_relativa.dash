@@ -1,0 +1,46 @@
+# Test: una imagen en línea con position: relative se mueve con left y top (también en % de un contenedor de alto fijo)
+# sin mover a los demás: las nueve casillas de la prueba de imágenes de reCAPTCHA enseñan cada una su trozo de una sola
+# imagen (salían iguales; lo contó el usuario). Un clic en una casilla es de la suya, aunque la imagen de otra, recortada
+# por su overflow: hidden, pase por ahí. Con el contenedor sin alto fijo, top en % no mueve.
+# expect-out: a 0,0 | b -100,0 | c 0,-100
+# expect-out: px: 7,5 | sin alto: 0,0
+# expect-out: clic: ta tb tc td
+
+import "../lib/documento.dash"
+
+func donde(d: Documento, id: String) -> String
+    n = dom_por_id(d.doc, id)
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_IMAGEN and dib.nodo == n
+            return "" + (dib.x - n.padre.caja_x) + "," + (dib.y - n.padre.caja_y)
+        end
+    end
+    return "-"
+end
+
+func casilla(d: Documento, x: Int, y: Int) -> String
+    n = maqueta_nodo_en_vista(d.pagina, x, y, 0)
+    while n != nil and n.nombre != "td"
+        n = n.padre
+    end
+    if n == nil
+        return "-"
+    end
+    return dom_atributo(n, "id")
+end
+
+func celda(id: String, x: Int, y: Int) -> String
+    return "<td id=t" + id + "><div class=w><img src=n.png id=" + id + " class=i style='left: " + x + "%; top: " + y + "%'></div></td>"
+end
+
+Main
+    h = "<style>body { margin: 0; line-height: 0 } table { border-spacing: 0 } td { padding: 0 } .w { overflow: hidden; position: relative; width: 100px; height: 100px } .i { position: relative; width: 200%; height: 200% }</style>"
+    h = h + "<table><tr>" + celda("a", 0, 0) + celda("b", -100, 0) + "</tr><tr>" + celda("c", 0, -100) + celda("d", -100, -100) + "</tr></table>"
+    h = h + "<div><img src=n.png id=p width=20 height=20 style='position: relative; left: 7px; top: 5px'></div><div><img src=n.png id=q width=20 height=20 style='position: relative; top: 50%'></div>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    Print "a " + donde(d, "a") + " | b " + donde(d, "b") + " | c " + donde(d, "c")
+    Print "px: " + donde(d, "p") + " | sin alto: " + donde(d, "q")
+    Print "clic: " + casilla(d, 50, 50) + " " + casilla(d, 150, 50) + " " + casilla(d, 50, 150) + " " + casilla(d, 150, 150)
+    documento_liberar(d)
+end

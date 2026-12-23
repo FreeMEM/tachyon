@@ -8855,3 +8855,42 @@ Formato:
   en Linux x86-64, en Linux ARM64 (Debian 13 arm64 en qemu) y en Windows 11 (QEMU). En el Amiga RTG, Acid3 100/100
   (/acid3/ de tests/servers/http.py) y Acid2 en la batería. No se repitió la prueba de actualización desde la versión
   anterior (lib/actualizar.dash no cambió).
+
+### 2026-12-23 — Google bloquea las búsquedas (lo contó Miguel, de C= Amiga Factory; encargo del usuario)
+- Google manda a /sorry/index ("tráfico inusual", reCAPTCHA) las búsquedas de Tachyon, desde cualquier conexión que se
+  haya probado. Antes sirve una comprobación en JavaScript: Tachyon la ejecuta entera y devuelve su cookie (SG_SS), pero
+  no la acepta. Con "Mozilla/5.0 (AmigaOS; m68k) Tachyon/0.7" sale "Update your browser". Su API oficial de búsqueda
+  está cerrada a clientes nuevos y acaba el 1-1-2027. No se hace pasar por Chrome ni se pulsa la casilla con un
+  programa: lo que se busca es que una persona la vea y la pulse.
+- Aviso propio en lugar de esa página, con la misma búsqueda en DuckDuckGo, Bing y Brave y un enlace para intentar la
+  comprobación (lib/buscadores.dash, google_bloqueo). La lista de buscadores lo dice. Textos 538 a 544.
+- navigator.userAgent es HTTP_AGENTE, lo mismo que la cabecera; antes, "Mozilla/5.0 ...". YouTube (vídeo y búsqueda),
+  igual que en dev.
+- Los <iframe> del mismo origen que ejecutan scripts se pintan en su hueco (D_MARCO), con sus hojas y sus imágenes, y
+  reciben ratón y clics. Mensajes entre ventanas con source, origin y MessagePort; window['nombre'] de un marco.
+- Un mensaje va por delante de los temporizadores de 1 s o más ya vencidos: en el Amiga el script de reCAPTCHA ocupa la
+  CPU unos 17 s, y el límite de 20 s de la página saltaba antes que el "ya estoy" de su marco.
+- Tabla con height en %: llena el alto fijo de su contenedor.
+- Dejado: la línea base de un inline-block sin texto con otro dentro (hoy, su borde de abajo: "I'm not a robot" sale en
+  el fondo del cuadro); hay que apuntarla al poner la línea, porque caja_y y caja_h aún no están. En la salida,
+  "solveSimpleChallenge is not defined" es de la página de Google, no nuestro.
+- Ojo al medir: TACHYON_EMU_CONFIG tiene que acabar en \n; sin él se pierde la línea siguiente (la red del emulador o
+  los 4 MB de --memcheck) y fallan los tests de servidor o salen "sin memoria".
+- El usuario pulsó la casilla en Tachyon de Linux y Google le dejó pasar: con la prueba de las imágenes resuelta por una
+  persona se puede buscar. Antes hubo que arreglar esa prueba: es una sola imagen de 3x3 y cada casilla la mueve con
+  left y top en % (position: relative en una imagen en línea no hacía nada), y el ratón iba a lo recortado por un
+  overflow. En el Amiga solo se ha visto la casilla (sale a los 45 s), sin pasar la prueba.
+- El aviso pone Google el primero ("Search %1 with Google...", texto 544).
+- La portada sencilla de Google, casi como en Chrome (medidas a 1184 px iguales salvo 1 a 4 px): columnas en % de una
+  tabla sin width, <center> con tablas y bloques, valign de la fila, height de los campos, botones sin relieve cuando
+  los dibuja la página, y cierres de etiqueta dentro de <svg> en Hubbub (</image>).
+
+### 2026-12-23 — La 0.13.12-alfa
+- El usuario: "cuando acabes fusiona y publica". Compilada con Dash 3.2.0 (~/Projects/FreeMEMLang, main); en
+  ~/Projects/dash había otra copia en una rama sin publicar, y paquete.sh y paquete_escritorio.sh la cogen por defecto
+  si está: hay que poner DASH a mano.
+- Amiga emulado con JIT: 232/233; test_js_websocket espera otro orden en la "conexión rechazada" y falla igual con el
+  dev de antes. Acid3 100/100 en RTG (tarda más de 40 s) y en Linux, con el mismo dibujo que la 0.13.11.
+- Actualización probada de la 0.13.11 publicada a esta, con MUI 3.8 y firma. Portada de Google, amigaworld.net y
+  Wikipedia en el Amiga RTG con MUI 3.8; Wikipedia en Linux x86-64, en ARM64 (qemu de usuario, con SSL_CERT_FILE: el
+  sysroot no trae certificados) y en Windows (Wine). WPT no se ha pasado.

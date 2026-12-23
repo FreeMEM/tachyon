@@ -99,6 +99,16 @@ func recursos_del_documento(r: Recursos, doc: Nodo, base: String)
     _recursos_en(r, doc, b)
 end
 
+# Solo sus hojas de fuera (las de un <iframe>, que sus scripts los pide el JavaScript); las que falten, a la cola
+func recursos_hojas(r: Recursos, n: Nodo, base: Url)
+    if n.tipo == DOM_ELEMENTO and n.nombre == "link" and str_find(str_lower(dom_atributo(n, "rel")), "stylesheet") >= 0 and dom_atributo(n, "href") != "" and not url_es_data(dom_atributo(n, "href"))
+        recursos_pedir(r, url_text(url_resolve(base, dom_atributo(n, "href"))), true, 0)
+    end
+    for h in n.hijos
+        recursos_hojas(r, h, base)
+    end
+end
+
 func _recursos_en(r: Recursos, n: Nodo, base: Url)
     if n.tipo == DOM_ELEMENTO
         if n.nombre == "link" and str_find(str_lower(dom_atributo(n, "rel")), "stylesheet") >= 0 and dom_atributo(n, "href") != "" and not url_es_data(dom_atributo(n, "href"))

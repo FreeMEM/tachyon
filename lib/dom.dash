@@ -1200,6 +1200,81 @@ func dom_video_poster(n: Nodo) -> String
     return ""
 end
 
+# Los <iframe> que se pintan: los del mismo origen, que ejecutan sus scripts (la casilla de reCAPTCHA en la página de
+# Google). El JavaScript hace su documento (lib/jsdom_preludio.js, marcoCargar) y lo apunta aquí; su estilo y su maqueta
+# los hace lib/documento.dash (documento_marcos), aparte de los de la página, y lib/pintor.dash lo pinta en su hueco
+struct Marco
+    el: Nodo                 # el <iframe>
+    doc: Nodo                # su documento
+    base: String             # su dirección
+    traidas: {String: String}   # sus hojas de fuera ya traídas
+    sucio: Bool = true       # hay que calcular su estilo y maquetarlo otra vez
+    ancho: Int = -1          # su hueco cuando se maquetó
+    alto: Int = -1
+end
+
+var dom_marcos: [Marco] = []
+
+# ¿Es un <iframe> que se pinta?
+func dom_con_marco(el: Nodo) -> Bool
+    if el.nombre != "iframe"
+        return false
+    end
+    for m in dom_marcos
+        if m.el == el
+            return true
+        end
+    end
+    return false
+end
+
+func dom_marco_poner(el: Nodo, doc: Nodo, base: String)
+    var traidas: {String: String} = {}
+    m = Marco(el, doc, base, traidas)
+    i = 0
+    while i < dom_marcos.length
+        if dom_marcos[i].el == el
+            dom_marcos[i] = m
+            return
+        end
+        i = i + 1
+    end
+    dom_marcos.push(m)
+    # (en línea pasa a ocupar su sitio: maqueta otra vez)
+    dom_apuntar(el, TOQUE_ATRIBUTO, "width", "", dom_atributo(el, "width"))
+end
+
+# El marco con ese documento, o nil
+func dom_marco_de_doc(doc: Nodo) -> Marco
+    for m in dom_marcos
+        if m.doc == doc
+            return m
+        end
+    end
+    var nada: Marco = nil
+    return nada
+end
+
+func dom_raiz(n: Nodo) -> Nodo
+    r = n
+    while r.padre != nil
+        r = r.padre
+    end
+    return r
+end
+
+# Fuera los de la página doc (su JavaScript se suelta)
+func dom_marcos_soltar(doc: Nodo)
+    i = 0
+    while i < dom_marcos.length
+        if dom_raiz(dom_marcos[i].el) == doc
+            dom_marcos.remove(i)
+        else
+            i = i + 1
+        end
+    end
+end
+
 # La página de un vídeo de YouTube pone su propio <video> (video-stream html5-main-video) sin dirección, con una
 # blob: de MediaSource o con una de googlevideo, que Tachyon no sabe reproducir: ese <video> se reproduce como el vídeo de la página (con el
 # reproductor de la tarea 30, lib/youtube.dash) y su cartel es su miniatura (tarea 64c). La dirección que toca; "" si

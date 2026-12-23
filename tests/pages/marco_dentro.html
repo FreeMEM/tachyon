@@ -1,0 +1,9 @@
+<!DOCTYPE html><html><head><link rel="stylesheet" href="marco_dentro.css"><script>
+var veces = 0, canal = new MessageChannel();
+canal.port1.onmessage = function (e) { document.getElementById('canal').textContent = e.data; };
+addEventListener('message', function (e) { document.getElementById('pagina').textContent = e.data + ' ' + (e.source === parent); });
+function pulsada(e) { veces++; document.getElementById('casilla').className = 'marcada'; parent.postMessage('pulsada ' + veces + ' en ' + e.clientX + ',' + e.clientY, '*'); }
+</script></head><body><div id="casilla"></div><b>No soy un robot</b><br><span id="canal">-</span> <span id="pagina">-</span>
+<script>document.getElementById('casilla').addEventListener('click', pulsada);
+parent.postMessage('hola', '*', [canal.port2]);
+parent.frames['casilla'].postMessage('a mi', '*');</script></body></html>

@@ -1,0 +1,15 @@
+# Test: una tabla con height en % llena el alto fijo de su contenedor y centra lo de dentro (la casilla de reCAPTCHA:
+# display: table y height: 100% en un inline-block de 74 px). Con el contenedor sin alto, el de su contenido.
+# expect-out: con alto: tabla 74, casilla en 22
+# expect-out: sin alto: tabla 30
+
+import "../lib/documento.dash"
+
+Main
+    h = "<style>body { margin: 0 } .t { display: table; height: 100% } .c { display: table-cell; vertical-align: middle } .k { width: 28px; height: 30px; background: red }</style>"
+    d = documento_html("http://x/", h + "<div style='height: 74px'><div class=t id=a><div class=c><div class=k id=k></div></div></div></div><div><div class=t id=b><div class=c><div class=k></div></div></div></div>")
+    documento_maquetar(d, 300)
+    Print "con alto: tabla " + dom_por_id(d.doc, "a").caja_h + ", casilla en " + dom_por_id(d.doc, "k").caja_y
+    Print "sin alto: tabla " + dom_por_id(d.doc, "b").caja_h
+    documento_liberar(d)
+end

@@ -29,6 +29,7 @@ const D_ELIPSE = 8       # una caja redonda (border-radius: 50 %): estilo, el gr
 const D_DEGRADADO = 10   # un linear-gradient de fondo: color/estilo, el primer color y su alfa (0-255);
                          # fuente/espaciado, el último; texto "v" (de arriba abajo) o "h" (de izquierda a derecha)
 const D_LIENZO = 13       # un <canvas> (tarea 48a): nodo, el elemento (su dibujo, el de lib/lienzo.dash)
+const D_MARCO = 14        # la página de dentro de un <iframe> (nodo): su maqueta, la de marco_pagina
 const D_REDONDO = 12     # una caja con las esquinas redondeadas (border-radius): radio, los cuatro radios (1 byte
                          # cada uno: arriba-izq, arriba-der, abajo-der, abajo-izq); estilo, el grosor del borde
                          # (0: rellena); espaciado > 0: con esa opacidad
@@ -1852,6 +1853,11 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         ctl.nodo = n
         ctl.estilo = 1
         m.pagina.dibujos.push(ctl)
+    end
+    if n.nombre == "iframe" and not dom_es_youtube(dom_atributo(n, "src"))
+        hueco = _dibujo(D_MARCO, cx, cy, interior, alto_caja - bt - bb - pt - pb, 0)
+        hueco.nodo = n
+        m.pagina.dibujos.push(hueco)
     end
     if imagen_fondo != nil
         imagen_fondo.alto = alto_caja - bt - bb
@@ -5077,6 +5083,10 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     # (un <button> que dibuja la página es inline-block, como en los navegadores: lo de dentro en su caja; un
     # <span class=block> dentro baja de línea, tarea 37h)
     boton_caja = n.nombre == "button" and e["display"] == "inline" and _boton_propio(n)
+    # (un <iframe> que se pinta, igual: su hueco. Los demás, en línea, siguen sin ocupar nada: serían cajas vacías)
+    if e["display"] == "inline" and dom_marcos.length > 0 and dom_con_marco(n) and not dom_es_youtube(dom_atributo(n, "src"))
+        boton_caja = true
+    end
     if (e["display"] == "inline-block" or e["display"] == "inline-flex" or e["display"] == "inline-grid" or e["display"] == "inline-table" or boton_caja) and not (e.has("float") and (e["float"] == "left" or e["float"] == "right"))
         _pieza_caja(m, n, piezas, enlace)
         return
@@ -7287,8 +7297,14 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     end
     # con height (de la caja, con su borde y su relleno), las filas crecen hasta llenarla, en proporción a su alto
     hv = _val(e, "height", "auto")
-    if hv != "auto" and not str_ends(hv, "%") and altos.length > 0
-        objetivo = _px(e, "height", 0) - _borde(e, "top") - _borde(e, "bottom") - _px(e, "padding-top", ancho) - _px(e, "padding-bottom", ancho)
+    # (y con height en %, si el contenedor tiene un alto fijo: _alto_definido es ya el del interior de la tabla. La
+    # casilla de reCAPTCHA se centra así: display: table y height: 100% en un inline-block de 74 px)
+    en_pct = str_ends(hv, "%") and _alto_definido >= 0
+    if hv != "auto" and (en_pct or not str_ends(hv, "%")) and altos.length > 0
+        objetivo = _alto_definido
+        if not en_pct
+            objetivo = _px(e, "height", 0) - _borde(e, "top") - _borde(e, "bottom") - _px(e, "padding-top", ancho) - _px(e, "padding-bottom", ancho)
+        end
         suma = espv * (altos.length + 1)
         suma_filas = 0
         for a in altos
@@ -8255,6 +8271,55 @@ func _envolver_en_tablas(n: Nodo, lista: [Nodo], enlaces: [String], padres: [{St
     end
 end
 
+# La página de dentro de cada <iframe> que se pinta (lib/dom.dash, dom_marcos), maquetada por lib/documento.dash
+struct MarcoPagina
+    marco: Marco
+    pagina: Pagina
+end
+
+var _marco_paginas: [MarcoPagina] = []
+
+# La de ese <iframe>, o nil
+func marco_pagina(el: Nodo) -> Pagina
+    for mp in _marco_paginas
+        if mp.marco.el == el
+            return mp.pagina
+        end
+    end
+    var nada: Pagina = nil
+    return nada
+end
+
+# Maqueta el documento de m (ya con su estilo) en su hueco
+func marco_maquetar(m: Marco)
+    vw = estilo_vw
+    vh = estilo_vh
+    estilo_vh = m.alto
+    p = maquetar(m.doc, m.ancho)
+    estilo_vw = vw
+    estilo_vh = vh
+    for mp in _marco_paginas
+        if mp.marco.el == m.el
+            mp.marco = m
+            mp.pagina = p
+            return
+        end
+    end
+    _marco_paginas.push(MarcoPagina(m, p))
+end
+
+# Fuera las de la página doc
+func marco_paginas_soltar(doc: Nodo)
+    i = 0
+    while i < _marco_paginas.length
+        if dom_raiz(_marco_paginas[i].marco.el) == doc
+            _marco_paginas.remove(i)
+        else
+            i = i + 1
+        end
+    end
+end
+
 # El elemento que hay en el punto x, y de la página (lo último que se pintó allí: un texto, una
 # imagen o un fondo de caja), o nil
 # El elemento que está en x, y de la vista con la página desplazada desde: lo fijo (position: fixed) va con la
@@ -8270,6 +8335,16 @@ func maqueta_nodo_en_vista(p: Pagina, x: Int, y: Int, desde: Int) -> Nodo
             yy = yy - maqueta_pega_dy(d.pega, desde)
         end
         if d.nodo != nil and not d.velado and x >= d.x and x < d.x + d.ancho and yy >= d.y and yy < d.y + d.alto and not _en_hueco(d, x, yy)
+            # (en un <iframe> que se pinta, lo de su página)
+            if d.tipo == D_MARCO
+                dentro = marco_pagina(d.nodo)
+                if dentro != nil
+                    n = maqueta_nodo_en_vista(dentro, x - d.x, yy - d.y, 0)
+                    if n != nil
+                        return n
+                    end
+                end
+            end
             return d.nodo
         end
         i = i - 1

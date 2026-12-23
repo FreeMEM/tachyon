@@ -51,17 +51,39 @@ var _pintor_vw: Int = 0
 var _pintor_vh: Int = 0
 
 func pintar(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: Int, alto: Int)
-    if ancho <= 0 or alto <= 0
+    _pintar_en(p, im, desde, x0, y0, ancho, alto, x0, y0, x0 + ancho - 1, y0 + alto - 1)
+end
+
+# La página de dentro de un <iframe>, en su hueco (x, y, d.ancho x d.alto) y recortada a lo que se ve de él
+func _marco_pintar(d: Dibujo, im: Imagenes, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int)
+    p = marco_pagina(d.nodo)
+    if p == nil
+        return
+    end
+    vx = _pintor_vx
+    vy = _pintor_vy
+    vw = _pintor_vw
+    vh = _pintor_vh
+    _pintar_en(p, im, 0, x, y, d.ancho, d.alto, _mayor(x0, x), _mayor(y0, y), _menor(x1, x + d.ancho - 1), _menor(y1, y + d.alto - 1))
+    _pintor_vx = vx
+    _pintor_vy = vy
+    _pintor_vw = vw
+    _pintor_vh = vh
+end
+
+# (lx0..lx1, ly0..ly1: lo que se puede pintar; en una página, su rectángulo entero)
+func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: Int, alto: Int, lx0: Int, ly0: Int, lx1: Int, ly1: Int)
+    if ancho <= 0 or alto <= 0 or lx0 > lx1 or ly0 > ly1
         return
     end
     _pintor_vx = x0
     _pintor_vy = y0
     _pintor_vw = ancho
     _pintor_vh = alto
-    derecha = x0 + ancho - 1
-    abajo = y0 + alto - 1
-    zx0 = x0
-    zy0 = y0
+    derecha = lx1
+    abajo = ly1
+    zx0 = lx0
+    zy0 = ly0
     zx1 = derecha
     zy1 = abajo
     if pintor_zona
@@ -91,8 +113,8 @@ func pintar(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: Int, a
         y = y0 + d.y - dd
         x = x0 + d.x
         # lo visible: la zona, o su recorte (overflow) dentro de ella
-        cx0 = x0
-        cy0 = y0
+        cx0 = lx0
+        cy0 = ly0
         cx1 = derecha
         cy1 = abajo
         if d.recorte
@@ -138,7 +160,7 @@ func pintar(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: Int, a
             ty1 = vy1
             if d.recorte
                 holgura = d.alto / 4
-                ty0 = _mayor(vy0 - holgura, y0)
+                ty0 = _mayor(vy0 - holgura, ly0)
                 ty1 = _menor(vy1 + holgura, abajo)
             end
             if y >= ty0 and y + d.alto - 1 <= ty1 and x <= vx1 and x + d.ancho > vx0
@@ -224,6 +246,8 @@ func pintar(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: Int, a
             if y >= vy0 and y + d.alto - 1 <= vy1 and x >= vx0 and x + d.ancho - 1 <= vx1
                 _elipse_pintar(d, x, y)
             end
+        elif d.tipo == D_MARCO
+            _marco_pintar(d, im, x, y, vx0, vy0, vx1, vy1)
         elif d.tipo == D_VIDEO
             _video_dibujo(d, im, x, y, cx0, cy0, cx1, cy1)
         elif d.tipo == D_LIENZO

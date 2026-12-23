@@ -1,0 +1,74 @@
+# Test: un <iframe> del mismo origen, con su página pintada en su hueco (la casilla de reCAPTCHA de Google; lo contó
+# Miguel, de C= Amiga Factory). tests/pages/marco_fuera.html lleva marco_dentro.html, con su hoja de fuera: los mensajes
+# entre las dos ventanas dicen de quién vienen (source, origin) y llevan su MessagePort; frames['nombre']; el elemento
+# que hay bajo un punto es el de dentro, y un clic le llega con sus coordenadas y cambia su estilo. Y el nombre del
+# navegador en el JavaScript es el de la cabecera User-Agent.
+# emu-server: http.py 40863
+# memcheck
+# expect-out: hueco 304x78, dentro maquetado true, casilla 24x24 con fondo #fff
+# expect-out: canal: por el canal | de fuera true
+# expect-out: bajo el punto: casilla | fuera del marco: dice
+# expect-out: tras el clic: hola true true 1 | pulsada 1 en 25,33 true true 0
+# expect-out: casilla #2e9e48
+# expect-out: agente true
+# expect-out: soltado: 0 marcos
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func esperar(d: Documento)
+    vueltas = 0
+    quieto = 0
+    while vueltas < 3000 and quieto < 30
+        jsdom_peticiones_avanzar(d.js)
+        jsdom_temporizadores(d.js)
+        documento_al_dia(d)
+        if jsdom_peticiones_pendientes(d.js) == 0 and not documento_marcos_pendientes(d)
+            quieto = quieto + 1
+        else
+            quieto = 0
+        end
+        time_delay(1)
+        vueltas = vueltas + 1
+    end
+end
+
+func id_en(p: Pagina, x: Int, y: Int) -> String
+    n = maqueta_nodo_en_vista(p, x, y, 0)
+    while n != nil and dom_atributo(n, "id") == ""
+        n = n.padre
+    end
+    if n == nil
+        return "-"
+    end
+    return dom_atributo(n, "id")
+end
+
+Main
+    d = documento_abrir("http://127.0.0.1:40863/pages/marco_fuera.html")
+    documento_maquetar(d, 640)
+    esperar(d)
+    f = dom_por_id(d.doc, "f")
+    var hueco: Dibujo = nil
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_MARCO
+            hueco = dib
+        end
+    end
+    m = dom_marcos[0]
+    c = dom_por_id(m.doc, "casilla")
+    Print "hueco " + hueco.ancho + "x" + hueco.alto + ", dentro maquetado " + (marco_pagina(f) != nil) + ", casilla " + (c.caja_w - 4) + "x" + (c.caja_h - 4) + " con fondo " + c.estilo["background-color"]
+    Print "canal: " + js_evaluar(d.js, "var dd = document.getElementById('f').contentDocument; dd.getElementById('canal').textContent + ' | ' + dd.getElementById('pagina').textContent", "t.js")
+    dice = dom_por_id(d.doc, "dice")
+    x = hueco.x + 25
+    y = hueco.y + 33
+    Print "bajo el punto: " + id_en(d.pagina, x, y) + " | fuera del marco: " + id_en(d.pagina, dice.caja_x + 2, dice.caja_y + 4)
+    documento_raton(d, x, y, y)
+    jsdom_clic(d.js, maqueta_nodo_en_vista(d.pagina, x, y, 0))
+    esperar(d)
+    Print "tras el clic: " + js_evaluar(d.js, "document.getElementById('dice').textContent", "t.js")
+    Print "casilla " + dom_por_id(m.doc, "casilla").estilo["background-color"]
+    Print "agente " + (js_evaluar(d.js, "navigator.userAgent", "t.js") == HTTP_AGENTE)
+    documento_liberar(d)
+    Print "soltado: " + dom_marcos.length + " marcos"
+end

@@ -21,7 +21,7 @@ end
 func buscadores() -> [Buscador]
     var r: [Buscador] = []
     r.push(Buscador("ddg", "DuckDuckGo", "https://html.duckduckgo.com/html/?q=%s", tr(300, "Its JavaScript-free version: light, the one that runs best on an Amiga. Private.")))
-    r.push(Buscador("google", "Google", "https://www.google.com/search?q=%s", tr(301, "The usual one.")))
+    r.push(Buscador("google", "Google", "https://www.google.com/search?q=%s", tr(538, "The usual one, but it often blocks Tachyon as if it were a robot.")))
     r.push(Buscador("bing", "Bing", "https://www.bing.com/search?q=%s", tr(302, "Microsoft's.")))
     r.push(Buscador("brave", "Brave Search", "https://search.brave.com/search?q=%s", tr(303, "Private, with its own index.")))
     r.push(Buscador("wikipedia", "Wikipedia", tr(310, "https://en.wikipedia.org/w/index.php?search=%s"), tr(304, "Searches the encyclopedia.")))
@@ -78,5 +78,63 @@ func buscadores_html(elegido: String) -> String
         end
         h = h + "<span class=n>" + _escapar(b.nombre) + "</span><div class=nota>" + _escapar(b.nota) + "</div></div>"
     end
+    return h + "</body></html>"
+end
+
+# Google a veces no da los resultados: manda a su página "tráfico inusual" (www.google.com/sorry/index?continue=la
+# búsqueda&q=una clave), que pide demostrar que no se es un robot. Lo que se buscaba ("" si no es esa página o no venía
+# de una búsqueda; lo contó Miguel, de C= Amiga Factory)
+func google_bloqueo(direccion: String) -> String
+    u = url_parse(direccion)
+    if not _es_google(u.host) or not str_starts(u.ruta, "/sorry/")
+        return ""
+    end
+    b = url_parse(_parametro(u.consulta, "continue"))
+    if not _es_google(b.host) or b.ruta != "/search"
+        return ""
+    end
+    return str_trim(_parametro(b.consulta, "q"))
+end
+
+# google.com, google.es, google.co.uk... con o sin www (no "google.com.otro.sitio.net" ni "migoogle.com")
+func _es_google(host: String) -> Bool
+    h = str_lower(host)
+    if str_starts(h, "www.")
+        h = h[4:]
+    end
+    if not str_starts(h, "google.")
+        return false
+    end
+    partes = str_split(h[7:], ".")
+    if partes.length == 1
+        return partes[0] == "com" or partes[0].length == 2
+    end
+    return partes.length == 2 and (partes[0] == "com" or partes[0] == "co") and partes[1].length == 2
+end
+
+# El valor de un parámetro de la consulta, sin codificar ("" si no está)
+func _parametro(consulta: String, nombre: String) -> String
+    for par in str_split(consulta, "&")
+        if str_starts(par, nombre + "=")
+            return url_deshacer(str_replace(par[nombre.length + 1:], "+", " "))
+        end
+    end
+    return ""
+end
+
+# La página que sale en su lugar: qué ha pasado y la misma búsqueda en los demás buscadores de la web. seguir: la
+# dirección de la comprobación de Google, para quien quiera intentarla
+func google_bloqueo_html(texto: String, seguir: String) -> String
+    h = "<html><head><title>" + tr(539, "Google has blocked this search") + "</title><style>body { font-family: sans-serif; margin: 16px 24px; color: #222 } "
+    h = h + "h1 { color: #1d3557 } .e { margin: 8px 0; padding: 8px 12px; background: #f3f5f9; border-radius: 6px } "
+    h = h + ".nota { color: #555; font-size: 13px }</style></head><body><h1>" + tr(539, "Google has blocked this search") + "</h1>"
+    h = h + "<p>" + tr(540, "Google suspects that a robot is searching and asks for a check before giving the results. It isn't your fault: it often does this with browsers it doesn't know, like Tachyon.") + "</p>"
+    h = h + "<p>" + tr(541, "The same search in another engine:") + "</p>"
+    for id in ["ddg", "bing", "brave"]
+        b = buscador_de(id)
+        h = h + "<div class=e><a href=\"" + _escapar(buscar_url(id, texto)) + "\">" + _escapar(str_replace(str_replace(tr(542, "Search %1 with %2"), "%2", b.nombre), "%1", texto)) + "</a></div>"
+    end
+    h = h + "<p class=nota><a href=\"tachyon:buscadores\">" + tr(543, "Choose the search engine Tachyon uses") + "</a></p>"
+    h = h + "<p class=nota><a href=\"" + _escapar(seguir) + "\">" + tr(544, "Try Google's check anyway") + "</a></p>"
     return h + "</body></html>"
 end

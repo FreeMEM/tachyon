@@ -81,6 +81,7 @@ struct Documento
     # la última; -1 sin ninguna): atrás y adelante entre ellas van por history.go, sin cargarla otra vez (tarea 64d)
     paso0: Int = -1
     pason: Int = -1
+    marcos_rec: Recursos = nil # las hojas de fuera de sus <iframe> que se pintan (documento_marcos)
     # el evento resize (tarea 64a): la vista con que se avisó al JavaScript por última vez; medida_vieja, el
     # JavaScript midió algo sin caja aún y se le dio la de antes (la maqueta se aplazaba); resize_pendiente, toca
     # lanzarlo (lo hace el navegador, entre temporizadores)
@@ -1070,12 +1071,94 @@ func documento_al_dia(d: Documento) -> Bool
     luego = d.pintar_luego
     d.pintar_luego = false
     hecho = _documento_al_dia(d)
+    if documento_marcos(d)
+        luego = true
+    end
     if luego
         # (lo maquetado al pedir una medida, entero: no se sabe qué zona cambió)
         d.zona = false
         return true
     end
     return hecho
+end
+
+# Los <iframe> de la página que se pintan (lib/dom.dash, Marco): pide sus hojas de fuera y, si algo cambió (su
+# contenido, una hoja, una imagen o su hueco), su estilo, sus imágenes y su maqueta otra vez. true: hay que pintarlos
+func documento_marcos(d: Documento) -> Bool
+    if dom_marcos.length == 0 or d.pagina == nil
+        return false
+    end
+    if d.marcos_rec != nil and d.marcos_rec.cola.length > 0
+        recursos_avanzar(d.marcos_rec)
+    end
+    cambia = false
+    for m in dom_marcos
+        if dom_raiz(m.el) != d.doc
+            continue
+        end
+        var hueco: Dibujo = nil
+        for dib in d.pagina.dibujos
+            if dib.tipo == D_MARCO and dib.nodo == m.el
+                hueco = dib
+                break
+            end
+        end
+        if hueco == nil or hueco.ancho <= 0 or hueco.alto <= 0
+            continue
+        end
+        tocado = m.doc.toques != nil and m.doc.toques.length > 0
+        if m.sucio or tocado
+            if d.marcos_rec == nil
+                d.marcos_rec = recursos_nuevos()
+                d.marcos_rec.remota = true
+            end
+            recursos_hojas(d.marcos_rec, m.doc, url_parse(m.base))
+        end
+        if d.marcos_rec != nil
+            for k in d.marcos_rec.traidos.keys()
+                if not m.traidas.has(k)
+                    m.traidas[k] = d.marcos_rec.traidos[k]
+                    m.sucio = true
+                end
+            end
+        end
+        if not (m.sucio or tocado or m.ancho != hueco.ancho or m.alto != hueco.alto)
+            continue
+        end
+        t0 = time_ms()
+        m.ancho = hueco.ancho
+        m.alto = hueco.alto
+        aw = css_vista_ancho()
+        ah = css_alto_vista()
+        css_vista(m.ancho, m.alto)
+        jsdom_estilo_marco(m)
+        css_vista(aw, ah)
+        var nada: [Toque] = nil
+        m.doc.toques = nada
+        m.sucio = false
+        imagenes_pedir(d.im, m.doc, m.base)
+        marco_maquetar(m)
+        for dib in marco_pagina(m.el).dibujos
+            if dib.tipo == D_IMAGEN or dib.tipo == D_FONDO
+                if (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo))
+                    imagenes_vista(d.im, dib.texto, dib.ancho, dib.alto)
+                elif dib.tipo == D_FONDO
+                    imagenes_vista(d.im, dib.texto, 16000, 16000)
+                end
+                imagenes_posicion(d.im, dib.texto, hueco.y + dib.y, false)
+            end
+        end
+        cambia = true
+        if traza_activa
+            traza("marco de " + m.ancho + "x" + m.alto + " maquetado en " + (time_ms() - t0) + " ms: " + m.base[0:80])
+        end
+    end
+    return cambia
+end
+
+# ¿Falta alguna hoja de sus <iframe>? (para que el navegador siga llamando)
+func documento_marcos_pendientes(d: Documento) -> Bool
+    return d.marcos_rec != nil and d.marcos_rec.cola.length > 0
 end
 
 # Si las hojas de ahora son las de antes (las mismas, en el mismo orden) más otras nuevas: los elementos de la página
@@ -2100,6 +2183,11 @@ func documento_imagenes(d: Documento) -> Bool
     avisos = imagenes_avisos(d.im)
     if avisos != nil and d.js != 0 and d.doc != nil
         _documento_avisar_imagenes(d, d.doc, avisos)
+        for m in dom_marcos
+            if dom_raiz(m.el) == d.doc
+                _documento_avisar_imagenes(d, m.doc, avisos)
+            end
+        end
         if d.sueltas != nil
             i = 0
             while i < d.sueltas.length
@@ -2132,6 +2220,14 @@ func documento_imagenes(d: Documento) -> Bool
             traza("maquetada otra vez por " + d.sin_maquetar + " imágenes o fuentes en " + (time_ms() - t0) + " ms")
         end
     end
+    # (las de un <iframe>: su página, otra vez)
+    for m in dom_marcos
+        if dom_raiz(m.el) == d.doc
+            m.sucio = true
+            d.remaquetada = true
+        end
+    end
+    documento_marcos(d)
     d.sin_maquetar = 0
     d.sin_pintar = 0
     d.pintada = time_ms()
@@ -2175,6 +2271,11 @@ func documento_soltar_js(d: Documento)
     if d.js != 0
         jsdom_peticiones_cancelar(d.js)
         jsdom_quitar_hojas(d.doc)
+        if d.marcos_rec != nil
+            recursos_cancelar(d.marcos_rec)
+        end
+        marco_paginas_soltar(d.doc)
+        dom_marcos_soltar(d.doc)
         js_liberar(d.js)
         d.js = 0
     end

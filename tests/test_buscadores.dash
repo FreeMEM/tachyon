@@ -1,11 +1,15 @@
 # Test: lib/buscadores.dash (tarea 45h). Qué escrito en la barra es una búsqueda, la dirección de cada buscador con lo
-# buscado codificado (espacios, &, letras con tilde en UTF-8), el de por defecto si no existe, y la página de elegir.
+# buscado codificado (espacios, &, letras con tilde en UTF-8), el de por defecto si no existe, y la página de elegir. Y la comprobación de Google
+# ("tráfico inusual"; lo contó Miguel, de C= Amiga Factory): qué se buscaba, solo en su página y si venía de una
+# búsqueda, y el aviso que sale en su lugar.
 # memcheck
 # expect-out: búsquedas: true true false false false false false
 # expect-out: ddg: https://html.duckduckgo.com/html/?q=amiga+1200
 # expect-out: aminet: https://aminet.net/search?query=c%26a+m%C3%BAsica
 # expect-out: desconocido: DuckDuckGo
 # expect-out: página: 6 buscadores, en uso Brave true, 5 para usar
+# expect-out: bloqueo: [amiga 1200] [] [] [] [c&a]
+# expect-out: aviso: 3 buscadores, DuckDuckGo true, seguir true, sin etiquetas true
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/buscadores.dash"
@@ -24,4 +28,17 @@ Main
     end
     m = str_find(h, "Brave")
     Print "página: " + buscadores().length + " buscadores, en uso Brave " + (str_find(h, "In use") >= 0 and str_find(h, "In use") < m) + ", " + usar + " para usar"
+    g = "https://www.google.com/sorry/index?continue=https://www.google.com/search%3Fq%3Damiga%2B1200%26sei%3Dx&q=CLAVE"
+    b = "bloqueo: [" + google_bloqueo(g) + "] [" + google_bloqueo("https://www.google.com/search?q=amiga") + "]"
+    b = b + " [" + google_bloqueo("https://www.google.com.otro.net/sorry/index?continue=https://www.google.com/search%3Fq%3Da") + "]"
+    b = b + " [" + google_bloqueo("https://www.google.com/sorry/index?continue=https://www.google.com/maps%3Fq%3Da&q=CLAVE") + "]"
+    Print b + " [" + google_bloqueo("https://www.google.es/sorry/index?continue=https://www.google.es/search%3Fhl%3Des%26q%3Dc%2526a&q=CLAVE") + "]"
+    a = google_bloqueo_html("<b>amiga", g)
+    n = 0
+    p = str_find(a, "class=e>")
+    while p >= 0
+        n = n + 1
+        p = str_find_from(a, "class=e>", p + 1)
+    end
+    Print "aviso: " + n + " buscadores, DuckDuckGo " + (str_find(a, "duckduckgo.com/html/?q=%3Cb%3Eamiga") >= 0) + ", seguir " + (str_find(a, "/sorry/index?continue=") >= 0) + ", sin etiquetas " + (str_find(a, "<b>amiga") < 0)
 end

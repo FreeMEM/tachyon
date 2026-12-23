@@ -736,6 +736,11 @@ end
     return d
 end
 
+# El documento de un <iframe> que se pinta (__dashweb_marco)
+@export func jsdom_marco(el: Nodo, doc: Nodo, base: String)
+    dom_marco_poner(el, doc, base)
+end
+
 # El estilo de un documento aparte (el de un <iframe> u <object>, el de createHTMLDocument), que no tiene hojas
 # apuntadas ni maqueta: se calcula entero con sus <style> cuando cambió algo o aún no se calculó. Acid3 mete en el
 # documento de su iframe un <style> con cada selector y mira el z-index de lo de dentro (tarea 41c).
@@ -764,12 +769,28 @@ func _jsdom_estilo_aparte(n: Nodo)
     if vista.length == 2
         css_vista(Int(vista[0]), Int(vista[1]))
     end
-    var traidas: {String: String} = {}
-    hojas = estilo_hojas_con(doc, "", traidas)
-    estilo_aplicar(doc, hojas)
+    # (uno que se pinta, con sus hojas de fuera; y su maqueta, otra vez)
+    marco = dom_marco_de_doc(doc)
+    if marco != nil
+        marco.sucio = true
+        jsdom_estilo_marco(marco)
+    else
+        var traidas: {String: String} = {}
+        hojas = estilo_hojas_con(doc, "", traidas)
+        estilo_aplicar(doc, hojas)
+    end
     css_vista(aw, ah)
     var nada: [Toque] = nil
     doc.toques = nada
+end
+
+func jsdom_estilo_marco(m: Marco)
+    # (estilo_hojas_con se queda solo con los textos que usa: una copia)
+    var traidas: {String: String} = {}
+    for k in m.traidas.keys()
+        traidas[k] = m.traidas[k]
+    end
+    estilo_aplicar(m.doc, estilo_hojas_con(m.doc, m.base, traidas))
 end
 
 # outerHTML
@@ -1859,7 +1880,8 @@ func jsdom_preparar(js: Int, doc: Nodo)
     estilo_definidos = ninguno_definido
     t0 = time_ms()
     jsdom_motor_dom(js, doc)
-    js_evaluar(js, "var __dashweb_idioma = '" + jsdom_idioma + "';", "dashweb")
+    # (y el nombre del navegador, el mismo de la cabecera User-Agent: HTML pide que coincidan)
+    js_evaluar(js, "var __dashweb_idioma = '" + jsdom_idioma + "', __dashweb_agente = '" + HTTP_AGENTE + "';", "dashweb")
     t1 = time_ms()
     # (el texto, solo para compilarlo, o para mirar que el de PROGDIR:Tachyon.bc es de este, la primera vez; luego se
     # suelta antes de ejecutarlo: con sus 387 KB aún en memoria el preludio ya no cabía en un A1200 de 8 MB, y antes se

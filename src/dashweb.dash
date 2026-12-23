@@ -1029,6 +1029,16 @@ func avanzar_carga(w: Ventana)
             aviso_certificado(w, c.respuesta)
             return
         end
+        # (la comprobación de Google, si se llegó a ella desde una búsqueda; pedida a propósito, con el enlace del aviso,
+        # se abre tal cual)
+        buscado = google_bloqueo(c.respuesta.url)
+        if buscado != "" and google_bloqueo(w.carga_dir) == ""
+            vista(w)
+            d = documento_html(w.carga_dir, google_bloqueo_html(buscado, c.respuesta.url))
+            modo_carga(w, false)
+            mostrar(w, d, w.carga_dir)
+            return
+        end
         if documento_es_descarga(c.respuesta)
             empezar_descarga(w, c.respuesta)
             return
@@ -1573,7 +1583,7 @@ func programar()
                     espera = e
                 end
             end
-            trayendo = w.carga != nil or w.preparando != nil or (w.actual != nil and imagenes_pendientes(w.actual.im) > 0)
+            trayendo = w.carga != nil or w.preparando != nil or (w.actual != nil and (imagenes_pendientes(w.actual.im) > 0 or documento_marcos_pendientes(w.actual)))
             if trayendo and (espera < 0 or espera > 50)
                 espera = 50
             end
@@ -2001,6 +2011,10 @@ func tic(w: Ventana)
     end
     if w.aviso_scroll
         avisar_desplazamiento(w)
+    end
+    # las hojas de sus <iframe>
+    if w.actual != nil and w.carga == nil and documento_marcos_pendientes(w.actual) and documento_marcos(w.actual)
+        mui_canvas_redraw(w.v.pagina)
     end
     # las respuestas a los XMLHttpRequest y fetch del JavaScript (tarea 37e2)
     if w.actual != nil and w.actual.js != 0 and w.carga == nil and jsdom_peticiones_avanzar(w.actual.js) > 0

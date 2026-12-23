@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><head><title>Marcos</title><style>body { margin: 20px; font-family: sans-serif } iframe { border: 1px solid #888 }</style>
+<script>
+var recibido = [];
+addEventListener('message', function (e) {
+    var f = document.getElementById('f');
+    recibido.push(e.data + ' ' + (e.source === f.contentWindow) + ' ' + (e.origin === location.origin) + ' ' + e.ports.length);
+    document.getElementById('dice').textContent = recibido.join(' | ');
+    if (e.data == 'hola') { e.ports[0].postMessage('por el canal'); f.contentWindow.postMessage('de fuera', '*'); }
+});
+</script></head><body><h1>Fuera</h1>
+<iframe id="f" name="casilla" src="marco_dentro.html" width="304" height="78"></iframe>
+<p id="dice">nada</p></body></html>

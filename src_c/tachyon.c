@@ -3370,6 +3370,18 @@ static JSValue _jsdom_documento_html(JSContext *ctx, JSValueConst this_val, int 
     return v;
 }
 
+/* __dashweb_marco(el, doc, base): el documento de un <iframe> que se pinta */
+static JSValue _jsdom_marco(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _Dash_Nodo *el = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL, *doc = argc > 1 ? _jsdom_nodo(ctx, argv[1]) : NULL;
+    char *p;
+    if (!el || !doc) return JS_UNDEFINED;
+    p = _jsdom_arg(ctx, argc, argv, 2);
+    if (!p) return JS_EXCEPTION;
+    jsdom_marco(el, doc, (STRPTR)p);
+    _jsdom_soltar(p);
+    return JS_UNDEFINED;
+}
+
 /* __dashweb_calculado(el, "color"): lo calculado por lib/estilo.dash (getComputedStyle) */
 static JSValue _jsdom_calculado(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     _Dash_Nodo *n = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
@@ -4010,6 +4022,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_documento_nuevo", JS_NewCFunction(m->ctx, _jsdom_documento_nuevo, "__dashweb_documento_nuevo", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_instruccion", JS_NewCFunction(m->ctx, _jsdom_instruccion, "__dashweb_instruccion", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_tipo_doc", JS_NewCFunction(m->ctx, _jsdom_tipo_doc, "__dashweb_tipo_doc", 3));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_marco", JS_NewCFunction(m->ctx, _jsdom_marco, "__dashweb_marco", 3));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_documento_html", JS_NewCFunction(m->ctx, _jsdom_documento_html, "__dashweb_documento_html", 1));
     _jsdom_lienzo_clase(m->ctx);
     _jsdom_reino_clase(m->ctx);

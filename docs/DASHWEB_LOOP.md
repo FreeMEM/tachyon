@@ -8884,3 +8884,13 @@ Formato:
 - La portada sencilla de Google, casi como en Chrome (medidas a 1184 px iguales salvo 1 a 4 px): columnas en % de una
   tabla sin width, <center> con tablas y bloques, valign de la fila, height de los campos, botones sin relieve cuando
   los dibuja la página, y cierres de etiqueta dentro de <svg> en Hubbub (</image>).
+
+### 2026-12-23 — La 0.13.12-alfa
+- El usuario: "cuando acabes fusiona y publica". Compilada con Dash 3.2.0 (~/Projects/FreeMEMLang, main); en
+  ~/Projects/dash había otra copia en una rama sin publicar, y paquete.sh y paquete_escritorio.sh la cogen por defecto
+  si está: hay que poner DASH a mano.
+- Amiga emulado con JIT: 232/233; test_js_websocket espera otro orden en la "conexión rechazada" y falla igual con el
+  dev de antes. Acid3 100/100 en RTG (tarda más de 40 s) y en Linux, con el mismo dibujo que la 0.13.11.
+- Actualización probada de la 0.13.11 publicada a esta, con MUI 3.8 y firma. Portada de Google, amigaworld.net y
+  Wikipedia en el Amiga RTG con MUI 3.8; Wikipedia en Linux x86-64, en ARM64 (qemu de usuario, con SSL_CERT_FILE: el
+  sysroot no trae certificados) y en Windows (Wine). WPT no se ha pasado.

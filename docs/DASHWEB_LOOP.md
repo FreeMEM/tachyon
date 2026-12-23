@@ -15,7 +15,7 @@ publicar la 0.7.2; luego la 53 (las webs de chat).**
 Amelinium en todo".** Manda sobre lo de abajo: la tarea 80 (y lo de velocidad de la 76), midiendo contra los tiempos de
 Amelinium de ~/.cache/video-comparativa/datos.json. Metas (la mitad de su tiempo en el vídeo): Wikipedia 3,5 s (él
 7,0; Tachyon 0.9.8, 12,4), GitHub 14,9 (él 29,7; Tachyon 16,2), JavaScript total 3,8 (él 7,6; Tachyon 8,4), arranque
-0,95 (él 1,9; Tachyon 2,0). El bucle lo lleva desde hoy otra sesión (cuenta ftapias), que para al 20 % semanal.
+0,95 (él 1,9; Tachyon 2,0). El bucle lo lleva desde hoy otra sesión, que para al 20 % de su uso semanal.
 
 **Encargo anterior (usuario, 2026-11-17): "ahora tenemos que conseguir que Tachyon sea absurdamente más rápido que
 Amelinium, y que funcione el html5test".** Manda sobre todo lo de abajo: la tarea 76 (cada punto que perdió en la
@@ -8435,8 +8435,8 @@ Formato:
 - Hecha también la D87 (TLS, PR #230 fusionado).
 
 ### 2026-11-30 — La 0.13.0-alfa, y el bucle cambia de sesión
-- El usuario pasó el trabajo de la sesión "tachyon" (cuenta de desarrollo, al 91 % semanal) a otra sesión, en la
-  cuenta ftapias: sigue el bucle ahí y para cuando esa cuenta llegue al 20 % semanal. Encargo nuevo, arriba: doblar
+- El usuario pasó el trabajo de la sesión "tachyon" (al 91 % de su uso semanal) a otra sesión, con otra
+  cuenta: sigue el bucle ahí y para cuando esa cuenta llegue al 20 % semanal. Encargo nuevo, arriba: doblar
   en velocidad a Amelinium en todo.
 - La 0.13.0-alfa (el usuario, 29-11: "Y lanza release"): batería 215/215 (6581 s); tools/paquete.sh, con la firma
   comprobada con la clave pública; actualización de verdad desde el Tachyon.gz de la 0.12.0 publicada (RTG, MUI 3.8,
@@ -8839,6 +8839,23 @@ Formato:
 - Amiga: con 523883f, Acid2 2/2, Acid3 100 y 48/48 de jsdom; con la unión, Acid2 2/2, Acid3 100, test_js_sin_memoria
   bien. test_maqueta_sola_flex sigue sin tiempo (676 s), también con origin/dev tal cual: no es de aquí.
 
+### 2026-12-21 — La 0.13.11-alfa
+- El usuario: "si hay de Tachyon [...] adelante". Lo que trae: los arreglos de seguridad del 18 y 19 de diciembre
+  (certificados por servidor con tls_trust_host, nombres de descarga, cookies, WebSocket y EventSource, localStorage,
+  modo lectura, Inspeccionar, putImageData) y las tandas 4 a 7 de WPT. Compilada con Dash 3.2.0 (43f247b0).
+- Batería del Amiga con JIT (cpu 68040, jit_compiler, sin memoria Zorro III): 194/228 (1536 s). Los 34 que fallan son
+  los de red (sin bsdsocket.library) y los de JavaScript sin memoria; el código de la 0.13.10 falla igual con esa
+  configuración (probados test_js_crypto, test_documento_flujo_solo y test_documento_ligero). Los 34, repetidos sin
+  JIT (el A1200 de tests/run.py), pasan todos: 34/34 (1374 s). En total, 228/228.
+- Linux (tools/tests_nativo.py): 187/210; con el código de la 0.13.10, 186/208, con los mismos 22 fallos. El de más es
+  test_nombre_shell, nuevo: en Linux wb_open abre el documento sin Shell y devuelve true (el test espera lo del Amiga).
+  Cinco "no compila" fueron un fallo de ld.lld (Bus error); repetidos, pasan.
+- Paquetes: tools/paquete.sh (firma comprobada con la clave pública de lib/actualizar.dash; Tachyon.gz 594cd50e...) y
+  tools/paquete_escritorio.sh. Humo: amigaworld.net y es.wikipedia.org en el Amiga RTG con MUI 3.8 (sys32rtg38),
+  en Linux x86-64, en Linux ARM64 (Debian 13 arm64 en qemu) y en Windows 11 (QEMU). En el Amiga RTG, Acid3 100/100
+  (/acid3/ de tests/servers/http.py) y Acid2 en la batería. No se repitió la prueba de actualización desde la versión
+  anterior (lib/actualizar.dash no cambió).
+
 ### 2026-12-23 — Google bloquea las búsquedas (lo contó Miguel, de C= Amiga Factory; encargo del usuario)
 - Google manda a /sorry/index ("tráfico inusual", reCAPTCHA) las búsquedas de Tachyon, desde cualquier conexión que se
   haya probado. Antes sirve una comprobación en JavaScript: Tachyon la ejecuta entera y devuelve su cookie (SG_SS), pero
@@ -8859,3 +8876,11 @@ Formato:
   "solveSimpleChallenge is not defined" es de la página de Google, no nuestro.
 - Ojo al medir: TACHYON_EMU_CONFIG tiene que acabar en \n; sin él se pierde la línea siguiente (la red del emulador o
   los 4 MB de --memcheck) y fallan los tests de servidor o salen "sin memoria".
+- El usuario pulsó la casilla en Tachyon de Linux y Google le dejó pasar: con la prueba de las imágenes resuelta por una
+  persona se puede buscar. Antes hubo que arreglar esa prueba: es una sola imagen de 3x3 y cada casilla la mueve con
+  left y top en % (position: relative en una imagen en línea no hacía nada), y el ratón iba a lo recortado por un
+  overflow. En el Amiga solo se ha visto la casilla (sale a los 45 s), sin pasar la prueba.
+- El aviso pone Google el primero ("Search %1 with Google...", texto 544).
+- La portada sencilla de Google, casi como en Chrome (medidas a 1184 px iguales salvo 1 a 4 px): columnas en % de una
+  tabla sin width, <center> con tablas y bloques, valign de la fila, height de los campos, botones sin relieve cuando
+  los dibuja la página, y cierres de etiqueta dentro de <svg> en Hubbub (</image>).

@@ -276,6 +276,21 @@ class Handler(socketserver.StreamRequestHandler):
                 cab.append(("Access-Control-Allow-Origin", "*"))
             self.wfile.write(reply("200 OK", cab, data))
             return
+        if path.startswith("/trozo/"):      # a chunk that says it has <hex> bytes and does not (test_http_malo)
+            self.wfile.write(reply("200 OK", [("Transfer-Encoding", "chunked"), ("Connection", "close")],
+                                   raw=b"5\r\nhola \r\n" + path[7:].encode() + b"\r\nadios"))
+            return False
+        if path == "/grande":       # 300 KB without Content-Length (test_http_malo, with a small red_max_bytes)
+            try:
+                self.wfile.write(reply("200 OK", [("Connection", "close")], b"x" * 307200))
+            except OSError:
+                pass
+            return False
+        if path == "/bomba":        # 512 KB of zeros in 500 bytes of gzip (test_http_malo, with a small red_max_bytes)
+            import gzip
+            data = gzip.compress(bytes(512 << 10))
+            self.wfile.write(reply("200 OK", [("Content-Encoding", "gzip"), ("Content-Length", str(len(data)))], data))
+            return
         if path == "/acepta":       # the Accept-Encoding the client sent
             data = self.acepta.encode("latin-1")
             self.wfile.write(reply("200 OK", [("Content-Length", str(len(data)))], data))

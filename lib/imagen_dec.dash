@@ -31,8 +31,12 @@ func _imgdec(fichero: String, maxw: Int, maxh: Int) -> Int
     return image_decode(fichero, maxw, maxh)
 end
 
+# ¿La última imagen no se pudo decodificar aquí? (false si se pudo y lo que falta es picture.datatype V43)
+var _imgdec_rechazada: Bool = false
+
 # La imagen de pantalla de lo decodificado (teñido si tinte >= 0), que se libera; 0 si d es 0
 func _imgdec_imagen(d: Int, tinte: Int) -> Int
+    _imgdec_rechazada = d == 0
     if d == 0
         return 0
     end
@@ -61,6 +65,35 @@ func _imgdec_tenir(d: Int, rgb: Int)
         buffer_set_byte(p, 2, b)
         p = p + k
     end
+end
+
+# Tras un 0 de imagen_decodificar o imagen_acabar: la imagen del fichero con los datatypes del sistema (otro formato,
+# AmigaOS 3.1). Un JPEG, un PNG o un GIF que aquí se rechaza está roto o no cabe: no se le da al sistema. El
+# jpeg.datatype de AmigaOS 3.2 se cuelga con uno de 900 bytes que dice ser de 37837 x 37838, y Tachyon con él.
+func imagen_datatypes(fichero: String) -> Int
+    if _imgdec_rechazada and imagen_de_las_nuestras(fichero)
+        return 0
+    end
+    return image_load(fichero)
+end
+
+# ¿Es un JPEG, un PNG o un GIF, por sus primeros bytes? (un BMP no cuenta: los comprimidos solo los lee el datatype)
+func imagen_de_las_nuestras(fichero: String) -> Bool
+    f = file_open(fichero, 1005)
+    if f == 0
+        return false
+    end
+    b = buffer_alloc(4)
+    si = false
+    if b != 0 and file_read(f, b, 4) == 4
+        t = str_from_buffer(b, 0, 4)
+        si = (buffer_get_byte(b, 0) == 255 and buffer_get_byte(b, 1) == 216) or t == "GIF8" or (buffer_get_byte(b, 0) == 137 and t[1:4] == "PNG")
+    end
+    if b != 0
+        buffer_free(b)
+    end
+    file_close(f)
+    return si
 end
 
 # === En otro proceso (la ventana sigue respondiendo mientras) ===

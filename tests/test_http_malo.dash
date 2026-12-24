@@ -1,0 +1,54 @@
+# Test: respuestas de un servidor que miente (lib/http.dash, lib/red.dash). Un trozo que dice tener 7fffffff bytes daba
+# la vuelta al sumarlo y se leía fuera del búfer: una sola página cerraba Tachyon. Y lo que no cabe en red_max_bytes
+# (un servidor que no para de mandar, un gzip de 500 bytes que son 512 KB) acaba con su error, no con la memoria.
+# emu-server: http.py 40871
+# memcheck
+# expect-out: 7fffffff: 200 [hola adios] cut body
+# expect-out: 7ffffff0: 200 [hola adios] cut body
+# expect-out: 7fffff00: 200 [hola adios] cut body
+# expect-out: ffffffff: 200 cut body: false
+# expect-out: de una vez: 200 [hola adios] cut body
+# expect-out: grande, cabe: 307200 []
+# expect-out: grande, no cabe: true [out of memory]
+# expect-out: bomba, cabe: 524288 []
+# expect-out: bomba, no cabe: 0 [could not decompress]
+# expect-out: después: 200 [hola]
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/http.dash"
+
+func traer(ruta: String) -> Respuesta
+    c = http_empezar("http://127.0.0.1:40871" + ruta, 10000)
+    while not http_avanzar(c)
+        time_delay(2)
+    end
+    return c.respuesta
+end
+
+Main
+    for t in ["7fffffff", "7ffffff0", "7fffff00"]
+        r = traer("/trozo/" + t)
+        Print t + ": " + r.estado + " [" + r.cuerpo + "] " + r.error
+    end
+    # (negativo o el mayor: vale con que no se salga del búfer)
+    r = traer("/trozo/ffffffff")
+    Print "ffffffff: " + r.estado + " cut body: " + (r.error == "cut body")
+    r = http_get("http://127.0.0.1:40871/trozo/7fffffff", 10000)
+    Print "de una vez: " + r.estado + " [" + r.cuerpo + "] " + r.error
+    antes = red_max_bytes
+    r = traer("/grande")
+    Print "grande, cabe: " + r.cuerpo.length + " [" + r.error + "]"
+    red_max_bytes = 100000
+    r = traer("/grande")
+    Print "grande, no cabe: " + (r.cuerpo.length < 100000) + " [" + r.error + "]"
+    red_max_bytes = antes
+    r = traer("/bomba")
+    Print "bomba, cabe: " + r.cuerpo.length + " [" + r.error + "]"
+    red_max_bytes = 100000
+    r = traer("/bomba")
+    Print "bomba, no cabe: " + r.cuerpo.length + " [" + r.error + "]"
+    red_max_bytes = antes
+    r = traer("/hola")
+    Print "después: " + r.estado + " [" + r.cuerpo + "]"
+    red_terminar()
+end

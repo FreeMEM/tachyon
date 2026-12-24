@@ -8894,3 +8894,11 @@ Formato:
 - Actualización probada de la 0.13.11 publicada a esta, con MUI 3.8 y firma. Portada de Google, amigaworld.net y
   Wikipedia en el Amiga RTG con MUI 3.8; Wikipedia en Linux x86-64, en ARM64 (qemu de usuario, con SSL_CERT_FILE: el
   sysroot no trae certificados) y en Windows (Wine). WPT no se ha pasado.
+
+### 2026-12-24 — Las cookies, al disco al recibirlas (lo pidió el usuario)
+- Al pasar la prueba, Google da un permiso de 3 horas (la cookie GOOGLE_ABUSE_EXEMPTION). Tachyon solo escribía las
+  cookies al salir: un cuelgue o un reinicio lo perdían. Ahora cookies_tic las guarda al momento, y como mucho cada 5 s;
+  lib/cookies.dash marca cookies_cambiadas solo si cambia algo de lo que dura. El fichero se escribe aparte (.new) y se
+  pone en su sitio, y cookies_cargar lee el .new si falta el otro.
+- Probado: test_cookies en Linux y en el Amiga emulado; en Linux, matando Tachyon a los 14 s; en el Amiga RTG con
+  MUI 3.8, Wikipedia. Sin probar con un permiso de Google de verdad. La batería entera, antes de la próxima versión.

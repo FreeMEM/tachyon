@@ -12,6 +12,7 @@
 # expect-out: js: [dura=1; js=1] [js=1]
 # expect-out: página: true true 1970-01-01 2026-07-21 2038-01-19 | borrar: 1 0
 # expect-out: control: 1 [y=1] 1 [] | contaminado: 1 [q=1]
+# expect-out: cambiadas: false false true false false true true false | true false | nueva: 1 [d=3]
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/jsdom.dash"
@@ -76,5 +77,32 @@ Main
     file_write_text("T:galletas3", "evil.com\ttrue\t/\ttrue\ttrue\t2147483000\tsid\tx\tevil.com\ttrue\t/\ttrue\ttrue\t2147483000\tsid\tmalo\n127.0.0.1\ttrue\t/\tfalse\tfalse\t2147483000\tq\t1\n")
     cookies_cargar("T:galletas3")
     Print "control: " + puestas + " [" + linea + "] " + cargadas + " [" + otras + "] | contaminado: " + cookies_todas.length + " [" + cookies_para(url_parse(base + "/")) + "]"
+    cookies_borrar("")
+    # hay que guardarlas: solo si cambia algo de lo que dura (no una de sesión, ni la misma con la fecha algo más allá)
+    otra_vez = url_parse("http://d.org/")
+    cookies_guardar("T:galletas4")
+    r = "cambiadas: " + cookies_cambiadas
+    cookies_recibir(otra_vez, "s=1")
+    r = r + " " + cookies_cambiadas
+    cookies_recibir(otra_vez, "d=1; Max-Age=900")
+    r = r + " " + cookies_cambiadas
+    cookies_guardar("T:galletas4")
+    r = r + " " + cookies_cambiadas
+    cookies_recibir(otra_vez, "d=1; Max-Age=960")
+    r = r + " " + cookies_cambiadas
+    cookies_recibir(otra_vez, "d=2; Max-Age=960")
+    r = r + " " + cookies_cambiadas
+    cookies_guardar("T:galletas4")
+    cookies_recibir(otra_vez, "d=2; Max-Age=0")
+    r = r + " " + cookies_cambiadas
+    cookies_guardar("T:galletas4")
+    r = r + " " + cookies_cambiadas + " | " + file_exists("T:galletas4") + " " + file_exists("T:galletas4.new")
+    # se apagó con el nuevo ya escrito y el de antes ya borrado: se cargan del nuevo
+    cookies_recibir(otra_vez, "d=3; Max-Age=960")
+    cookies_guardar("T:galletas4")
+    file_rename("T:galletas4", "T:galletas4.new")
+    cookies_borrar("")
+    cookies_cargar("T:galletas4")
+    Print r + " | nueva: " + cookies_todas.length + " [" + cookies_para(otra_vez) + "]"
     cookies_borrar("")
 end

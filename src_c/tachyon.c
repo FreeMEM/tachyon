@@ -4585,6 +4585,18 @@ LONG _h5_tipo(LONG h, LONG id)
 {
     return _H5N((_H5 *)h, id)->tipo;
 }
+/* El procesador para el que se compila (lib/agente.dash) */
+STRPTR _ag_procesador(void)
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return (STRPTR)"x86_64";
+#elif defined(__aarch64__)
+    return (STRPTR)"aarch64";
+#else
+    return (STRPTR)"68k";
+#endif
+}
+
 STRPTR _h5_nombre(LONG h, LONG id)
 {
     char *t = _H5N((_H5 *)h, id)->nombre;

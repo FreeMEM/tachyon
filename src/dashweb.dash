@@ -19,6 +19,7 @@ import "../lib/actualizar.dash"
 import "../lib/buscadores.dash"
 import "../lib/descargas.dash"
 import "../lib/idioma.dash"
+import "../lib/agente.dash"
 import "../lib/informe.dash"
 import "../lib/lectura.dash"
 import "../lib/inspeccionar.dash"
@@ -2974,8 +2975,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.13.14-alfa"
-@version "Tachyon 0.13.14-alfa"
+const DASHWEB_VERSION = "0.13.15-alfa"
+@version "Tachyon 0.13.15-alfa"
 
 func texto_version(v: String) -> String
     esc = str_char(27)
@@ -3530,6 +3531,7 @@ Main
     # el idioma de Locale para las webs: Accept-Language y navigator.language
     jsdom_idioma = actualizar_idioma_web(actualizar_idioma_preferido())
     http_idiomas = actualizar_idioma_cabecera(jsdom_idioma)
+    http_agente = agente_texto(DASHWEB_VERSION)
     # sin requesters de AmigaOS ("Inserte el volumen..."): una dirección que no existe falla sin más (D68)
     dos_requesters(false)
     rexx_port(PUERTO_AREXX)

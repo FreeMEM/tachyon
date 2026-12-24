@@ -1323,7 +1323,7 @@ var jsdom_sockets: [SocketJS] = []
     if u.puerto >= 0
         host = host + ":" + u.puerto
     end
-    t = "GET " + ruta + " HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: " + HTTP_AGENTE
+    t = "GET " + ruta + " HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: " + http_agente
     if sse
         t = t + "\r\nAccept: text/event-stream\r\nCache-Control: no-cache"
         if protocolos != ""
@@ -1938,7 +1938,7 @@ func jsdom_preparar(js: Int, doc: Nodo)
     t0 = time_ms()
     jsdom_motor_dom(js, doc)
     # (y el nombre del navegador, el mismo de la cabecera User-Agent: HTML pide que coincidan)
-    js_evaluar(js, "var __dashweb_idioma = '" + jsdom_idioma + "', __dashweb_agente = '" + HTTP_AGENTE + "';", "dashweb")
+    js_evaluar(js, "var __dashweb_idioma = '" + jsdom_idioma + "', __dashweb_agente = '" + http_agente + "';", "dashweb")
     t1 = time_ms()
     # (el texto, solo para compilarlo, o para mirar que el de PROGDIR:Tachyon.bc es de este, la primera vez; luego se
     # suelta antes de ejecutarlo: con sus 387 KB aún en memoria el preludio ya no cabía en un A1200 de 8 MB, y antes se

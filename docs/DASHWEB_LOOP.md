@@ -8978,3 +8978,13 @@ Formato:
   que antes. Acid3 100/100 en RTG y en Linux, con el mismo dibujo. Actualización de la 0.13.14 publicada a esta, con
   MUI 3.8. amigaworld.net, Wikipedia y Hacker News en el Amiga RTG con MUI 3.8; Wikipedia en Linux x86-64, en Windows
   (Wine) y en un Debian 13 arm64 completo. WPT no se ha pasado, ni nada en un Amiga de verdad.
+
+### 2026-12-24 — La 0.13.15-alfa en Aminet, y el paquete con README en inglés (lo pidió el usuario)
+- Aminet: la 0.13.15-alfa, subida a comm/www a las 23:08 con el visto bueno del usuario (antes estaba la 0.10.0). El
+  .readme cuenta lo nuevo desde la 0.10.0. La siguiente, no antes del 2026-12-31.
+- tools/aminet.py: fuera la lista de librerías (remite al cajón Licencias) y dentro la frase de los scripts de rastreo.
+- paquete/LEEME puesto al día: decía que no había pestañas, ni guardar la página, ni fetch. Ahora lleva las teclas, el
+  puerto ARexx, los certificados y el informe de depuración. paquete/README, nuevo: lo mismo, en inglés, con su icono.
+- Los dos, a 74 columnas: con 78 o más, MultiView los cortaba por la derecha en una pantalla de 640.
+- Probado: el LHA con los textos y los iconos nuevos se comprueba bien, y los dos se abren con MultiView en AmigaOS 3.1
+  emulado. No se ha compilado Tachyon: su código no cambia. Irán en la próxima versión. El instalador sigue en español.

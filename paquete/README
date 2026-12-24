@@ -1,0 +1,108 @@
+Tachyon
+=======
+
+A web browser for AmigaOS 3.x written in Dash
+(https://github.com/FreeMEM/dash): HTML, CSS, images, JavaScript (QuickJS)
+and HTTPS (AmiSSL), with an MUI window.
+
+(It used to be called dashweb. The first time you open Tachyon it takes
+over dashweb's bookmarks, preferences and cookies.)
+
+Contents
+--------
+  Tachyon       the browser (MUI)
+  iconos/       the toolbar icons
+  Instalar      the installer, in Spanish (for the system's Installer)
+  LEEME         this text, in Spanish
+  README        this
+  Catalogs/     the languages
+  Licencias/    the licences of Tachyon and of the libraries inside it
+
+What it needs
+-------------
+  - AmigaOS 3.2 (or 3.5/3.9): images (JPEG, PNG, GIF, WebP, SVG) are shown
+    with picture.datatype V43. On 3.0 or 3.1 pages work, but without
+    images.
+  - A 68020 or better WITH an FPU (68881/68882), or a 68040/68060 (with
+    SetPatch, which loads its 68040.library or 68060.library). Best: a
+    68060, a fast accelerator or a PiStorm, and a graphics card (Picasso96
+    or CyberGraphX). Today's pages are heavy, and an unexpanded Amiga
+    takes ages with them.
+  - Fast RAM: simple pages fit in a few MB, but today's pages, with their
+    JavaScript, need tens of MB.
+  - MUI 3.8 or MUI 5 (https://muidev.de). With MUI 3.8, full-screen video
+    has a grey border a few pixels wide.
+  - A TCP/IP stack with bsdsocket.library: Roadshow, AmiTCP, Genesis,
+    Miami or AmiNetXDuo.
+  - For HTTPS (nearly every site): AmiSSL 5
+    (https://github.com/jens-maus/amissl), installed with its own
+    installer (it sets up AmiSSL: and AmiSSL:Certs).
+  - Fonts: helvetica, times and courier from the Workbench (in FONTS:)
+    and, if you have them, the outline fonts CGTriumvirate, CGTimes and
+    LetterGothic. If they are missing, topaz from the ROM. Fonts used by
+    web sites (TTF, OTF, WOFF and WOFF2) are downloaded as needed.
+
+Installing
+----------
+  If your PC's browser saved the archive as "tachyon (1).lha", rename it
+  to tachyon.lha first: LhA takes "(1)" as a wildcard and says "Unable to
+  open archive!" (or unpack it with lha -Qw x "tachyon (1).lha").
+  Double-click the Instalar icon. It asks where to put the Tachyon drawer,
+  copies it with its icons and warns you if something from the list above
+  is missing. Its messages are in Spanish. If you would rather not use it,
+  copy the Tachyon drawer wherever you like (Work:, for example): that is
+  all it takes. Bookmarks and preferences are kept next to the program.
+
+Using it
+--------
+  From the Shell:
+    Tachyon                          the home page
+    Tachyon http://aminet.net/       that page
+    Tachyon http://a/ http://b/      one window for each (up to 4)
+
+  Type an address and press Return; if you type words, it searches for
+  them. Pick the search engine in Tools, Search engine. Each window can
+  have up to 8 tabs.
+  The wheel, the scrollbar and the keys (up, down, space, backspace)
+  scroll.
+
+  Keys, with the right Amiga key:
+    N  new window          K  close window         T  new tab
+    W  close tab           L  go to address        O  open a file
+    S  save page           I  iconify              R  reload
+    H  home page           Y  history              E  reader view
+    B  show bookmarks      D  add bookmark         J  downloads
+    U  inspect             Q  quit                 + - 0  text size
+
+  Right button on a link: open it in a new tab or save it.
+  Anything that is not a page (an .lha, a .zip...) is saved to disk:
+  Tachyon asks where.
+  When a certificate cannot be verified, Tachyon warns you and you decide.
+  See and forget the ones you accepted in Tools, Certificates.
+  See and delete cookies and what each site stores in Tools, Cookies.
+  Known tracking and advertising scripts are not downloaded.
+
+  ARexx port: TACHYON. Commands: OPEN, GOTOURL, NEWTAB, GETURL, GETTITLE,
+  BACK, FORWARD, RELOAD, STOP, HOME, READER, VERSION and QUIT.
+
+New versions
+------------
+  When you open it without arguments, once a day at most, Tachyon asks
+  GitHub whether there is a newer version (so does Check for updates in
+  the Tools menu). If there is one, an update button shows up at the top
+  right, and nothing else happens until you click it. Then Tachyon
+  downloads the new version, checks that it arrived complete and is
+  signed, and puts it in place of the old one, which stays in the same
+  drawer as Tachyon.old (rename it to go back). After that, the button
+  restarts Tachyon. To stop it from checking, choose Don't tell me about
+  new versions in the Tools menu (or put avisar_versiones=no in
+  Tachyon.prefs).
+
+What still goes wrong
+---------------------
+  Tachyon is an alpha: some pages are slow or do not look right. YouTube
+  opens, but it is very slow on an Amiga and needs 256 MB of memory or
+  more. There is no printing yet.
+  If something goes wrong, Project, Send debug report sends what Tachyon
+  noted down (you see it all first). You can also report it at
+  https://github.com/FreeMEM/tachyon/issues

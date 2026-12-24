@@ -5,7 +5,7 @@ gris, negro, blanco, azul), que lee cualquier Workbench de 3.0 a 3.2.
     python3 tools/iconos_wb.py DIR        # escribe en DIR los .info del paquete (tools/paquete.sh lo usa)
 
 En DIR deja: Tachyon.info (el cajón, para dejarlo junto al cajón Tachyon/) y, en DIR/Tachyon/, Tachyon.info (el
-navegador), LEEME.info (se abre con MultiView) e Instalar.info (el guion del Installer del sistema)."""
+navegador), LEEME.info y README.info (se abren con MultiView) e Instalar.info (el guion del Installer del sistema)."""
 
 import struct
 import sys
@@ -180,7 +180,9 @@ def main():
     (dest / "Tachyon").mkdir(parents=True, exist_ok=True)
     (dest / "Tachyon.info").write_bytes(info(cajon(), WBDRAWER))
     (dest / "Tachyon" / "Tachyon.info").write_bytes(info(navegador(), WBTOOL, pila=65536))
-    (dest / "Tachyon" / "LEEME.info").write_bytes(info(documento(), WBPROJECT, herramienta="SYS:Utilities/MultiView"))
+    for texto in ("LEEME", "README"):
+        (dest / "Tachyon" / (texto + ".info")).write_bytes(
+            info(documento(), WBPROJECT, herramienta="SYS:Utilities/MultiView"))
     (dest / "Tachyon" / "Instalar.info").write_bytes(
         info(instalador(), WBPROJECT, herramienta="Installer",
              tooltypes=["APPNAME=Tachyon", "MINUSER=AVERAGE", "DEFUSER=AVERAGE"]))

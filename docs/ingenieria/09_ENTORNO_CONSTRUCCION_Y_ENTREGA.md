@@ -136,7 +136,7 @@ tools/medir_visor.py --maquina rtg --sistema ~/.cache/dash-emu/sys32rtg --progra
 1. Compila `libqjs.a` y `libimg.a` si faltan.
 2. Compila `src/dashweb.dash` (el visor no va en el paquete).
 3. Hace los iconos de la barra (`tools/iconos.py`) y copia `iconos/` (se cargan de `PROGDIR:iconos/`).
-4. Pasa `paquete/LEEME` y `paquete/Instalar` (guion del Installer) a Latin-1.
+4. Pasa `paquete/LEEME`, `paquete/README` (lo mismo, en inglés) y `paquete/Instalar` (guion del Installer) a Latin-1.
 5. Hace los iconos de Workbench (`tools/iconos_wb.py`): el del cajón y los de dentro.
 6. Copia las licencias: dashweb, QuickJS, fdlibm, Hubbub, LibParserUtils, libwebp, nanosvg, MintVID, TJpgDec, stb.
 7. Lo empaqueta comprimido (`tools/lha.py`, `-lh5-`) y lo comprueba con `lha -l`.
@@ -148,7 +148,7 @@ dashweb.info              icono del cajón
 dashweb/
     dashweb, dashweb.info     el navegador
     iconos/                   la barra de herramientas
-    LEEME, Instalar           en Latin-1
+    LEEME, README, Instalar   en Latin-1
     Licencias/
 ```
 

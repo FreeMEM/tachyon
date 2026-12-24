@@ -1,11 +1,12 @@
 Tachyon
 =======
 
-(Antes se llamaba dashweb. Los marcadores, preferencias y cookies de dashweb pasan
-solos a los de Tachyon la primera vez que se abre.)
+(Antes se llamaba dashweb. Los marcadores, preferencias y cookies de
+dashweb pasan solos a los de Tachyon la primera vez que se abre.)
 
-Un navegador web para AmigaOS 3.x escrito en Dash (https://github.com/FreeMEM/dash):
-HTML, CSS, imágenes, JavaScript (QuickJS) y HTTPS (AmiSSL), con ventana MUI.
+Un navegador web para AmigaOS 3.x escrito en Dash
+(https://github.com/FreeMEM/dash): HTML, CSS, imágenes, JavaScript
+(QuickJS) y HTTPS (AmiSSL), con ventana MUI.
 
 Contenido
 ---------
@@ -13,40 +14,45 @@ Contenido
   iconos/       los iconos de la barra de herramientas
   Instalar      el instalador (para el Installer del sistema)
   LEEME         esto
-  Licencias/    las de Tachyon y de las librerías que lleva dentro: QuickJS (MIT),
-                fdlibm (Sun), Hubbub y LibParserUtils de NetSurf (MIT),
-                libwebp (BSD), nanosvg (zlib), stb_image y stb_truetype
-                (dominio público), TJpgDec (ChaN) y MintVID (MIT)
+  README        lo mismo, en inglés
+  Catalogs/     los idiomas
+  Licencias/    las de Tachyon y de las librerías que lleva dentro
 
 Necesita
 --------
-  - AmigaOS 3.2 (o 3.5/3.9): las imágenes (JPEG, PNG, GIF, WebP, SVG) se muestran con
-    picture.datatype V43; con 3.0 o 3.1 la página se ve, pero sin imágenes.
-  - Un 68020 o mejor CON FPU (68881/68882), o un 68040/68060 (con SetPatch, que carga
-    su 68040.library o 68060.library). Lo ideal: un 68060, una tarjeta aceleradora
-    rápida o PiStorm, y una tarjeta gráfica (Picasso96 o CyberGraphX): las páginas de
-    hoy son pesadas y en un Amiga sin ampliar tardan muchísimo.
-  - Memoria Fast: las páginas sencillas caben en pocos MB, pero las de hoy, con su
-    JavaScript, piden decenas (el motor de JavaScript puede usar hasta 48 MB).
-  - MUI 3.8 o MUI 5 (https://muidev.de). Con MUI 3.8, a pantalla completa queda un
-    marco gris de unos píxeles alrededor del vídeo.
-  - Una pila TCP/IP con bsdsocket.library: Roadshow, AmiTCP, Genesis o Miami.
-  - Para HTTPS (casi todas las webs): AmiSSL 5 (https://github.com/jens-maus/amissl),
-    instalado con su instalador (deja los assigns AmiSSL: y AmiSSL:Certs).
-  - Fuentes: helvetica, times y courier del Workbench (en FONTS:) y, si están, las
-    vectoriales CGTriumvirate, CGTimes y LetterGothic; si faltan, la topaz de la ROM.
-    Las fuentes de las propias webs (TTF, OTF y WOFF; Google Fonts) se bajan solas.
+  - AmigaOS 3.2 (o 3.5/3.9): las imágenes (JPEG, PNG, GIF, WebP, SVG) se
+    muestran con picture.datatype V43; con 3.0 o 3.1 la página se ve, pero
+    sin imágenes.
+  - Un 68020 o mejor CON FPU (68881/68882), o un 68040/68060 (con
+    SetPatch, que carga su 68040.library o 68060.library). Lo ideal: un
+    68060, una tarjeta aceleradora rápida o PiStorm, y una tarjeta gráfica
+    (Picasso96 o CyberGraphX): las páginas de hoy son pesadas y en un
+    Amiga sin ampliar tardan muchísimo.
+  - Memoria Fast: las páginas sencillas caben en pocos MB, pero las de
+    hoy, con su JavaScript, piden decenas.
+  - MUI 3.8 o MUI 5 (https://muidev.de). Con MUI 3.8, a pantalla completa
+    queda un marco gris de unos píxeles alrededor del vídeo.
+  - Una pila TCP/IP con bsdsocket.library: Roadshow, AmiTCP, Genesis,
+    Miami o AmiNetXDuo.
+  - Para HTTPS (casi todas las webs): AmiSSL 5
+    (https://github.com/jens-maus/amissl), instalado con su instalador
+    (deja los assigns AmiSSL: y AmiSSL:Certs).
+  - Fuentes: helvetica, times y courier del Workbench (en FONTS:) y, si
+    están, las vectoriales CGTriumvirate, CGTimes y LetterGothic; si
+    faltan, la topaz de la ROM. Las fuentes de las propias webs (TTF, OTF,
+    WOFF y WOFF2) se bajan solas.
 
 Instalar
 --------
-  Si el navegador del PC guardó el paquete como "tachyon (1).lha", cámbiale antes el
-  nombre a tachyon.lha: LhA toma "(1)" como comodín y dice "Unable to open archive!"
-  (o descomprímelo con lha -Qw x "tachyon (1).lha").
-  Doble clic en el icono Instalar (usa el Installer del sistema): pregunta dónde
-  dejar el cajón Tachyon, lo copia con sus iconos y avisa si falta algo de lo de
-  arriba. A mano: copiar el cajón Tachyon donde se quiera (por ejemplo Work:). Los
-  marcadores y las preferencias se guardan junto al programa (Tachyon.marcadores,
-  Tachyon.prefs).
+  Si el navegador del PC guardó el paquete como "tachyon (1).lha",
+  cámbiale antes el nombre a tachyon.lha: LhA toma "(1)" como comodín y
+  dice "Unable to open archive!" (o descomprímelo con
+  lha -Qw x "tachyon (1).lha").
+  Doble clic en el icono Instalar (usa el Installer del sistema): pregunta
+  dónde dejar el cajón Tachyon, lo copia con sus iconos y avisa si falta
+  algo de lo de arriba. A mano: copiar el cajón Tachyon donde se quiera
+  (por ejemplo Work:). Los marcadores y las preferencias se guardan junto
+  al programa (Tachyon.marcadores, Tachyon.prefs).
 
 Usar
 ----
@@ -55,34 +61,50 @@ Usar
     Tachyon http://aminet.net/       esa página
     Tachyon http://a/ http://b/      una ventana para cada una (hasta 4)
 
-  En la ventana: escribir la dirección y Return; atrás, adelante, recargar, parar;
-  el botón Historial despliega la lista de las páginas vistas (doble clic para
-  volver a una). Arriba a la derecha sale un punto mientras algo llega, y abajo la
-  barra de progreso hasta que llegan todas las imágenes; la ventana sigue respondiendo
-  mientras busca el servidor, conecta o negocia HTTPS.
-  Lo que no es una página (un .lha, un .zip...) se guarda en disco: Tachyon pregunta
-  dónde. Las cookies se guardan entre sesiones (Tachyon.cookies) y se ven y se borran
-  en la dirección tachyon:cookies; el localStorage de las páginas, también
-  (Tachyon.almacen), y se borra con las cookies de su sitio. Los scripts de rastreo y publicidad conocidos no
-  se bajan.
-  La rueda, la barra y las teclas (arriba, abajo, espacio, retroceso) desplazan. Clic en enlaces y en formularios (texto,
-  casillas, desplegables, botones; GET y POST).
-  Menú Proyecto: Nueva ventana (Amiga-N), Cerrar ventana (Amiga-K), Página de inicio
-  (Amiga-H), Marcadores (Amiga-B), Añadir marcador (Amiga-D), Usar como página de
-  inicio, Buscar actualizaciones, No avisar de versiones nuevas, Acerca de, Salir
-  (Amiga-Q).
+  Escribe una dirección y pulsa Return; si son palabras, las busca. El
+  buscador se elige en Herramientas, Buscador. Cada ventana puede tener
+  hasta 8 pestañas.
+  La rueda, la barra y las teclas (arriba, abajo, espacio, retroceso)
+  desplazan.
+
+  Teclas, con la Amiga derecha:
+    N  nueva ventana       K  cerrar ventana       T  nueva pestaña
+    W  cerrar pestaña      L  ir a la dirección    O  abrir un fichero
+    S  guardar la página   I  iconificar           R  recargar
+    H  página de inicio    Y  historial            E  modo lectura
+    B  ver marcadores      D  añadir marcador      J  descargas
+    U  inspeccionar        Q  salir                + - 0  tamaño del texto
+
+  Con el botón derecho sobre un enlace: abrirlo en una pestaña nueva o
+  guardarlo.
+  Lo que no es una página (un .lha, un .zip...) se guarda en disco:
+  Tachyon pregunta dónde.
+  Si un certificado no se puede comprobar, Tachyon avisa y tú decides. Los
+  aceptados se ven y se olvidan en Herramientas, Certificados.
+  Las cookies y lo que guarda cada web se ven y se borran en Herramientas,
+  Cookies.
+  Los scripts de rastreo y publicidad conocidos no se bajan.
+
+  Puerto ARexx: TACHYON. Órdenes: OPEN, GOTOURL, NEWTAB, GETURL, GETTITLE,
+  BACK, FORWARD, RELOAD, STOP, HOME, READER, VERSION y QUIT.
 
 Versiones nuevas
 ----------------
-  Al abrirlo sin argumentos, una vez al día como mucho, Tachyon mira en GitHub si hay
-  una versión más nueva (también con Buscar actualizaciones del menú). Si la hay, sale
-  el botón Actualizar arriba a la derecha y no hace nada más. Al pulsarlo baja la
-  nueva, comprueba que llegó entera y la pone en lugar de la de ahora, que queda como
-  Tachyon.old en el mismo cajón (para volver a ella, renombrarla). Luego el botón dice
-  Reiniciar: cierra Tachyon y abre el nuevo. Para que no mire, No avisar de versiones
-  nuevas en el menú (o avisar_versiones=no en Tachyon.prefs).
+  Al abrirlo sin argumentos, una vez al día como mucho, Tachyon mira en
+  GitHub si hay una versión más nueva (también con Buscar actualizaciones
+  del menú). Si la hay, sale el botón Actualizar arriba a la derecha y no
+  hace nada más. Al pulsarlo baja la nueva, comprueba que llegó entera y
+  que va firmada, y la pone en lugar de la de ahora, que queda como
+  Tachyon.old en el mismo cajón (para volver a ella, renombrarla). Luego
+  el botón dice Reiniciar: cierra Tachyon y abre el nuevo. Para que no
+  mire, No avisar de versiones nuevas en el menú (o avisar_versiones=no en
+  Tachyon.prefs).
 
-Lo que aún no hace
-------------------
-  pestañas, guardar la página, imprimir, fetch y XMLHttpRequest en JavaScript, y
-  muchas otras APIs del navegador; las animaciones de CSS se ven en su estado final.
+Lo que aún falla
+----------------
+  Tachyon es una alfa: hay páginas que van lentas o no se ven bien.
+  YouTube abre, pero en un Amiga va muy lento y pide 256 MB de memoria o
+  más. Todavía no imprime.
+  Si algo va mal, Proyecto, Enviar informe de depuración manda lo que
+  Tachyon apuntó (antes lo ves entero). También puedes contarlo en
+  https://github.com/FreeMEM/tachyon/issues

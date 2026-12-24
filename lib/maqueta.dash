@@ -92,6 +92,7 @@ struct Dibujo
     bh: Int = 0
     bcolor: Int = 0
     bespaciado: Int = 0
+    bvelado: Bool = false
     # la sombra (box-shadow) de una caja, con la caja del elemento (para volver a ponerla en cada fotograma)
     sombra: Bool = false
     cx: Int = 0
@@ -698,7 +699,8 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
         _abs_px.pop()
         _abs_py.pop()
     end
-    _maqueta_pase = _maqueta_pase + 1
+    _maqueta_pases = _maqueta_pases + 1
+    _maqueta_pase = _maqueta_pases
     _ma_epoca = _ma_epoca + 1
     if not maqueta_conservar
         _maqueta_epoca = _maqueta_epoca + 1
@@ -3282,6 +3284,15 @@ end
 # (maquetándolo aparte y deshaciendo lo dibujado)
 # Cada maqueta lleva su número: lo que se mide en ella (_ancho_flotante) vale hasta la siguiente
 var _maqueta_pase: Int = 0
+var _maqueta_pases: Int = 0      # el último dado (nunca se repite)
+
+# Lo que se rehace o se mueve de doc sin maquetarlo entero, con el número de su maqueta: entre medias pudo maquetarse
+# otro (un <iframe>, otra pestaña), y con el de él las cajas de toda la página dejaban de valer (medían 0)
+func _maqueta_seguir(doc: Nodo)
+    if doc.caja_pase != 0
+        _maqueta_pase = doc.caja_pase
+    end
+end
 # > 0 mientras se maqueta solo para medir (no se apuntan cajas)
 var _midiendo: Int = 0
 # Midiendo el ancho más grande de su contenido (max-content: _ancho_flotante con FLEX_GRANDE): un flex en fila no
@@ -5188,6 +5199,19 @@ func _fuera_de_flujo(nodo: Nodo, raiz: Nodo) -> Bool
     return false
 end
 
+# ¿Está dentro de una tabla de raiz? Sus textos no dan la línea base de un inline-block: como si no estuvieran (Chrome y
+# Firefox; "I'm not a robot", en una celda centrada junto a la casilla de reCAPTCHA, bajaba 34 px)
+func _en_tabla(nodo: Nodo, raiz: Nodo) -> Bool
+    p = nodo
+    while p != nil and p != raiz
+        if p.estilo != nil and p.estilo.get("display", "") == "table"
+            return true
+        end
+        p = p.padre
+    end
+    return false
+end
+
 # Un inline-block en la línea (una pieza que no se corta): mide su ancho y su alto maquetándolo aparte;
 # _poner_linea lo maqueta en su sitio. Su línea base, la de su último texto (sin texto, abajo).
 func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
@@ -5232,7 +5256,7 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
         i = m.pagina.dibujos.length - 1
         while i >= antes
             d = m.pagina.dibujos[i]
-            if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and not _fuera_de_flujo(d.nodo, n)
+            if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and not _fuera_de_flujo(d.nodo, n) and not _en_tabla(d.nodo, n)
                 font_use(d.fuente)
                 base = d.y + font_baseline()
                 break
@@ -10401,6 +10425,7 @@ end
 func maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
     # (las anónimas de lo que se rehace, a la página de siempre)
     _anon_pagina = p
+    _maqueta_seguir(doc)
     r = _maqueta_rehacer(p, doc, b)
     _anon_pagina = nil
     return r
@@ -11038,6 +11063,7 @@ var maqueta_quitados: Int = 0     # (cuántos se han quitado así: para los test
 
 # ¿Se puede quitar b (ya con display: none; viejo, su estilo de antes) sin maquetar? Deja apuntado lo que hay que mover
 func maqueta_quitar_puede(p: Pagina, doc: Nodo, b: Nodo, viejo: {String: String}) -> Bool
+    _maqueta_seguir(doc)
     a = b.padre
     if a == nil or a.tipo != DOM_ELEMENTO or b.orden == 0 or doc.caja_pase == 0 or b.caja_bloque != doc.caja_pase or b.caja_pase != doc.caja_pase
         return _quit_no("sin padre o sin caja de esta maqueta")
@@ -11174,6 +11200,7 @@ end
 
 # Lo hace (tras maqueta_quitar_puede con b): fuera sus dibujos y sus límites, lo de después sube y sus cajas, olvidadas
 func maqueta_quitar(p: Pagina, doc: Nodo, b: Nodo)
+    _maqueta_seguir(doc)
     dy = _quit_dy
     yb = b.caja_y + b.caja_h
     var quedan: [Dibujo] = []

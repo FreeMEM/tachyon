@@ -11,6 +11,8 @@
 # expect-out: bajo el punto: casilla | fuera del marco: dice
 # expect-out: tras el clic: hola true true 1 | pulsada 1 en 25,33 true true 0
 # expect-out: casilla #2e9e48
+# expect-out: medidas: 90x40 22 90 | ventana 304x78 | escondido 0 | sitio 20,20 | el marco 306x80
+# expect-out: media por alto: none uppercase none
 # expect-out: agente true
 # expect-out: soltado: 0 marcos
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
@@ -69,6 +71,19 @@ Main
     esperar(d)
     Print "tras el clic: " + js_evaluar(d.js, "document.getElementById('dice').textContent", "t.js")
     Print "casilla " + dom_por_id(m.doc, "casilla").estilo["background-color"]
+    # lo que su JavaScript mete y mide en el mismo momento (salía 0: el texto de la prueba de reCAPTCHA subía 24 px)
+    medir = "var dd = document.getElementById('f').contentDocument, e = dd.createElement('div'), z = [];"
+    medir = medir + "e.style.cssText = 'width: 80px; height: 30px; padding: 5px'; dd.body.appendChild(e); z.push(e.offsetWidth + 'x' + e.offsetHeight);"
+    medir = medir + "e.style.height = '12px'; z.push(e.offsetHeight, e.getBoundingClientRect().width);"
+    medir = medir + "var c = dd.getElementById('casilla').getBoundingClientRect(), y = e.getBoundingClientRect().top; e.style.display = 'none';"
+    medir = medir + "z.push('| ventana ' + dd.documentElement.clientWidth + 'x' + dd.documentElement.clientHeight, '| escondido ' + e.offsetHeight, '| sitio ' + y + ',' + c.top, '| el marco ' + document.getElementById('f').offsetWidth + 'x' + document.getElementById('f').offsetHeight); e.remove(); z.join(' ')"
+    Print "medidas: " + js_evaluar(d.js, medir, "t.js")
+    # un @media por el alto, cuando el marco solo cambia de alto (Acid3 46)
+    medir = "var f = document.getElementById('f'), dd = f.contentDocument, s = dd.createElement('style'), e = dd.createElement('p'), z = [], h0 = f.style.height;"
+    medir = medir + "s.textContent = '@media (min-height: 150px) { #alto { text-transform: uppercase } }'; dd.head.appendChild(s); e.id = 'alto'; dd.body.appendChild(e);"
+    medir = medir + "function mira() { z.push(dd.defaultView.getComputedStyle(e, '').textTransform); } mira(); f.style.height = '200px'; mira();"
+    medir = medir + "f.style.height = h0; mira(); s.remove(); e.remove(); z.join(' ')"
+    Print "media por alto: " + js_evaluar(d.js, medir, "t.js")
     Print "agente " + (js_evaluar(d.js, "navigator.userAgent", "t.js") == HTTP_AGENTE)
     documento_liberar(d)
     Print "soltado: " + dom_marcos.length + " marcos"

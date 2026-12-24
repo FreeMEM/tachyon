@@ -11,6 +11,7 @@
 # expect-out: pagina 3 -22 true -2 false 8 false true false
 # expect-out: anims 3 | s 25,3 50x5 | l -5,47 30x30 a153 false | k 80007f
 # expect-out: fin | s 0,0 100x10 | l 20x20
+# expect-out: invisible: giro true aparece false tras true
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/animacion.dash"
@@ -85,4 +86,23 @@ Main
         end
     end
     Print r3
+    # opacity: 0 con una animación que no la toca (la rueda de la casilla de reCAPTCHA) sigue sin verse; con una que la
+    # sube, se ve mientras dura
+    c3 = "@keyframes g { from { transform: translateX(0) } to { transform: translateX(9px) } } @keyframes o { from { opacity: 1 } to { opacity: 1 } }"
+    c3 = c3 + " div { width: 9px; height: 9px; background: red; opacity: 0 } #g { animation: g 1s linear infinite } #o { animation: o 1s linear }"
+    doc3 = dom_desde_html("<html><head><style>" + c3 + "</style></head><body><div id=g></div><div id=o></div></body></html>")
+    hojas3 = estilo_hojas(doc3, "prueba.html")
+    estilo_aplicar(doc3, hojas3)
+    p3 = maquetar(doc3, 280)
+    anims3 = animaciones_pagina(p3, hojas3)
+    var veladas: {String: String} = {}
+    for t in [500, 2000]
+        animar(p3, anims3, t)
+        for d in p3.dibujos
+            if d.tipo == D_RECT and d.nodo != nil and dom_atributo(d.nodo, "id") != ""
+                veladas[dom_atributo(d.nodo, "id") + t] = "" + d.velado
+            end
+        end
+    end
+    Print "invisible: giro " + veladas["g500"] + " aparece " + veladas["o500"] + " tras " + veladas["o2000"]
 end

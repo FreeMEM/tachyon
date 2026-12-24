@@ -29,7 +29,8 @@ import "traza.dash"
 import "cookies.dash"
 
 const HTTP_MAX_REDIRECCIONES = 5
-const HTTP_AGENTE = "Tachyon/0.7 (AmigaOS)"
+# El User-Agent; src/dashweb.dash pone el de verdad al arrancar, con la versión y el sistema (lib/agente.dash)
+var http_agente: String = "Tachyon (AmigaOS)"
 
 # Accept-Language de cada petición ("es-ES,es;q=0.9,en;q=0.8"; "" sin ella): lo pone el programa con el idioma de Locale
 var http_idiomas: String = ""
@@ -238,7 +239,7 @@ func _http_peticion_con(u: Url, metodo: String, cuerpo: String, largo: Int, tipo
     if u.puerto >= 0
         host = host + ":" + u.puerto
     end
-    ua = HTTP_AGENTE
+    ua = http_agente
     if agente != ""
         ua = agente
     end

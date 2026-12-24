@@ -1,0 +1,32 @@
+# El nombre con el que Tachyon se presenta (la cabecera User-Agent y navigator.userAgent), con la versión y el sistema de
+# verdad (lo pidió el usuario). Antes ponía siempre "Tachyon/0.7 (AmigaOS)", también en Linux y en Windows.
+#
+#   http_agente = agente_texto("0.13.15-alfa")   # "Tachyon/0.13.15 (AmigaOS 3.x; 68k)", "Tachyon/0.13.15 (Linux; x86_64)"...
+
+@link "../build/pegamento-lib/libpegamento.a"
+
+# El procesador para el que está compilado: "68k", "x86_64", "aarch64"
+@extern("html5") func _ag_procesador() -> String
+
+func _agente_sistema() -> String
+    s = os_name()
+    if s != "AmigaOS"
+        return s
+    end
+    if resident_version("MorphOS") >= 0
+        return "MorphOS"
+    end
+    if library_version("exec.library") >= 50
+        return "AmigaOS 4.x"
+    end
+    return "AmigaOS 3.x"
+end
+
+func agente_texto(version: String) -> String
+    v = version
+    p = str_find(v, "-")
+    if p >= 0
+        v = v[:p]
+    end
+    return "Tachyon/" + v + " (" + _agente_sistema() + "; " + _ag_procesador() + ")"
+end

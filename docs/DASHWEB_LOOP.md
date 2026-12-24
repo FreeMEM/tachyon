@@ -8962,3 +8962,19 @@ Formato:
   cuadro gris; las imágenes no tienen semitransparencia ni cambian con mui_set_text; el programa no puede saber si el
   tema es oscuro; y hay sitio para 48 imágenes, menos que las de cuatro ventanas (15 cada una, más el logo; sin probar).
 - "Acerca de" sale anchísima en Linux: su texto no se parte en líneas. Sin tocar.
+
+### 2026-12-24 — La 0.13.15-alfa: el nombre con la versión y el sistema de verdad (lo pidió el usuario)
+- El usuario, al mirar cómo se presenta Amelinium ("Amelinium/1.7.1 (Amiga; AmigaOS 3.x)" en la 1.7.1): "corrígelo con
+  la versión y el sistema reales" y "saca nueva versión y la publicas". Tachyon ponía "Tachyon/0.7 (AmigaOS)" siempre,
+  también en Linux y en Windows.
+- lib/agente.dash: agente_texto(DASHWEB_VERSION) da "Tachyon/0.13.15 (AmigaOS 3.x; 68k)", "(Linux; x86_64)",
+  "(Linux; aarch64)" o "(Windows; x86_64)"; con exec 50 o más, "AmigaOS 4.x", y "MorphOS" (estos dos, sin probar).
+  src/dashweb.dash lo pone al arrancar en http_agente (antes, la constante HTTP_AGENTE). navigator.userAgent, appVersion y
+  platform (AmigaOS, Linux x86_64, Win32) salen de ahí. Los vídeos de YouTube siguen con sus nombres de lib/youtube.dash.
+- Con el nombre viejo y los nuevos, YouTube, Google (la portada), Xataka, eldiario.es, GitHub, Reddit y Hacker News dan
+  páginas del mismo tamaño, y Google Fonts sigue dando TrueType.
+- Visto lo que mandan los cuatro paquetes, en la cabecera y en JavaScript. Test nuevo: test_agente.
+- Compilada con Dash 3.2.1. Amiga emulado con JIT: 236/237 (test_js_websocket, como antes). Linux: los mismos 24 fallos
+  que antes. Acid3 100/100 en RTG y en Linux, con el mismo dibujo. Actualización de la 0.13.14 publicada a esta, con
+  MUI 3.8. amigaworld.net, Wikipedia y Hacker News en el Amiga RTG con MUI 3.8; Wikipedia en Linux x86-64, en Windows
+  (Wine) y en un Debian 13 arm64 completo. WPT no se ha pasado, ni nada en un Amiga de verdad.

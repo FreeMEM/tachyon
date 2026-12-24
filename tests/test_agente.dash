@@ -1,0 +1,35 @@
+# Test: el nombre con el que se presenta Tachyon (lib/agente.dash; lo pidió el usuario): la versión sin "-alfa", el
+# sistema y el procesador de verdad; y navigator dice lo mismo que la cabecera User-Agent.
+# solo-amiga
+# memcheck
+# expect-out: agente: Tachyon/0.13.15 (AmigaOS 3.x; 68k)
+# expect-out: sin alfa: Tachyon/1.0 (AmigaOS 3.x; 68k)
+# expect-out: navigator: true | 5.0 (AmigaOS 3.x; 68k) | AmigaOS
+# expect-out: linux: Linux x86_64
+# expect-out: windows: Win32
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/agente.dash"
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+func plataforma(agente: String) -> String
+    http_agente = agente
+    js = js_nuevo()
+    jsdom_preparar(js, dom_desde_html5("<p>a</p>"))
+    r = js_evaluar(js, "navigator.platform", "t.js")
+    js_liberar(js)
+    return r
+end
+
+Main
+    Print "agente: " + agente_texto("0.13.15-alfa")
+    Print "sin alfa: " + agente_texto("1.0")
+    http_agente = agente_texto("0.13.15-alfa")
+    js = js_nuevo()
+    jsdom_preparar(js, dom_desde_html5("<p>a</p>"))
+    Print "navigator: " + js_evaluar(js, "(navigator.userAgent == '" + http_agente + "') + ' | ' + navigator.appVersion + ' | ' + navigator.platform", "t.js")
+    js_liberar(js)
+    Print "linux: " + plataforma("Tachyon/1.0 (Linux; x86_64)")
+    Print "windows: " + plataforma("Tachyon/1.0 (Windows; x86_64)")
+end

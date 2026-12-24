@@ -8930,3 +8930,15 @@ Formato:
   para probar HTTPS. WPT no se ha pasado.
 - Acid3 100/100 en RTG y en Linux, con el dibujo de la 0.13.12: "YOU SHOULD NOT SEE THIS AT ALL" y dos cuadros rojos se
   ven, y no deberían. Sin tocar.
+
+### 2026-12-24 — Iconos propios para Linux y Windows (lo pidió el usuario)
+- El usuario: "¿por qué se ven tan mal los iconos?". Los del Amiga son de 20x20 con el borde suavizado sobre el gris de
+  MUI; en la ventana casi negra del escritorio quedaba un halo y el azul oscuro no se veía. tools/iconos.py hace también
+  iconos_escritorio/ (24x24, la rejilla de Lucide; cada píxel, entero o transparente; un juego que contrasta con la
+  ventana clara y con la oscura) y tools/paquete_escritorio.sh los pone en iconos/. El logo de "Acerca de", en una
+  tarjeta blanca. Los del Amiga no cambian.
+- Visto en Linux con DASH_TEMA=...,oscuro y ...,claro, y en Windows con Wine (ventana clara).
+- Pendiente en Dash (el escritorio): mui_canvas rellena siempre su fondo, y el led de la barra de estado sale en un
+  cuadro gris; las imágenes no tienen semitransparencia ni cambian con mui_set_text; el programa no puede saber si el
+  tema es oscuro; y hay sitio para 48 imágenes, menos que las de cuatro ventanas (15 cada una, más el logo; sin probar).
+- "Acerca de" sale anchísima en Linux: su texto no se parte en líneas. Sin tocar.

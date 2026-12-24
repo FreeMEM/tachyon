@@ -43,6 +43,7 @@ for SIS in $SISTEMAS; do
         *) echo "sistema desconocido: $SIS" >&2; exit 1;;
     esac
     cp -r "$R/iconos" "$B/Tachyon/iconos"
+    cp "$R"/iconos_escritorio/*.iff "$B/Tachyon/iconos/"   # (los de la barra, para ventana clara u oscura: tools/iconos.py)
     # la letra de las páginas sin fuente propia (lib/maqueta.dash _fuente_libre): en el escritorio no hay helvetica.font
     mkdir -p "$B/Tachyon/fuentes"
     cp "$R"/third_party/liberation/*.ttf "$B/Tachyon/fuentes/"

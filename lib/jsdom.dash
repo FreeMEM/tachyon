@@ -785,12 +785,57 @@ func _jsdom_estilo_aparte(n: Nodo)
 end
 
 func jsdom_estilo_marco(m: Marco)
+    firma = estilo_firma(m.doc)
+    for g in _marcos_hojas
+        # (si llegó otra hoja, todas otra vez: la que faltaba pudo leerse vacía; y si el marco cambió de alto, también:
+        # al leerlas se tiran las reglas de un @media que con ese alto no puede valer; Acid3 46)
+        if g.doc == m.doc and g.traidas == m.traidas.length and g.alto == css_alto_vista()
+            if g.firma != firma
+                g.hojas = estilo_hojas_otra_vez(m.doc, m.base, g.hojas)
+                g.firma = firma
+            end
+            estilo_aplicar(m.doc, g.hojas)
+            return
+        end
+    end
     # (estilo_hojas_con se queda solo con los textos que usa: una copia)
     var traidas: {String: String} = {}
     for k in m.traidas.keys()
         traidas[k] = m.traidas[k]
     end
-    estilo_aplicar(m.doc, estilo_hojas_con(m.doc, m.base, traidas))
+    hojas = estilo_hojas_con(m.doc, m.base, traidas)
+    _marcos_hojas_quitar(m.doc)
+    _marcos_hojas.push(MarcoHojas(m.doc, hojas, firma, m.traidas.length, css_alto_vista()))
+    estilo_aplicar(m.doc, hojas)
+end
+
+# Las hojas ya leídas de cada <iframe> que se pinta: su estilo se hace entero con cada cambio, y leer otra vez los 75 KB
+# de la de reCAPTCHA costaba más que lo demás junto
+struct MarcoHojas
+    doc: Nodo
+    hojas: Hojas
+    firma: String            # estilo_firma de cuando se hicieron
+    traidas: Int             # cuántas de fuera había
+    alto: Int                # el del marco la última vez
+end
+
+var _marcos_hojas: [MarcoHojas] = []
+
+func _marcos_hojas_quitar(doc: Nodo)
+    i = 0
+    while i < _marcos_hojas.length
+        if _marcos_hojas[i].doc == doc or dom_marco_de_doc(_marcos_hojas[i].doc) == nil
+            _marcos_hojas.remove(i)
+        else
+            i = i + 1
+        end
+    end
+end
+
+# Fuera las de los <iframe> que ya no están (tras dom_marcos_soltar)
+func jsdom_marcos_limpiar()
+    var ninguno: Nodo = nil
+    _marcos_hojas_quitar(ninguno)
 end
 
 # outerHTML
@@ -1478,6 +1523,18 @@ end
 # ¿Tiene n una caja de la última maqueta de doc? (lib/maqueta.dash la pone en sus campos caja_*)
 @export func jsdom_caja_valida(n: Nodo, doc: Nodo) -> Bool
     return doc != nil and doc.caja_pase != 0 and n.caja_pase == doc.caja_pase
+end
+
+# El documento cuya maqueta puso la caja de n: el de su <iframe> si se pinta (sus medidas salían siempre 0: el texto de
+# la prueba de reCAPTCHA subía 24 px); si no, el de la página
+@export func jsdom_doc_de_caja(n: Nodo, doc: Nodo) -> Nodo
+    if dom_marcos.length > 0
+        m = dom_marco_de_doc(dom_raiz(n))
+        if m != nil
+            return m.doc
+        end
+    end
+    return doc
 end
 
 # ¿Se ve? (offsetWidth/offsetHeight: sin posiciones de la maqueta, 0 si él o un antepasado tiene

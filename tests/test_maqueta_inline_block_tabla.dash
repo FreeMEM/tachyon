@@ -1,0 +1,31 @@
+# Test: la línea base de un inline-block no sale de las tablas de dentro (Chrome y Firefox): con solo una tabla, su
+# borde de abajo; con texto fuera de ella, la de ese texto. "I'm not a robot", en una celda centrada junto a la casilla
+# de reCAPTCHA, bajaba 34 px.
+# memcheck
+# expect-out: casilla: 0 y 0
+# expect-out: solo tabla: 80 | texto antes: como un texto suelto true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/maqueta.dash"
+
+Main
+    css = "body { margin: 0; font: 16px/20px sans-serif } .i { display: inline-block } .t { display: table; height: 80px } .c { display: table-cell; vertical-align: middle }"
+    css = css + " .m { display: inline-block; width: 6px; height: 6px; background: red } .f { height: 120px }"
+    html = "<html><head><style>" + css + "</style></head><body>"
+    html = html + "<div class=f><div class=i id=a1><div class=t><div class=c><span class=m></span></div></div></div><div class=i id=a2><div class=t><div class=c>No soy un robot</div></div></div></div>"
+    html = html + "<div class=f><span class=m id=m1></span><div class=i id=b1><div class=t><div class=c>dentro</div></div></div></div>"
+    html = html + "<div class=f><span class=m id=m2></span><div class=i id=b2>antes<div class=t><div class=c>dentro</div></div></div></div>"
+    html = html + "<div class=f><span class=m id=m3></span><div class=i id=b3>antes</div></div></body></html>"
+    doc = dom_desde_html(html)
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    p = maquetar(doc, 600)
+    a1 = dom_por_id(doc, "a1")
+    a2 = dom_por_id(doc, "a2")
+    Print "casilla: " + a1.caja_y + " y " + a2.caja_y
+    m1 = dom_por_id(doc, "m1")
+    m2 = dom_por_id(doc, "m2")
+    m3 = dom_por_id(doc, "m3")
+    antes = m2.caja_y - dom_por_id(doc, "b2").caja_y
+    suelto = m3.caja_y - dom_por_id(doc, "b3").caja_y
+    Print "solo tabla: " + (m1.caja_y + 6 - dom_por_id(doc, "b1").caja_y) + " | texto antes: como un texto suelto " + (antes == suelto)
+end

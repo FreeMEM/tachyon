@@ -7,6 +7,7 @@
 #   Print cookies_para(url_parse("https://a.org/y"))      # "id=7"
 #   cookies_guardar("PROGDIR:cookies")                     # las que no son de sesión
 #   cookies_cargar("PROGDIR:cookies")
+#   if cookies_cambiadas                                   # hay algo que guardar (de lo que dura)
 
 import "url.dash"
 import "idioma.dash"
@@ -23,6 +24,9 @@ struct Cookie
 end
 
 var cookies_todas: [Cookie] = []
+# Cambió alguna de las que se guardan desde el último cookies_guardar: el navegador las guarda al poco, sin esperar a
+# salir (un cuelgue o un reinicio perdían el permiso que da Google al pasar su prueba, que dura 3 horas)
+var cookies_cambiadas: Bool = false
 const COOKIES_MAX = 300
 const COOKIES_SIEMPRE = 2147483000     # "no caduca" (enero de 2038: un Int no llega más allá)
 
@@ -220,6 +224,7 @@ func cookies_poner(u: Url, cabecera: String, desde_http: Bool)
         return
     end
     # la misma (nombre, dominio y ruta) se cambia o se borra
+    cambia = not borrar and c.caduca >= 0
     k = 0
     while k < cookies_todas.length
         o = cookies_todas[k]
@@ -227,10 +232,18 @@ func cookies_poner(u: Url, cabecera: String, desde_http: Bool)
             if o.solo_http and not desde_http
                 return
             end
+            if o.caduca >= 0
+                # (la de siempre con la fecha un poco más allá, como en cada respuesta de muchas webs, no se escribe)
+                igual_que = not borrar and c.caduca >= 0 and o.valor == c.valor and o.segura == c.segura and o.solo_http == c.solo_http and o.solo_host == c.solo_host
+                cambia = not igual_que or c.caduca < o.caduca or c.caduca - o.caduca > 3600
+            end
             cookies_todas.remove(k)
         else
             k = k + 1
         end
+    end
+    if cambia
+        cookies_cambiadas = true
     end
     if not borrar
         if cookies_todas.length >= COOKIES_MAX
@@ -315,11 +328,26 @@ func cookies_guardar(fichero: String) -> Bool
             t = t + c.dominio + "\t" + c.solo_host + "\t" + c.ruta + "\t" + c.segura + "\t" + c.solo_http + "\t" + c.caduca + "\t" + c.nombre + "\t" + c.valor + "\n"
         end
     end
-    return file_write_text(fichero, t)
+    # aparte y luego en su sitio: apagar a media escritura no deja el fichero a medias
+    nuevo = fichero + ".new"
+    if not file_write_text(nuevo, t)
+        file_delete(nuevo)
+        return false
+    end
+    file_delete(fichero)
+    if not file_rename(nuevo, fichero)
+        return false
+    end
+    cookies_cambiadas = false
+    return true
 end
 
 func cookies_cargar(fichero: String)
     t = file_read_text(fichero)
+    if t == nil
+        # (se apagó entre borrar el de antes y poner el nuevo en su sitio)
+        t = file_read_text(fichero + ".new")
+    end
     if t == nil
         return
     end

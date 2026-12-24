@@ -24,6 +24,7 @@ struct Animacion
     dx: Int = 0
     dy: Int = 0
     velado: Bool = false
+    con_opacidad: Bool = false   # toca opacity: si no, manda la del estilo (la rueda de reCAPTCHA, a 0 y en pausa)
     # (scale en milésimas alrededor del centro de su caja; color y fondo, -1 si no los anima; box-shadow, "" si no)
     sx: Int = 1000
     sy: Int = 1000
@@ -611,6 +612,7 @@ func animar(p: Pagina, anims: [Animacion], ms: Int) -> Bool
             d.bh = d.alto
             d.bcolor = d.color
             d.bespaciado = d.espaciado
+            d.bvelado = d.velado
             d.bcx = d.cx
             d.bcy = d.cy
         end
@@ -619,6 +621,7 @@ func animar(p: Pagina, anims: [Animacion], ms: Int) -> Bool
         a.dx = 0
         a.dy = 0
         a.velado = false
+        a.con_opacidad = false
         a.sx = 1000
         a.sy = 1000
         a.color = -1
@@ -668,6 +671,7 @@ func animar(p: Pagina, anims: [Animacion], ms: Int) -> Bool
         o = animacion_valor(a, "opacity", prog)
         if o != ""
             a.velado = _milesimas(o) < 500
+            a.con_opacidad = true
         end
         c = animacion_valor(a, "color", prog)
         if c != ""
@@ -684,6 +688,7 @@ func animar(p: Pagina, anims: [Animacion], ms: Int) -> Bool
             dx = 0
             dy = 0
             velado = false
+            con_opacidad = false
             sx = 1000
             sy = 1000
             cx = 0
@@ -696,8 +701,9 @@ func animar(p: Pagina, anims: [Animacion], ms: Int) -> Bool
                 if a.nodo == d.anim
                     dx = dx + a.dx
                     dy = dy + a.dy
-                    if a.velado
-                        velado = true
+                    if a.con_opacidad
+                        con_opacidad = true
+                        velado = velado or a.velado
                     end
                     if a.sx != 1000 or a.sy != 1000
                         sx = a.sx
@@ -716,6 +722,9 @@ func animar(p: Pagina, anims: [Animacion], ms: Int) -> Bool
                         em = a.em
                     end
                 end
+            end
+            if not con_opacidad
+                velado = d.bvelado
             end
             nx = d.bx
             ny = d.by

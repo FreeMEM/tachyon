@@ -3050,19 +3050,26 @@ static JSValue _jsdom_defaultValue(JSContext *ctx, JSValueConst this_val) {
    al pedirle una medida). Se llama cuando se mide un elemento sin caja de la última maqueta: lo que estaba escondido
    y se acaba de enseñar (el diálogo de cookies de YouTube se centraba con su tamaño a 0; tarea 38c5) */
 static int (*jsdom_al_pedir_caja)(_Dash_Nodo *doc, _Dash_Nodo *n) = 0;
-static void _jsdom_caja_al_dia(JSContext *ctx, _Dash_Nodo *n) {
+/* (devuelve el documento de su maqueta: el de la p�gina o el del <iframe> en que est�) */
+static _Dash_Nodo *_jsdom_caja_al_dia(JSContext *ctx, _Dash_Nodo *n) {
     _JsDom *d = _jsdom_de(ctx);
-    if (jsdom_al_pedir_caja && d && d->doc && n) jsdom_al_pedir_caja(d->doc, n);
+    _Dash_Nodo *doc = d ? d->doc : NULL;
+    if (doc && n) {
+        doc = jsdom_doc_de_caja(n, doc);
+        if (jsdom_al_pedir_caja) jsdom_al_pedir_caja(doc, n);
+    }
+    return doc;
 }
 
 /* offsetWidth/offsetHeight...: its box in the last layout (tarea 37b); before the first one, 0 if not shown
    (display: none here or above, or out of the document) and otherwise a nominal size (magic 0: width, 1: height) */
 static JSValue _jsdom_tamano(JSContext *ctx, JSValueConst this_val, int magic) {
+    _Dash_Nodo *doc;
     _JSDOM_ESTE;
-    _jsdom_caja_al_dia(ctx, n);
+    doc = _jsdom_caja_al_dia(ctx, n);
     if (n->tipo != DOM_ELEMENTO) return JS_NewInt32(ctx, 0);
-    if (jsdom_caja_valida(n, _jsdom_de(ctx)->doc)) return JS_NewInt32(ctx, magic ? n->caja_h : n->caja_w);
-    if (_jsdom_de(ctx)->doc->caja_pase || !jsdom_visible(n)) return JS_NewInt32(ctx, 0);
+    if (jsdom_caja_valida(n, doc)) return JS_NewInt32(ctx, magic ? n->caja_h : n->caja_w);
+    if (doc->caja_pase || !jsdom_visible(n)) return JS_NewInt32(ctx, 0);
     return JS_NewInt32(ctx, magic ? 16 : 100);
 }
 
@@ -3098,9 +3105,9 @@ static JSValue _jsdom_definido(JSContext *ctx, JSValueConst this_val, int argc, 
    window), or null (not laid out, or no layout yet) */
 static JSValue _jsdom_caja(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     _Dash_Nodo *n = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
+    _Dash_Nodo *doc = _jsdom_caja_al_dia(ctx, n);
     JSValue a;
-    _jsdom_caja_al_dia(ctx, n);
-    if (!n || !jsdom_caja_valida(n, _jsdom_de(ctx)->doc)) return JS_NULL;
+    if (!n || !jsdom_caja_valida(n, doc)) return JS_NULL;
     a = JS_NewArray(ctx);
     JS_SetPropertyUint32(ctx, a, 0, JS_NewInt32(ctx, n->caja_x));
     JS_SetPropertyUint32(ctx, a, 1, JS_NewInt32(ctx, n->caja_y));
@@ -3110,7 +3117,7 @@ static JSValue _jsdom_caja(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     {
         /* el sticky más cercano hacia fuera (él incluido): [5..7] = su sitio, su top y lo más abajo que va */
         _Dash_Nodo *p = n;
-        LONG pase = _jsdom_de(ctx)->doc->caja_pase;
+        LONG pase = doc->caja_pase;
         while (p && p->pg_pase != pase) p = p->padre;
         if (p) {
             JS_SetPropertyUint32(ctx, a, 5, JS_NewInt32(ctx, p->pg_y0));
@@ -3378,6 +3385,7 @@ static JSValue _jsdom_marco(JSContext *ctx, JSValueConst this_val, int argc, JSV
     p = _jsdom_arg(ctx, argc, argv, 2);
     if (!p) return JS_EXCEPTION;
     jsdom_marco(el, doc, (STRPTR)p);
+    _jsdom_tocado(ctx, el);     /* (si no, un marco quieto no se pintaba hasta que cambiara otra cosa) */
     _jsdom_soltar(p);
     return JS_UNDEFINED;
 }

@@ -8894,3 +8894,39 @@ Formato:
 - Actualización probada de la 0.13.11 publicada a esta, con MUI 3.8 y firma. Portada de Google, amigaworld.net y
   Wikipedia en el Amiga RTG con MUI 3.8; Wikipedia en Linux x86-64, en ARM64 (qemu de usuario, con SSL_CERT_FILE: el
   sysroot no trae certificados) y en Windows (Wine). WPT no se ha pasado.
+
+### 2026-12-24 — Las cookies, al disco al recibirlas (lo pidió el usuario)
+- Al pasar la prueba, Google da un permiso de 3 horas (la cookie GOOGLE_ABUSE_EXEMPTION). Tachyon solo escribía las
+  cookies al salir: un cuelgue o un reinicio lo perdían. Ahora cookies_tic las guarda al momento, y como mucho cada 5 s;
+  lib/cookies.dash marca cookies_cambiadas solo si cambia algo de lo que dura. El fichero se escribe aparte (.new) y se
+  pone en su sitio, y cookies_cargar lee el .new si falta el otro.
+- Probado: test_cookies en Linux y en el Amiga emulado; en Linux, matando Tachyon a los 14 s; en el Amiga RTG con
+  MUI 3.8, Wikipedia. Sin probar con un permiso de Google de verdad. La batería entera, antes de la próxima versión.
+
+### 2026-12-24 — Los textos de la prueba de Google, en su sitio (lo pidió el usuario)
+- "I'm not a robot" bajaba 34 px: la línea base de un inline-block salía del texto de una tabla de dentro. Chrome y
+  Firefox no cuentan las tablas (_en_tabla en lib/maqueta.dash). Sin tocar: con display: inline-table y una celda
+  centrada, la nuestra sale a 44 y la de Chrome a 80.
+- El texto de la franja azul subía 24 px: reCAPTCHA lo mete, lo mide y lo centra en el mismo momento, y dentro de un
+  <iframe> toda medida era 0. Ahora se maqueta el marco al medir (_marco_por_js, con el tope de 4 seguidas de siempre)
+  y clientWidth y clientHeight de su <html> dan el hueco.
+- Rehacer una parte de la página tras maquetar un marco dejaba sin valor las cajas de toda la página (medían 0): cada
+  documento sigue con el número de su maqueta (_maqueta_seguir).
+- Las hojas de cada marco se guardan leídas (MarcoHojas): de 63 ms a 1 por medida en Linux y 12 en el Amiga RTG con
+  JIT. Si el marco cambia de alto se leen otra vez: al leerlas se tiran las reglas de un @media imposible (Acid3 46,
+  que bajó a 99 mientras se hacía; ahora está en test_marcos_pintados).
+- Algo con opacity: 0 y una animación que no toca opacity se veía (la rueda azul bajo la casilla).
+- Visto y sin tocar: un <iframe> no se pinta en una página sin nada de JavaScript; en Menéame, el velo del aviso de
+  cookies sale sin el aviso, a veces (también con el dev de antes).
+- Comprobado con copias de la casilla y la franja, no con la prueba de verdad: tras tantas búsquedas de prueba, Google
+  contesta "try again later" a esta conexión y no enseña la casilla.
+
+### 2026-12-24 — La 0.13.13-alfa
+- El usuario: "Prepara ya la versión para publicarla" y "sí, publica la 0.13.13". Batería del Amiga emulado con JIT:
+  233/234 (test_js_websocket, como antes). Compilada con Dash 3.2.1 (~/Projects/FreeMEMLang, main).
+- Actualización de la 0.13.12 publicada a esta, con MUI 3.8. amigaworld.net, Wikipedia y Hacker News en el Amiga RTG con
+  MUI 3.8; Wikipedia en Linux x86-64, en Windows (Wine) y en un Debian 13 arm64 completo (tools/vm_arm64.py de Dash).
+  Con qemu-aarch64 de usuario el certificado sale "sin comprobar: ok" casi siempre, también con la 0.13.12: no vale
+  para probar HTTPS. WPT no se ha pasado.
+- Acid3 100/100 en RTG y en Linux, con el dibujo de la 0.13.12: "YOU SHOULD NOT SEE THIS AT ALL" y dos cuadros rojos se
+  ven, y no deberían. Sin tocar.

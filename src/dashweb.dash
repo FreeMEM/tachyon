@@ -108,6 +108,7 @@ const FICHERO_MARCADORES = "PROGDIR:Tachyon.marcadores"
 const FICHERO_PREFERENCIAS = "PROGDIR:Tachyon.prefs"
 # Las cookies que duran más que la sesión (lib/cookies.dash), de una vez para otra
 const FICHERO_COOKIES = "PROGDIR:Tachyon.cookies"
+const COOKIES_CADA_MS = 5000     # como mucho se escriben cada tanto, aunque una página las cambie sin parar
 const FICHERO_ALMACEN = "PROGDIR:Tachyon.almacen"     # localStorage de cada sitio (lib/almacen.dash)
 # Lo visto (lib/marcadores.dash, tachyon:historial)
 const FICHERO_HISTORIAL = "PROGDIR:Tachyon.historial"
@@ -1568,6 +1569,19 @@ func mostrar(w: Ventana, d: Documento, direccion: String)
     end
 end
 
+# Las cookies nuevas, al disco al momento (la primera) o a los 5 s de la última vez. Si el disco no deja (protegido,
+# lleno), no se insiste hasta que cambie otra: el sistema sacaría su aviso cada 5 s
+var dw_cookies_guardadas: Int = -COOKIES_CADA_MS
+
+func cookies_tic()
+    if cookies_cambiadas and time_ms() - dw_cookies_guardadas >= COOKIES_CADA_MS
+        cookies_guardar(FICHERO_COOKIES)
+        cookies_cambiadas = false
+        dw_cookies_guardadas = time_ms()
+        traza("cookies guardadas")
+    end
+end
+
 # El único mui_timer, para todas las ventanas: cada 50 ms mientras algo llega, si no al siguiente
 # temporizador del JavaScript
 func programar()
@@ -1625,6 +1639,15 @@ func programar()
     # (las descargas, de todas las ventanas: lo que llega y la página tachyon:descargas al día)
     if (descargas_activas() > 0 or dw_act_carga != nil or dw_act_bajada != nil or dw_act_cat != nil or dw_cat_propio != nil) and (espera < 0 or espera > 250)
         espera = 250
+    end
+    if cookies_cambiadas
+        e = COOKIES_CADA_MS - (time_ms() - dw_cookies_guardadas)
+        if e < 1
+            e = 1
+        end
+        if espera < 0 or e < espera
+            espera = e
+        end
     end
     # quieto: un último tic para devolver lo que soltó lo de antes (sin él no se recorta hasta el siguiente
     # temporizador; tras dejar YouTube quedaban de 26 a 88 MB en charcos vacíos)
@@ -2951,8 +2974,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.13.12-alfa"
-@version "Tachyon 0.13.12-alfa"
+const DASHWEB_VERSION = "0.13.13-alfa"
+@version "Tachyon 0.13.13-alfa"
 
 func texto_version(v: String) -> String
     esc = str_char(27)
@@ -3654,6 +3677,7 @@ Main
                 end
                 versiones_avanzar()
                 descargas_tic()
+                cookies_tic()
                 certificados_al_registro()
                 vaciar_salida()
                 programar()

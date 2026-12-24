@@ -8950,3 +8950,15 @@ Formato:
   en el Amiga RTG con MUI 3.8; Wikipedia en Windows (Wine) y en un Debian 13 arm64 completo; y las páginas con trozos,
   fuentes e imágenes malas en los cuatro sistemas. Acid3 en Linux, 100/100 y el mismo dibujo que la 0.13.13. En el
   Amiga no se ha repetido, y WPT no se ha pasado.
+
+### 2026-12-24 — Iconos propios para Linux y Windows (lo pidió el usuario)
+- El usuario: "¿por qué se ven tan mal los iconos?". Los del Amiga son de 20x20 con el borde suavizado sobre el gris de
+  MUI; en la ventana casi negra del escritorio quedaba un halo y el azul oscuro no se veía. tools/iconos.py hace también
+  iconos_escritorio/ (24x24, la rejilla de Lucide; cada píxel, entero o transparente; un juego que contrasta con la
+  ventana clara y con la oscura) y tools/paquete_escritorio.sh los pone en iconos/. El logo de "Acerca de", en una
+  tarjeta blanca. Los del Amiga no cambian.
+- Visto en Linux con DASH_TEMA=...,oscuro y ...,claro, y en Windows con Wine (ventana clara).
+- Pendiente en Dash (el escritorio): mui_canvas rellena siempre su fondo, y el led de la barra de estado sale en un
+  cuadro gris; las imágenes no tienen semitransparencia ni cambian con mui_set_text; el programa no puede saber si el
+  tema es oscuro; y hay sitio para 48 imágenes, menos que las de cuatro ventanas (15 cada una, más el logo; sin probar).
+- "Acerca de" sale anchísima en Linux: su texto no se parte en líneas. Sin tocar.

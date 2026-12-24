@@ -8920,3 +8920,13 @@ Formato:
   cookies sale sin el aviso, a veces (también con el dev de antes).
 - Comprobado con copias de la casilla y la franja, no con la prueba de verdad: tras tantas búsquedas de prueba, Google
   contesta "try again later" a esta conexión y no enseña la casilla.
+
+### 2026-12-24 — La 0.13.13-alfa
+- El usuario: "Prepara ya la versión para publicarla" y "sí, publica la 0.13.13". Batería del Amiga emulado con JIT:
+  233/234 (test_js_websocket, como antes). Compilada con Dash 3.2.1 (~/Projects/FreeMEMLang, main).
+- Actualización de la 0.13.12 publicada a esta, con MUI 3.8. amigaworld.net, Wikipedia y Hacker News en el Amiga RTG con
+  MUI 3.8; Wikipedia en Linux x86-64, en Windows (Wine) y en un Debian 13 arm64 completo (tools/vm_arm64.py de Dash).
+  Con qemu-aarch64 de usuario el certificado sale "sin comprobar: ok" casi siempre, también con la 0.13.12: no vale
+  para probar HTTPS. WPT no se ha pasado.
+- Acid3 100/100 en RTG y en Linux, con el dibujo de la 0.13.12: "YOU SHOULD NOT SEE THIS AT ALL" y dos cuadros rojos se
+  ven, y no deberían. Sin tocar.

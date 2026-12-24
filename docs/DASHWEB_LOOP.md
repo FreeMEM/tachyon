@@ -8930,3 +8930,23 @@ Formato:
   para probar HTTPS. WPT no se ha pasado.
 - Acid3 100/100 en RTG y en Linux, con el dibujo de la 0.13.12: "YOU SHOULD NOT SEE THIS AT ALL" y dos cuadros rojos se
   ven, y no deberían. Sin tocar.
+
+### 2026-12-24 — La 0.13.14-alfa: respuestas y ficheros preparados con mala idea
+- El usuario: "sí, prepara la versión nueva de Tachyon", tras la Dash 3.2.1 (seguridad de fuentes, imágenes y lib/red).
+  La 0.13.13 ya se compiló con ella y no se cae con las fuentes TTF y WOFF malas que cierran la 0.13.12. Pero la red
+  de Tachyon es suya (lib/http.dash, lib/red.dash), y ahí seguía uno de los fallos.
+- Un trozo (Transfer-Encoding: chunked) que dice tener 7fffffff bytes daba la vuelta al sumarlo en _chunked_fin y se
+  leía fuera del búfer: una sola página cerraba la 0.13.13. Ahora se compara antes de sumar.
+- red_max_bytes (512 MB): lo más que se guarda de una conexión y lo más que se descomprime. Lo que se corta por falta
+  de memoria da "out of memory"; antes, sin Content-Length, se daba por entero.
+- Un JPEG, un PNG o un GIF que nuestro decodificador rechaza ya no se le da a los datatypes (imagen_datatypes): el
+  jpeg.datatype de AmigaOS 3.2 se colgaba con un JPEG de 916 bytes que dice ser de 37837 x 37838, y Tachyon con él.
+  Con AmigaOS 3.1 (picture.datatype V40) lo que sí se decodifica sigue yendo a los datatypes, y un BMP siempre.
+- Tests nuevos: test_http_malo (con el código de antes, violación de segmento) y test_imagen_rota.
+- Compilada con Dash 3.2.1 (~/Projects/FreeMEMLang, main). En un worktree nuevo, tools/build_pegamento.sh antes de
+  tools/paquete.sh: no hace libpegamento.a.
+- Amiga emulado con JIT: 235/236 (test_js_websocket, como antes). Linux: los mismos 23 fallos que la 0.13.13.
+- Paquetes, tal cual: actualización de la 0.13.13 publicada a esta, con MUI 3.8; amigaworld.net, Wikipedia y Hacker News
+  en el Amiga RTG con MUI 3.8; Wikipedia en Windows (Wine) y en un Debian 13 arm64 completo; y las páginas con trozos,
+  fuentes e imágenes malas en los cuatro sistemas. Acid3 en Linux, 100/100 y el mismo dibujo que la 0.13.13. En el
+  Amiga no se ha repetido, y WPT no se ha pasado.

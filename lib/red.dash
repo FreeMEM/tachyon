@@ -123,6 +123,11 @@ func red_abrir_empezar(host: String, puerto: Int, con_tls: Bool, espera_ms: Int)
     c = Conexion(-1, -1, espera_ms, buffer_alloc(RED_TROZO * 4), RED_TROZO * 4, 0, 0, false, "")
     c.host = host
     c.con_tls = con_tls
+    if c.buf == 0
+        c.error = "out of memory"
+        red_cerrar(c)
+        return c
+    end
     c.puerto = puerto
     c.empezada = time_ms()
     _rt_asegurar()
@@ -258,6 +263,10 @@ end
 const RED_GRANDE = 8388608
 const RED_PASO_GRANDE = 4194304
 
+# Lo más que se guarda en memoria de una conexión sin leer (bytes): un servidor que no para de mandar no la llena
+# (en el Amiga se acaba antes la memoria)
+var red_max_bytes: Int = 536870912
+
 func _red_crecido(cap: Int) -> Int
     if cap < RED_GRANDE
         return cap * 2
@@ -277,7 +286,10 @@ func _red_sitio(c: Conexion)
         while cap - sin_leer < RED_TROZO
             cap = _red_crecido(cap)
         end
-        nuevo = buffer_alloc(cap)
+        nuevo = 0
+        if cap <= red_max_bytes
+            nuevo = buffer_alloc(cap)
+        end
         if nuevo == 0
             # sin memoria para el doble: la conexión acaba con ese error (antes se copiaba a la dirección 0 y el
             # Amiga se reiniciaba: un vídeo de YouTube de 25 minutos en Coffin con 256 MB; tarea 64g)
@@ -364,9 +376,12 @@ func _red_sacar(c: Conexion, n: Int) -> String
     c.ini = c.ini + n
     # (vacío tras algo grande: otra vez pequeño, que la conexión puede seguir abierta mucho rato)
     if c.ini == c.fin and c.cap > 1048576
-        buffer_free(c.buf)
-        c.buf = buffer_alloc(RED_TROZO * 4)
-        c.cap = RED_TROZO * 4
+        nuevo = buffer_alloc(RED_TROZO * 4)
+        if nuevo != 0
+            buffer_free(c.buf)
+            c.buf = nuevo
+            c.cap = RED_TROZO * 4
+        end
         c.ini = 0
         c.fin = 0
     end
@@ -458,6 +473,9 @@ struct Bytes
 end
 
 func bytes_meter(b: Bytes, origen: Int, n: Int) -> Bool
+    if n > red_max_bytes - b.n
+        return false
+    end
     if b.n + n > b.cap
         cap = (b.n + n) * 2 + 4096
         nuevo = buffer_alloc(cap)

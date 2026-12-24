@@ -32,7 +32,7 @@ end
 func imagen_cargar_a(fichero: String, maxw: Int, maxh: Int) -> Int
     img = imagen_decodificar(fichero, maxw, maxh)
     if img == 0
-        img = image_load(fichero)
+        img = imagen_datatypes(fichero)
     end
     return img
 end
@@ -372,7 +372,7 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
             if imagen_lista(p.dec)
                 img = imagen_acabar(p.dec)
                 if img == 0 and p.tinte < 0
-                    img = image_load(p.fichero)      # otro formato: los datatypes (una máscara no: no se tiñe)
+                    img = imagen_datatypes(p.fichero)      # otro formato: los datatypes (una máscara no: no se tiñe)
                 end
                 if traza_activa
                     traza("decodificada en " + (time_ms() - p.dec_t0) + " ms (" + p.maxw + "x" + p.maxh + "): " + p.src)

@@ -519,6 +519,10 @@ func _leer_cuerpo(c: Conexion, r: Respuesta, f: Int)
     else
         r.cuerpo = red_leer_todo(c)
     end
+    if c.error == "out of memory"
+        # (sin memoria a mitad: lo leído no es la respuesta entera)
+        r.error = _http_error_red(c.error)
+    end
     if b != nil and not comprimido
         r.cuerpo = ""
         if b.n > 0
@@ -548,7 +552,11 @@ var _http_directos: Int = 0
 # directamente en su sitio; Dash 2.0 no tiene cómo hacer un texto de n bytes y escribir en él, así que aquí es un búfer
 # y su copia al texto.)
 func _http_inflar(r: Respuesta, datos: Int, n: Int)
-    max = n * 4 + 1024
+    # (con el tope de red_max_bytes: poco comprimido puede ser muchísimo descomprimido, y n * 4 daba la vuelta)
+    max = red_max_bytes
+    if n < red_max_bytes / 4 - 1024
+        max = n * 4 + 1024
+    end
     isize = _http_isize(datos, n)
     if isize > 0
         max = isize
@@ -573,7 +581,7 @@ func _http_inflar(r: Respuesta, datos: Int, n: Int)
             return
         end
         buffer_free(dest)
-        if k != -2
+        if k != -2 or max > red_max_bytes / 2
             break
         end
         max = max * 2
@@ -591,7 +599,7 @@ func _http_isize(p: Int, n: Int) -> Int
         return 0
     end
     t = buffer_get_byte(p, n - 4) | (buffer_get_byte(p, n - 3) << 8) | (buffer_get_byte(p, n - 2) << 16) | (buffer_get_byte(p, n - 1) << 24)
-    if t <= 0 or t / 1032 > n
+    if t <= 0 or t / 1032 > n or t > red_max_bytes
         return 0
     end
     return t
@@ -1459,10 +1467,11 @@ func _chunked_fin(c: Conexion) -> Int
                 p = e + 2
             end
         end
-        p = p + tam + 2
-        if p > n
+        # (sin sumar: un tamaño como 7fffffff daba la vuelta y se leía fuera del búfer)
+        if tam > n - p - 2
             return -1
         end
+        p = p + tam + 2
     end
     return -1
 end

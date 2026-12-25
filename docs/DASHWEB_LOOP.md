@@ -9439,3 +9439,18 @@ degradado, columna fija y botón de Amigatronics.
   (`_simbolo_parecido` en `lib/texto.dash` y `_js_parecido` en `src_c/tachyon.c`, las dos con la misma lista).
 
 Linux sin fallos nuevos; Amiga: http 12/12, js_ 15/15, red_ 2/2, texto 5/5.
+
+### 2026-12-26 — Hojas que siguen siendo las mismas y ":has()" de <body>
+
+- Cuando el JavaScript mete una hoja, un `<style>` vacío, dos con el mismo texto y las de `data:` se leían otra vez y contaban
+  como cambiadas; con una al principio, todas las de detrás parecían movidas y se rehacía el estilo entero. Ahora siguen
+  siendo las de antes (`test_estilo_hojas_siguen`).
+- `body:has(.x)` y `html:has(.x)`: se guarda si lo cumplía (`HasAncla.valor`) y la página se rehace solo cuando eso cambia;
+  en el estilo entero se mira una vez por pasada (`test_estilo_has_body`).
+- amigatronics.com en el Amiga emulado: rehacer el estilo tras los scripts, de 11,4 a 8,3 s; la comprobación de los `:has()`,
+  de 6536 a 24 ms. Lo que más pesa ahora: la primera maqueta (5,1 s, 3530 bloques) y las que pide el JavaScript al medir
+  (2 a 3 s cada una).
+- Al medir otros navegadores en el emulador, con sus letras ya instaladas: Amelinium las baja la primera vez (unos 23 s) y
+  ese tiempo no es de la página.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: estilo 24/24, documento 19/19, js_ 15/15.

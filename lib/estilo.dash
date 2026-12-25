@@ -153,6 +153,11 @@ struct HasAncla
     hermanos: Bool = false       # dentro hay + o ~: también los hermanos de antes, y cualquier cosa que entre o salga
     hijo: Bool = false           # ":has(> x)", una parte: solo el padre del que cambia
     todo: Bool = false           # una parte de dentro no nombra nada de eso (:focus-visible, *): cualquier cambio
+    # "body:has(.x)" o "html:has(.x)": solo hay uno, así que se guarda si lo cumplía en el último estilo (1, 0; -1 no se
+    # sabe) y solo se rehace lo suyo, que es toda la página, si eso cambia
+    unico: String = ""
+    texto: String = ""
+    valor: Int = -1
 end
 
 struct Hojas
@@ -437,6 +442,10 @@ func _estilo_leer(h: Hojas, clave: String, t: String) -> HojaCSS
             k = ""
         end
     end
+    # (dos hojas con el mismo texto son dos: cada una sigue siendo la suya de antes)
+    while k != "" and h.leidas != nil and h.leidas.has(k)
+        k = k + "\n+"
+    end
     hoja = _estilo_previa(h, k)
     if hoja == nil
         if imp != nil
@@ -543,12 +552,9 @@ func _estilo_recoger(h: Hojas, n: Nodo, base: Url)
         texto = dom_texto(n)
         # (todos por su texto, también los pequeños: así una hoja que no cambia es la misma de antes y se sabe cuáles
         # entran nuevas cuando el JavaScript mete un <style>: estilo_afectados; tarea 76c)
-        clave = ""
-        if texto != ""
-            clave = "s" + texto
-        end
+        # (el vacío también: con uno al principio, como en amigatronics.com, todas las de detrás parecían movidas)
         _estilo_importe = _estilo_con_medios(n)
-        hoja_n = _estilo_leer(h, clave, texto)
+        hoja_n = _estilo_leer(h, "s" + texto, texto)
         _estilo_importe = nil
         _estilo_due = n.padre
         if dom_tiene_atributo(n, "data-dashweb")
@@ -773,7 +779,7 @@ func _estilo_cargar(h: Hojas, direccion: String, nivel: Int)
                     return
                 end
             end
-            _estilo_agregar(h, _estilo_leer(h, "", datos), url_parse("about:blank"), nivel)
+            _estilo_agregar(h, _estilo_leer(h, "d" + datos, datos), url_parse("about:blank"), nivel)
         end
         return
     end
@@ -1070,14 +1076,63 @@ func _cumple_pseudo(n: Nodo, p: String) -> Bool
         end
         return false
     elif str_starts(p, "has(")
-        for parte in css_partir(p[4:p.length - 1], 44)
-            if _tiene(n, str_trim(parte))
-                return true
+        if _has_pase != nil and (n.nombre == "body" or n.nombre == "html")
+            k = n.nombre + p
+            if not _has_pase.has(k)
+                _has_pase[k] = _has_vale(n, p)
             end
+            return _has_pase[k] == 1
         end
-        return false
+        return _has_vale(n, p) == 1
     end
     return false
+end
+
+# Los :has() de <body> y <html> ya mirados en esta pasada del estilo entero (nil fuera de ella): "body:has(.x) .y" lo
+# preguntaba, recorriendo la página, por cada .y
+var _has_pase: {String: Int} = nil
+
+func _has_vale(n: Nodo, p: String) -> Int
+    for parte in css_partir(p[4:p.length - 1], 44)
+        if _tiene(n, str_trim(parte))
+            return 1
+        end
+    end
+    return 0
+end
+
+# Al empezar el estilo entero: lo que cumplen ahora <body> y <html> de los :has() que los nombran (HasAncla.valor)
+func _has_empezar(doc: Nodo, hojas: Hojas)
+    var pase: {String: Int} = {}
+    _has_pase = pase
+    if hojas.has_anclas == nil
+        return
+    end
+    for a in hojas.has_anclas
+        if a.unico != ""
+            e = _hijo_elemento(doc, "html")
+            if e != nil and a.unico == "body"
+                e = _hijo_elemento(e, "body")
+            end
+            a.valor = -1
+            if e != nil
+                a.valor = 0
+                if _cumple_pseudo(e, a.texto)
+                    a.valor = 1
+                end
+            end
+        end
+    end
+end
+
+func _hijo_elemento(n: Nodo, nombre: String) -> Nodo
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO and h.nombre == nombre
+            return h
+        end
+    end
+    var nada: Nodo = nil
+    return nada
 end
 
 # El elemento de :scope (el del :has() que se mira); nil fuera de uno
@@ -2261,6 +2316,10 @@ func _has_ancla(si: SelSimple, ps: String, ultima: Bool) -> HasAncla
     var sujeto: {String: Int} = {}
     a = HasAncla(clave, ultima, rasgos, sujeto)
     _has_dentro(a, ps[str_find(ps, "has(") + 4:])
+    if (si.etiqueta == "body" or si.etiqueta == "html") and str_starts(ps, "has(")
+        a.unico = si.etiqueta
+        a.texto = ps
+    end
     return a
 end
 
@@ -2730,6 +2789,17 @@ end
 # que le casan reglas nuevas solo hereda otra vez, sin buscar sus reglas (Wikipedia mete así el CSS de cada módulo y
 # cada vez se rehacía entero lo de dentro; tarea 80)
 func estilo_seguir_indice(nuevas: Hojas, viejas: Hojas) -> Bool
+    if nuevas.has_anclas != nil and viejas != nil and viejas.has_anclas != nil
+        for an in nuevas.has_anclas
+            var a: HasAncla = an
+            for vi in viejas.has_anclas
+                var b: HasAncla = vi
+                if a.unico != "" and a.valor < 0 and b.unico == a.unico and b.texto == a.texto
+                    a.valor = b.valor
+                end
+            end
+        end
+    end
     if viejas == nil or viejas.gan_hechas == nil or viejas.indice == nil or nuevas.indice == nil
         return false
     end
@@ -3998,9 +4068,12 @@ func estilo_aplicar(doc: Nodo, hojas: Hojas)
     _hojas_doc = hojas
     hojas.letra_vw = 0
     hojas.letra_vh = 0
+    _has_empezar(doc, hojas)
     for h in doc.hijos
         _estilo_nodo(h, hojas, raiz, sin_vars)
     end
+    var fuera: {String: Int} = nil
+    _has_pase = fuera
 end
 
 # === Shadow DOM (tarea 81a) ===
@@ -4447,6 +4520,10 @@ func estilo_calcular_uno(n: Nodo, desde: Nodo, hojas: Hojas) -> {String: String}
 end
 
 # Cuántos elementos (o elementos con todo lo suyo) rehízo el último estilo_aplicar_partes
+func estilo_propios_cuantos() -> Int
+    return _estilo_propios_n
+end
+
 func estilo_partes_cuantas() -> Int
     return _partes_cuantas
 end
@@ -4718,8 +4795,20 @@ func _estilo_has(t: Toque, hojas: Hojas) -> Bool
         if t.tipo == TOQUE_VECINO and not a.hermanos
             toca = false
         end
-        if toca and not _has_rehacer(n, base, t.tipo == TOQUE_SALE, a, hojas)
-            return false
+        if toca
+            t0 = time_ms()
+            partes0 = _estilo_propios_n
+            bien = _has_rehacer(n, base, t.tipo == TOQUE_SALE, a, hojas)
+            if traza_activa and _estilo_propios_n - partes0 > 200
+                nombra = ""
+                for k in a.sujeto.keys()
+                    nombra = nombra + " " + k
+                end
+                traza("  :has() en [" + a.clave + "] que nombra" + nombra + ": " + (_estilo_propios_n - partes0) + " con sus reglas en " + (time_ms() - t0) + " ms")
+            end
+            if not bien
+                return false
+            end
         end
     end
     return true
@@ -4838,6 +4927,16 @@ func _has_uno(e: Nodo, a: HasAncla, hojas: Hojas) -> Bool
         elif e.nombre != a.clave
             return true
         end
+    end
+    if a.unico != ""
+        if e.nombre != a.unico
+            return true
+        end
+        ahora = _has_vale(e, a.texto)
+        if ahora == a.valor
+            return true
+        end
+        a.valor = ahora
     end
     if a.ultima and not _estilo_solo(e, hojas)
         return true

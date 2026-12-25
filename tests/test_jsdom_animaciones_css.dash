@@ -1,0 +1,38 @@
+# Test: los avisos de las animaciones y transiciones de CSS (animationstart, animationiteration, animationend,
+# transitionstart, transitionend), las partes de los atajos animation y transition en getComputedStyle, y una animación
+# en pausa, que se queda donde dice su retardo.
+# expect-out: partes: a 0.06s 2 | opacity, left 0.05s, 0.1s
+# expect-out: pausa: 25px 0.75
+# expect-out: x: animationstart animationiteration animationend
+# expect-out: y: transitionstart transitionend(opacity) transitionend(left)
+
+import "../lib/documento.dash"
+import "../lib/jsdom.dash"
+
+func ev(d: Documento, codigo: String) -> String
+    r = js_evaluar(d.js, codigo, "t.js")
+    if js_error(d.js) != ""
+        Print "JS: " + js_error(d.js)
+    end
+    return r
+end
+
+Main
+    h = "<!DOCTYPE html><html><head><style>@keyframes a { from { opacity: 0 } to { opacity: 1 } } @keyframes m { from { margin-top: 0; opacity: 1 } to { margin-top: 100px; opacity: 0 } } "
+    h = h + "#x { animation: a 60ms 2 } #y { position: absolute; left: 0; opacity: 1; transition: opacity 50ms, left 100ms } #y.f { opacity: 0; left: 40px } "
+    h = h + "#q { animation: m 100s linear -25s paused }</style></head><body><div id=x>x</div><div id=y>y</div><div id=q>q</div><script>var z = 1;</script></body></html>"
+    d = documento_html("http://x.com/", h)
+    documento_maquetar(d, 300)
+    ev(d, "var l = {x: [], y: []}, x = document.getElementById('x'), y = document.getElementById('y'), q = document.getElementById('q'); function f(e) { if (l[e.target.id]) l[e.target.id].push(e.type + (e.type == 'transitionend' ? '(' + e.propertyName + ')' : '')); }")
+    Print "partes: " + ev(d, "var c = getComputedStyle(x), t = getComputedStyle(y); c.animationName + ' ' + c.animationDuration + ' ' + c.animationIterationCount + ' | ' + t.transitionProperty + ' ' + t.transitionDuration")
+    Print "pausa: " + ev(d, "getComputedStyle(q).marginTop + ' ' + getComputedStyle(q).opacity")
+    ev(d, "['animationstart', 'animationiteration', 'animationend'].forEach(function (k) { document.addEventListener(k, f); }); y.addEventListener('transitionend', f); y.ontransitionstart = function (e) { if (e.propertyName == 'left') f(e); }; y.className = 'f';")
+    t0 = time_ms()
+    while time_ms() - t0 < 1500 and ev(d, "l.x.length < 3 || l.y.length < 3 ? '' : 'ya'") == ""
+        jsdom_temporizadores(d.js)
+        time_delay(5)
+    end
+    Print "x: " + ev(d, "l.x.join(' ')")
+    Print "y: " + ev(d, "l.y.join(' ')")
+    documento_liberar(d)
+end

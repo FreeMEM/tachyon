@@ -626,7 +626,8 @@ hubbub_error process_form_in_body(hubbub_treebuilder *treebuilder,
 {
 	hubbub_error err;
 
-	if (treebuilder->context.form_element != NULL) {
+	if (treebuilder->context.form_element != NULL &&
+			treebuilder->context.n_plantillas == 0) {
 		/** \todo parse error */
 	} else {
 		if (element_in_scope(treebuilder, P, false)) {
@@ -638,6 +639,10 @@ hubbub_error process_form_in_body(hubbub_treebuilder *treebuilder,
 		err = insert_element(treebuilder, &token->data.tag, true);
 		if (err != HUBBUB_OK)
 			return err;
+
+		/* (Tachyon: uno de dentro de un <template> no es el de la pagina) */
+		if (treebuilder->context.n_plantillas > 0)
+			return HUBBUB_OK;
 
 		/* Claim a reference on the node and 
 		 * use it as the current form element */
@@ -1483,6 +1488,11 @@ hubbub_error process_0form_in_body(hubbub_treebuilder *treebuilder)
 	void *node = treebuilder->context.form_element;
 	uint32_t idx = 0;
 
+	/* inside a <template> the form element pointer is not used: close the
+	 * innermost form in scope, if any */
+	if (treebuilder->context.n_plantillas > 0)
+		return process_0container_in_body(treebuilder, FORM);
+
 	if (treebuilder->context.form_element != NULL)
 		treebuilder->tree_handler->unref_node(
 				treebuilder->tree_handler->ctx,
@@ -2231,10 +2241,23 @@ hubbub_error aa_insert_into_foster_parent(hubbub_treebuilder *treebuilder,
 	bool insert = false;
 
 	uint32_t cur_table = current_table(treebuilder);
+	uint32_t plantilla;
 
 	stack[cur_table].tainted = true;
 
-	if (cur_table == 0) {
+	/* (Tachyon: en un <template> de dentro de la tabla, a el) */
+	for (plantilla = treebuilder->context.current_node;
+			plantilla > cur_table; plantilla--)
+		if (stack[plantilla].type == TEMPLATE)
+			break;
+
+	if (plantilla > cur_table) {
+		treebuilder->tree_handler->ref_node(
+				treebuilder->tree_handler->ctx,
+				stack[plantilla].node);
+
+		foster_parent = stack[plantilla].node;
+	} else if (cur_table == 0) {
 		treebuilder->tree_handler->ref_node(
 				treebuilder->tree_handler->ctx,
 				stack[0].node);

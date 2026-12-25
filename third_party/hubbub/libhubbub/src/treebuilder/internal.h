@@ -83,6 +83,16 @@ typedef struct hubbub_treebuilder_context
 					* be foster parented */
 
 	bool frameset_ok;		/**< Whether to process a frameset */
+
+	/* (Tachyon) Los <template> abiertos: el modo de antes de cada uno, para volver, y el suyo de ahora (HTML: "stack
+	 * of template insertion modes") */
+	struct {
+		insertion_mode antes;
+		insertion_mode mode;
+		bool foster;
+	} *plantillas;
+	uint32_t n_plantillas;
+	uint32_t alloc_plantillas;
 } hubbub_treebuilder_context;
 
 /**

@@ -18,6 +18,13 @@
 #include "utils/string.h"
 
 static bool is_form_associated(element_type type);
+static bool es_de_plantilla(hubbub_treebuilder *treebuilder,
+		const hubbub_token *token);
+static hubbub_error plantilla_abrir(hubbub_treebuilder *treebuilder,
+		const hubbub_token *token);
+static hubbub_error plantilla_cerrar(hubbub_treebuilder *treebuilder);
+static hubbub_error handle_in_template(hubbub_treebuilder *treebuilder,
+		const hubbub_token *token);
 
 /**
  * Create a hubbub treebuilder
@@ -139,6 +146,8 @@ hubbub_error hubbub_treebuilder_destroy(hubbub_treebuilder *treebuilder)
 	}
 	free(treebuilder->context.element_stack);
 	treebuilder->context.element_stack = NULL;
+	free(treebuilder->context.plantillas);
+	treebuilder->context.plantillas = NULL;
 
 	for (entry = treebuilder->context.formatting_list; entry != NULL;
 			entry = next) {
@@ -223,7 +232,17 @@ hubbub_error hubbub_treebuilder_token_handler(const hubbub_token *token,
 #endif
 
 	while (err == HUBBUB_REPROCESS) {
+		if (es_de_plantilla(treebuilder, token)) {
+			err = token->type == HUBBUB_TOKEN_START_TAG ?
+					plantilla_abrir(treebuilder, token) :
+					plantilla_cerrar(treebuilder);
+			break;
+		}
+
 		switch (treebuilder->context.mode) {
+		mode(IN_TEMPLATE)
+			err = handle_in_template(treebuilder, token);
+			break;
 		mode(INITIAL)
 			err = handle_initial(treebuilder, token);
 			break;
@@ -296,6 +315,163 @@ hubbub_error hubbub_treebuilder_token_handler(const hubbub_token *token,
 	return err;
 }
 
+/* === <template> (Tachyon; HTML, 13.2.6.4.22) === */
+
+/**
+ * Is this a <template> or </template> that has to be handled here? (Not
+ * before <head>, not in foreign content, not in raw text)
+ */
+static bool es_de_plantilla(hubbub_treebuilder *treebuilder,
+		const hubbub_token *token)
+{
+	insertion_mode mode = treebuilder->context.mode;
+
+	if (token->type != HUBBUB_TOKEN_START_TAG &&
+			token->type != HUBBUB_TOKEN_END_TAG)
+		return false;
+
+	if (token->data.tag.name.len != 8 || element_type_from_name(
+			treebuilder, &token->data.tag.name) != TEMPLATE)
+		return false;
+
+	if (mode < IN_HEAD || mode == GENERIC_RCDATA || mode >= AFTER_BODY)
+		return false;
+
+	if (mode == IN_FOREIGN_CONTENT && treebuilder->context.element_stack[
+			treebuilder->context.current_node].ns !=
+			HUBBUB_NS_HTML)
+		return false;
+
+	return true;
+}
+
+static hubbub_error plantilla_abrir(hubbub_treebuilder *treebuilder,
+		const hubbub_token *token)
+{
+	hubbub_treebuilder_context *c = &treebuilder->context;
+	hubbub_error err;
+	void *node;
+
+	if (c->n_plantillas == c->alloc_plantillas) {
+		uint32_t n = c->alloc_plantillas + 16;
+		void *p = realloc(c->plantillas, n * sizeof(*c->plantillas));
+
+		if (p == NULL)
+			return HUBBUB_NOMEM;
+		c->plantillas = p;
+		c->alloc_plantillas = n;
+	}
+
+	/* Between </head> and <body> it goes into the head */
+	if (c->mode == AFTER_HEAD) {
+		err = element_stack_push(treebuilder, HUBBUB_NS_HTML, HEAD,
+				c->head_element);
+		if (err != HUBBUB_OK)
+			return err;
+	}
+
+	err = insert_element(treebuilder, &token->data.tag, true);
+	if (err != HUBBUB_OK)
+		return err;
+
+	/* The marker */
+	node = c->element_stack[c->current_node].node;
+	treebuilder->tree_handler->ref_node(treebuilder->tree_handler->ctx,
+			node);
+	err = formatting_list_append(treebuilder, HUBBUB_NS_HTML, TEMPLATE,
+			node, c->current_node);
+	if (err != HUBBUB_OK) {
+		treebuilder->tree_handler->unref_node(
+				treebuilder->tree_handler->ctx, node);
+		return err;
+	}
+
+	c->plantillas[c->n_plantillas].antes = c->mode;
+	c->plantillas[c->n_plantillas].mode = IN_TEMPLATE;
+	c->plantillas[c->n_plantillas].foster = c->in_table_foster;
+	c->n_plantillas++;
+	c->in_table_foster = false;
+	c->frameset_ok = false;
+	c->mode = IN_TEMPLATE;
+
+	return HUBBUB_OK;
+}
+
+static hubbub_error plantilla_cerrar(hubbub_treebuilder *treebuilder)
+{
+	hubbub_treebuilder_context *c = &treebuilder->context;
+	uint32_t n;
+
+	for (n = c->current_node; n > 0; n--)
+		if (c->element_stack[n].type == TEMPLATE)
+			break;
+
+	/* No template open: ignore it */
+	if (n == 0 || c->n_plantillas == 0)
+		return HUBBUB_OK;
+
+	element_stack_pop_until(treebuilder, TEMPLATE);
+	clear_active_formatting_list_to_marker(treebuilder);
+
+	c->n_plantillas--;
+	c->mode = c->plantillas[c->n_plantillas].antes;
+	c->in_table_foster = c->plantillas[c->n_plantillas].foster;
+
+	if (c->mode == AFTER_HEAD) {
+		hubbub_ns ns;
+		element_type type;
+		void *node;
+
+		/* (its reference was never claimed) */
+		element_stack_pop(treebuilder, &ns, &type, &node);
+	}
+
+	return HUBBUB_OK;
+}
+
+static hubbub_error handle_in_template(hubbub_treebuilder *treebuilder,
+		const hubbub_token *token)
+{
+	hubbub_treebuilder_context *c = &treebuilder->context;
+	insertion_mode mode = IN_BODY;
+
+	if (token->type == HUBBUB_TOKEN_END_TAG ||
+			token->type == HUBBUB_TOKEN_DOCTYPE)
+		return HUBBUB_OK;
+
+	if (token->type == HUBBUB_TOKEN_START_TAG) {
+		switch (element_type_from_name(treebuilder,
+				&token->data.tag.name)) {
+		case BASE: case LINK: case META: case NOFRAMES: case SCRIPT:
+		case STYLE: case TITLE:
+			return handle_in_head(treebuilder, token);
+		case CAPTION: case COLGROUP: case TBODY: case TFOOT:
+		case THEAD:
+			mode = IN_TABLE;
+			break;
+		case COL:
+			mode = IN_COLUMN_GROUP;
+			break;
+		case TR:
+			mode = IN_TABLE_BODY;
+			break;
+		case TD: case TH:
+			mode = IN_ROW;
+			break;
+		default:
+			break;
+		}
+	} else if (token->type != HUBBUB_TOKEN_EOF) {
+		/* Text and comments: as in body, without leaving this mode */
+		return handle_in_body(treebuilder, token);
+	}
+
+	if (c->n_plantillas > 0)
+		c->plantillas[c->n_plantillas - 1].mode = mode;
+	c->mode = mode;
+
+	return HUBBUB_REPROCESS;
+}
 
 /**
  * Process a character token in cases where we expect only whitespace
@@ -453,7 +629,7 @@ uint32_t element_in_scope(hubbub_treebuilder *treebuilder,
 		if (node_type == type)
 			return node;
 
-		if (node_type == TABLE)
+		if (node_type == TABLE || node_type == TEMPLATE)
 			break;
 
 		/* The list of element types given in the spec here are the
@@ -835,6 +1011,12 @@ void reset_insertion_mode(hubbub_treebuilder *treebuilder)
 			break;
 		case TABLE:
 			treebuilder->context.mode = IN_TABLE;
+			return;
+		case TEMPLATE:
+			if (treebuilder->context.n_plantillas > 0)
+				treebuilder->context.mode = treebuilder->
+					context.plantillas[treebuilder->
+					context.n_plantillas - 1].mode;
 			return;
 		case HEAD:
 			/* fragment case */

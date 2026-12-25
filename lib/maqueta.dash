@@ -669,6 +669,7 @@ func _k(n: Nodo)
             n.k_pos = KP_STICKY
         end
     end
+    n.k_caja = _con_transform(e)
     n.k_flota = 0
     if e.has("float")
         f = e["float"]
@@ -678,6 +679,93 @@ func _k(n: Nodo)
             n.k_flota = 2
         end
     end
+end
+
+# ¿Con transform, filter, perspective, contain o el will-change de uno de ellos? Es la caja de sus absolutos y de sus
+# fixed (CSS Transforms 1, 3; CSS Will Change 1)
+func _con_transform(e: {String: String}) -> Bool
+    for k in ["transform", "filter", "perspective", "translate", "scale", "rotate", "backdrop-filter"]
+        if e.has(k) and e[k] != "none" and e[k] != ""
+            return true
+        end
+    end
+    if e.has("will-change")
+        v = e["will-change"]
+        if v != "auto" and (str_find(v, "transform") >= 0 or str_find(v, "filter") >= 0 or str_find(v, "perspective") >= 0 or v == "translate" or v == "scale" or v == "rotate")
+            return true
+        end
+    end
+    if e.has("contain")
+        v = e["contain"]
+        return str_find(v, "paint") >= 0 or str_find(v, "layout") >= 0 or v == "strict" or v == "content"
+    end
+    return false
+end
+
+# La caja de un position: fixed si no es la ventana: el antepasado con transform y demás; nil si no
+func _caja_de_fijos(n: Nodo) -> Nodo
+    p = n.padre
+    while p != nil and p.tipo == DOM_ELEMENTO
+        _k(p)
+        if p.k_caja and p.k_disp != KD_INLINE and p.nombre != "html"
+            return p
+        end
+        p = p.padre
+    end
+    var nada: Nodo = nil
+    return nada
+end
+
+# El height que dice el estilo: puesto (una medida que se sabe sin el contenedor) o en % (del alto del contenedor,
+# también en un calc() y stretch); min-content, max-content y fit-content son el de lo de dentro, como auto
+func _alto_puesto(e: {String: String}) -> Bool
+    return e.has("height") and _medida_puesta(e["height"])
+end
+
+func _medida_puesta(v: String) -> Bool
+    n = v.length
+    if n == 0 or v == "auto" or v == "none"
+        return false
+    end
+    c = str_code(v, n - 1)
+    if c == 120 or (c >= 48 and c <= 57)
+        return true
+    end
+    if c == 37 or v == "stretch" or v == "-webkit-fill-available" or v == "-moz-available"
+        return false
+    end
+    if c == 116 and (str_ends(v, "-content") or str_starts(v, "intrinsic"))
+        return false
+    end
+    return str_find(v, "%") < 0
+end
+
+func _alto_en_cien(e: {String: String}) -> Bool
+    return e.has("height") and _medida_en_cien(e["height"])
+end
+
+func _medida_en_cien(v: String) -> Bool
+    n = v.length
+    if n == 0 or v == "auto"
+        return false
+    end
+    c = str_code(v, n - 1)
+    if c == 120
+        return false
+    end
+    return c == 37 or v == "stretch" or v == "-webkit-fill-available" or v == "-moz-available" or str_find(v, "%") >= 0
+end
+
+# El height en % de e en px (el de su caja según box-sizing), con el alto de su contenedor; mas: borde y relleno
+func _alto_de_cien(e: {String: String}, contenedor: Int, mas: Int) -> Int
+    if str_find(e["height"], "%") < 0
+        a = contenedor - _px(e, "margin-top", contenedor) - _px(e, "margin-bottom", contenedor)
+        if _val(e, "box-sizing", "content-box") != "border-box"
+            a = a - mas
+        end
+        return a
+    end
+    return _px(e, "height", contenedor)
 end
 
 # === Página ===
@@ -929,7 +1017,11 @@ func _en_fijo(n: Nodo) -> Bool
     p = n
     while p != nil and p.tipo == DOM_ELEMENTO
         if p.estilo != nil and p.estilo.has("position") and p.estilo["position"] == "fixed"
-            return true
+            p = _caja_de_fijos(p)
+            if p == nil
+                return true
+            end
+            continue
         end
         p = p.padre
     end
@@ -1130,7 +1222,7 @@ func _bloque_de_ya(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedo
         end
     end
     # fixed: lo suyo va con la ventana
-    if n.k_pos == KP_FIXED
+    if n.k_pos == KP_FIXED and _caja_de_fijos(n) == nil
         i = antes
         while i < m.pagina.dibujos.length
             m.pagina.dibujos[i].fijo = true
@@ -1624,8 +1716,8 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     cy = y + mt + bt + pt
     # height en %: del alto del contenedor, si es fijo (_alto_definido); los hijos ven el de esta caja
     alto_pct = -1
-    if e.has("height") and str_ends(e["height"], "%") and _alto_definido >= 0
-        alto_pct = _px(e, "height", _alto_definido)
+    if _alto_definido >= 0 and _alto_en_cien(e)
+        alto_pct = _alto_de_cien(e, _alto_definido, bt + bb + pt + pb)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             alto_pct = alto_pct - bt - bb - pt - pb
         end
@@ -1654,7 +1746,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     antes_definido = _alto_definido
     _alto_definido = alto_pct
-    if e.has("height") and e["height"] != "auto" and not str_ends(e["height"], "%")
+    if _alto_puesto(e)
         _alto_definido = _px(e, "height", 0)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             _alto_definido = _alto_definido - bt - bb - pt - pb
@@ -1674,7 +1766,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     elif e["display"] == "flex" or e["display"] == "inline-flex" or e["display"] == "grid" or e["display"] == "inline-grid"
         # el alto del contenido si está fijado (lo necesitan las columnas y el estirado de una línea)
         alto_fijo = alto_pct
-        if e.has("height") and e["height"] != "auto" and not str_ends(e["height"], "%")
+        if _alto_puesto(e)
             alto_fijo = _px(e, "height", 0)
             if e.has("box-sizing") and e["box-sizing"] == "border-box"
                 alto_fijo = alto_fijo - bt - bb - pt - pb
@@ -1755,7 +1847,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     if e["display"] == "list-item"
         _marca(m, n, cx, cy)
     end
-    if e.has("height") and e["height"] != "auto" and not str_ends(e["height"], "%")
+    if _alto_puesto(e)
         if cap_a != 0 or cap_b != 0 or e["display"] == "table" or e["display"] == "inline-table"
             # (una tabla: su height es de la caja con el borde y sin los títulos, y lo de dentro, si es más, gana;
             # _tabla ya estira las filas: WPT fixed-table-layout-002a)
@@ -1776,7 +1868,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     # max-height y después min-height, que gana si chocan (CSS 2.1 10.7); en %, del alto del contenedor si es fijo
     # (_alto_definido, ya el suyo otra vez); si no, sin efecto (WPT normal-flow min-height-094, max-height-090)
-    if e.has("max-height") and e["max-height"] != "none" and (_alto_definido >= 0 or not str_ends(e["max-height"], "%"))
+    if e.has("max-height") and (_medida_puesta(e["max-height"]) or (_alto_definido >= 0 and str_find(e["max-height"], "%") >= 0))
         maximo = _px(e, "max-height", _alto_definido)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             maximo = maximo - bt - bb - pt - pb
@@ -1785,7 +1877,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             alto = maximo
         end
     end
-    if e.has("min-height") and (_alto_definido >= 0 or not str_ends(e["min-height"], "%"))
+    if e.has("min-height") and (_medida_puesta(e["min-height"]) or (_alto_definido >= 0 and str_find(e["min-height"], "%") >= 0))
         minimo = _px(e, "min-height", _alto_definido)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             minimo = minimo - bt - bb - pt - pb
@@ -1828,7 +1920,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     # de su maqueta; tarea 80e)
     if _midiendo == 0
         for h in _absolutos_de(n)
-            if es_caja or _val(h.estilo, "position", "absolute") == "fixed"
+            if (es_caja or _val(h.estilo, "position", "absolute") == "fixed") and not _fijo_espera(h, n)
                 _absoluto(m, h, ox, oy, ow, oh, opl, opt)
             else
                 _abs_pend.push(h)
@@ -1839,11 +1931,19 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     if es_caja and _abs_pend.length > pend_inicio
         k = pend_inicio
+        siguen = pend_inicio
         while k < _abs_pend.length
-            _absoluto(m, _abs_pend[k], ox, oy, ow, oh, _abs_px[k] - ox, _abs_py[k] - oy)
+            if _fijo_espera(_abs_pend[k], n)
+                _abs_pend[siguen] = _abs_pend[k]
+                _abs_px[siguen] = _abs_px[k]
+                _abs_py[siguen] = _abs_py[k]
+                siguen = siguen + 1
+            else
+                _absoluto(m, _abs_pend[k], ox, oy, ow, oh, _abs_px[k] - ox, _abs_py[k] - oy)
+            end
             k = k + 1
         end
-        while _abs_pend.length > pend_inicio
+        while _abs_pend.length > siguen
             _abs_pend.pop()
             _abs_px.pop()
             _abs_py.pop()
@@ -2798,7 +2898,7 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     cw = cw0
     ch = ch0
     # position: fixed va respecto a la ventana (la de arriba del todo: la página no se mueve al pintarla)
-    if _val(e, "position", "absolute") == "fixed"
+    if _val(e, "position", "absolute") == "fixed" and _caja_de_fijos(n) == nil
         cx = 0
         cy = 0
         cw = estilo_vw
@@ -2816,11 +2916,28 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     if tiene_r
         r = _px(e, "right", cw)
     end
+    # con los dos lados puestos, si no caben, cede el del final (CSS Positioned Layout 3, 4.1: el hueco no es negativo)
+    rtl = tiene_l and tiene_r and _contenedor_rtl(n)
+    if tiene_l and tiene_r and l + r > cw
+        if rtl
+            l = cw - r
+        else
+            r = cw - l
+        end
+    end
+    # justify-self y align-self (con el contenedor en vertical, al revés)
+    js = _alineado_solo(e, "justify-self")
+    al = _alineado_solo(e, "align-self")
+    if (js != "" or al != "") and n.padre != nil and n.padre.tipo == DOM_ELEMENTO and str_starts(_val(n.padre.estilo, "writing-mode", ""), "vertical")
+        otro = js
+        js = al
+        al = otro
+    end
     w = 0
     # (una tabla no se estira con left y right: va a lo que pide, como en los navegadores; la referencia de WPT
     # table-anonymous-objects, una tabla absoluta con left: 1px y right: 1px, salía a todo lo ancho)
     es_tabla = _val(e, "display", "") == "table"
-    if tiene_l and tiene_r and not (e.has("width") and e["width"] != "auto") and not es_tabla
+    if tiene_l and tiene_r and not (e.has("width") and e["width"] != "auto") and not es_tabla and js == ""
         w = cw - l - r
     elif _val(e, "width", "auto") == "auto"
         # sin width, lo que pide su contenido sin pasar de lo que queda hasta el borde (CSS 2.1 10.3.7: el
@@ -2841,10 +2958,29 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     if w > cw and not (fijo and (cx + l + w <= estilo_vw or _recortado_fuera(n)))
         w = cw
     end
-    if w < 1
+    if w < 1 and _px(e, "margin-left", cw) + _px(e, "margin-right", cw) >= 0
         w = 1
     end
     ax = cx + l
+    if tiene_l and tiene_r
+        # lo que sobra: los márgenes auto (los dos, a medias; si falta sitio, se sale por el final) o justify-self
+        sobra = cw - l - r - w
+        mi = _val(e, "margin-left", "0") == "auto"
+        mf = _val(e, "margin-right", "0") == "auto"
+        if mi and mf
+            if sobra > 0
+                ax = ax + sobra / 2
+            elif rtl
+                ax = ax + sobra
+            end
+        elif mi
+            ax = ax + sobra
+        elif js != ""
+            ax = ax + _alinear_solo(js, sobra, rtl)
+        elif rtl and not mf
+            ax = ax + sobra
+        end
+    end
     if not tiene_l and tiene_r
         ax = cx + cw - r - w
     elif not tiene_l
@@ -2922,9 +3058,15 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     # se pone un height de un momento y se quita después (el estilo se vuelve a usar al maquetar otra vez)
     # (y un height en %: del alto del contenedor, que en un absoluto ya se sabe)
     alto_css = _val(e, "height", "auto")
-    estirado = tiene_t and tiene_b and alto_css == "auto"
+    estirado = tiene_t and tiene_b and alto_css == "auto" and not es_tabla and al == ""
+    en_cien = _alto_en_cien(e)
+    at = _px(e, "top", ch)
+    ab = _px(e, "bottom", ch)
+    if tiene_t and tiene_b and at + ab > ch
+        ab = ch - at
+    end
     if estirado
-        h = ch - _px(e, "top", ch) - _px(e, "bottom", ch) - _px(e, "margin-top", cw) - _px(e, "margin-bottom", cw)
+        h = ch - at - ab - _px(e, "margin-top", cw) - _px(e, "margin-bottom", cw)
         if _val(e, "box-sizing", "content-box") != "border-box"
             h = h - _borde(e, "top") - _borde(e, "bottom") - _px(e, "padding-top", cw) - _px(e, "padding-bottom", cw)
         end
@@ -2932,8 +3074,8 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
             h = 0
         end
         e["height"] = "" + h + "px"
-    elif str_ends(alto_css, "%")
-        h = _px(e, "height", ch)
+    elif en_cien
+        h = _alto_de_cien(e, ch, _borde(e, "top") + _borde(e, "bottom") + _px(e, "padding-top", cw) + _px(e, "padding-bottom", cw))
         if _val(e, "box-sizing", "content-box") == "border-box"
             h = h - _borde(e, "top") - _borde(e, "bottom") - _px(e, "padding-top", cw) - _px(e, "padding-bottom", cw)
         end
@@ -2951,12 +3093,24 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     alto = _bloque_de(m, n, ax, cy, w, cw)
     if estirado
         e.remove("height")
-    elif str_ends(alto_css, "%")
+    elif en_cien
         e["height"] = alto_css
     end
     dy = 0
     if tiene_t
-        dy = _px(e, "top", ch)
+        dy = at
+        if tiene_b
+            sobra_y = ch - at - ab - alto
+            mi = _val(e, "margin-top", "0") == "auto"
+            mf = _val(e, "margin-bottom", "0") == "auto"
+            if mi and mf
+                dy = dy + sobra_y / 2
+            elif mi
+                dy = dy + sobra_y
+            elif al != ""
+                dy = dy + _alinear_solo(al, sobra_y, false)
+            end
+        end
     elif tiene_b
         dy = ch - _px(e, "bottom", ch) - alto
     elif n.est_pase == _maqueta_epoca
@@ -2978,6 +3132,42 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     if lim != nil
         _limite_apuntar(m, lim, antes)
     end
+end
+
+# El justify-self o align-self de un absoluto si lo coloca o lo encoge ("" con auto, normal y stretch)
+func _alineado_solo(e: {String: String}, k: String) -> String
+    if not e.has(k)
+        return ""
+    end
+    v = str_lower(e[k])
+    if v == "auto" or v == "normal" or v == "stretch"
+        return ""
+    end
+    return v
+end
+
+# Cuánto se corre con ese justify-self o align-self en el sitio que sobra (si falta, solo con unsafe)
+func _alinear_solo(como: String, sobra: Int, rtl: Bool) -> Int
+    v = como
+    if str_starts(v, "unsafe ")
+        v = v[7:]
+    elif sobra < 0
+        if rtl
+            return sobra
+        end
+        return 0
+    end
+    if str_starts(v, "safe ")
+        v = v[5:]
+    end
+    if v == "center" or v == "anchor-center"
+        return sobra / 2
+    end
+    fin = v == "end" or v == "flex-end" or v == "self-end" or v == "last baseline"
+    if v == "right" or (v != "left" and fin != rtl)
+        return sobra
+    end
+    return 0
 end
 
 # ¿Lo recorta un overflow de su contenedor (hasta el antepasado posicionado, que es su caja)?
@@ -4927,12 +5117,18 @@ func _caja_de_absolutos(n: Nodo) -> Bool
     if n.padre == nil or n.padre.tipo == DOM_DOCUMENTO or n.nombre == "html"
         return true
     end
-    e = n.estilo
-    if _val(e, "position", "static") != "static"
-        return true
+    _k(n)
+    return n.k_pos != KP_STATIC or n.k_caja
+end
+
+# ¿Espera h, un fixed, a que lo ponga otra caja de más arriba que n?
+func _fijo_espera(h: Nodo, n: Nodo) -> Bool
+    _k(h)
+    if h.k_pos != KP_FIXED or (_abs_temporal > 0 and n == _abs_raiz) or n.nombre == "html"
+        return false
     end
-    t = _val(e, "transform", "none")
-    return t != "none" and t != ""
+    c = _caja_de_fijos(h)
+    return c != nil and c != n
 end
 
 func _absolutos_de(n: Nodo) -> [Nodo]
@@ -5053,7 +5249,7 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         vb = css_partir(str_trim(str_replace(svg_viewbox(n), ",", " ")), 32)
         sin_ancho = _val(e, "width", "auto") == "auto" and dom_atributo(n, "width") == ""
         if sin_ancho and vb.length == 4 and Int(vb[2]) > 0 and Int(vb[3]) > 0
-            con_alto = (_val(e, "height", "auto") != "auto" and not str_ends(e["height"], "%")) or (dom_atributo(n, "height") != "" and not str_ends(dom_atributo(n, "height"), "%"))
+            con_alto = (_alto_puesto(e)) or (dom_atributo(n, "height") != "" and not str_ends(dom_atributo(n, "height"), "%"))
             if con_alto
                 sw = sh * Int(vb[2]) / Int(vb[3])
             elif _midiendo == 0 and m.ancho_linea > 0
@@ -5098,12 +5294,12 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
                 w = cw
             end
         end
-        if e.has("height") and e["height"] != "auto" and not str_ends(e["height"], "%")
+        if _alto_puesto(e)
             ch = _px(e, "height", 0)
             if ch > 0
                 h = ch
             end
-        elif e.has("height") and str_ends(e["height"], "%") and _alto_definido >= 0
+        elif _alto_definido >= 0 and _alto_en_cien(e)
             # (en %, del alto de su contenedor si es fijo: el reproductor de YouTube, height: 100 %, salía con la
             # proporción de 300x150 y tapaba el título y la barra de controles)
             ch = _px(e, "height", _alto_definido)
@@ -5529,8 +5725,9 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
     end
     # su height de la página en px (un botón es border-box; un campo, con su relleno y su borde, 2 px si no pone otro);
     # el texto va centrado (el buscador de Google, height: 25px, salía bajo)
-    if n.nombre == "input" and tipo != "checkbox" and tipo != "radio" and _val(e, "height", "auto") != "auto" and not str_ends(e["height"], "%")
-        hp = _px(e, "height", 0)
+    if n.nombre == "input" and tipo != "checkbox" and tipo != "radio" and (_alto_puesto(e) or (_alto_definido >= 0 and _alto_en_cien(e)))
+        # (en %, del alto de su contenedor si es fijo)
+        hp = _px(e, "height", _alto_definido)
         if hp > 0 and tipo != "submit" and tipo != "reset" and tipo != "button" and _val(e, "box-sizing", "content-box") != "border-box"
             hp = hp + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0)
             if e.has("border-top-style")
@@ -5619,7 +5816,7 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int) -> [Int]
     if e.has("width") and e["width"] != "auto"
         cw = _px(e, "width", m.ancho_linea)
     end
-    if e.has("height") and e["height"] != "auto" and not str_ends(e["height"], "%")
+    if _alto_puesto(e)
         ch = _px(e, "height", 0)
     end
     if cw > 0 and ch > 0
@@ -7119,7 +7316,7 @@ func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) ->
         ce["width"] = "" + w + "px"
         # (su height era del contenido: con border-box, con sus bordes y su relleno; si no, la celda de height: 80px
         # con bordes medía 80 en total; WPT blocks-025, la referencia)
-        if antes_bs != "border-box" and ce.has("height") and ce["height"] != "auto" and not str_ends(ce["height"], "%")
+        if antes_bs != "border-box" and _alto_puesto(ce)
             antes_h = ce["height"]
             ce["height"] = "" + (_px(ce, "height", 0) + _borde(ce, "top") + _borde(ce, "bottom") + _px(ce, "padding-top", ancho) + _px(ce, "padding-bottom", ancho)) + "px"
         end
@@ -7130,7 +7327,7 @@ func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) ->
     alto_fijo = ""
     mh_antes = ""
     tenia_mh = false
-    if ce.has("height") and ce["height"] != "auto" and ce["height"] != "" and not str_ends(ce["height"], "%")
+    if _alto_puesto(ce)
         alto_fijo = ce["height"]
         tenia_mh = ce.has("min-height")
         if tenia_mh
@@ -7522,7 +7719,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     for r in (0..filas.length - 1)
         a = 0
         fe = filas[r].estilo
-        if _val(fe, "height", "auto") != "auto" and not str_ends(_val(fe, "height", ""), "%")
+        if _alto_puesto(fe)
             a = _px(fe, "height", 0)
         end
         altos.push(a)
@@ -8922,10 +9119,10 @@ end
 # Un tamaño de contenido de una propiedad (width, flex-basis...) con box-sizing; -1 si es auto o no se sabe
 func _flex_tam(e: {String: String}, p: String, cien: Int, bp: Int) -> Int
     v = _val(e, p, "auto")
-    if v == "auto" or v == "none" or v == "content" or v == "max-content" or v == "min-content" or v == "fit-content"
+    if v == "auto" or v == "none" or v == "content" or v == "max-content" or v == "min-content" or v == "fit-content" or v == "stretch" or v == "-webkit-fill-available"
         return -1
     end
-    if str_ends(v, "%") and cien < 0
+    if cien < 0 and str_find(v, "%") >= 0
         return -1
     end
     r = _px(e, p, cien)
@@ -9435,7 +9632,7 @@ func _alto_con_topes(e: {String: String}, alto: Int, bordes: Int) -> Int
     if e.has("box-sizing") and e["box-sizing"] == "border-box"
         resta = bordes
     end
-    if e.has("max-height") and e["max-height"] != "none" and not str_ends(e["max-height"], "%")
+    if e.has("max-height") and _medida_puesta(e["max-height"])
         maximo = _px(e, "max-height", 0) - resta
         if maximo < 0
             maximo = 0
@@ -9444,7 +9641,7 @@ func _alto_con_topes(e: {String: String}, alto: Int, bordes: Int) -> Int
             alto = maximo
         end
     end
-    if e.has("min-height") and e["min-height"] != "auto" and not str_ends(e["min-height"], "%")
+    if e.has("min-height") and _medida_puesta(e["min-height"])
         minimo = _px(e, "min-height", 0) - resta
         if alto < minimo
             alto = minimo

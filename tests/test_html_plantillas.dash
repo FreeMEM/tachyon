@@ -1,0 +1,51 @@
+# Test: <template> en el analizador de HTML5 (Hubbub no lo tenía): lo de dentro no sale de él aunque no se cierre, y
+# las filas y celdas sueltas se quedan; en una tabla, en un <select>, en la cabecera y uno dentro de otro.
+# expect-out: head: template | tr 1
+# expect-out: tabla: template tbody | tr
+# expect-out: suelto: body p fin
+# expect-out: select: template option
+# expect-out: anidado: template | td
+
+import "../lib/dom.dash"
+import "../lib/html5.dash"
+
+func hijos(n: Nodo) -> String
+    r = ""
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            r = r + " " + h.nombre
+        end
+    end
+    return str_trim(r)
+end
+
+# (lo de dentro de una plantilla)
+func dentro(n: Nodo) -> String
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            if h.nombre == "tr" or h.nombre == "td"
+                return h.nombre
+            end
+            r = dentro(h)
+            if r != ""
+                return r
+            end
+        end
+    end
+    return ""
+end
+
+Main
+    h = "<!DOCTYPE html><html><head><template id=a><tr><td>1</td></tr></template></head><body>"
+    h = h + "<table id=t><template id=b><tr><td>x</td></tr></template><tr><td>z</td></tr></table>"
+    h = h + "<template id=c><div><i>sin cerrar</template><p id=fin>fin</p>"
+    h = h + "<select id=s><template id=d><option>1</template><option>2</select>"
+    h = h + "<template id=e><template id=f><td>5</td></template></template></body></html>"
+    doc = dom_desde_html5(h)
+    Print "head: " + hijos(dom_buscar(doc, "head")) + " | " + dentro(dom_por_id(doc, "a")) + " " + dom_texto(dom_por_id(doc, "a"))
+    Print "tabla: " + hijos(dom_por_id(doc, "t")) + " | " + dentro(dom_por_id(doc, "b"))
+    p = dom_por_id(doc, "fin")
+    Print "suelto: " + p.padre.nombre + " " + p.nombre + " " + dom_texto(p)
+    Print "select: " + hijos(dom_por_id(doc, "s"))
+    Print "anidado: " + hijos(dom_por_id(doc, "e")) + " | " + dentro(dom_por_id(doc, "e"))
+end

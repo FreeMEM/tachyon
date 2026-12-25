@@ -1,0 +1,40 @@
+# Test: @property (valor inicial, si se hereda, la sintaxis), un var() sin valor ni respaldo (la declaración no vale, como
+# unset), los ciclos, y que lo sustituido no se pega a lo de al lado (var(--n)px no es 20px).
+# expect-out: registradas: rgb(0, 0, 255) rgb(255, 0, 0) 4
+# expect-out: sin valor: auto 8 6
+# expect-out: ciclo: []
+# expect-out: pegado: 0px
+# expect-out: atajo: 9px 0px
+
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+func ev(d: Documento, codigo: String) -> String
+    r = js_evaluar(d.js, codigo, "t.js")
+    if js_error(d.js) != ""
+        Print "JS: " + js_error(d.js)
+    end
+    return r
+end
+
+Main
+    c = ""
+    c = c + "@property --c { syntax: '<color>'; inherits: false; initial-value: red } "
+    c = c + "@property --n { syntax: '<number>'; inherits: true; initial-value: 4 } "
+    c = c + "#a { --c: blue; color: var(--c) } #b { background-color: var(--c) } #m { --n: hola; z-index: var(--n) } "
+    c = c + "#x { z-index: 3; z-index: var(--nada) } #y { --p: var(--q); --q: var(--p); z-index: var(--p, 8) } "
+    c = c + "#w { --t: 20; width: 50px; text-indent: var(--t)px } #s { --v: initial; z-index: var(--v, 6) } #at { margin: var(--nada); margin-top: 9px } "
+    h = "<!DOCTYPE html><html><head><style>" + c + "</style></head><body>"
+    h = h + "<div id=a>a<div id=b>b</div></div><div id=m>m</div><div id=x>x</div><div id=y>y</div><div id=w>w</div><div id=s>s</div><div id=at>at</div>"
+    d = documento_html("http://x.com/", h + "<script>var z = 1;</script></body></html>")
+    documento_maquetar(d, 800)
+    ev(d, "var v = function (id, k, p) { return getComputedStyle(document.getElementById(id), p).getPropertyValue(k); }")
+    Print "registradas: " + ev(d, "v('a', 'color') + ' ' + v('b', 'background-color') + ' ' + v('m', 'z-index')")
+    Print "sin valor: " + ev(d, "['x','y','s'].map(function (i) { return v(i, 'z-index'); }).join(' ')")
+    Print "ciclo: " + ev(d, "'[' + v('y', '--p') + ']'")
+    Print "pegado: " + ev(d, "v('w', 'text-indent')")
+    Print "atajo: " + ev(d, "v('at', 'margin-top') + ' ' + v('at', 'margin-left')")
+    documento_liberar(d)
+end

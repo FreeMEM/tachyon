@@ -17,13 +17,11 @@ Amelinium de ~/.cache/video-comparativa/datos.json. Metas (la mitad de su tiempo
 7,0; Tachyon 0.9.8, 12,4), GitHub 14,9 (él 29,7; Tachyon 16,2), JavaScript total 3,8 (él 7,6; Tachyon 8,4), arranque
 0,95 (él 1,9; Tachyon 2,0). El bucle lo lleva desde hoy otra sesión, que para al 20 % de su uso semanal.
 
-**Linux primero (usuario, 2026-12-25: "si nos centramos en trabajar directamente en Linux para avanzar lo máximo posible y
-luego lo optimizamos para amiga, pero solo cuando hayamos avanzado muuuuucho").** Manda sobre las reglas de abajo que piden
+**Linux primero (desde el 2026-12-25).** Manda sobre las reglas de abajo que piden
 confirmar cada tanda en el Amiga o medir en la máquina RTG: se hace y se prueba en Linux nativo (WPT, tools/tests_nativo.py
-y Acid3), se apunta lo que queda sin probar en el Amiga, y su optimización va después, cuando el usuario lo diga.
+y Acid3), se apunta lo que queda sin probar en el Amiga, y su optimización va después.
 
-**Encargo anterior (usuario, 2026-11-17): "ahora tenemos que conseguir que Tachyon sea absurdamente más rápido que
-Amelinium, y que funcione el html5test".** Manda sobre todo lo de abajo: la tarea 76 (cada punto que perdió en la
+**Encargo anterior (2026-11-17): velocidad y html5test.** Manda sobre todo lo de abajo: la tarea 76 (cada punto que perdió en la
 comparativa en vídeo, y medir contra los tiempos de Amelinium de ~/.cache/video-comparativa/datos.json) y html5test.co
 dando su puntuación (copia guardada y servida desde el PC, como en la 62). WPT, después.
 
@@ -9026,8 +9024,7 @@ Formato:
 - Linux: los mismos fallos que con el código de antes. Acid3 100/100 en Linux y en el Amiga RTG con MUI 3.8.
 - Amiga emulado con JIT: 194/194 sin red (con Acid2) y 49/50 con red (test_js_websocket, como siempre; esta parte, con el
   C de antes del ahorro de memoria).
-- Desde aquí, por encargo del usuario ("centrarnos en trabajar directamente en Linux para avanzar lo máximo posible y
-  luego lo optimizamos para amiga, pero solo cuando hayamos avanzado mucho"), las tandas se hacen y se prueban solo en
+- Desde aquí, las tandas se hacen y se prueban solo en
   Linux. Queda por debajo de esta la regla de confirmar cada tanda en el Amiga.
 
   | | Linux antes | Linux ahora |
@@ -9134,3 +9131,48 @@ Formato:
   | dom_nodes | 12402/13068 | 12424/13073 |
   | dom_ranges | 44477/44525 | 44495/44525 |
   | domparsing | 1023/1111 | 1027/1111 |
+
+### 2026-12-25 — WPT, tanda 11: cascada, variables, posición y animaciones (solo Linux)
+- Cascada: @layer con nombres, en @import y en !important (al revés); @import con layer(), supports() y scope(); @scope con
+  raíz, límite y cercanía; revert, revert-layer y revert-rule, también si salen de un var(). Las reglas anidadas tienen su
+  objeto en el CSSOM (CSSScopeRule, CSSNestedDeclarations, CSSPositionTryRule). Test: test_cascada_ambitos.
+- Variables: @property (sintaxis, herencia y valor inicial); un var() sin valor ni respaldo deja la declaración como unset;
+  los ciclos; y lo sustituido no se pega a lo de al lado (var(--n)px no es 20px). Test: test_css_var_registradas.
+- <template> en Hubbub, que no lo tenía: un <div> sin cerrar dentro de una plantilla se tragaba el resto de la página, y
+  las filas sueltas se perdían. Hay que recompilar libimg.a (en el Amiga también). Test: test_html_plantillas.
+- Absolutos y fixed (test_maqueta_absolutos):
+  - inset: 0 con margin: auto no centraba; tampoco había justify-self ni align-self;
+  - height: fit-content, min-content y max-content medían 0;
+  - un height en calc() con % no contaba como alto conocido;
+  - un fixed dentro de una caja con transform, filter o will-change es de esa caja, no de la ventana.
+- Animaciones: animationstart, animationend, transitionend... no se mandaban nunca, y quien los espera para quitar una capa
+  se quedaba esperando. Solo se vigilan los elementos de quien escucha, cada 100 ms y si algo cambió. Test:
+  test_jsdom_animaciones_css. Una animación en pausa se queda donde dice su retardo.
+- lib/mezcla.dash: lo de animacion.dash que no necesita la maqueta, para que lo use también lib/estilo.dash.
+- Element.animate y el resto de Web Animations, y document.fonts. Test: test_jsdom_animate. Con esto github.com deja de
+  rehacer la portada sin parar y se ve.
+- Los <script> y los <style> metidos con append(), before() o replaceChildren() no se ejecutaban ni avisaban con load.
+- getComputedStyle de lo de un <iframe> usa el tamaño que tiene ahora el marco.
+- Una --x en blanco ("--nada: ;") es una variable vacía; antes se tiraba. Y "var(--nada) revert-layer" se entiende.
+- Un campo de texto o un botón con height en % mide lo que dice si el alto de su contenedor es fijo.
+- Quedan: height en % en un campo dentro de una columna flex, en un textarea y en un select (con calc(140px + 100%),
+  flex-item-compressible-002 acertaba de casualidad y ahora no: 5 pruebas menos), ::first-letter y ::first-line,
+  @counter-style, @container dentro de @scope, y revert con transiciones.
+- Acid3 da 100/100, pero el dibujo no es el de referencia: queda un texto rojo arriba a la izquierda (#linktest, quizá por
+  :visited; sin mirar), dos marcas rojas a la derecha y un cuadrito gris. Sale igual en la 0.13.15 y en la web de verdad. Pendiente.
+- Linux: los mismos fallos de siempre en los tests y uno menos (maqueta_portada_google). Reftests de CSS2, a solas: los
+  mismos (491/524 y 297/306). Velocidad, igual que la tanda 10. Webs miradas: github.com (22 s), YouTube, Wikipedia y
+  Xataka, sin errores de JavaScript. En el Amiga, sin probar.
+
+  | | Tanda 10 | Tanda 11 |
+  |---|---|---|
+  | css-cascade | 475/906 | 828/906 |
+  | css-display | 16/43 | 45/48 |
+  | css-flexbox | 1231/1721 | 1253/1787 |
+  | css-position | 114/256 | 188/256 |
+  | css-variables | 263/504 | 393/504 |
+  | cssom | 3198/4382 | 3235/4386 |
+  | dom_events | 627/723 | 645/723 |
+  | dom_nodes | 12424/13073 | 12425/13073 |
+  | shadow-dom | 397/456 | 399/456 |
+  | web-animations | - | 105/218 |

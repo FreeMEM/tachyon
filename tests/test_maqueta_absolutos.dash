@@ -1,0 +1,43 @@
+# Test: position: absolute y fixed como CSS Positioned Layout 3: inset: 0 con margin: auto centra; si falta sitio, cede el
+# lado del final; justify-self y align-self; height: fit-content; un fixed dentro de una caja con transform es de esa caja; y
+# top en % con el alto en calc().
+# expect-out: centro: 100 100 200 100 | 150 120 100 60
+# expect-out: sin sitio: 350 330 60 40
+# expect-out: alineado: 320 125 80 50
+# expect-out: fixed: 110 5 180 70
+# expect-out: por ciento: 60
+
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+func ev(d: Documento, codigo: String) -> String
+    r = js_evaluar(d.js, codigo, "t.js")
+    if js_error(d.js) != ""
+        Print "JS: " + js_error(d.js)
+    end
+    return r
+end
+
+Main
+    c = ""
+    c = c + "body { margin: 0 } .c { position: relative; width: 400px; height: 300px } .c > div { position: absolute } "
+    c = c + "#a { inset: 0; margin: auto; width: 200px; height: 100px } #b { inset: 0; margin: auto; width: fit-content; height: fit-content } "
+    c = c + "#d { inset: 350px; margin: auto; width: 60px; height: 40px } #e { inset: 0; width: 80px; height: 50px; place-self: center end } "
+    c = c + "#t { transform: translateX(0); margin-left: 100px; width: 200px; height: 80px } #f { position: fixed; left: 10px; top: 5px; right: 10px; bottom: 5px } "
+    c = c + "#k { height: 200px } #l { height: calc(50% + 20px) } #o { position: relative; top: 50%; height: 10px } "
+    h = "<!DOCTYPE html><html><head><style>" + c + "</style></head><body>"
+    h = h + "<div class=c><div id=a></div><div id=b><p style='margin: 0; width: 100px; height: 60px'></p></div><div id=d></div><div id=e></div></div>"
+    h = h + "<div id=t><p><span><div id=f></div></span></p></div><div id=k><div id=l><div id=o></div></div></div>"
+    d = documento_html("http://x.com/", h + "<script>var z = 1;</script></body></html>")
+    documento_maquetar(d, 800)
+    ev(d, "var v = function (id, k, p) { return getComputedStyle(document.getElementById(id), p).getPropertyValue(k); }")
+    ev(d, "function P(i) { var e = document.getElementById(i); return [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join(' '); }")
+    Print "centro: " + ev(d, "P('a') + ' | ' + P('b')")
+    Print "sin sitio: " + ev(d, "P('d')")
+    Print "alineado: " + ev(d, "P('e')")
+    Print "fixed: " + ev(d, "var r = document.getElementById('f').getBoundingClientRect(); [r.left, r.top - document.getElementById('t').getBoundingClientRect().top, r.width, r.height].join(' ')")
+    Print "por ciento: " + ev(d, "document.getElementById('o').getBoundingClientRect().top - document.getElementById('l').getBoundingClientRect().top")
+    documento_liberar(d)
+end

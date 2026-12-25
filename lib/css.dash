@@ -69,6 +69,34 @@ struct Regla
     con_content: Int = -1       # 1 si declara content (lib/estilo.dash: los ::before/::after sin él no se miran)
     capa: Int = 1000            # @layer: el puesto de su capa (1000: fuera de capas, gana a todas)
     texto: String = ""          # lo de entre sus llaves, hasta que se leen sus declaraciones
+    capa_nombre: String = ""    # su capa, con las de fuera ("a.b"); su puesto (capa) lo pone lib/estilo.dash al indexar
+    ambitos: [Ambito] = nil     # los @scope que la rodean, de fuera adentro
+    con_revert: Bool = false    # alguna de sus declaraciones es revert, revert-layer o revert-rule (al expandirlas)
+end
+
+# @scope (inicio) to (fin): los elementos de dentro de uno que cumple inicio sin pasar por uno que cumple fin. Sin
+# inicio, su raíz es el padre del <style> (raiz: su número en lib/estilo.dash)
+struct Ambito
+    inicio: [Selector]
+    fin: [Selector]
+    raiz: Int = -1
+end
+
+# Una aparición de una capa en una hoja (nombre completo, con los @media que la rodean) o, con hoja, las de una hoja
+# que se importa ahí: lib/estilo.dash saca de ellas el orden de las capas
+struct CapaVista
+    nombre: String
+    medios: [String]
+    hoja: HojaCSS = nil
+end
+
+# Un @import: en qué capa, con qué condiciones y en qué @scope entra su hoja
+struct Importe
+    url: String
+    capa: String
+    medios: [String]
+    ambitos: [Ambito]
+    vista: CapaVista
 end
 
 # Las declaraciones de una regla, leídas la primera vez que se piden (tarea 38c6): la mayoría de las reglas de una hoja
@@ -135,6 +163,18 @@ struct CaraFuente
     src: String
     peso: Int
     estilo: String
+    capa: String = ""
+end
+
+# Una --x registrada con @property (CSS Properties and Values API): si se hereda, su valor inicial (con_inicial: lo
+# tiene) y su sintaxis
+struct Registrada
+    nombre: String
+    sintaxis: String
+    hereda: Bool
+    inicial: String
+    con_inicial: Bool
+    capa: String = ""
 end
 
 # Un fotograma de un @keyframes: su sitio (0-1000, por mil) y sus declaraciones
@@ -146,7 +186,13 @@ end
 struct HojaCSS
     reglas: [Regla]
     importes: [String]
+    importes_con: [Importe] = nil      # lo mismo, con sus condiciones
+    capas: [CapaVista] = nil           # las capas (@layer) según salen
+    importada: Bool = false            # entró con un @import (sus capas se cuentan en la que la trae)
+    con_reglas: Bool = false           # (al leerla) ya salió algo que no deja más @import detrás
+    con_raiz: Bool = false             # algún @scope sin principio: depende de dónde está el <style>
     caras: [CaraFuente] = nil
+    registradas: [Registrada] = nil    # sus @property
     # @keyframes: el nombre -> las declaraciones de su último fotograma (to o 100 %); "nombre 0", las del primero
     fotogramas: {String: [Declaracion]} = nil
     # @keyframes: el nombre -> todos sus fotogramas, en orden (lib/animacion.dash, para animar de verdad)
@@ -320,7 +366,8 @@ func css_declaraciones(texto: String) -> [Declaracion]
             if _css_de_palabra(propiedad, valor)
                 valor = str_lower(valor)
             end
-            if propiedad != "" and valor != "" and css_valor_valido(propiedad, valor)
+            # (una --x en blanco vale: "--nada: ;" es una variable vacía, no una sin valor)
+            if propiedad != "" and (valor != "" or propiedad.length > 2 and str_starts(propiedad, "--")) and css_valor_valido(propiedad, valor)
                 r.push(Declaracion(propiedad, valor, importante))
             end
         end
@@ -331,7 +378,7 @@ end
 # Las propiedades de palabras clave: un valor que no es de los suyos no vale y la declaración se ignora (la de antes
 # sigue), como en un navegador. Acid3 0 ("white-space: pre-wrap; white-space: x-bogus") y 47 (cursor: bogus). Con
 # var() o un prefijo -x- no se mira.
-const CSS_CLAVES = "white-space=normal pre nowrap pre-wrap pre-line break-spaces|position=static relative absolute fixed sticky|float=left right none inline-start inline-end|clear=none left right both inline-start inline-end|visibility=visible hidden collapse|cursor=auto default none context-menu help pointer progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing all-scroll col-resize row-resize n-resize e-resize s-resize w-resize ne-resize nw-resize se-resize sw-resize ew-resize ns-resize nesw-resize nwse-resize zoom-in zoom-out|text-transform=none capitalize uppercase lowercase full-width full-size-kana|box-sizing=content-box border-box|table-layout=auto fixed|border-collapse=separate collapse|empty-cells=show hide|caption-side=top bottom|direction=ltr rtl|unicode-bidi=normal embed isolate bidi-override isolate-override plaintext"
+const CSS_CLAVES = "display=none contents block inline inline-block flex inline-flex grid inline-grid table inline-table table-row table-cell table-column table-caption table-row-group table-header-group table-footer-group table-column-group list-item flow flow-root run-in ruby ruby-text ruby-base ruby-text-container ruby-base-container math box inline-box|white-space=normal pre nowrap pre-wrap pre-line break-spaces|position=static relative absolute fixed sticky|float=left right none inline-start inline-end|clear=none left right both inline-start inline-end|visibility=visible hidden collapse|cursor=auto default none context-menu help pointer progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing all-scroll col-resize row-resize n-resize e-resize s-resize w-resize ne-resize nw-resize se-resize sw-resize ew-resize ns-resize nesw-resize nwse-resize zoom-in zoom-out|text-transform=none capitalize uppercase lowercase full-width full-size-kana|box-sizing=content-box border-box|table-layout=auto fixed|border-collapse=separate collapse|empty-cells=show hide|caption-side=top bottom|direction=ltr rtl|unicode-bidi=normal embed isolate bidi-override isolate-override plaintext"
 
 var _css_claves: {String: {String: Bool}} = nil
 
@@ -384,7 +431,7 @@ func css_valor_valido(propiedad: String, valor: String) -> Bool
         end
         return vs.has(v)
     end
-    if propiedad == "text-transform"
+    if propiedad == "text-transform" or propiedad == "display"
         for t in str_split(v, " ")
             if t != "" and not vs.has(t)
                 return false
@@ -422,7 +469,15 @@ func _css_color_valido(v: String) -> Bool
     if str_starts(v, "-")
         return str_starts(v, "-webkit-") or str_starts(v, "-moz-")
     end
+    # (un número, un %, unos paréntesis sueltos... no son un color)
+    c0 = str_code(v, 0) | 32
+    if c0 < 97 or c0 > 122
+        return false
+    end
     p = str_find(v, "(")
+    if p > 0 and str_find(" rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix light-dark contrast-color device-cmyk alpha env attr ", " " + str_trim(v[:p]) + " ") < 0
+        return false
+    end
     if p > 0
         f = str_trim(v[:p])
         dentro = v[p + 1:]
@@ -800,20 +855,11 @@ func _css_sel_atributo(t: String) -> SelAtributo
     return SelAtributo(nombre, op, valor)
 end
 
-# Cascade Layers (CSS Cascade 5): cada capa con nombre tiene su puesto, por orden de aparición en las hojas del
-# documento (css_capas_reiniciar al empezar uno); las reglas de fuera de capas van en el 1000 (ganan a todas)
-var _css_capas: {String: Int} = nil
-var _css_capa: Int = 1000
+# Cascade Layers (CSS Cascade 5): cada regla guarda el nombre de su capa y la hoja, por dónde va saliendo cada una; el
+# orden lo saca lib/estilo.dash con todas las hojas (_capas_ordenar): una de dentro va antes que lo suelto de la de fuera
 var _css_capa_nombre: String = ""
 var _css_capas_anonimas: Int = 0
-
-func css_capas_reiniciar()
-    var capas: {String: Int} = {}
-    _css_capas = capas
-    _css_capa = 1000
-    _css_capa_nombre = ""
-    _css_capas_anonimas = 0
-end
+var _css_ambitos: [Ambito] = nil
 
 func _css_capa_completa(nombre: String) -> String
     if _css_capa_nombre == ""
@@ -822,18 +868,278 @@ func _css_capa_completa(nombre: String) -> String
     return _css_capa_nombre + "." + nombre
 end
 
-func _css_capa_puesto(nombre: String) -> Int
-    if _css_capas == nil
-        css_capas_reiniciar()
+func _css_capa_ver(hoja: HojaCSS, nombre: String, medios: [String]) -> CapaVista
+    if hoja.capas == nil
+        var l: [CapaVista] = []
+        hoja.capas = l
     end
-    if not _css_capas.has(nombre)
-        puesto = _css_capas.length
-        if puesto > 998
-            puesto = 998
+    cv = CapaVista(nombre, medios)
+    hoja.capas.push(cv)
+    return cv
+end
+
+# ¿Vale como nombre de capa? (identificadores unidos por puntos; ni "1a" ni initial)
+func _css_capa_vale(nombre: String) -> Bool
+    for parte in str_split(nombre, ".")
+        if parte == ""
+            return false
         end
-        _css_capas[nombre] = puesto
+        k = str_lower(parte)
+        if k == "initial" or k == "inherit" or k == "unset" or k == "revert" or k == "revert-layer" or k == "default"
+            return false
+        end
+        c = str_code(parte, 0)
+        if (c >= 48 and c <= 57) or parte == "-"
+            return false
+        end
+        for i in (0..parte.length - 1)
+            c = str_code(parte, i)
+            if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 45 or c == 95 or c == 92 or c >= 128)
+                return false
+            end
+        end
     end
-    return _css_capas[nombre]
+    return true
+end
+
+# El nombre completo de la capa de un "@layer nombre {" ("" si no vale), apuntada en la hoja
+func _css_capa_entrar(hoja: HojaCSS, nombre: String, medios: [String]) -> String
+    n = str_trim(nombre)
+    if n == ""
+        _css_capas_anonimas = _css_capas_anonimas + 1
+        n = "#" + _css_capas_anonimas
+    elif not _css_capa_vale(n)
+        return ""
+    end
+    n = _css_capa_completa(n)
+    _css_capa_ver(hoja, n, medios)
+    return n
+end
+
+func _css_mas_medios(medios: [String], uno: String) -> [String]
+    var r: [String] = []
+    if medios != nil
+        for m in medios
+            r.push(m)
+        end
+    end
+    r.push(uno)
+    return r
+end
+
+# @import url(x) layer(a) supports(...) scope(...) screen and (...)
+func _css_importar(hoja: HojaCSS, resto: String, medios: [String])
+    d = _css_url(resto)
+    if d == "" or hoja.con_reglas
+        return
+    end
+    capa = ""
+    media = ""
+    var amb: [Ambito] = nil
+    var vista: CapaVista = nil
+    primera = true
+    for q in css_partir(str_trim(str_replace(str_replace(str_replace(resto, "\n", " "), "\t", " "), "\r", " ")), 32)
+        u = str_trim(q)
+        if u == ""
+            continue
+        end
+        if primera
+            primera = false
+            # (la dirección; pegado a ella puede venir algo: url(x)layer)
+            continue
+        end
+        ul = str_lower(u)
+        if media == "" and capa == "" and ul == "layer"
+            capa = "#"
+        elif media == "" and capa == "" and str_starts(ul, "layer(") and str_ends(u, ")")
+            capa = str_trim(u[6:u.length - 1])
+            if not _css_capa_vale(capa)
+                # (una capa mal escrita: lo desconocido es una consulta de medios que no vale)
+                media = "not all"
+            end
+        elif media == "" and str_starts(ul, "supports(") and str_ends(u, ")")
+            c = str_trim(u[9:u.length - 1])
+            cl = str_lower(c)
+            if not str_starts(c, "(") and not str_starts(cl, "not") and not str_starts(cl, "selector(")
+                c = "(" + c + ")"
+            end
+            if not _css_soporta(c)
+                return
+            end
+        elif media == "" and str_starts(ul, "scope(") and str_ends(u, ")")
+            amb = _css_ambito_leer(u[5:], "")
+            if amb == nil
+                # (scope(.a): el paréntesis es el del principio)
+                return
+            end
+        elif media == "" and ul == "scope"
+            var sin: [Selector] = nil
+            amb = [Ambito(sin, sin)]
+            hoja.con_raiz = true
+        else
+            if media != ""
+                media = media + " "
+            end
+            if str_starts(ul, "supports(") or str_starts(ul, "layer(")
+                # (fuera de su sitio: no se entiende)
+                u = "not all"
+                media = ""
+            end
+            media = media + u
+        end
+    end
+    ms = medios
+    if media != ""
+        if not _css_media_posible(media)
+            return
+        end
+        ms = _css_mas_medios(medios, media)
+    end
+    if capa == "#"
+        _css_capas_anonimas = _css_capas_anonimas + 1
+        capa = "#" + _css_capas_anonimas
+    end
+    if capa != ""
+        _css_capa_ver(hoja, capa, ms)
+    end
+    vista = _css_capa_ver(hoja, "", ms)
+    if hoja.importes_con == nil
+        var l: [Importe] = []
+        hoja.importes_con = l
+    end
+    hoja.importes.push(d)
+    hoja.importes_con.push(Importe(d, capa, ms, amb, vista))
+end
+
+# El sitio del paréntesis que cierra el de s[i]
+func _css_parentesis(s: String, i: Int) -> Int
+    hondo = 0
+    comilla = 0
+    j = i
+    while j < s.length
+        c = str_code(s, j)
+        if c == 92
+            j = j + 1
+        elif comilla != 0
+            if c == comilla
+                comilla = 0
+            end
+        elif c == 34 or c == 39
+            comilla = c
+        elif c == 40 or c == 91
+            hondo = hondo + 1
+        elif c == 41 or c == 93
+            hondo = hondo - 1
+            if hondo == 0
+                return j
+            end
+        end
+        j = j + 1
+    end
+    return -1
+end
+
+# Los selectores de un paréntesis de @scope; nil si alguno no vale. pre: el & (el selector de fuera, o el :scope)
+func _css_ambito_lista(t: String, pre: String) -> [Selector]
+    var r: [Selector] = []
+    var mal: [Selector] = nil
+    for parte in css_partir(t, 44)
+        u = str_trim(parte)
+        if u == ""
+            return mal
+        end
+        c = str_code(u, 0)
+        if c == 62 or c == 43 or c == 126
+            u = ":scope " + u
+        end
+        if str_find(u, "&") >= 0
+            u = str_replace(u, "&", pre)
+        end
+        sel = css_selector(u)
+        if sel == nil or sel.partes.length == 0
+            return mal
+        end
+        for sp in sel.partes
+            if sp.simple.pseudo_elemento != ""
+                return mal
+            end
+        end
+        r.push(sel)
+    end
+    return r
+end
+
+# "(inicio) to (fin)", "(inicio)", "to (fin)" o nada; nil si no vale. fuera: el selector de la regla de fuera, para &
+func _css_ambito_leer(cabeza: String, fuera: String) -> [Ambito]
+    var mal: [Ambito] = nil
+    var ini: [Selector] = nil
+    var fin: [Selector] = nil
+    h = str_trim(cabeza)
+    pre = ":where(:scope)"
+    if fuera != ""
+        pre = ":is(" + fuera + ")"
+    end
+    if str_starts(h, "(")
+        c = _css_parentesis(h, 0)
+        if c < 0
+            return mal
+        end
+        dentro = str_trim(h[1:c])
+        # (de un @import: scope((.a) to (.b)))
+        if str_starts(dentro, "(") and str_trim(h[c + 1:]) == ""
+            return _css_ambito_leer(dentro, fuera)
+        end
+        if str_starts(str_lower(dentro), "to ") or str_starts(str_lower(dentro), "to(")
+            return _css_ambito_leer(dentro, fuera)
+        end
+        ini = _css_ambito_lista(dentro, pre)
+        if ini == nil
+            return mal
+        end
+        h = str_trim(h[c + 1:])
+    end
+    if h != ""
+        if not str_starts(str_lower(h), "to")
+            return mal
+        end
+        h = str_trim(h[2:])
+        if not str_starts(h, "(")
+            return mal
+        end
+        c = _css_parentesis(h, 0)
+        if c < 0 or str_trim(h[c + 1:]) != ""
+            return mal
+        end
+        fin = _css_ambito_lista(h[1:c], ":where(:scope)")
+        if fin == nil
+            return mal
+        end
+    end
+    var r: [Ambito] = []
+    if _css_ambitos != nil
+        for a in _css_ambitos
+            r.push(a)
+        end
+    end
+    r.push(Ambito(ini, fin))
+    return r
+end
+
+# Un selector de una regla de dentro de un @scope: sin :scope ni & es de los de dentro de la raíz (":where(:scope) .a"),
+# "> .a" es ":scope > .a", y & es :scope, sin especificidad
+func _css_sel_ambito(parte: String) -> String
+    u = str_trim(parte)
+    if u == ""
+        return u
+    end
+    c = str_code(u, 0)
+    if c == 62 or c == 43 or c == 126 or (str_find(u, "&") < 0 and str_find(u, ":scope") < 0)
+        u = ":where(:scope) " + u
+    end
+    if str_find(u, "&") >= 0
+        u = str_replace(u, "&", ":where(:scope)")
+    end
+    return u
 end
 
 # @supports: (propiedad: valor), not, and, or, paréntesis y selector(); una propiedad vale si dashweb la pinta
@@ -905,6 +1211,12 @@ func _css_soporta_uno(t: String) -> Bool
         s = css_selector(t[9:t.length - 1])
         return s != nil and _css_pseudos_sabidas(s)
     end
+    if str_starts(t, "font-format(") and str_ends(t, ")")
+        return str_find(" opentype truetype woff woff2 ", " " + str_lower(str_trim(t[12:t.length - 1])) + " ") >= 0
+    end
+    if str_starts(t, "at-rule(@") and str_ends(t, ")")
+        return str_find(" media import font-face supports layer keyframes scope namespace ", " " + str_lower(str_trim(t[9:t.length - 1])) + " ") >= 0
+    end
     if not (str_starts(t, "(") and str_ends(t, ")"))
         return false
     end
@@ -918,7 +1230,10 @@ func _css_soporta_uno(t: String) -> Bool
     end
     propiedad = str_trim(dentro[:p])
     valor = str_trim(dentro[p + 1:])
-    if valor == "" or (not str_starts(propiedad, "--") and not css_valor_valido(propiedad, valor))
+    if str_starts(propiedad, "--")
+        return propiedad.length > 2
+    end
+    if valor == "" or not css_valor_valido(propiedad, valor)
         return false
     end
     if propiedad == "display"
@@ -937,15 +1252,33 @@ func _css_soporta_uno(t: String) -> Bool
 end
 
 var _css_conocidas: {String: Int} = nil
-const CSS_CONOCIDAS = "color background background-color background-image background-size background-position background-repeat border border-top border-right border-bottom border-left border-width border-style border-color border-radius border-collapse border-spacing box-shadow box-sizing margin margin-top margin-right margin-bottom margin-left padding padding-top padding-right padding-bottom padding-left width height min-width min-height max-width max-height position top right bottom left inset z-index overflow overflow-x overflow-y float clear visibility opacity flex flex-direction flex-wrap flex-flow flex-grow flex-shrink flex-basis order justify-content align-items align-self align-content place-items place-content gap row-gap column-gap grid grid-template grid-template-columns grid-template-rows grid-template-areas grid-area grid-column grid-row grid-auto-flow grid-auto-rows grid-auto-columns aspect-ratio object-fit transform transform-origin translate rotate scale animation animation-name transition font font-family font-size font-weight font-style line-height letter-spacing word-spacing text-align text-decoration text-transform text-indent text-shadow text-overflow white-space overflow-wrap word-wrap word-break vertical-align list-style list-style-type content table-layout caption-side mask mask-image mask-size mask-position mask-repeat -webkit-mask -webkit-mask-image -webkit-mask-size -webkit-mask-position -webkit-mask-repeat"
+const CSS_CONOCIDAS = "color background background-color background-image background-size background-position background-repeat border border-top border-right border-bottom border-left border-width border-style border-color border-radius border-collapse border-spacing box-shadow box-sizing margin margin-top margin-right margin-bottom margin-left padding padding-top padding-right padding-bottom padding-left width height min-width min-height max-width max-height position top right bottom left inset z-index overflow overflow-x overflow-y float clear visibility opacity flex flex-direction flex-wrap flex-flow flex-grow flex-shrink flex-basis order justify-content align-items align-self align-content place-items place-content gap row-gap column-gap grid grid-template grid-template-columns grid-template-rows grid-template-areas grid-area grid-column grid-row grid-auto-flow grid-auto-rows grid-auto-columns aspect-ratio object-fit transform transform-origin translate rotate scale animation animation-name animation-duration animation-delay animation-timing-function animation-iteration-count animation-direction animation-fill-mode transition font font-family font-size font-weight font-style line-height letter-spacing word-spacing text-align text-decoration text-transform text-indent text-shadow text-overflow white-space overflow-wrap word-wrap word-break vertical-align list-style list-style-type content table-layout caption-side mask mask-image mask-size mask-position mask-repeat -webkit-mask -webkit-mask-image -webkit-mask-size -webkit-mask-position -webkit-mask-repeat"
 
 # Hoja de estilo de un texto CSS; orden: número de la primera regla (para la cascada)
 func css_leer(texto: String, orden: Int) -> HojaCSS
+    var ninguno: [String] = nil
+    var sin: [Ambito] = nil
+    return css_leer_en(texto, orden, "", ninguno, sin)
+end
+
+# Lo mismo, para una hoja que entra con @import en una capa, con unas condiciones o en un @scope
+func css_leer_en(texto: String, orden: Int, capa: String, medios: [String], ambitos: [Ambito]) -> HojaCSS
     var reglas: [Regla] = []
     var importes: [String] = []
     hoja = HojaCSS(reglas, importes)
-    var ninguno: [String] = nil
-    _css_bloque(hoja, css_sin_comentarios(texto), orden, ninguno)
+    _css_capa_nombre = capa
+    _css_ambitos = ambitos
+    _css_bloque(hoja, css_sin_comentarios(texto), orden, medios)
+    _css_capa_nombre = ""
+    var sin: [Ambito] = nil
+    _css_ambitos = sin
+    if ambitos != nil
+        for a in ambitos
+            if a.inicio == nil
+                hoja.con_raiz = true
+            end
+        end
+    end
     hoja.orden0 = orden
     hoja.con_capas = str_find(texto, "@layer") >= 0
     return hoja
@@ -979,7 +1312,8 @@ func _css_regla_suelta(hoja: HojaCSS, fuera: [String], esp: [Int], cuerpo: Strin
         r = Regla(selectores, sin_leer, orden)
         r.texto = cuerpo
         r.medios = medios
-        r.capa = _css_capa
+        r.capa_nombre = _css_capa_nombre
+        r.ambitos = _css_ambitos
         hoja.reglas.push(r)
         orden = orden + 1
     end
@@ -1026,18 +1360,15 @@ func _css_anidada_con(hoja: HojaCSS, fuera: [String], esp: [Int], s: String, ord
                     orden = _css_anidada_con(hoja, fuera, esp, dentro, orden, medios)
                 end
             elif str_starts(cl, "@layer")
-                nombre = str_trim(cabeza[6:])
-                if nombre == ""
-                    _css_capas_anonimas = _css_capas_anonimas + 1
-                    nombre = "#" + _css_capas_anonimas
+                nombre = _css_capa_entrar(hoja, cabeza[6:], medios)
+                if nombre != ""
+                    antes_nombre = _css_capa_nombre
+                    _css_capa_nombre = nombre
+                    orden = _css_anidada_con(hoja, fuera, esp, dentro, orden, medios)
+                    _css_capa_nombre = antes_nombre
                 end
-                antes_capa = _css_capa
-                antes_nombre = _css_capa_nombre
-                _css_capa_nombre = _css_capa_completa(nombre)
-                _css_capa = _css_capa_puesto(_css_capa_nombre)
-                orden = _css_anidada_con(hoja, fuera, esp, dentro, orden, medios)
-                _css_capa = antes_capa
-                _css_capa_nombre = antes_nombre
+            elif str_starts(cl, "@scope")
+                orden = _css_ambito_bloque(hoja, cabeza[6:], dentro, orden, medios, _css_juntos(fuera))
             elif cabeza != "" and str_code(cabeza, 0) != 64
                 var sels: [String] = []
                 var esps: [Int] = []
@@ -1132,6 +1463,23 @@ func _css_bloque(hoja: HojaCSS, s: String, orden: Int, medios: [String]) -> Int
             continue
         end
         llave = _css_buscar(s, 123, i)
+        if _css_ambitos != nil and str_code(s, i) != 64
+            # (dentro de un @scope, declaraciones sin selector: son de su raíz)
+            pc = _css_buscar(s, 59, i)
+            if llave < 0 or (pc >= 0 and pc < llave)
+                if pc < 0
+                    pc = n
+                end
+                trozo = str_trim(s[i:pc])
+                if trozo != "" and str_find(trozo, ":") > 0
+                    var de_raiz: [String] = [":where(:scope)"]
+                    var sin_esp: [Int] = nil
+                    orden = _css_regla_suelta(hoja, de_raiz, sin_esp, trozo, orden, medios)
+                end
+                i = pc + 1
+                continue
+            end
+        end
         if str_code(s, i) == 64
             # regla @: con bloque o hasta ";"
             punto_coma = _css_buscar(s, 59, i)
@@ -1141,40 +1489,55 @@ func _css_bloque(hoja: HojaCSS, s: String, orden: Int, medios: [String]) -> Int
                 end
                 cabeza = str_trim(s[i:punto_coma])
                 if str_starts(str_lower(cabeza), "@import")
-                    hoja.importes.push(_css_url(str_trim(cabeza[7:])))
+                    _css_importar(hoja, str_trim(cabeza[7:]), medios)
                 elif str_starts(str_lower(cabeza), "@layer")
-                    # @layer a, b;: el orden de las capas
+                    # @layer a, b;: el orden de las capas (con una mal escrita, no vale ninguna)
+                    todas = true
                     for nombre in css_partir(cabeza[6:], 44)
-                        _css_capa_puesto(_css_capa_completa(str_trim(nombre)))
+                        if not _css_capa_vale(str_trim(nombre))
+                            todas = false
+                        end
                     end
+                    if todas
+                        for nombre in css_partir(cabeza[6:], 44)
+                            _css_capa_ver(hoja, _css_capa_completa(str_trim(nombre)), medios)
+                        end
+                        # (entre dos @import no puede ir nada: solo antes del primero)
+                        if hoja.importes.length > 0
+                            hoja.con_reglas = true
+                        end
+                    end
+                elif str_starts(str_lower(cabeza), "@namespace")
+                    hoja.con_reglas = true
                 end
                 i = punto_coma + 1
             else
                 cierre = _css_cierre(s, llave)
                 cabeza = str_lower(str_trim(s[i:llave]))
+                hoja.con_reglas = true
                 if str_find(cabeza, "keyframes") >= 0 and str_find(cabeza, "keyframes") < 16
                     _css_fotogramas(hoja, str_trim(s[i:llave]), s[llave + 1:cierre])
                 end
                 if str_starts(cabeza, "@font-face")
                     _css_cara(hoja, s[llave + 1:cierre])
                 end
+                if str_starts(cabeza, "@property")
+                    _css_registrar(hoja, str_trim(str_trim(s[i:llave])[9:]), s[llave + 1:cierre])
+                end
                 if str_starts(cabeza, "@supports")
                     if _css_soporta(cabeza[9:])
                         orden = _css_bloque(hoja, s[llave + 1:cierre], orden, medios)
                     end
                 elif str_starts(cabeza, "@layer")
-                    nombre = str_trim(s[i + 6:llave])
-                    if nombre == ""
-                        _css_capas_anonimas = _css_capas_anonimas + 1
-                        nombre = "#" + _css_capas_anonimas
+                    nombre = _css_capa_entrar(hoja, s[i + 6:llave], medios)
+                    if nombre != ""
+                        antes_nombre = _css_capa_nombre
+                        _css_capa_nombre = nombre
+                        orden = _css_bloque(hoja, s[llave + 1:cierre], orden, medios)
+                        _css_capa_nombre = antes_nombre
                     end
-                    antes_capa = _css_capa
-                    antes_nombre = _css_capa_nombre
-                    _css_capa_nombre = _css_capa_completa(nombre)
-                    _css_capa = _css_capa_puesto(_css_capa_nombre)
-                    orden = _css_bloque(hoja, s[llave + 1:cierre], orden, medios)
-                    _css_capa = antes_capa
-                    _css_capa_nombre = antes_nombre
+                elif str_starts(cabeza, "@scope")
+                    orden = _css_ambito_bloque(hoja, str_trim(s[i:llave])[6:], s[llave + 1:cierre], orden, medios, "")
                 end
                 if str_starts(cabeza, "@media") and _css_media_posible(cabeza[6:])
                     var dentro: [String] = []
@@ -1193,19 +1556,28 @@ func _css_bloque(hoja: HojaCSS, s: String, orden: Int, medios: [String]) -> Int
                 break
             end
             cierre = _css_cierre(s, llave)
+            hoja.con_reglas = true
             # un ";" suelto (".a { } ; .b { }") es parte del selector de la regla siguiente, que entonces no vale y
             # no cuenta (CSS Syntax 3; Acid2: ".parser { m\argin: 2em; };" deja fuera ".parser { height: 3em }")
             if _css_buscar(s[i:llave], 59, 0) >= 0
                 i = cierre + 1
                 continue
             end
+            partes = css_partir(s[i:llave], 44)
+            if _css_ambitos != nil
+                var de_ambito: [String] = []
+                for parte in partes
+                    de_ambito.push(_css_sel_ambito(parte))
+                end
+                partes = de_ambito
+            end
             if _css_dentro
-                orden = _css_anidada(hoja, css_partir(s[i:llave], 44), s[llave + 1:cierre], orden, medios)
+                orden = _css_anidada(hoja, partes, s[llave + 1:cierre], orden, medios)
                 i = cierre + 1
                 continue
             end
             var selectores: [Selector] = []
-            for parte in css_partir(s[i:llave], 44)
+            for parte in partes
                 sel = css_selector(parte)
                 if sel != nil
                     selectores.push(sel)
@@ -1216,7 +1588,8 @@ func _css_bloque(hoja: HojaCSS, s: String, orden: Int, medios: [String]) -> Int
                 r = Regla(selectores, sin_leer, orden)
                 r.texto = s[llave + 1:cierre]
                 r.medios = medios
-                r.capa = _css_capa
+                r.capa_nombre = _css_capa_nombre
+                r.ambitos = _css_ambitos
                 hoja.reglas.push(r)
                 orden = orden + 1
             end
@@ -1224,6 +1597,69 @@ func _css_bloque(hoja: HojaCSS, s: String, orden: Int, medios: [String]) -> Int
         end
     end
     return orden
+end
+
+func _css_juntos(l: [String]) -> String
+    r = ""
+    for x in l
+        if r != ""
+            r = r + ", "
+        end
+        r = r + str_trim(x)
+    end
+    return r
+end
+
+func _css_ambito_bloque(hoja: HojaCSS, cabeza: String, dentro: String, orden: Int, medios: [String], fuera: String) -> Int
+    amb = _css_ambito_leer(cabeza, fuera)
+    if amb == nil
+        return orden
+    end
+    if amb[amb.length - 1].inicio == nil
+        hoja.con_raiz = true
+    end
+    antes = _css_ambitos
+    _css_ambitos = amb
+    orden = _css_bloque(hoja, dentro, orden, medios)
+    _css_ambitos = antes
+    return orden
+end
+
+func _css_registrar(hoja: HojaCSS, nombre: String, cuerpo: String)
+    if not str_starts(nombre, "--") or nombre.length < 3
+        return
+    end
+    reg = Registrada(nombre, "", false, "", false)
+    reg.capa = _css_capa_nombre
+    hereda = ""
+    for d in css_partir(cuerpo, 59)
+        q = str_find(d, ":")
+        if q < 0
+            continue
+        end
+        k = str_lower(str_trim(d[:q]))
+        v = str_trim(d[q + 1:])
+        if k == "syntax"
+            if v.length >= 2
+                reg.sintaxis = str_trim(v[1:v.length - 1])
+            end
+        elif k == "inherits"
+            hereda = str_lower(v)
+        elif k == "initial-value"
+            reg.inicial = v
+            reg.con_inicial = true
+        end
+    end
+    # (sin syntax o inherits, no vale; y sin valor inicial, solo con la sintaxis "*")
+    if reg.sintaxis == "" or (hereda != "true" and hereda != "false") or (reg.sintaxis != "*" and not reg.con_inicial)
+        return
+    end
+    reg.hereda = hereda == "true"
+    if hoja.registradas == nil
+        var l: [Registrada] = []
+        hoja.registradas = l
+    end
+    hoja.registradas.push(reg)
 end
 
 func _css_cara(hoja: HojaCSS, cuerpo: String)
@@ -1257,7 +1693,9 @@ func _css_cara(hoja: HojaCSS, cuerpo: String)
         var caras: [CaraFuente] = []
         hoja.caras = caras
     end
-    hoja.caras.push(CaraFuente(familia, src, peso, estilo))
+    cara = CaraFuente(familia, src, peso, estilo)
+    cara.capa = _css_capa_nombre
+    hoja.caras.push(cara)
 end
 
 # De la lista de un src de @font-face, la dirección del primero que dashweb sabe leer (TrueType, OpenType, WOFF o
@@ -1347,6 +1785,10 @@ func _css_fotogramas(hoja: HojaCSS, cabeza: String, cuerpo: String)
         var f: {String: [Declaracion]} = {}
         hoja.fotogramas = f
     end
+    # (en una capa, su nombre detrás: gana el de la capa de más arriba, no el último; lib/estilo.dash)
+    if _css_capa_nombre != ""
+        nombre = nombre + "\n" + _css_capa_nombre
+    end
     hoja.fotogramas[nombre] = ultimo
     hoja.fotogramas[nombre + " 0"] = primero
     if hoja.cuadros == nil
@@ -1377,6 +1819,23 @@ func css_alto_vista() -> Int
 end
 
 # ¿Vale la regla con el ancho de ahora? (todos sus @media)
+func css_medios_valen(medios: [String]) -> Bool
+    for m in medios
+        if not _css_media_pantalla(m)
+            return false
+        end
+    end
+    return true
+end
+
+func css_medios_valen_con(medios: [String], ancho: Int) -> Bool
+    antes = css_ancho
+    css_ancho = ancho
+    v = css_medios_valen(medios)
+    css_ancho = antes
+    return v
+end
+
 func css_regla_vale(r: Regla) -> Bool
     if r.medios == nil
         return true

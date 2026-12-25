@@ -304,6 +304,14 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
     respuesta = types.SimpleNamespace(headers=Respuesta(), status=200, content=[], add_required_headers=True)
     respuesta.writer = Escritor(respuesta)
     respuesta.write_status_headers = lambda: None
+
+    def poner_galleta(nombre, valor, path="/", domain=None, max_age=None, expires=None, secure=False, httponly=False, **_):
+        s = f"{t(nombre)}={t(valor)}; Path={t(path)}"
+        for k, v in (("Domain", domain), ("Max-Age", max_age), ("Expires", expires)):
+            s += f"; {k}={t(v) if isinstance(v, bytes) else v}" if v is not None else ""
+        respuesta.headers.append(("Set-Cookie", s + ("; Secure" if secure else "") + ("; HttpOnly" if httponly else "")))
+    respuesta.set_cookie = poner_galleta
+    respuesta.delete_cookie = lambda nombre, path="/", domain=None: poner_galleta(nombre, "", path, domain, 0)
     salida["escrito"] = respuesta.writer
     espacio = {"__name__": "wpt_manejador", "__file__": str(f)}
     try:
@@ -326,6 +334,9 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
         # (el manejador escribe la respuesta HTTP entera con writer, línea de estado incluida: tal cual)
         return None, [], b"".join(respuesta.writer.partes), None
     if r is None:
+        # (lo que escribe con writer va sin Content-Length, como en wptserve: se acaba al cerrar)
+        if respuesta.content in (None, []) and respuesta.writer.partes:
+            respuesta.headers.append(("Connection", "close"))
         r = respuesta.content if respuesta.content not in (None, []) else b"".join(respuesta.writer.partes)
     if isinstance(r, list):
         r = b"".join(b(x) for x in r)
@@ -451,7 +462,9 @@ def main():
             self.send_response(estado, razon)
             for k, v in cabeceras:
                 self.send_header(k, v)
-            if not any(k.lower() in ("content-length", "transfer-encoding") for k, _ in cabeceras):
+            if ("Connection", "close") in cabeceras:
+                self.close_connection = True
+            elif not any(k.lower() in ("content-length", "transfer-encoding") for k, _ in cabeceras):
                 self.send_header("Content-Length", str(len(salida)))
             self.end_headers()
             if metodo != "HEAD":
@@ -479,6 +492,9 @@ def main():
             self._metodo("HEAD")
 
         def do_GET(self):
+            # (wptserve sirve el analizador de WebIDL de idlharness con este otro nombre)
+            if self.path == "/resources/WebIDLParser.js":
+                self.path = "/resources/webidl2/lib/webidl2.js"
             if self.path.split("?")[0] == "/resources/testharnessreport.js":
                 cuerpo = INFORME.encode()
                 self.send_response(200)
@@ -497,7 +513,9 @@ def main():
                 self.send_response(estado, razon)
                 for k, v in cabeceras:
                     self.send_header(k, v)
-                if not any(k.lower() in ("content-length", "transfer-encoding") for k, _ in cabeceras):
+                if ("Connection", "close") in cabeceras:
+                    self.close_connection = True
+                elif not any(k.lower() in ("content-length", "transfer-encoding") for k, _ in cabeceras):
                     self.send_header("Content-Length", str(len(cuerpo)))
                 self.end_headers()
                 self.wfile.write(cuerpo)

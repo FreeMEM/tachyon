@@ -53,5 +53,8 @@ parserutils_error parserutils__filter_process_chunk(parserutils_filter *input,
 /* Reset an input filter's state */
 parserutils_error parserutils__filter_reset(parserutils_filter *input);
 
+/* (Tachyon) Is there decoded data that did not fit in the output of the last call? */
+bool parserutils__filter_pending(const parserutils_filter *input);
+
 #endif
 

@@ -293,6 +293,19 @@ parserutils_error parserutils__filter_process_chunk(parserutils_filter *input,
 }
 
 /**
+ * (Tachyon) Data decoded in the last call that did not fit in its output: the raw buffer may be empty and there is still
+ * something to read. Without this, a document that ended within 64 characters of a full UTF-8 buffer lost its end.
+ */
+bool parserutils__filter_pending(const parserutils_filter *input)
+{
+#ifndef WITHOUT_ICONV_FILTER
+	return false;
+#else
+	return input->leftover;
+#endif
+}
+
+/**
  * Reset an input filter's state
  *
  * \param input  The input filter to reset

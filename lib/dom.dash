@@ -165,7 +165,8 @@ struct Nodo
     # un texto (o un comentario) de la página con algo que no cabe en Latin-1 ("→", "’"...): tal como llegó, en UTF-8 (texto lo lleva
     # cambiado por lib/texto.dash latin1_de). El JavaScript lo ve así (lib/jsdom.dash jsdom_texto_unicode): React
     # comparaba el suyo con el cambiado y daba el error #418 y rehacía la página entera (tarea 68). Vale mientras
-    # texto siga siendo lo que sale de él
+    # texto siga siendo lo que sale de él. En un elemento, sus atributos con algo así: "nombre", el 1, el valor en
+    # UTF-8 y el 2, uno tras otro (dom_atr_unicode; WPT tanda 8)
     unicode: String = nil
     # (tarea 76a) toq_sub: igual a toq_gen de su documento si él o algo de dentro tiene un cambio del JavaScript sin
     # maquetar; en el documento, la generación de su lista de toques y cuántos se han marcado ya (lib/documento.dash)
@@ -535,6 +536,56 @@ func dom_atributo(n: Nodo, nombre: String) -> String
         end
     end
     return ""
+end
+
+# El valor de un atributo tal como llegó, en UTF-8, si tenía algo que no cabe en Latin-1 (Nodo.unicode); "" si no: vale
+# dom_atributo
+func dom_atr_unicode(n: Nodo, nombre: String) -> String
+    if n.unicode == nil or n.tipo != DOM_ELEMENTO
+        return ""
+    end
+    for t in str_split(n.unicode, str_char(2))
+        k = str_find(t, str_char(1))
+        if k >= 0 and t[0:k] == nombre
+            return t[k + 1:]
+        end
+    end
+    return ""
+end
+
+# Lo apunta (u: "" para quitarlo, que es lo que toca con cada valor nuevo del atributo)
+func dom_atr_unicode_poner(n: Nodo, nombre: String, u: String)
+    if n.unicode == nil and u == ""
+        return
+    end
+    r = ""
+    if n.unicode != nil
+        for t in str_split(n.unicode, str_char(2))
+            k = str_find(t, str_char(1))
+            if k >= 0 and t[0:k] != nombre
+                r = r + t + str_char(2)
+            end
+        end
+    end
+    if u != ""
+        r = r + nombre + str_char(1) + u + str_char(2)
+        dom_hay_unicode = true
+    end
+    var nada: String = nil
+    if r == ""
+        n.unicode = nada
+    else
+        n.unicode = r
+    end
+end
+
+# Para el valor de un atributo con algo que no cabe en Latin-1: lo que se guarda en Atributo. En una dirección, eso va
+# como %XX (es lo que se pide a la red: con "?" en su lugar, el enlace a /wiki/日本 no llevaba a ningún sitio)
+func dom_valor_latin1(nombre: String, utf8: String) -> String
+    if nombre == "href" or nombre == "src" or nombre == "action" or nombre == "formaction" or nombre == "poster" or nombre == "srcset" or nombre == "data"
+        return utf8_a_latin1(utf8_fuera_a_porciento(utf8))
+    end
+    return utf8_a_latin1(utf8)
 end
 
 func dom_tiene_atributo(n: Nodo, nombre: String) -> Bool

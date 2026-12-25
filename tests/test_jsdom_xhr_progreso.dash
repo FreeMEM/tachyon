@@ -1,0 +1,33 @@
+# Test: los avisos de XMLHttpRequest con lo que ha llegado (WPT tanda 8): progress, load y loadend dicen los bytes y, si el
+# servidor manda Content-Length, el total; en LOADING ya se lee el texto; una cabecera con letras fuera de Latin-1 da
+# TypeError.
+# emu-server: http.py 40879
+# memcheck
+# expect-out: 1 | loadstart 0/0 false | 2 | 3 [hola] | progress 4/4 true | 4 | load 4/4 true | loadend 4/4 true
+# expect-out: cabecera: TypeError TypeError
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    doc = dom_desde_html5("<html><head></head><body></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    jsdom_lugar(js, "http://127.0.0.1:40879/x.html")
+    c = ""
+    c = c + "var x = new XMLHttpRequest(), r = []; ['loadstart', 'progress', 'load', 'loadend'].forEach(function (t) { x.addEventListener(t, function (e) { r.push(t + ' ' + e.loaded + '/' + e.total + ' ' + e.lengthComputable); }); });\n"
+    c = c + "x.onreadystatechange = function () { r.push(x.readyState + (x.readyState == 3 ? ' [' + x.responseText + ']' : '')); };\n"
+    c = c + "x.open('GET', '/hola'); x.send(); 0\n"
+    m = js_evaluar(js, c, "t.js")
+    vueltas = 0
+    while vueltas < 3000 and js_evaluar(js, "'' + x.readyState", "t.js") != "4"
+        jsdom_peticiones_avanzar(js)
+        time_delay(1)
+        jsdom_temporizadores(js)
+        vueltas = vueltas + 1
+    end
+    Print js_evaluar(js, "r.join(' | ')", "t.js")
+    Print js_evaluar(js, "var e = ''; x.open('GET', '/hola'); [['X-\\u2192', 'a'], ['X-A', '\\u2192']].forEach(function (p) { try { x.setRequestHeader(p[0], p[1]); } catch (q) { e += ' ' + q.name; } }); 'cabecera:' + e", "t.js")
+    js_liberar(js)
+end

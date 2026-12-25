@@ -4,26 +4,26 @@ Tachyon: `docs/wpt/linux/`. Los otros: wpt.fyi, tanda alineada 5af3c135c9 (Chrom
 
 | Carpeta | Pruebas | Tachyon | Chrome | Firefox | Safari |
 |---|---:|---:|---:|---:|---:|
-| CSS2/normal-flow | 493 | 96.1 % | 99.4 % | 99.4 % | 98.2 % |
+| CSS2/normal-flow | 493 | 95.9 % | 99.4 % | 99.4 % | 98.2 % |
 | CSS2/tables | 300 | 97.0 % | 92.7 % | 98.3 % | 83.0 % |
-| dom | 11 | 62.7 % | 90.2 % | 90.7 % | 81.2 % |
-| dom/abort | 6 | 66.7 % | 100.0 % | 100.0 % | 100.0 % |
+| dom | 11 | 73.9 % | 90.2 % | 90.7 % | 81.2 % |
+| dom/abort | 6 | 83.3 % | 100.0 % | 100.0 % | 100.0 % |
 | dom/collections | 12 | 98.6 % | 95.8 % | 91.7 % | 100.0 % |
-| dom/events | 99 | 75.2 % | 97.7 % | 94.4 % | 95.7 % |
+| dom/events | 99 | 76.2 % | 97.7 % | 94.4 % | 95.7 % |
 | dom/lists | 5 | 97.3 % | 99.9 % | 99.9 % | 99.9 % |
-| dom/nodes | 263 | 81.5 % | 97.3 % | 97.3 % | 97.1 % |
-| dom/ranges | 50 | 90.7 % | 98.2 % | 96.0 % | 98.4 % |
-| dom/traversal | 18 | 87.3 % | 98.4 % | 94.4 % | 82.8 % |
-| domparsing | 49 | 74.0 % | 80.1 % | 80.7 % | 77.3 % |
-| encoding | 46 | 74.3 % | 94.2 % | 94.1 % | 98.8 % |
-| url | 44 | 92.1 % | 94.3 % | 90.8 % | 98.9 % |
+| dom/nodes | 263 | 84.3 % | 97.3 % | 97.3 % | 97.1 % |
+| dom/ranges | 50 | 92.7 % | 98.2 % | 96.0 % | 98.4 % |
+| dom/traversal | 18 | 92.9 % | 98.4 % | 94.4 % | 82.8 % |
+| domparsing | 49 | 74.4 % | 80.1 % | 80.7 % | 77.3 % |
+| encoding | 46 | 76.4 % | 94.2 % | 94.1 % | 98.8 % |
+| url | 44 | 94.0 % | 94.3 % | 90.8 % | 98.9 % |
 | webstorage | 52 | 75.0 % | 96.9 % | 91.9 % | 90.0 % |
-| xhr | 290 | 79.2 % | 94.9 % | 97.0 % | 95.4 % |
-| **Todo** | | **87.6 %** | **96.1 %** | **96.8 %** | **93.8 %** |
+| xhr | 290 | 82.9 % | 94.9 % | 97.0 % | 95.4 % |
+| **Todo** | | **89.0 %** | **96.1 %** | **96.8 %** | **93.8 %** |
 
-Pruebas que Tachyon pasa enteras y alguno de los tres no: 111.
+Pruebas que Tachyon pasa enteras y alguno de los tres no: 118.
 
-## Lo que más rinde: los tres la pasan entera y Tachyon no (212 pruebas, 146 pruebas enteras de pérdida)
+## Lo que más rinde: los tres la pasan entera y Tachyon no (191 pruebas, 128 pruebas enteras de pérdida)
 
 | Pierde | Carpeta | Prueba | Tachyon |
 |---:|---|---|---:|
@@ -32,7 +32,6 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 111.
 | 1.00 | dom/events | `/dom/events/EventListener-invoke-legacy.html` | 0/6 |
 | 1.00 | dom/nodes | `/dom/nodes/getElementById-namespaced-id.html` | 0/4 |
 | 1.00 | encoding | `/encoding/remove-only-one-bom.html` | 0/3 |
-| 1.00 | xhr | `/xhr/xhr-authorization-redirect.any.html` | 0/3 |
 | 1.00 | dom/events | `/dom/events/Event-dispatch-throwing-multiple-globals.html` | 0/2 |
 | 1.00 | dom/events | `/dom/events/handler-count.html?document` | 0/2 |
 | 1.00 | dom/events | `/dom/events/handler-count.html?element` | 0/2 |
@@ -40,14 +39,13 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 111.
 | 1.00 | dom/nodes | `/dom/nodes/Element-removeAttribute.html` | 0/2 |
 | 1.00 | domparsing | `/domparsing/svg-template.html` | 0/2 |
 | 1.00 | encoding | `/encoding/textdecoder-eof.any.html` | 0/2 |
-| 1.00 | xhr | `/xhr/access-control-sandboxed-iframe-denied-without-wildcard.htm` | 0/2 |
 | 1.00 | xhr | `/xhr/open-url-encoding.htm` | 0/2 |
-| 1.00 | xhr | `/xhr/request-content-length.any.html` | 0/2 |
 | 1.00 | xhr | `/xhr/response-body-errors.any.html` | 0/2 |
 | 1.00 | xhr | `/xhr/send-conditional-cors.htm` | 0/2 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-in-inline-margins-003.html` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-replaced-height-006.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/block-replaced-width-006.xht` | 0/1 |
+| 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/canvas-paint-order.html` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/height-percentage-003.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-block-replaced-height-006.xht` | 0/1 |
 | 1.00 | CSS2/normal-flow | `/css/CSS2/normal-flow/inline-block-zorder-003.xht` | 0/1 |
@@ -66,4 +64,6 @@ Pruebas que Tachyon pasa enteras y alguno de los tres no: 111.
 | 1.00 | CSS2/tables | `/css/CSS2/tables/separated-border-model-004d.xht` | 0/1 |
 | 1.00 | CSS2/tables | `/css/CSS2/tables/separated-border-model-004e.xht` | 0/1 |
 | 1.00 | CSS2/tables | `/css/CSS2/tables/table-anonymous-objects-213.xht` | 0/1 |
-| 1.00 | dom | `/dom/idlharness.window.html?include=Node` | 0/1 |
+| 1.00 | dom | `/dom/xpath-result-single-node-value-nullable.html` | 0/1 |
+| 1.00 | dom/abort | `/dom/abort/abort-signal-timeout.html` | 0/1 |
+| 1.00 | dom/events | `/dom/events/Event-dispatch-on-disabled-elements.html` | 0/1 |

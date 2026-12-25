@@ -1,0 +1,41 @@
+# Test: MutationObserver como en los navegadores (WPT tanda 8): los observadores se avisan en el orden en que se crearon;
+# dos registros que ven lo mismo dan un solo aviso, con el valor de antes si alguno lo pide; replaceChildren da un
+# solo aviso con lo quitado y lo puesto; y lo que cambia en un trozo recién quitado aún se ve hasta el aviso.
+# memcheck
+# expect-out: orden: uno,dos
+# expect-out: solapados: 1 1
+# expect-out: replaceChildren: 1 -2 +2
+# expect-out: recién quitado: childList,attributes
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    doc = dom_desde_html5("<html><body><div id=a><b>1</b><i>2</i></div><div id=c></div></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    c = ""
+    c = c + "var r = [], a = document.getElementById('a');\n"
+    c = c + "var uno = new MutationObserver(function () { r.push('uno'); }), dos = new MutationObserver(function () { r.push('dos'); });\n"
+    c = c + "dos.observe(a, {attributes: true}); uno.observe(a, {attributes: true});\n"
+    c = c + "a.setAttribute('x', '1'); 0\n"
+    m = js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "'orden: ' + r.join()\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "uno.disconnect(); dos.disconnect(); var m = new MutationObserver(function () {});\n"
+    c = c + "m.observe(a, {attributes: true, attributeOldValue: true}); m.observe(document.body, {attributes: true, subtree: true});\n"
+    c = c + "a.setAttribute('x', '2'); var t = m.takeRecords(); 'solapados: ' + t.length + ' ' + t[0].oldValue\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "m.disconnect(); m.observe(a, {childList: true}); a.replaceChildren(document.createElement('u'), 'txt'); t = m.takeRecords();\n"
+    c = c + "'replaceChildren: ' + t.length + ' -' + t[0].removedNodes.length + ' +' + t[0].addedNodes.length\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "m.disconnect(); m.observe(a, {attributes: true, childList: true, subtree: true}); var u = a.firstChild; u.remove(); u.setAttribute('y', '1'); t = m.takeRecords();\n"
+    c = c + "'recién quitado: ' + t.map(function (x) { return x.type; }).join()\n"
+    Print js_evaluar(js, c, "t.js")
+    js_liberar(js)
+end

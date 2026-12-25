@@ -3,6 +3,9 @@ necesita (https://github.com/netsurf-browser/libparserutils). Licencia MIT (COPY
 VERSION. tools/build_img.sh los compila dentro de build/img-lib/libimg.a (sin iconv: WITHOUT_ICONV_FILTER; con NDEBUG, si no
 Hubbub escribe cada modo del analizador por la salida).
 
+Cambios de Tachyon en libparserutils: el final de un documento que acababa a menos de 64 letras de llenarse el buffer
+(8192, 16384...) se perdía, porque se quedaban en el filtro (parserutils__filter_pending, src/input).
+
 Lo que generaba su sistema de construcción ya está aquí:
 - libhubbub/src/tokeniser/entities.inc: perl build/make-entities.pl (las 2231 entidades de HTML5);
 - libparserutils/src/charset/aliases.inc: perl build/make-aliases.pl;

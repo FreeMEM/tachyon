@@ -1,0 +1,38 @@
+# Test: un documento que acaba justo al llenarse el búfer de Hubbub (8192, 16384... bytes) no pierde el final (WPT tanda 8,
+# MutationObserver-characterData): lo ya convertido que no cabía (hasta 64 letras) se quedaba en el filtro y un <script> de
+# unos 8 KB salía cortado o con "</scrip" dentro. Con script y con texto normal, alrededor de los dos tamaños.
+# memcheck
+# expect-out: script: 0 mal de 60
+# expect-out: texto: 0 mal de 60
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/html5.dash"
+
+func repe(n: Int) -> String
+    t = "xxxxxxxxxxxxxxxx"
+    while t.length < n
+        t = t + t
+    end
+    return t[:n]
+end
+
+func malos(etiqueta: String) -> Int
+    mal = 0
+    for base in [8160, 16345]
+        n = base
+        while n < base + 60
+            doc = dom_desde_html5_utf8("<!DOCTYPE html><title>t</title><" + etiqueta + ">" + repe(n) + "</" + etiqueta + ">")
+            x = dom_buscar(doc, etiqueta)
+            if dom_texto(x).length != n
+                mal = mal + 1
+            end
+            n = n + 2
+        end
+    end
+    return mal
+end
+
+Main
+    Print "script: " + malos("script") + " mal de 60"
+    Print "texto: " + malos("p") + " mal de 60"
+end

@@ -153,6 +153,33 @@ end
 # UTF-8 a Latin-1. Un byte que no forma una secuencia válida se toma como Latin-1
 # (páginas que dicen UTF-8 y no lo son).
 # ¿Tiene algo que no cabe en Latin-1? (en UTF-8, un byte de 0xC4 o más empieza un carácter de U+0100 en adelante)
+func _hex2(b: Int) -> String
+    d = "0123456789ABCDEF"
+    return d[b / 16:b / 16 + 1] + d[b % 16:b % 16 + 1]
+end
+
+# Un texto en UTF-8 con cada carácter que no cabe en Latin-1 como %XX (sus bytes); lo demás, igual
+func utf8_fuera_a_porciento(s: String) -> String
+    r = ""
+    n = s.length
+    i = 0
+    desde = 0
+    while i < n
+        if str_code(s, i) >= 196
+            r = r + s[desde:i] + "%" + _hex2(str_code(s, i))
+            i = i + 1
+            while i < n and str_code(s, i) >= 128 and str_code(s, i) < 192
+                r = r + "%" + _hex2(str_code(s, i))
+                i = i + 1
+            end
+            desde = i
+        else
+            i = i + 1
+        end
+    end
+    return r + s[desde:]
+end
+
 func texto_fuera_de_latin1(s: String) -> Bool
     if _solo_ascii(s)
         return false

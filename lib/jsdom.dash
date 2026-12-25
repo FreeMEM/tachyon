@@ -215,6 +215,18 @@ end
     return dom_atributo(n, str_lower(nombre))
 end
 
+# Lo mismo como llegó, en UTF-8, si algo no cabe en Latin-1; "" si no
+@export func jsdom_atributo_unicode(n: Nodo, nombre: String) -> String
+    return dom_atr_unicode(n, str_lower(nombre))
+end
+
+# setAttribute con algo que no cabe en Latin-1 (u, en UTF-8)
+@export func jsdom_poner_atributo_unicode(n: Nodo, nombre: String, u: String)
+    clave = str_lower(nombre)
+    jsdom_poner_atributo(n, clave, dom_valor_latin1(clave, u))
+    dom_atr_unicode_poner(n, clave, u)
+end
+
 @export func jsdom_tiene_atributo(n: Nodo, nombre: String) -> Bool
     return dom_tiene_atributo(n, str_lower(nombre))
 end
@@ -222,6 +234,9 @@ end
 @export func jsdom_poner_atributo(n: Nodo, nombre: String, valor: String)
     dom_olvidar_atributos(n)
     clave = str_lower(nombre)
+    if n.unicode != nil
+        dom_atr_unicode_poner(n, clave, "")
+    end
     for a in n.atributos
         if a.nombre == clave
             if a.valor != valor
@@ -246,6 +261,9 @@ end
 @export func jsdom_quitar_atributo(n: Nodo, nombre: String)
     dom_olvidar_atributos(n)
     clave = str_lower(nombre)
+    if n.unicode != nil
+        dom_atr_unicode_poner(n, clave, "")
+    end
     i = 0
     while i < n.atributos.length
         a = n.atributos[i]
@@ -357,6 +375,59 @@ end
 end
 
 # innerHTML: el HTML de los hijos
+# innerHTML y outerHTML en UTF-8 si dentro hay algo que no cabe en Latin-1; "" si no, y vale jsdom_html
+# (jsdom_html_fuera). (Con jsdom_html a secas, el.innerHTML = otro.innerHTML dejaba "????" donde había ruso)
+@export func jsdom_html_unicode(n: Nodo, fuera: Bool) -> String
+    if not dom_hay_unicode or not _jsdom_html_con_unicode(n)
+        return ""
+    end
+    _jsdom_html_u8 = true
+    r = ""
+    if fuera
+        r = _jsdom_html_nodo(n)
+    else
+        r = jsdom_html(n)
+    end
+    _jsdom_html_u8 = false
+    return r
+end
+
+var _jsdom_html_u8: Bool = false
+
+func _jsdom_html_con_unicode(n: Nodo) -> Bool
+    if n.unicode != nil
+        return true
+    end
+    for h in n.hijos
+        if _jsdom_html_con_unicode(h)
+            return true
+        end
+    end
+    return false
+end
+
+# (el texto de n para jsdom_html: en UTF-8 si toca)
+func _jsdom_html_de(n: Nodo) -> String
+    if not _jsdom_html_u8
+        return n.texto
+    end
+    if _jsdom_unicode_vale(n)
+        return n.unicode
+    end
+    return latin1_a_utf8(n.texto)
+end
+
+func _jsdom_html_atr(n: Nodo, a: Atributo) -> String
+    if not _jsdom_html_u8
+        return a.valor
+    end
+    u = dom_atr_unicode(n, a.nombre)
+    if u != ""
+        return u
+    end
+    return latin1_a_utf8(a.valor)
+end
+
 @export func jsdom_html(n: Nodo) -> String
     r = ""
     for h in n.hijos
@@ -368,11 +439,11 @@ end
 func _jsdom_html_nodo(n: Nodo) -> String
     if n.tipo == DOM_TEXTO
         if n.padre != nil and (n.padre.nombre == "script" or n.padre.nombre == "style")
-            return n.texto
+            return _jsdom_html_de(n)
         end
-        return _jsdom_escapar(n.texto, false)
+        return _jsdom_escapar(_jsdom_html_de(n), false)
     elif n.tipo == DOM_COMENTARIO
-        return "<!--" + n.texto + "-->"
+        return "<!--" + _jsdom_html_de(n) + "-->"
     elif n.tipo == DOM_TIPO_DOC
         return "<!DOCTYPE " + n.nombre + ">"
     elif n.tipo == DOM_INSTRUCCION
@@ -382,7 +453,7 @@ func _jsdom_html_nodo(n: Nodo) -> String
     end
     r = "<" + n.nombre
     for a in n.atributos
-        r = r + " " + a.nombre + "=\"" + _jsdom_escapar(a.valor, true) + "\""
+        r = r + " " + a.nombre + "=\"" + _jsdom_escapar(_jsdom_html_atr(n, a), true) + "\""
     end
     r = r + ">"
     if dom_es_vacio(n.nombre)
@@ -400,6 +471,21 @@ func _jsdom_escapar(t: String, atributo: Bool) -> String
 end
 
 # innerHTML = html: los hijos se cambian por lo que da ese HTML (leído como el cuerpo de una página)
+# (con u8, el HTML llega en UTF-8, porque algo no cabe en Latin-1)
+var _jsdom_leer_u8: Bool = false
+@export func jsdom_poner_html_unicode(n: Nodo, html: String)
+    _jsdom_leer_u8 = true
+    jsdom_poner_html(n, html)
+    _jsdom_leer_u8 = false
+end
+
+func _jsdom_leer5(html: String) -> Nodo
+    if _jsdom_leer_u8
+        return dom_desde_html5_utf8(html)
+    end
+    return dom_desde_html5(html)
+end
+
 @export func jsdom_poner_html(n: Nodo, html: String)
     solo_texto = _jsdom_sin_elementos(n)
     _jsdom_vaciar(n)
@@ -411,27 +497,31 @@ end
     var trozo: Nodo = nil
     contexto = "body"
     if n.nombre == "table"
-        trozo = dom_desde_html5("<body><table>" + html + "</table>")
+        trozo = _jsdom_leer5("<body><table>" + html + "</table>")
         contexto = "table"
     elif n.nombre == "thead" or n.nombre == "tbody" or n.nombre == "tfoot"
-        trozo = dom_desde_html5("<body><table><" + n.nombre + ">" + html + "</" + n.nombre + "></table>")
+        trozo = _jsdom_leer5("<body><table><" + n.nombre + ">" + html + "</" + n.nombre + "></table>")
         contexto = n.nombre
     elif n.nombre == "tr"
-        trozo = dom_desde_html5("<body><table><tbody><tr>" + html + "</tr></tbody></table>")
+        trozo = _jsdom_leer5("<body><table><tbody><tr>" + html + "</tr></tbody></table>")
         contexto = "tr"
     elif n.nombre == "colgroup"
-        trozo = dom_desde_html5("<body><table><colgroup>" + html + "</colgroup></table>")
+        trozo = _jsdom_leer5("<body><table><colgroup>" + html + "</colgroup></table>")
         contexto = "colgroup"
     elif n.nombre == "select"
-        trozo = dom_desde_html5("<body><select>" + html + "</select>")
+        trozo = _jsdom_leer5("<body><select>" + html + "</select>")
         contexto = "select"
     elif n.nombre == "html"
-        trozo = dom_desde_html5(html)
+        trozo = _jsdom_leer5(html)
         contexto = "html"
     elif n.nombre == "optgroup" or n.nombre == "head" or n.nombre == "template"
-        trozo = dom_desde_html("<body>" + html)
+        if _jsdom_leer_u8
+            trozo = dom_desde_html("<body>" + utf8_a_latin1(html))
+        else
+            trozo = dom_desde_html("<body>" + html)
+        end
     else
-        trozo = dom_desde_html5("<body>" + html)
+        trozo = _jsdom_leer5("<body>" + html)
     end
     cuerpo = dom_buscar(trozo, contexto)
     if cuerpo == nil
@@ -536,6 +626,7 @@ end
     # (con su value y su checked, como en un navegador)
     c.valor = n.valor
     c.marcado = n.marcado
+    c.unicode = n.unicode
     if profundo
         for h in n.hijos
             dom_agregar(c, jsdom_clonar(h, true))

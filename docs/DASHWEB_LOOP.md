@@ -17,6 +17,11 @@ Amelinium de ~/.cache/video-comparativa/datos.json. Metas (la mitad de su tiempo
 7,0; Tachyon 0.9.8, 12,4), GitHub 14,9 (él 29,7; Tachyon 16,2), JavaScript total 3,8 (él 7,6; Tachyon 8,4), arranque
 0,95 (él 1,9; Tachyon 2,0). El bucle lo lleva desde hoy otra sesión, que para al 20 % de su uso semanal.
 
+**Linux primero (usuario, 2026-12-25: "si nos centramos en trabajar directamente en Linux para avanzar lo máximo posible y
+luego lo optimizamos para amiga, pero solo cuando hayamos avanzado muuuuucho").** Manda sobre las reglas de abajo que piden
+confirmar cada tanda en el Amiga o medir en la máquina RTG: se hace y se prueba en Linux nativo (WPT, tools/tests_nativo.py
+y Acid3), se apunta lo que queda sin probar en el Amiga, y su optimización va después, cuando el usuario lo diga.
+
 **Encargo anterior (usuario, 2026-11-17): "ahora tenemos que conseguir que Tachyon sea absurdamente más rápido que
 Amelinium, y que funcione el html5test".** Manda sobre todo lo de abajo: la tarea 76 (cada punto que perdió en la
 comparativa en vídeo, y medir contra los tiempos de Amelinium de ~/.cache/video-comparativa/datos.json) y html5test.co
@@ -8988,3 +8993,53 @@ Formato:
 - Los dos, a 74 columnas: con 78 o más, MultiView los cortaba por la derecha en una pantalla de 640.
 - Probado: el LHA con los textos y los iconos nuevos se comprueba bien, y los dos se abren con MultiView en AmigaOS 3.1
   emulado. No se ha compilado Tachyon: su código no cambia. Irán en la próxima versión. El instalador sigue en español.
+
+### 2026-12-25 — Limpieza de ramas y WPT, tanda 8 (encargo del usuario)
+- Limpieza ("unifica todo, branches, worktrees, PRs no fusionadas y haz limpieza"): de 17 worktrees quedan 2 y se borran
+  11 ramas locales que ya estaban en dev. La lista con sus sha y una copia, en ~/recuperar/limpieza-tachyon-2026-12-25.
+- Un fallo de verdad, no solo de WPT: un documento que acababa a menos de 64 letras de llenar el búfer de Hubbub (8192,
+  16384... bytes) perdía el final, o un <script> de ese tamaño salía con "</scrip" dentro y no corría. Lo ya convertido
+  que no cabía se quedaba en el filtro de libparserutils (parserutils__filter_pending). Test: test_html5_fin_buffer.
+- Los elementos con id son variables globales de la página (una clase exótica en C detrás de window; lo de la página y lo
+  del navegador ganan). Test: test_jsdom_ids_globales.
+- MutationObserver rehecho: orden de creación, un aviso por observador con el valor de antes si alguno lo pide, los
+  observadores de paso de lo recién quitado, y replaceChildren con un solo aviso. Test: test_jsdom_mutaciones_wpt.
+- Los atributos y el innerHTML con letras fuera de Latin-1 los ve el JavaScript como llegaron; en href, src y compañía
+  van en %XX. Lo pintado sigue en Latin-1. Test: test_jsdom_atributos_unicode.
+- focus() y blur() dan sus avisos (focus, blur, focusin, focusout, con relatedTarget), y solo los coge lo que puede
+  tener el foco. Test: test_jsdom_foco.
+- XMLHttpRequest: progress, load y loadend con los bytes y el total; en LOADING, el texto que ha llegado; TypeError con
+  cabeceras fuera de Latin-1. TextDecoder por trozos y con el BOM partido; DOMParser con tipo malo, TypeError; adoptNode,
+  createHTMLDocument y otros sueltos. Tests: test_jsdom_xhr_progreso y test_jsdom_decodificador.
+- El corredor sirve WebIDLParser.js, las carpetas interfaces y fetch/api/resources, set_cookie, y lo que un manejador
+  escribe con writer va sin Content-Length. Con eso idlharness ya se ejecuta (antes, 0 de 1 en cada uno): son 2261
+  subpruebas más, de las que pasan 1234. Lo que falla ahí es casi todo forma (nombres y largos de función, enumerable) y
+  arreglarlo costaría arranque en cada página: se deja.
+- Dos que parecen peores y no lo son: canvas-paint-order y localstorage-share-data-unrelated-origins usan un id como
+  variable; antes su script daba error y no llegaban a la prueba.
+- Los reftests, a solas: con otras carpetas a la vez se agota el tiempo de las imágenes y fallan unas 40.
+- Memoria en el Amiga: el preludio ya no cabía en el A1200 de 10 MB de los tests (test_inspeccionar,
+  test_documento_quitar). Con menos de 12 MB libres se compila sin las líneas de sus errores (177 KB menos en el motor),
+  la reserva del sistema baja de 640 a 160 KB solo mientras compila, y su bytecode no se queda en memoria si está en disco.
+- Velocidad en Linux frente a antes: arranque, atributos, innerHTML y crear elementos, igual; con un MutationObserver, un
+  20 % más; preguntar por una variable global que no existe, algo más del doble (35 ns más por consulta).
+- Linux: los mismos fallos que con el código de antes. Acid3 100/100 en Linux y en el Amiga RTG con MUI 3.8.
+- Amiga emulado con JIT: 194/194 sin red (con Acid2) y 49/50 con red (test_js_websocket, como siempre; esta parte, con el
+  C de antes del ahorro de memoria).
+- Desde aquí, por encargo del usuario ("centrarnos en trabajar directamente en Linux para avanzar lo máximo posible y
+  luego lo optimizamos para amiga, pero solo cuando hayamos avanzado mucho"), las tandas se hacen y se prueban solo en
+  Linux. Queda por debajo de esta la regla de confirmar cada tanda en el Amiga.
+
+  | | Linux antes | Linux ahora |
+  |---|---|---|
+  | CSS2 normal-flow | 474/493 | 473/493 |
+  | dom | 116/142 | 1197/2071 |
+  | dom_abort | 35/37 | 36/37 |
+  | dom_events | 573/678 | 575/680 |
+  | dom_nodes | 12331/13045 | 12401/13068 |
+  | dom_ranges | 44476/44525 | 44477/44525 |
+  | dom_traversal | 1590/1608 | 1595/1608 |
+  | domparsing | 1021/1090 | 1023/1111 |
+  | encoding | 11742/12007 | 11772/12063 |
+  | url | 8421/8708 | 8527/8784 |
+  | xhr | 1061/1183 | 1168/1378 |

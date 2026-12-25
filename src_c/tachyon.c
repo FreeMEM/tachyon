@@ -1189,6 +1189,7 @@ STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
     static uint8_t *bc = NULL;
     static size_t bc_largo = 0, bc_fuente = 0;
     static ULONG bc_suma = 0;
+    static int bc_disco = 0;    /* el bytecode está también en PROGDIR:Tachyon.bc */
     _JsMotor *m = (_JsMotor *)js;
     const char *t = codigo ? (const char *)codigo : "";
     size_t n = strlen(t), i;
@@ -1217,7 +1218,7 @@ STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
                 ULONG cab[5];
                 if (Read(f2, cab, sizeof(cab)) == sizeof(cab) && cab[0] == 0x54504232UL && cab[1] == n && cab[2] == suma && cab[3] == _js_bc_compilacion() && cab[4] > 0 && cab[4] < 4000000UL) {
                     uint8_t *nb = (uint8_t *)malloc(cab[4]);
-                    if (nb && Read(f2, nb, cab[4]) == (LONG)cab[4]) { free(bc); bc = nb; bc_largo = cab[4]; bc_fuente = n; bc_suma = suma; }
+                    if (nb && Read(f2, nb, cab[4]) == (LONG)cab[4]) { free(bc); bc = nb; bc_largo = cab[4]; bc_fuente = n; bc_suma = suma; bc_disco = k == 0; }
                     else free(nb);
                 }
                 Close(f2);
@@ -1232,6 +1233,7 @@ STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
         JSRuntime *crt = m->rt;
         JSContext *cctx = m->ctx;
         APTR tpool = NULL;
+        ULONG reserva;
         int quitar = JS_GetStripInfo(m->rt);
         /* (el preludio es solo ASCII, tools/preludio.py lo mira: tal cual, sin otra copia en UTF-8; se mira aquÃ­, no
            con la suma, que va en cada pÃ¡gina) */
@@ -1280,8 +1282,16 @@ STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
         /* sin el texto de sus funciones (el de toString): QuickJS guarda el de cada una, tambiÃ©n el de las de dentro,
            y va en el bytecode; con el preludio de 245 KB ya no cabÃ­a en un A1200 de 8 MB (tarea 41d). Sus funciones
            dicen [native code], como las de un navegador */
-        JS_SetStripInfo(crt, quitar | JS_STRIP_SOURCE);
+        /* (y con poca memoria, también sin las líneas y nombres de sus errores: el preludio ya no cabía en el A1200 de
+           los tests con su programa y dos documentos; WPT tanda 8) */
+        JS_SetStripInfo(crt, quitar | JS_STRIP_SOURCE | (crt == m->rt ? JS_STRIP_DEBUG : 0));
+        /* (compilar pide mucho un momento y lo devuelve, y mientras nadie más pide memoria: con la reserva de siempre,
+           ~640 KB en el A1200 de 10 MB de los tests, no cabía con 1,7 MB libres) */
+        _jm_hay(0);
+        reserva = _jm_reserva;
+        if (crt == m->rt) _jm_reserva = 160UL * 1024;
         f = JS_Eval(cctx, fuente, strlen(fuente), nombre ? (const char *)nombre : "<js>", JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
+        _jm_reserva = reserva;
         JS_SetStripInfo(crt, quitar);
         if (!ascii) free(fuente);
         if (JS_IsException(f))
@@ -1302,7 +1312,8 @@ STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
                    PROGDIR:, y si no se puede (un disco protegido), en T: solo con memoria de sobra: el fichero de RAM:
                    se queda en medio de la memoria libre y la parte, y en una mÃ¡quina de 8 MB el siguiente programa
                    grande ya no cabÃ­a ("not enough memory") */
-                if (!_js_bc_guardar("PROGDIR:Tachyon.bc", n, suma, bc, largo) && AvailMem(MEMF_ANY | MEMF_LARGEST) > 32UL * 1024 * 1024)
+                bc_disco = _js_bc_guardar("PROGDIR:Tachyon.bc", n, suma, bc, largo);
+                if (!bc_disco && AvailMem(MEMF_ANY | MEMF_LARGEST) > 32UL * 1024 * 1024)
                     _js_bc_guardar("T:tachyon_preludio.bc", n, suma, bc, largo);
             }
             js_free(cctx, b);
@@ -1341,6 +1352,14 @@ STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
             if (!m->error) m->error = strdup("error");
             return (STRPTR)"";
         }
+    }
+    /* con poca memoria, el bytecode (~600 KB) no se queda mientras el preludio se ejecuta y la página trabaja: está en
+       el disco, y la página siguiente lo lee de ahí ("sin bytecode" y otra vez con su texto). WPT tanda 8 */
+    if (bc_disco && AvailMem(MEMF_ANY) < 4UL * 1024 * 1024) {
+        free(bc);
+        bc = NULL;
+        bc_largo = bc_fuente = 0;
+        bc_disco = 0;
     }
     v = JS_EvalFunction(m->ctx, f);
 
@@ -2270,19 +2289,32 @@ static JSValue _jsdom_set_textContent(JSContext *ctx, JSValueConst this_val, JSV
 }
 
 static JSValue _jsdom_innerHTML(JSContext *ctx, JSValueConst this_val) {
+    STRPTR u;
     _JSDOM_ESTE;
+    u = jsdom_html_unicode(n, 0);
+    if (u && *u) return JS_NewString(ctx, (const char *)u);
     return _jsdom_cadena(ctx, jsdom_html(n));
 }
 
 static JSValue _jsdom_set_innerHTML(JSContext *ctx, JSValueConst this_val, JSValueConst v) {
-    char *t;
+    char *t, *u = NULL;
     _JSDOM_ESTE_PONER("innerHTML");
     /* (null es "", [LegacyNullToEmptyString]; WPT domparsing innerhtml-07) */
-    t = JS_IsNull(v) ? NULL : _js_texto(ctx, v);
-    jsdom_poner_html(n, (STRPTR)(t ? t : ""));
+    t = JS_IsNull(v) ? NULL : _js_texto_u(ctx, v, &u);
+    if (u) { jsdom_poner_html_unicode(n, (STRPTR)u); _jsdom_soltar(u); }
+    else jsdom_poner_html(n, (STRPTR)(t ? t : ""));
     if (t) _jsdom_soltar(t);
     _jsdom_tocado(ctx, n);
     return JS_UNDEFINED;
+}
+
+/* un atributo de n: como llegó, en UTF-8, si algo no cabe en Latin-1 (Nodo.unicode de lib/dom.dash) */
+static JSValue _jsdom_atributo_js(JSContext *ctx, _Dash_Nodo *n, const char *a) {
+    if (n->unicode) {
+        STRPTR u = jsdom_atributo_unicode(n, (STRPTR)a);
+        if (u && *u) return JS_NewString(ctx, (const char *)u);
+    }
+    return _jsdom_cadena(ctx, jsdom_atributo(n, (STRPTR)a));
 }
 
 /* id and className: getters and setters of an attribute (magic 0: id, 1: class) */
@@ -2290,7 +2322,7 @@ static const char *_jsdom_atr_nombres[] = { "id", "class" };
 
 static JSValue _jsdom_atr(JSContext *ctx, JSValueConst this_val, int magic) {
     _JSDOM_ESTE;
-    return _jsdom_cadena(ctx, jsdom_atributo(n, (STRPTR)_jsdom_atr_nombres[magic]));
+    return _jsdom_atributo_js(ctx, n, _jsdom_atr_nombres[magic]);
 }
 
 static JSValue _jsdom_set_atr(JSContext *ctx, JSValueConst this_val, JSValueConst v, int magic) {
@@ -2383,7 +2415,7 @@ static JSValue _jsdom_getAttribute(JSContext *ctx, JSValueConst this_val, int ar
     JSValue v;
     _JSDOM_ESTE;
     a = _jsdom_arg(ctx, argc, argv, 0);
-    v = a && jsdom_tiene_atributo(n, (STRPTR)a) ? _jsdom_cadena(ctx, jsdom_atributo(n, (STRPTR)a)) : JS_NULL;
+    v = a && jsdom_tiene_atributo(n, (STRPTR)a) ? _jsdom_atributo_js(ctx, n, a) : JS_NULL;
     _jsdom_soltar(a);
     return v;
 }
@@ -2399,15 +2431,18 @@ static JSValue _jsdom_hasAttribute(JSContext *ctx, JSValueConst this_val, int ar
 }
 
 static JSValue _jsdom_setAttribute(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
-    char *a, *v;
+    char *a, *v, *u = NULL;
+    int propio;
     _JSDOM_ESTE;
     a = _jsdom_arg(ctx, argc, argv, 0);
     /* (en class e id, lo que no cabe en Latin-1 es "?", como al leer el CSS (\2003): un espacio de U+2003 partÃ­a la
        clase en dos y ".f\2003g" no casaba; Acid3 33) */
-    _js_sin_parecidos = a && (!strcmp(a, "class") || !strcmp(a, "id"));
-    v = _jsdom_arg(ctx, argc, argv, 1);
+    propio = _js_sin_parecidos = a && (!strcmp(a, "class") || !strcmp(a, "id"));
+    v = !propio && argc > 1 ? _js_texto_u(ctx, argv[1], &u) : _jsdom_arg(ctx, argc, argv, 1);
     _js_sin_parecidos = 0;
-    if (a && v) jsdom_poner_atributo(n, (STRPTR)a, (STRPTR)v);
+    if (a && u) jsdom_poner_atributo_unicode(n, (STRPTR)a, (STRPTR)u);
+    else if (a && v) jsdom_poner_atributo(n, (STRPTR)a, (STRPTR)v);
+    if (u) _jsdom_soltar(u);
     _jsdom_soltar(a);
     _jsdom_soltar(v);
     _jsdom_tocado(ctx, n);
@@ -3021,7 +3056,10 @@ static JSValue _jsdom_ownerDocument(JSContext *ctx, JSValueConst this_val) {
 }
 
 static JSValue _jsdom_outerHTML(JSContext *ctx, JSValueConst this_val) {
+    STRPTR u;
     _JSDOM_ESTE;
+    u = jsdom_html_unicode(n, 1);
+    if (u && *u) return JS_NewString(ctx, (const char *)u);
     return _jsdom_cadena(ctx, jsdom_html_fuera(n));
 }
 
@@ -3233,8 +3271,8 @@ static JSValue _jsdom_attributes(JSContext *ctx, JSValueConst this_val) {
         JSValue o = JS_NewObject(ctx);
         JS_SetPropertyStr(ctx, o, "name", _jsdom_cadena(ctx, at->nombre));
         JS_SetPropertyStr(ctx, o, "nodeName", _jsdom_cadena(ctx, at->nombre));
-        JS_SetPropertyStr(ctx, o, "value", _jsdom_cadena(ctx, at->valor));
-        JS_SetPropertyStr(ctx, o, "nodeValue", _jsdom_cadena(ctx, at->valor));
+        JS_SetPropertyStr(ctx, o, "value", _jsdom_atributo_js(ctx, n, (const char *)at->nombre));
+        JS_SetPropertyStr(ctx, o, "nodeValue", _jsdom_atributo_js(ctx, n, (const char *)at->nombre));
         JS_SetPropertyStr(ctx, o, "specified", JS_TRUE);
         JS_SetPropertyUint32(ctx, a, i, o);
     }
@@ -3939,6 +3977,45 @@ static const JSCFunctionListEntry _reino_metodos[] = {
     JS_CFUNC_DEF("copiarFuera", 1, _reino_fuera),
     JS_CFUNC_DEF("cerrar", 0, _reino_cerrar),
 };
+/* Los elementos con id, como variables globales (HTML, "named access on the Window object"): un objeto en la cadena de
+   prototipos de window, entre Window.prototype y EventTarget.prototype, que solo contesta a "¿tienes esta propiedad?".
+   Se le pregunta cuando nadie de antes la tiene, y busca en el índice de ids del documento (dom_por_id); si no hay
+   ninguno, QuickJS sigue la cadena y da su ReferenceError de siempre. WPT, tanda 8 */
+static JSClassID _nom_clase;
+static int _nom_propia(JSContext *ctx, JSPropertyDescriptor *desc, JSValueConst obj, JSAtom prop) {
+    _JsDom *d = _jsdom_de(ctx);
+    _Dash_Nodo *nd;
+    JSValue v;
+    char *k;
+    int r;
+    if ((prop & 0x80000000u) || !d || !d->doc) return 0;
+    v = JS_AtomToValue(ctx, prop);
+    if (!JS_IsString(v)) { JS_FreeValue(ctx, v); return 0; }
+    k = _js_texto(ctx, v);
+    JS_FreeValue(ctx, v);
+    if (!k) return -1;
+    nd = k[0] ? jsdom_por_id(d->doc, (STRPTR)k) : NULL;
+    _jsdom_soltar(k);
+    if (!nd) return 0;
+    r = _col_en_proto(ctx, obj, prop);
+    if (r) return r < 0 ? -1 : 0;
+    if (desc) {
+        desc->flags = JS_PROP_CONFIGURABLE | JS_PROP_WRITABLE;
+        desc->value = _jsdom_objeto(ctx, nd);
+        desc->getter = desc->setter = JS_UNDEFINED;
+    }
+    return 1;
+}
+static void _jsdom_nombres_clase(JSContext *ctx) {
+    static JSClassExoticMethods exotico = { _nom_propia };
+    static const JSClassDef clase = { "WindowProperties", NULL, NULL, NULL, &exotico };
+    JSRuntime *rt = JS_GetRuntime(ctx);
+    JSValue global = JS_GetGlobalObject(ctx);
+    JS_NewClassID(&_nom_clase);
+    if (!JS_IsRegisteredClass(rt, _nom_clase)) JS_NewClass(rt, _nom_clase, &clase);
+    JS_SetPropertyStr(ctx, global, "__dashweb_nombres", JS_NewObjectClass(ctx, _nom_clase));
+    JS_FreeValue(ctx, global);
+}
 static void _jsdom_reino_clase(JSContext *ctx) {
     static const JSClassDef clase = { "DashwebReino", _reino_finalizar };
     JSValue proto, global;
@@ -4034,6 +4111,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_documento_html", JS_NewCFunction(m->ctx, _jsdom_documento_html, "__dashweb_documento_html", 1));
     _jsdom_lienzo_clase(m->ctx);
     _jsdom_reino_clase(m->ctx);
+    _jsdom_nombres_clase(m->ctx);
     JS_SetPropertyStr(m->ctx, global, "__dashweb_lienzo", JS_NewCFunction(m->ctx, _jsdom_lienzo, "__dashweb_lienzo", 4));
     JS_FreeValue(m->ctx, global);
 }

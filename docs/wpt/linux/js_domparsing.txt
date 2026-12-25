@@ -1,8 +1,8 @@
-WPT TOTAL domparsing: 1021/1090 subpruebas en 49 de 49 ficheros
+WPT TOTAL domparsing: 1023/1111 subpruebas en 49 de 49 ficheros
 
 WPT FILE domparsing/Comment-serialization-double-hyphen.html 3/3 OK
 WPT FILE domparsing/DOMParser-parseFromString-encoding.html 0/0 ERROR Error: assert_equals: the meta charset must be in effect, making the main document windows-1252 expected "windows-1252" but got "UTF-8"
-WPT FILE domparsing/DOMParser-parseFromString-html.html 7/10 OK
+WPT FILE domparsing/DOMParser-parseFromString-html.html 9/10 OK
 WPT FILE domparsing/DOMParser-parseFromString-stylesheets.html 6/6 OK
 WPT FILE domparsing/DOMParser-parseFromString-url-base-about.window.html 2/2 OK
 WPT FILE domparsing/DOMParser-parseFromString-url-base-pushstate.html 45/45 OK
@@ -43,15 +43,13 @@ WPT FILE domparsing/positional-methods-with-trusted-types-no-createParserOptions
 WPT FILE domparsing/positional-methods-with-trusted-types.html 0/0 TIMEOUT 
 WPT FILE domparsing/positional-methods.html 452/480 OK
 WPT FILE domparsing/positional-template-child.html 0/6 OK
-WPT FILE domparsing/stream-html-reentrancy.html 0/0 TIMEOUT 
+WPT FILE domparsing/stream-html-reentrancy.html 0/21 OK
 WPT FILE domparsing/style_attribute_html.html 4/4 OK
 WPT FILE domparsing/svg-template.html 0/2 OK
 WPT FILE domparsing/unsafe-and-trusted-types-external-scripts-async.html 0/0 TIMEOUT 
 WPT FILE domparsing/xml-parse-serialize-roundtrip.html 2/2 OK
 WPT FILE domparsing/xmldomparser.html 1/1 OK
 
-WPT SUB FAIL domparsing/DOMParser-parseFromString-html.html | compatMode | assert_equals: expected "BackCompat" but got "CSS1Compat"
-WPT SUB FAIL domparsing/DOMParser-parseFromString-html.html | DOMParser throws on an invalid enum value | assert_throws_js: function "function() { new DOMParser().parseFromString("", "text/foo-this-is-invalid"); }" did not throw
 WPT SUB FAIL domparsing/DOMParser-parseFromString-html.html | must be parsed with scripting disabled, so noscript works | assert_true: Node type mismatch: actual = EventTarget, expected = HTMLParagraphElement expected true got false
 WPT SUB FAIL domparsing/DOMParser-parseFromString-xml-doctype.html | Doctype parsing of System Id must fail on ommitted value | assert_equals: expected null but got Element node <div id="test"></div>
 WPT SUB FAIL domparsing/DOMParser-parseFromString-xml-internal-subset.html | Parsing and serialization of doctype internal subset | cannot read property 'name' of null
@@ -117,5 +115,26 @@ WPT SUB FAIL domparsing/positional-template-child.html | replaceWithHTML on a di
 WPT SUB FAIL domparsing/positional-template-child.html | afterHTMLUnsafe on a direct child of a template element throws HierarchyRequestError | assert_throws_dom: function "() => { child[method_name]('<span></span>'); }" did not throw
 WPT SUB FAIL domparsing/positional-template-child.html | beforeHTMLUnsafe on a direct child of a template element throws HierarchyRequestError | assert_throws_dom: function "() => { child[method_name]('<span></span>'); }" did not throw
 WPT SUB FAIL domparsing/positional-template-child.html | replaceWithHTMLUnsafe on a direct child of a template element throws HierarchyRequestError | assert_throws_dom: function "() => { child[method_name]('<span></span>'); }" did not throw
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: abort() from a streamed inline script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: abort() from a custom element reaction is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: write() and close() from a streamed inline script are processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: write() from a custom element reaction is processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: abort() from a streamed inline script after a parser-blocking script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: write() from a streamed inline script after a parser-blocking script is parsed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: close() from a streamed inline script after a parser-blocking script closes the stream after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: abort() from a streamed inline script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: abort() from a custom element reaction is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: write() and close() from a streamed inline script are processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: write() from a custom element reaction is processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: abort() from a streamed inline script after a parser-blocking script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: write() from a streamed inline script after a parser-blocking script is parsed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: close() from a streamed inline script after a parser-blocking script closes the stream after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: abort() from a streamed inline script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: abort() from a custom element reaction is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: write() and close() from a streamed inline script are processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: write() from a custom element reaction is processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: abort() from a streamed inline script after a parser-blocking script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: write() from a streamed inline script after a parser-blocking script is parsed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: close() from a streamed inline script after a parser-blocking script closes the stream after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
 WPT SUB FAIL domparsing/svg-template.html | document | assert_false: expected false got true
 WPT SUB FAIL domparsing/svg-template.html | fragment | assert_false: expected false got true

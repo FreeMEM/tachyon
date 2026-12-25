@@ -143,7 +143,14 @@ func _h5_copiar(h: Int, id: Int, padre: Nodo)
             k = _h5_natributos(h, c)
             j = 0
             while j < k
-                e.atributos.push(Atributo(_h5_atr_nombre(h, c, j), utf8_a_latin1(_h5_atr_valor(h, c, j))))
+                an = _h5_atr_nombre(h, c, j)
+                av = _h5_atr_valor(h, c, j)
+                if texto_fuera_de_latin1(av)
+                    e.atributos.push(Atributo(an, dom_valor_latin1(an, av)))
+                    dom_atr_unicode_poner(e, an, av)
+                else
+                    e.atributos.push(Atributo(an, utf8_a_latin1(av)))
+                end
                 j = j + 1
             end
             dom_agregar(padre, e)

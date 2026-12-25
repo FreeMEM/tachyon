@@ -1,0 +1,28 @@
+# Test: focus() y blur() avisan (WPT tanda 8): blur y focusout en el que lo tenía, focus y focusin en el nuevo, con el otro
+# en relatedTarget; un <div> sin tabindex o un campo apagado no lo cogen; antes solo cambiaba document.activeElement.
+# memcheck
+# expect-out: pasa: focus a<- | focusin a<- | blur a<b | focusout a<b | focus b<a | focusin b<a
+# expect-out: no lo cogen: 0 b
+# expect-out: tabindex: e | blur: blur e<- | focusout e<- true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    doc = dom_desde_html5("<html><body><input id=a><input id=b><input id=c disabled><div id=d>x</div><div id=e tabindex=0>y</div></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    c = ""
+    c = c + "var r = [], $ = function (i) { return document.getElementById(i); };\n"
+    c = c + "['focus', 'blur', 'focusin', 'focusout'].forEach(function (t) { document.addEventListener(t, function (e) { r.push(t + ' ' + e.target.id + '<' + (e.relatedTarget ? e.relatedTarget.id : '-')); }, true); });\n"
+    c = c + "$('a').focus(); $('b').focus(); 'pasa: ' + r.join(' | ')\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "r = []; $('c').focus(); $('d').focus(); $('b').focus(); 'no lo cogen: ' + r.length + ' ' + document.activeElement.id\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "$('e').focus(); var x = document.activeElement.id; r = []; $('e').blur(); 'tabindex: ' + x + ' | blur: ' + r.join(' | ') + ' ' + (document.activeElement === document.body)\n"
+    Print js_evaluar(js, c, "t.js")
+    js_liberar(js)
+end

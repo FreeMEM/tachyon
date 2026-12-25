@@ -1,0 +1,61 @@
+# Test: el camino corto de las celdas corrientes (lib/maqueta.dash, _celda_rapida: texto e iconos seguidos, con su fondo,
+# sus bordes y su relleno) deja los mismos dibujos y las mismas cajas que el de los demás bloques, y las piezas guardadas al medir
+# (_celda_guardar) sirven también en una tabla dentro de otra y en una segunda maqueta. Una celda no tiene márgenes
+# (CSS 2.1 17.5), y <img border> y <img align> (HTML 15.4.3)
+# memcheck
+# expect-out: iguales: true
+# expect-out: otra vez: true
+# expect-out: con margen: 24
+# expect-out: imagen con borde: 44 float: left va: middle
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func cajas(n: Nodo, l: [String])
+    if n.tipo == DOM_ELEMENTO
+        l.push(n.nombre + " " + n.caja_x + "," + n.caja_y + " " + n.caja_w + "x" + n.caja_h)
+    end
+    for h in n.hijos
+        cajas(h, l)
+    end
+end
+
+# Todo lo que queda de la maqueta de d a ANCHO, en un texto
+func todo(d: Documento, ancho: Int) -> String
+    documento_maquetar(d, ancho)
+    var l: [String] = []
+    for i in d.pagina.dibujos
+        l.push("" + i.tipo + " " + i.x + "," + i.y + " " + i.ancho + "x" + i.alto + " " + i.color + " " + i.texto)
+    end
+    cajas(d.doc, l)
+    return str_join(l, "\n")
+end
+
+func pon(d: Documento, rapida: Bool, ancho: Int) -> String
+    celda_rapida = rapida
+    return todo(d, ancho)
+end
+
+func caja_de(d: Documento, id: String) -> Nodo
+    return dom_por_id(d.doc, id)
+end
+
+Main
+    h = "<html><body style='margin:0'><table bgcolor=#eeeeee cellpadding=3 cellspacing=2 border=1>"
+    for i in (1..6)
+        h = h + "<tr><td nowrap><a href='/f" + i + ".lha'>fichero" + i + ".lha</a></td><td align=right valign=top>" + i * 37 + "</td><td width=60 bgcolor=#ffeedd><font size=2 color=red>unas palabras <b>que</b> no caben en una</font></td><td style='border:2px solid blue;padding-top:5px'><img src=x.png width=16 height=16 border=0> icono</td></tr>"
+    end
+    h = h + "<tr><td colspan=2><table><tr><td>dentro</td><td style='background-color:#00ff00'>de<br>otra</td></tr></table></td><td rowspan=2>alta</td><td></td></tr><tr><td height=70>a</td><td background=f.gif><table><tr><td>b</td></tr></table></td></tr></table></body></html>"
+    d = documento_html("http://x/a.html", h)
+    a = pon(d, false, 500)
+    b = pon(d, true, 500)
+    Print "iguales: " + (a == b and a.length > 1000)
+    c = pon(d, false, 260)
+    e = pon(d, true, 260)
+    Print "otra vez: " + (c == e and c != a)
+    celda_rapida = true
+    d2 = documento_html("http://x/a.html", "<body><table cellspacing=0 cellpadding=0><tr><td id=m style='margin:9px;width:24px'></td><td><img id=i src=x.png width=40 height=10 border=2><img id=f src=x.png width=9 height=9 align=left><img id=v src=x.png width=9 height=9 align=absmiddle></td></tr></table></body>")
+    documento_maquetar(d2, 500)
+    Print "con margen: " + caja_de(d2, "m").caja_w
+    Print "imagen con borde: " + caja_de(d2, "i").caja_w + " float: " + caja_de(d2, "f").estilo["float"] + " va: " + caja_de(d2, "v").estilo["vertical-align"]
+end

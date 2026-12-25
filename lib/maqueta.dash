@@ -320,6 +320,78 @@ struct Maquetador
     pegajosos: [Pegajoso] = nil
 end
 
+# Lo que _palabras_texto saca del estilo de un texto (letra, color, subrayado), en esta maqueta: los de unos pocos estilos,
+# que en una tabla o una lista se repiten en miles de textos
+struct LetraDe
+    e: {String: String}
+    tam: Int
+    transformar: String
+    ls: Int
+    f: Int
+    estilo: Int
+    tachado: Bool
+    color: Int
+    sub_color: Int
+    sub_grosor: Int
+    sub_sep: Int
+end
+const LETRAS_DE = 12
+var _letras_de: [LetraDe] = nil
+var _letras_de_sig: Int = 0
+
+# (solo si no depende de sus antepasados: subrayado heredado de un elemento en línea, letras recortadas con el fondo)
+func _letra_propia(e: {String: String}, elemento: Nodo) -> Bool
+    if elemento == nil or elemento.tipo != DOM_ELEMENTO or elemento.estilo != e or e.has("-webkit-text-fill-color")
+        return false
+    end
+    _k(elemento)
+    if elemento.k_disp != KD_INLINE
+        return true
+    end
+    a = elemento.padre
+    if a == nil or a.tipo != DOM_ELEMENTO
+        return true
+    end
+    _k(a)
+    return a.k_disp != KD_INLINE
+end
+
+func _letra_de(e: {String: String}) -> LetraDe
+    var nada: LetraDe = nil
+    if _letras_de == nil
+        return nada
+    end
+    for l in _letras_de
+        if l.e == e
+            return l
+        end
+    end
+    return nada
+end
+
+func _letra_guardar(l: LetraDe)
+    if _letras_de == nil
+        var n: [LetraDe] = []
+        _letras_de = n
+    end
+    if _letras_de.length < LETRAS_DE
+        _letras_de.push(l)
+        return
+    end
+    _letras_de[_letras_de_sig] = l
+    _letras_de_sig = (_letras_de_sig + 1) % LETRAS_DE
+end
+
+# Las piezas de una celda sencilla, de cuando se midió a cuando se coloca (Nodo.pz_idx), en esta maqueta
+struct PiezasCelda
+    piezas: [Pieza]
+end
+var _guardadas: [PiezasCelda] = nil
+var _n_guardadas: Int = 0
+
+# Cuántas piezas se guardan como mucho a la vez (~150 bytes cada una)
+const PIEZAS_GUARDADAS = 12000
+
 # Para depurar (tools/traza_maqueta.dash): cuántos niveles de cajas se escriben al maquetar (0: ninguno)
 var maqueta_traza: Int = 0
 var _maqueta_nivel: Int = 0
@@ -685,11 +757,13 @@ end
 
 # ¿Con transform, filter, perspective, contain o el will-change de uno de ellos? Es la caja de sus absolutos y de sus
 # fixed (CSS Transforms 1, 3; CSS Will Change 1)
+func _con_algo(e: {String: String}, k: String) -> Bool
+    return e.has(k) and e[k] != "none" and e[k] != ""
+end
+
 func _con_transform(e: {String: String}) -> Bool
-    for k in ["transform", "filter", "perspective", "translate", "scale", "rotate", "backdrop-filter"]
-        if e.has(k) and e[k] != "none" and e[k] != ""
-            return true
-        end
+    if _con_algo(e, "transform") or _con_algo(e, "filter") or _con_algo(e, "perspective") or _con_algo(e, "translate") or _con_algo(e, "scale") or _con_algo(e, "rotate") or _con_algo(e, "backdrop-filter")
+        return true
     end
     if e.has("will-change")
         v = e["will-change"]
@@ -806,6 +880,11 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     maqueta_bloques = 0
     maqueta_medidas = 0
     maqueta_guardadas = 0
+    _guardadas = nil
+    _n_guardadas = 0
+    _letras_de = nil
+    _letras_de_sig = 0
+    _sencillos = nil
     var dibujos: [Dibujo] = []
     p = Pagina(dibujos, ancho, 0, 16777215)
     _pagina_num = _pagina_num + 1
@@ -840,6 +919,9 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     _alto_con_absolutos(p, doc)
     _por_capas(p)
     _anon_pagina = nil
+    _guardadas = nil
+    _letras_de = nil
+    _sencillos = nil
     return p
 end
 
@@ -945,6 +1027,18 @@ func _cajas_finales(m: Maquetador, doc: Nodo)
         end
         dx0 = d.x
         dx1 = d.x + d.ancho
+        dy0 = d.y
+        dy1 = d.y + d.alto
+        if d.tipo == D_IMAGEN and n != nil and n.tipo == DOM_ELEMENTO and n.caja_bloque != pase and dom_es_imagen(n)
+            # (la caja de una <img> en la línea, con su borde y su relleno)
+            mc = _img_marco(n.estilo, 0)
+            if mc != nil
+                dx0 = dx0 - mc[3] - mc[7]
+                dx1 = dx1 + mc[1] + mc[5]
+                dy0 = dy0 - mc[0] - mc[4]
+                dy1 = dy1 + mc[2] + mc[6]
+            end
+        end
         if d.tipo == D_TEXTO and d.radio != 0
             if d.radio == 1
                 dx0 = dx0 + _px(n.estilo, "margin-left", 0)
@@ -963,23 +1057,23 @@ func _cajas_finales(m: Maquetador, doc: Nodo)
                 n.caja_pase = pase
                 n.caja_fija = d.fijo
                 n.caja_x = dx0
-                n.caja_y = d.y
+                n.caja_y = dy0
                 n.caja_w = dx1 - dx0
-                n.caja_h = d.alto
+                n.caja_h = dy1 - dy0
             else
                 x1 = n.caja_x + n.caja_w
                 y1 = n.caja_y + n.caja_h
                 if dx0 < n.caja_x
                     n.caja_x = dx0
                 end
-                if d.y < n.caja_y
-                    n.caja_y = d.y
+                if dy0 < n.caja_y
+                    n.caja_y = dy0
                 end
                 if dx1 > x1
                     x1 = dx1
                 end
-                if d.y + d.alto > y1
-                    y1 = d.y + d.alto
+                if dy1 > y1
+                    y1 = dy1
                 end
                 n.caja_w = x1 - n.caja_x
                 n.caja_h = y1 - n.caja_y
@@ -987,6 +1081,8 @@ func _cajas_finales(m: Maquetador, doc: Nodo)
             # (para los de fuera, el hueco entero)
             dx0 = d.x
             dx1 = d.x + d.ancho
+            dy0 = d.y
+            dy1 = d.y + d.alto
             n = dom_padre_pintado(n)
         end
     end
@@ -3896,10 +3992,12 @@ func _solo_en_linea(n: Nodo) -> Bool
             continue
         end
         e = h.estilo
-        if str_find(CELDA_EN_LINEA, " " + h.nombre + " ") < 0 or _val(e, "display", "inline") != "inline" or _val(e, "position", "static") != "static" or _val(e, "float", "none") != "none"
+        if str_find(CELDA_EN_LINEA, " " + h.nombre + " ") < 0 or h.k_disp != KD_INLINE or h.k_pos != KP_STATIC or h.k_flota != 0
+            # (_oculto acaba de ponerlos: _k)
             return false
         end
-        if e.has("margin-left") or e.has("margin-right") or e.has("padding-left") or e.has("padding-right") or e.has("border-left-style") or e.has("border-right-style")
+        if e.has("margin-left") or e.has("margin-right") or e.has("padding-left") or e.has("padding-right") or ((e.has("border-left-style") or e.has("border-right-style")) and h.nombre != "img")
+            # (el borde de una <img> va dentro de su pieza: border="0" de las webs de antes)
             return false
         end
         if h.nombre == "img"
@@ -3920,6 +4018,48 @@ var _celda_otra: Int = -1      # la otra medida de la que se pidió (a 1 o a FLE
 # Lo más estrecho y lo más ancho del contenido de una celda así, de sus palabras (_celda_min y _celda_max): la línea se
 # corta donde la cortaría _lineas, sin colocar nada. Una tabla mide cada celda dos veces, y maquetándola era lo más
 # caro de una lista larga (la portada de Aminet, 341 filas de 7 celdas)
+# Una <img> que no depende del ancho de la línea (sin % en sus medidas: _solo_en_linea)
+func _imagen_guardable(n: Nodo) -> Bool
+    return n != nil and n.nombre == "img" and not n.estilo.has("padding-top") and not n.estilo.has("padding-bottom")
+end
+
+# (sin nada que dependa del ancho de la línea: las palabras son las mismas al colocarla, _contenido)
+func _celda_guardar(h: Nodo, piezas: [Pieza])
+    if (h.pz_idx > 0 and h.pz_pase == _maqueta_pase) or piezas.length == 0 or _n_guardadas + piezas.length > PIEZAS_GUARDADAS
+        return
+    end
+    for p in piezas
+        if (p.imagen and not _imagen_guardable(p.nodo)) or p.control or p.icono or p.video or p.caja != nil or (p.lado != 0 and not p.salto)
+            return
+        end
+    end
+    if _guardadas == nil
+        var l: [PiezasCelda] = []
+        _guardadas = l
+    end
+    _guardadas.push(PiezasCelda(piezas))
+    _n_guardadas = _n_guardadas + piezas.length
+    h.pz_idx = _guardadas.length
+    h.pz_pase = _maqueta_pase
+end
+
+# Las piezas guardadas de n, que dejan de estarlo (colocarlas las cambia); nil si no hay
+func _celda_guardadas(n: Nodo) -> [Pieza]
+    var nada: [Pieza] = nil
+    i = n.pz_idx - 1
+    n.pz_idx = 0
+    if i < 0 or n.pz_pase != _maqueta_pase or _guardadas == nil or i >= _guardadas.length
+        return nada
+    end
+    g = _guardadas[i]
+    l = g.piezas
+    g.piezas = nada
+    if l != nil
+        _n_guardadas = _n_guardadas - l.length
+    end
+    return l
+end
+
 func _celda_medir(m: Maquetador, h: Nodo)
     ceder()
     ancho_previo = m.ancho_linea
@@ -3931,6 +4071,7 @@ func _celda_medir(m: Maquetador, h: Nodo)
     end
     m.ancho_linea = ancho_previo
     m.blanco = 0
+    _celda_guardar(h, piezas)
     _celda_min = 0
     _celda_max = 0
     linea = 0       # lo que lleva la línea entera y lo que lleva sin poderse cortar
@@ -3971,7 +4112,11 @@ end
 func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     _si_colapsa(h)
     e = h.estilo
-    extra = _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho)
+    extra = 0
+    # (una celda no tiene márgenes: CSS 2.1 17.5)
+    if e.get("display", "") != "table-cell"
+        extra = _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho)
+    end
     caja = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
     # (con min-width, nunca menos: en el contenido, sin la caja)
     mn = _min_ancho(e, ancho, caja)
@@ -4319,6 +4464,23 @@ var _sin_sangria: Bool = false
 func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     ancho_previo = m.ancho_linea
     m.ancho_linea = ancho
+    if n.pz_idx > 0 and _enlace_bloque == "" and _midiendo == 0
+        ya = _celda_guardadas(n)
+        if ya != nil
+            # una celda de solo texto, medida en esta maqueta: sus palabras ya están
+            m.blanco = 0
+            flot_ya = _flot_linea
+            fuera_ya = _flot_fuera
+            _flot_fuera = nil
+            _flot_salen = nil
+            var sin_flot: [Flotante] = []
+            _sin_sangria = false
+            alto_ya = _lineas_flot(m, ya, x, y, ancho, n.estilo, false, sin_flot, fuera_ya)
+            _flot_linea = flot_ya
+            m.ancho_linea = ancho_previo
+            return alto_ya
+        end
+    end
     cy = y
     var piezas: [Pieza] = []
     m.blanco = 0
@@ -6199,94 +6361,120 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     if elemento != nil and elemento.nombre == "iframe"
         return
     end
-    tam = estilo_px(e["font-size"], 0, 0)
     texto = texto_dom
+    tam = 0
     transformar = ""
-    if e.has("text-transform")
-        transformar = e["text-transform"]
-    end
-    if transformar == "uppercase"
-        texto = str_upper(texto)
-    elif transformar == "lowercase"
-        texto = str_lower(texto)
-    end
     ls = 0
-    if e.has("letter-spacing") and e["letter-spacing"] != "normal"
-        ls = estilo_px(e["letter-spacing"], tam, 0)
-        # (negativo, como en los titulares apretados, hasta un cuarto de la letra)
-        if ls < 0 - tam / 4
-            ls = 0 - tam / 4
-        end
-    end
-    f = _fuente_ancha(m, e["font-family"], tam, _estiramiento(e))
-    estilo = _estilo_texto(e)
-    deco = ""
-    if e.has("text-decoration")
-        deco = e["text-decoration"]
-    end
-    tachado = str_find(deco, "line-through") >= 0
-    color = css_color(e["color"])
-    if color < 0
-        color = 0
-        # (transparente: el texto ocupa su sitio y no se pinta; -2 en la pieza, velado al dibujarla. Acid3 pone un
-        # "FAIL" con color: transparent)
-        if css_alfa(e["color"]) == 0
-            color = -2
-        end
-    end
+    f = 0
+    estilo = 0
+    tachado = false
+    color = 0
     # el subrayado: su color (text-decoration-color, o en el atajo), su grueso y su distancia; el de un antepasado en
     # línea vale también para lo de dentro (CSS: se propaga; un <a> con un <span> dentro), con su color
     sub_color = -1
     sub_grosor = 1
     sub_sep = 1
-    ed = e
-    if str_find(deco, "underline") < 0 and elemento != nil
-        a = elemento
-        while a != nil and a.tipo == DOM_ELEMENTO and _val(a.estilo, "display", "inline") == "inline"
-            if str_find(_val(a.estilo, "text-decoration", ""), "underline") >= 0
-                ed = a.estilo
-                deco = ed["text-decoration"]
-                break
+    propia = _letra_propia(e, elemento)
+    var ld: LetraDe = nil
+    if propia
+        ld = _letra_de(e)
+    end
+    if ld != nil
+        tam = ld.tam
+        transformar = ld.transformar
+        ls = ld.ls
+        f = ld.f
+        estilo = ld.estilo
+        tachado = ld.tachado
+        color = ld.color
+        sub_color = ld.sub_color
+        sub_grosor = ld.sub_grosor
+        sub_sep = ld.sub_sep
+    else
+        tam = estilo_px(e["font-size"], 0, 0)
+        if e.has("text-transform")
+            transformar = e["text-transform"]
+        end
+        if e.has("letter-spacing") and e["letter-spacing"] != "normal"
+            ls = estilo_px(e["letter-spacing"], tam, 0)
+            # (negativo, como en los titulares apretados, hasta un cuarto de la letra)
+            if ls < 0 - tam / 4
+                ls = 0 - tam / 4
             end
-            a = a.padre
+        end
+        f = _fuente_ancha(m, e["font-family"], tam, _estiramiento(e))
+        estilo = _estilo_texto(e)
+        deco = ""
+        if e.has("text-decoration")
+            deco = e["text-decoration"]
+        end
+        tachado = str_find(deco, "line-through") >= 0
+        color = css_color(e["color"])
+        if color < 0
+            color = 0
+            # (transparente: el texto ocupa su sitio y no se pinta; -2 en la pieza, velado al dibujarla. Acid3 pone un
+            # "FAIL" con color: transparent)
+            if css_alfa(e["color"]) == 0
+                color = -2
+            end
+        end
+        ed = e
+        if str_find(deco, "underline") < 0 and elemento != nil
+            a = elemento
+            while a != nil and a.tipo == DOM_ELEMENTO and _val(a.estilo, "display", "inline") == "inline"
+                if str_find(_val(a.estilo, "text-decoration", ""), "underline") >= 0
+                    ed = a.estilo
+                    deco = ed["text-decoration"]
+                    break
+                end
+                a = a.padre
+            end
+        end
+        if str_find(deco, "underline") >= 0
+            sub_color = css_color(_val(ed, "color", ""))
+            if sub_color < 0
+                sub_color = color
+            end
+            for w in str_split(str_trim(deco), " ")
+                if w != "underline" and w != "solid" and css_color(w) >= 0
+                    sub_color = css_color(w)
+                elif str_ends(w, "px")
+                    sub_grosor = estilo_px(w, tam, 0)
+                end
+            end
+            dc = _val(ed, "text-decoration-color", "currentcolor")
+            if str_lower(dc) != "currentcolor" and css_color(dc) >= 0
+                sub_color = css_color(dc)
+            end
+            g = _val(ed, "text-decoration-thickness", "auto")
+            if g != "auto" and g != "from-font"
+                sub_grosor = estilo_px(g, tam, 0)
+            end
+            o = _val(ed, "text-underline-offset", "auto")
+            if o != "auto"
+                sub_sep = estilo_px(o, tam, 0)
+            end
+            if sub_grosor < 1
+                sub_grosor = 1
+            end
+        end
+        # -webkit-text-fill-color: el color de las letras; transparente con background-clip: text, el del fondo
+        if e.has("-webkit-text-fill-color") and str_lower(e["-webkit-text-fill-color"]) != "currentcolor"
+            relleno = css_color(e["-webkit-text-fill-color"])
+            if relleno >= 0
+                color = relleno
+            elif elemento != nil
+                color = _color_recortado(elemento, color)
+            end
+        end
+        if propia
+            _letra_guardar(LetraDe(e, tam, transformar, ls, f, estilo, tachado, color, sub_color, sub_grosor, sub_sep))
         end
     end
-    if str_find(deco, "underline") >= 0
-        sub_color = css_color(_val(ed, "color", ""))
-        if sub_color < 0
-            sub_color = color
-        end
-        for w in str_split(str_trim(deco), " ")
-            if w != "underline" and w != "solid" and css_color(w) >= 0
-                sub_color = css_color(w)
-            elif str_ends(w, "px")
-                sub_grosor = estilo_px(w, tam, 0)
-            end
-        end
-        dc = _val(ed, "text-decoration-color", "currentcolor")
-        if str_lower(dc) != "currentcolor" and css_color(dc) >= 0
-            sub_color = css_color(dc)
-        end
-        g = _val(ed, "text-decoration-thickness", "auto")
-        if g != "auto" and g != "from-font"
-            sub_grosor = estilo_px(g, tam, 0)
-        end
-        o = _val(ed, "text-underline-offset", "auto")
-        if o != "auto"
-            sub_sep = estilo_px(o, tam, 0)
-        end
-        if sub_grosor < 1
-            sub_grosor = 1
-        end
-    end
-    # -webkit-text-fill-color: el color de las letras; transparente con background-clip: text, el del fondo
-    if e.has("-webkit-text-fill-color") and str_lower(e["-webkit-text-fill-color"]) != "currentcolor"
-        relleno = css_color(e["-webkit-text-fill-color"])
-        if relleno >= 0
-            color = relleno
-        elif elemento != nil
-            color = _color_recortado(elemento, color)
-        end
+    if transformar == "uppercase"
+        texto = str_upper(texto)
+    elif transformar == "lowercase"
+        texto = str_lower(texto)
     end
     font_use(f)
     font_style(estilo)
@@ -7772,6 +7960,7 @@ struct Celda
     caj0: Int = 0            # (sus cajas en m.cajas, como en FlexHijo)
     caj1: Int = 0
     base: Int = -1           # con vertical-align: baseline, su línea base desde arriba de la celda (si no, -1)
+    rapida: Bool = false     # se colocó por _celda_rapida: estirarla no cambia lo de dentro
 end
 
 # Una celda maquetada al ancho de su columna (w, con borde y relleno) aunque su width diga otra cosa: con width=20% se
@@ -7833,7 +8022,187 @@ func _tabla_suelos(m: Maquetador, celdas: [Celda], ncols: Int, esp: Int) -> [Int
     return suelo
 end
 
+# Las propiedades con las que una celda es corriente: con cualquier otra (position, overflow, height, sombras...) se
+# maqueta como los demás bloques. El ancho lo pone su tabla y lo de las letras es cosa de sus líneas
+const CELDA_CORRIENTE = " display width vertical-align text-align color background-color padding-top padding-right padding-bottom padding-left font-family font-size font-weight font-style line-height white-space text-decoration letter-spacing word-spacing text-transform cursor border-collapse border-spacing list-style-type visibility direction unicode-bidi margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color -dw-bc "
+
+# (false: todas por el camino largo, para comparar en tests/test_maqueta_celda_corriente.dash)
+var celda_rapida: Bool = true
+var _fue_rapida: Bool = false
+
+struct Sencillo
+    e: {String: String}
+    si: Bool
+end
+var _sencillos: [Sencillo] = nil
+
+func _celda_corriente(e: {String: String}) -> Bool
+    if _sencillos == nil
+        var l: [Sencillo] = []
+        _sencillos = l
+    end
+    for s in _sencillos
+        if s.e == e
+            return s.si
+        end
+    end
+    si = _val(e, "display", "") == "table-cell"
+    for k in e.keys()
+        # (-dw-o-border-*: los suyos de antes de juntarlos con los de al lado, _colapsar_bordes)
+        if str_find(CELDA_CORRIENTE, " " + k + " ") < 0 and not str_starts(k, "-dw-o-border-")
+            if maqueta_traza > 0
+                traza("celda no corriente: " + k + ": " + e[k])
+            end
+            si = false
+        end
+    end
+    if _sencillos.length >= 16
+        _sencillos.clear()
+    end
+    _sencillos.push(Sencillo(e, si))
+    return si
+end
+
+# Una celda corriente con sus piezas ya hechas (_celda_guardar): su fondo, sus líneas y su caja, lo mismo que por
+# _flex_maquetar y _bloque_en; -1 si no lo es
+func _celda_rapida(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int) -> Int
+    n = fh.nodo
+    if not celda_rapida or _midiendo > 0 or _enlace_bloque != "" or _flot_fuera != nil or maqueta_traza > 0 or not _celda_corriente(n.estilo)
+        return -1
+    end
+    ya = _celda_guardadas(n)
+    if ya == nil and not _solo_en_linea(n)
+        return -1
+    end
+    ceder()
+    maqueta_bloques = maqueta_bloques + 1
+    e = n.estilo
+    c = _caja_leida(n, ancho)
+    bt = c[4]
+    bb = c[5]
+    bl = c[6]
+    br = c[7]
+    pt = c[8]
+    pb = c[9]
+    pl = c[10]
+    pr = c[11]
+    interior = w - bl - br - pl - pr
+    if interior < 0
+        interior = 0
+    end
+    antes = m.pagina.dibujos.length
+    if m.cajas != nil
+        fh.caj0 = m.cajas.length
+    end
+    var caja_fondo: Dibujo = nil
+    if e.has("background-color")
+        alfa = css_alfa(e["background-color"])
+        fondo = css_color_opaco(e["background-color"])
+        if alfa != 0 and fondo >= 0
+            _cat_fondo = true
+            caja_fondo = _dibujo(D_RECT, 0, 0, interior + bl + br + pl + pr, 0, fondo)
+            _cat_fondo = false
+            caja_fondo.nodo = n
+            if alfa < 255
+                caja_fondo.espaciado = alfa
+            end
+            m.pagina.dibujos.push(caja_fondo)
+        end
+    end
+    _abs_temporal = _abs_temporal + 1
+    raiz = _abs_raiz
+    _abs_raiz = n
+    definido = _alto_definido
+    _alto_definido = -1
+    linea = m.ancho_linea
+    m.ancho_linea = interior
+    m.blanco = 0
+    flot = _flot_linea
+    _flot_salen = nil
+    _sin_sangria = false
+    if ya == nil
+        # (con width: su columna no la midió)
+        var nuevas: [Pieza] = []
+        for h in _hijos(n)
+            _piezas(m, h, e, nuevas, "")
+        end
+        ya = nuevas
+    end
+    var sin_flot: [Flotante] = []
+    alto = bt + pt + pb + bb
+    if ya.length > 0
+        alto = alto + _lineas_flot(m, ya, bl + pl, bt + pt, interior, e, false, sin_flot, nil)
+    end
+    _flot_linea = flot
+    m.ancho_linea = linea
+    _alto_definido = definido
+    _abs_raiz = raiz
+    _abs_temporal = _abs_temporal - 1
+    if caja_fondo != nil
+        caja_fondo.alto = alto
+    end
+    if bt != 0 or br != 0 or bb != 0 or bl != 0
+        k = m.pagina.dibujos.length
+        _cat_fondo = true
+        _bordes(m, e, 0, 0, interior + bl + br + pl + pr, alto, bt, br, bb, bl)
+        _cat_fondo = false
+        while k < m.pagina.dibujos.length
+            if m.pagina.dibujos[k].nodo == nil
+                m.pagina.dibujos[k].nodo = n
+            end
+            k = k + 1
+        end
+    end
+    if m.cajas != nil
+        var ref: Dibujo = nil
+        rx = 0
+        ry = 0
+        if antes < m.pagina.dibujos.length
+            ref = m.pagina.dibujos[antes]
+            rx = ref.x
+            ry = ref.y
+        end
+        m.cajas.push(CajaNodo(n, ref, rx, ry, 0, 0, interior + bl + br + pl + pr, alto))
+        fh.caj1 = m.cajas.length
+    end
+    var suyos: [Dibujo] = []
+    i = antes
+    while i < m.pagina.dibujos.length
+        suyos.push(m.pagina.dibujos[i])
+        i = i + 1
+    end
+    while m.pagina.dibujos.length > antes
+        m.pagina.dibujos.pop()
+    end
+    fh.dibujos = suyos
+    return alto
+end
+
+# Una celda de _celda_rapida sin bordes, al alto de su fila: su fondo y su caja; false si hay que maquetarla otra vez
+func _celda_estirar(m: Maquetador, cel: Celda, ancho: Int, area: Int) -> Bool
+    if not cel.rapida or m.cajas == nil or cel.caj1 <= cel.caj0
+        return false
+    end
+    n = cel.nodo
+    c = _caja_leida(n, ancho)
+    if c[4] != 0 or c[5] != 0 or c[6] != 0 or c[7] != 0 or m.cajas[cel.caj1 - 1].nodo != n
+        return false
+    end
+    m.cajas[cel.caj1 - 1].h = area
+    if cel.dibujos.length > 0 and cel.dibujos[0].nodo == n and cel.dibujos[0].tipo == D_RECT
+        cel.dibujos[0].alto = area
+    end
+    return true
+end
+
 func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) -> Int
+    if h == -1
+        rapida = _celda_rapida(m, fh, w, ancho)
+        if rapida >= 0
+            _fue_rapida = true
+            return rapida
+        end
+    end
     ce = fh.nodo.estilo
     var antes_w: String = ""
     var antes_bs: String = ""
@@ -7870,6 +8239,8 @@ func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) ->
         ce.remove("height")
     end
     alto = _flex_maquetar(m, fh, w, ancho, -1, h)
+    # (las de una tabla de dentro no cuentan)
+    _fue_rapida = false
     if alto_fijo != ""
         ce["height"] = alto_fijo
         if tenia_mh
@@ -7978,14 +8349,15 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     var filas: [Nodo] = []
     _filas_de(t, _orden_grupos(t), filas)
     var celdas: [Celda] = []
-    var ocupado: {String: Bool} = {}
+    # (hasta qué fila, sin ella, está ocupada cada columna)
+    var ocupado: [Int] = []
     ncols = 0
     for r in (0..filas.length - 1)
         c = 0
         var de_fila: [Nodo] = []
         _celdas_de(filas[r], de_fila)
         for h in de_fila
-            while ocupado.has("" + r + "," + c)
+            while c < ocupado.length and ocupado[c] > r
                 c = c + 1
             end
             cs = Int(dom_atributo(h, "colspan"))
@@ -8001,9 +8373,12 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
             cel = Celda(h, r, c, rs, cs)
             celdas.push(cel)
-            for i in (r..r + rs - 1)
-                for j in (c..c + cs - 1)
-                    ocupado["" + i + "," + j] = true
+            while ocupado.length < c + cs
+                ocupado.push(0)
+            end
+            for j in (c..c + cs - 1)
+                if ocupado[j] < r + rs
+                    ocupado[j] = r + rs
                 end
             end
             c = c + cs
@@ -8263,7 +8638,9 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
         cel.ancho = w
         fh = FlexHijo(cel.nodo)
+        _fue_rapida = false
         cel.alto = _celda_maquetar(m, fh, w, ancho, -1)
+        cel.rapida = _fue_rapida
         cel.dibujos = fh.dibujos
         cel.caj0 = fh.caj0
         cel.caj1 = fh.caj1
@@ -8430,11 +8807,13 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             mv = _px(ce, "margin-top", ancho) + _px(ce, "margin-bottom", ancho)
             bpv = _borde(ce, "top") + _borde(ce, "bottom") + _px(ce, "padding-top", ancho) + _px(ce, "padding-bottom", ancho)
             natural = cel.alto
-            fh = FlexHijo(cel.nodo)
-            _celda_maquetar(m, fh, cel.ancho, ancho, area - mv - bpv)
-            cel.dibujos = fh.dibujos
-            cel.caj0 = fh.caj0
-            cel.caj1 = fh.caj1
+            if not _celda_estirar(m, cel, ancho, area)
+                fh = FlexHijo(cel.nodo)
+                _celda_maquetar(m, fh, cel.ancho, ancho, area - mv - bpv)
+                cel.dibujos = fh.dibujos
+                cel.caj0 = fh.caj0
+                cel.caj1 = fh.caj1
+            end
             va = _val(ce, "vertical-align", "baseline")
             if va == "middle"
                 desplazar = (area - natural) / 2
@@ -9624,19 +10003,26 @@ end
 # mientras tanto en su estilo); guarda sus dibujos aparte y devuelve el alto exterior (márgenes incluidos)
 func _flex_maquetar(m: Maquetador, it: FlexHijo, ancho_ext: Int, contenedor: Int, w: Int, h: Int) -> Int
     e = it.nodo.estilo
-    var guardado: {String: String} = {}
-    nombres = ["width", "min-width", "max-width", "height", "min-height", "max-height"]
+    # (una celda va sin medidas forzadas: su estilo no cambia y no hay nada que guardar)
+    fuerza = w >= 0 or h >= 0 or h == -2
+    var guardado: {String: String} = nil
+    var nombres: [String] = nil
     # (con border-box, el width y el height llevan sus bordes y rellenos. Antes se le ponía content-box mientras tanto y
     # su height propio crecía con ellos: 112 en vez de 100; WPT box-sizing-001)
     mas_w = 0
     mas_h = 0
-    if _val(e, "box-sizing", "content-box") == "border-box"
-        mas_w = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", contenedor) + _px(e, "padding-right", contenedor)
-        mas_h = _borde(e, "top") + _borde(e, "bottom") + _px(e, "padding-top", contenedor) + _px(e, "padding-bottom", contenedor)
-    end
-    for k in nombres
-        if e.has(k)
-            guardado[k] = e[k]
+    if fuerza
+        if _val(e, "box-sizing", "content-box") == "border-box"
+            mas_w = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", contenedor) + _px(e, "padding-right", contenedor)
+            mas_h = _borde(e, "top") + _borde(e, "bottom") + _px(e, "padding-top", contenedor) + _px(e, "padding-bottom", contenedor)
+        end
+        var g0: {String: String} = {}
+        guardado = g0
+        nombres = ["width", "min-width", "max-width", "height", "min-height", "max-height"]
+        for k in nombres
+            if e.has(k)
+                guardado[k] = e[k]
+            end
         end
     end
     if w >= 0
@@ -9686,11 +10072,13 @@ func _flex_maquetar(m: Maquetador, it: FlexHijo, ancho_ext: Int, contenedor: Int
     if m.cajas != nil
         it.caj1 = m.cajas.length
     end
-    for k in nombres
-        if guardado.has(k)
-            e[k] = guardado[k]
-        elif e.has(k)
-            e.remove(k)
+    if fuerza
+        for k in nombres
+            if guardado.has(k)
+                e[k] = guardado[k]
+            elif e.has(k)
+                e.remove(k)
+            end
         end
     end
     return alto

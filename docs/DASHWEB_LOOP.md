@@ -9326,3 +9326,21 @@ Formato:
   8 MB, documento 16/16, maqueta 54/54, estilo 18/18 e imágenes 4/4.
 - Quedan: colocar otra vez solo las cajas que cambian cuando una imagen sin tamaño llega tarde (reutilizar los dibujos de las
   demás); aminet.net, 5,3 s en la primera maqueta.
+
+### 2026-12-25 — El camino corto de las celdas de una tabla, y <img border> y <img align>
+- lib/maqueta.dash, tablas:
+  - _celda_guardar: las piezas de una celda sencilla, ya hechas al medir su columna, se usan al colocarla (hasta 12000).
+  - _letra_de: letra, color y subrayado de un texto, recordados por estilo dentro de la maqueta.
+  - _celda_rapida: una celda corriente (texto e iconos seguidos y solo las propiedades de CELDA_CORRIENTE) se coloca sin pasar por
+    _flex_maquetar ni _bloque_en. _celda_estirar: al alto de su fila, sin maquetarla otra vez.
+  - Las casillas ocupadas por rowspan, un número por columna y no un texto "fila,columna" por casilla.
+- aminet.net (3700 celdas y bloques), primera maqueta en el Amiga emulado, página guardada y sin red: de 4104 a 2256 ms.
+  amigans.net (1615), igual: sus tablas son otras. ppa.pl, de 1369 a 1309, y os4depot.net, de 476 a 398, sin el último paso.
+- Comparación de dibujos y cajas de antes y de ahora en 70 páginas guardadas a 780 y 1200 px, sin red: iguales, salvo lo que
+  cambia a propósito:
+  - Una celda no tiene márgenes al medir su columna (CSS 2.1 17.5).
+  - <img border="N"> pinta su borde y <img align> (top, middle, absmiddle, absbottom) alinea; las miniaturas de os4depot.net
+    llevan su marco, como en Chrome. La caja de una <img> en la línea, para el JavaScript, cuenta su borde y su relleno.
+  - Una celda con un icono de border=0 ya no suma a su mínimo el espacio del final.
+- tests/test_maqueta_celda_corriente.dash (celda_rapida = false: todas por el camino largo).
+- Comprobado: Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; en el Amiga de 8 MB, maqueta 55/55 y documento 16/16.

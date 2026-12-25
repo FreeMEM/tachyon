@@ -9221,10 +9221,10 @@ Formato:
   | amigans.net | 20,9 | 38,5 |
   | ppa.pl | 30,4 | 49,5 |
   | indieretronews.com | 29,5 | 46,5 |
-  | amigakit.com | 29,5 | 44,0 |
-  | amigaimpact.org | 29,0 | 57,0 |
-  | generationamiga.com | 40,0 | 54,5 |
   | amigafuture.de | 19,5 | 43,0 |
+
+  Sin tiempo válido: amigakit.com, amigaimpact.org y generationamiga.com no habían terminado a los 50 s. En amigaimpact.org,
+  ejecutar recaptcha__fr.js (885 KB) para la página unos 20 s; en las otras dos quedaban 83 y 38 imágenes por bajar.
 
 - Linux: la batería, sin fallos nuevos; WPT css-display, css-variables y cssom, y los reftests de CSS2, iguales; Acid3
   100/100 con los mismos restos. En el Amiga: los tests de tablas, cssom, url, imágenes y el nuevo.

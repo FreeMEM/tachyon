@@ -53,6 +53,45 @@ struct Conexion
     t_tcp: Int = -1
     t_tls: Int = -1
     espera_sitio: Int = 0
+    desde_sitio: Int = 0   # fase 3: hasta cuándo no se vuelve a probar (time_ms; 0: ya)
+end
+
+# Las conexiones TLS abiertas a la vez que admite el runtime de Dash (_DASH_TLS_MAX). Una más daba error y la imagen que la
+# pedía se perdía (el fondo y el logotipo de amigatronics.com): ahora espera sitio, como con la tabla llena
+const RED_TLS_MAX = 16
+# Las que se guardan para lo que espera parado (red_prisa: un XMLHttpRequest síncrono), que nadie más avanza mientras
+const RED_TLS_RESERVA = 2
+var _red_tls: Int = 0
+var red_prisa: Bool = false
+
+# Pide el hueco de c a la tarea de la red; false si no lo hay
+func _red_pedir(c: Conexion) -> Bool
+    if c.con_tls
+        tope = RED_TLS_MAX
+        if not red_prisa
+            tope = tope - RED_TLS_RESERVA
+        end
+        if _red_tls >= tope
+            return false
+        end
+        c.sock = net_bg_open_tls(c.host, c.puerto, c.espera)
+        if c.sock >= 0
+            _red_tls = _red_tls + 1
+        end
+    else
+        c.sock = net_bg_open(c.host, c.puerto, c.espera)
+    end
+    return c.sock >= 0
+end
+
+func _red_devolver(c: Conexion)
+    if c.sock >= 0
+        net_bg_close(c.sock)
+        c.sock = -1
+        if c.con_tls
+            _red_tls = _red_tls - 1
+        end
+    end
 end
 
 # "DNS 120 ms, TCP 80 ms, TLS 900 ms" (lo que se sabe), para la traza
@@ -108,14 +147,17 @@ end
 
 func _red_esperar_abierta(c: Conexion)
     desde = time_ms()
+    prisa = red_prisa
+    red_prisa = true
     while red_abrir_avanzar(c) == 0
         if c.espera > 0 and time_ms() - desde > c.espera * 3
             c.error = "timed out"
             red_cerrar(c)
-            return
+            break
         end
         time_delay(1)
     end
+    red_prisa = prisa
 end
 
 # Empieza a abrir la conexión y vuelve en seguida (red_abrir_avanzar la sigue)
@@ -131,13 +173,8 @@ func red_abrir_empezar(host: String, puerto: Int, con_tls: Bool, espera_ms: Int)
     c.puerto = puerto
     c.empezada = time_ms()
     _rt_asegurar()
-    if con_tls
-        c.sock = net_bg_open_tls(host, puerto, espera_ms)
-    else
-        c.sock = net_bg_open(host, puerto, espera_ms)
-    end
     c.fase = 1
-    if c.sock < 0
+    if not _red_pedir(c)
         # la tabla de la tarea está llena (48): se espera a que otra se cierre, como mucho espera_ms (antes,
         # error en seguida: "demasiadas conexiones" al ir a otra página con las de YouTube aún abiertas)
         c.fase = 3
@@ -154,12 +191,7 @@ func red_abrir_avanzar(c: Conexion) -> Int
         return 1
     end
     if c.fase == 3
-        if c.con_tls
-            c.sock = net_bg_open_tls(c.host, c.puerto, c.espera)
-        else
-            c.sock = net_bg_open(c.host, c.puerto, c.espera)
-        end
-        if c.sock >= 0
+        if time_ms() >= c.desde_sitio and _red_pedir(c)
             c.fase = 1
             c.espera_sitio = time_ms() - c.empezada
             c.empezada = time_ms()
@@ -175,6 +207,14 @@ func red_abrir_avanzar(c: Conexion) -> Int
     e = net_bg_state(c.sock)
     if e == 6 or e == 5
         c.error = net_bg_error(c.sock)
+        if str_find(c.error, "conexiones TLS") >= 0 and time_ms() - c.empezada <= c.espera
+            # (la que se cerró aún no ha soltado su sitio: otra vez en un momento)
+            _red_devolver(c)
+            c.error = ""
+            c.fase = 3
+            c.desde_sitio = time_ms() + 100
+            return 0
+        end
         if c.error == ""
             c.error = "connection closed"
         end
@@ -566,9 +606,6 @@ func red_cerrar(c: Conexion)
         buffer_free(c.buf)
         c.buf = 0
     end
-    if c.sock >= 0
-        net_bg_close(c.sock)
-        c.sock = -1
-    end
+    _red_devolver(c)
     c.cerrada = true
 end

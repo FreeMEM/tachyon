@@ -1,11 +1,13 @@
 # Test: con la tabla de conexiones de la red llena (48), una carga espera sitio en vez de fallar en seguida con
 # "demasiadas conexiones" (lo vio el usuario al ir de YouTube a otra página): fase "esperando" mientras tanto,
-# sigue en cuanto se cierra una. Y las conexiones libres (keep-alive) se cierran para hacer sitio.
+# sigue en cuanto se cierra una. Y las conexiones libres (keep-alive) se cierran para hacer sitio. Las TLS tienen su
+# propio tope (16, dos de ellas para lo que espera parado): la que no cabe espera también, sin dar error.
 # emu-server: http.py 40871
 # expect-out: llena: true
 # expect-out: esperando: esperando
 # expect-out: tras cerrar una: 200 [hola]
 # expect-out: con una libre: [connection refused] pronto: true
+# expect-out: TLS: 14 y la siguiente espera true; con prisa, 16; tras cerrarlas, 14
 
 import "../lib/http.dash"
 
@@ -23,6 +25,19 @@ func llenar() -> [Conexion]
     var tenidas: [Conexion] = []
     while tenidas.length < 100
         c = red_abrir_empezar("127.0.0.1", 1, false, 10000)
+        if red_sin_sitio(c)
+            red_cerrar(c)
+            return tenidas
+        end
+        tenidas.push(c)
+    end
+    return tenidas
+end
+
+func llenar_tls() -> [Conexion]
+    var tenidas: [Conexion] = []
+    while tenidas.length < 40
+        c = red_abrir_empezar("127.0.0.1", 1, true, 10000)
         if red_sin_sitio(c)
             red_cerrar(c)
             return tenidas
@@ -63,4 +78,25 @@ Main
         red_cerrar(t)
     end
     http_cerrar_libres()
+    time_delay(50)       # (que la tarea suelte las de antes)
+    a = llenar_tls()
+    c2 = red_abrir_empezar("127.0.0.1", 1, true, 10000)
+    espera = red_sin_sitio(c2)
+    red_cerrar(c2)
+    red_prisa = true
+    b = llenar_tls()
+    red_prisa = false
+    n = a.length + b.length
+    for t in a
+        red_cerrar(t)
+    end
+    for t in b
+        red_cerrar(t)
+    end
+    time_delay(50)
+    d = llenar_tls()
+    Print "TLS: " + a.length + " y la siguiente espera " + espera + "; con prisa, " + n + "; tras cerrarlas, " + d.length
+    for t in d
+        red_cerrar(t)
+    end
 end

@@ -1090,7 +1090,16 @@ func http_avanzar(c: Carga) -> Bool
     end
     if c.conexion.fase != 0
         if red_sin_sitio(c.conexion)
-            http_cerrar_libres()      # (la tabla de conexiones llena: primero sobran las que nadie usa)
+            # (sin sitio para otra conexión: una libre de ese servidor, si ya la hay; si no, sobra la libre más antigua)
+            u = c.actual
+            libre = _http_libre(u.host, url_port(u), u.esquema == "https")
+            if libre != nil
+                red_cerrar(c.conexion)
+                c.conexion = libre
+                c.reusada = true
+                return false
+            end
+            _http_cerrar_una_libre()
         end
         abierta = red_abrir_avanzar(c.conexion)
         if abierta == 0
@@ -1109,6 +1118,9 @@ func http_avanzar(c: Carga) -> Bool
         end
         if abierta < 0
             _http_error_de(c.respuesta, c.conexion, url_text(c.actual))
+            if traza_activa
+                traza("no se abre (" + c.conexion.error + ") a los " + (time_ms() - c.t0) + " ms: " + url_text(c.actual))
+            end
             red_cerrar(c.conexion)
             c.hecha = true
             return true
@@ -1609,6 +1621,13 @@ func _carga_otra_conexion(c: Carga)
     if c.conexion.cerrada
         _http_error_de(c.respuesta, c.conexion, url_text(u))
         c.hecha = true
+    end
+end
+
+func _http_cerrar_una_libre()
+    if _http_libres != nil and _http_libres.length > 0
+        red_cerrar(_http_libres[0])
+        _http_libres.remove(0)
     end
 end
 

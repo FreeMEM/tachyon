@@ -1,7 +1,7 @@
 # Texto de las páginas al juego de caracteres del Amiga (Latin-1).
 #
 #   t = texto_decodificar(bytes, "utf-8")   # también "iso-8859-1", "windows-1252", "us-ascii"
-#   t = html_entidades("caf&eacute; &amp; t&#233; &#x263A;")   # "café & té ?"
+#   t = html_entidades("caf&eacute; &amp; t&#233; &#x263A;")   # "café & té :)"
 #
 # Lo que no existe en Latin-1 se sustituye por algo parecido (comillas tipográficas por
 # rectas, guiones largos por "-", "…" por "...", "€" por "EUR"; las letras latinas con otros acentos, sin él; las griegas
@@ -89,7 +89,76 @@ func latin1_de(cp: Int) -> String
     elif cp == 8800
         return "!="
     end
-    return _letra_parecida(cp)
+    if cp < 8208
+        return _letra_parecida(cp)
+    end
+    return _simbolo_parecido(cp)
+end
+
+# Flechas, viñetas, estrellas, marcas y rayas: algo parecido (las mismas que _js_parecido de src_c/tachyon.c). Los emojis
+# y los signos que solo cambian al de antes, nada: un "?" delante de cada titular se leía peor que no verlo
+func _simbolo_parecido(cp: Int) -> String
+    if (cp >= 126976 and cp < 131072) or (cp >= 65024 and cp < 65040) or cp == 8419
+        return ""
+    end
+    if cp == 10094 or cp == 9664 or cp == 9666 or cp == 9668 or cp == 9001 or cp == 10216
+        return "<"
+    elif cp == 10095 or cp == 9654 or cp == 9656 or cp == 9658 or cp == 9002 or cp == 10217 or cp == 10148 or cp == 10132
+        return ">"
+    elif cp == 8593 or cp == 9650 or cp == 9652 or cp == 8963 or cp == 8599 or cp == 9757
+        return "^"
+    elif cp == 8595 or cp == 9660 or cp == 9662 or cp == 8964 or cp == 10003 or cp == 10004 or cp == 9989 or cp == 9745
+        return "v"
+    elif cp == 8596
+        return "<->"
+    elif cp == 8658
+        return "=>"
+    elif cp == 9679 or cp == 9632 or cp == 9642 or cp == 9670 or cp == 9671 or cp == 9830 or cp == 8901 or cp == 8729 or cp == 10070 or cp == 9726 or cp == 9724 or cp == 11044 or cp == 8231
+        return str_char(183)
+    elif cp == 9675 or cp == 9711 or cp == 9702
+        return "o"
+    elif cp == 9733 or cp == 9734 or cp == 10022 or cp == 10023 or cp == 10024 or cp == 10038 or cp == 10033 or cp == 11088 or cp == 8727 or cp == 10052
+        return "*"
+    elif cp == 10005 or cp == 10006 or cp == 10007 or cp == 10008 or cp == 10060 or cp == 8855
+        return str_char(215)
+    elif cp == 8776 or cp == 8764
+        return "~"
+    elif cp == 8734
+        return "oo"
+    elif cp == 8470
+        return "N" + str_char(186)
+    elif cp == 8505
+        return "i"
+    elif cp == 9829 or cp == 10084
+        return "<3"
+    elif cp == 9786
+        return ":)"
+    elif cp == 9776 or cp == 9552 or cp == 8801
+        return "="
+    elif cp == 9993
+        return "@"
+    elif cp == 9472 or cp == 9473 or cp == 8213 or cp == 8210
+        return "-"
+    elif cp == 9474 or cp == 9475 or cp == 9553
+        return "|"
+    elif cp == 9484 or cp == 9488 or cp == 9492 or cp == 9496 or cp == 9500 or cp == 9508 or cp == 9516 or cp == 9524 or cp == 9532 or cp == 9556 or cp == 9559 or cp == 9562 or cp == 9565
+        return "+"
+    elif cp == 8260 or cp == 8725
+        return "/"
+    end
+    # (los demás de cada grupo: flechas, rayas de cuadros, bloques, formas y dibujitos)
+    if cp >= 8592 and cp < 8704
+        return ">"
+    elif cp >= 9472 and cp < 9600
+        return "-"
+    elif cp >= 9600 and cp < 9632
+        return "#"
+    elif cp >= 9632 and cp < 9728
+        return str_char(183)
+    elif cp >= 9728 and cp < 10176
+        return "*"
+    end
+    return "?"
 end
 
 # Windows-1252: 0x80-0x9F son caracteres (comillas, €...), no controles como en Latin-1

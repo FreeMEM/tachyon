@@ -597,7 +597,43 @@ static const char *_js_parecido(unsigned long c) {
     case 710: return "^";
     case 732: return "~";
     case 8224: case 8225: return "+";
+    case 8592: return "<-";
+    case 8594: return "->";
+    case 8804: return "<=";
+    case 8805: return ">=";
+    case 8800: return "!=";
+    /* (los de lib/texto.dash _simbolo_parecido) */
+    case 10094: case 9664: case 9666: case 9668: case 9001: case 10216: return "<";
+    case 10095: case 9654: case 9656: case 9658: case 9002: case 10217: case 10148: case 10132: return ">";
+    case 8593: case 9650: case 9652: case 8963: case 8599: case 9757: return "^";
+    case 8595: case 9660: case 9662: case 8964: case 10003: case 10004: case 9989: case 9745: return "v";
+    case 8596: return "<->";
+    case 8658: return "=>";
+    case 9679: case 9632: case 9642: case 9670: case 9671: case 9830: case 8901: case 8729: case 10070: case 9726: case 9724: case 11044: case 8231: return "\xB7";
+    case 9675: case 9711: case 9702: return "o";
+    case 9733: case 9734: case 10022: case 10023: case 10024: case 10038: case 10033: case 11088: case 8727: case 10052: return "*";
+    case 10005: case 10006: case 10007: case 10008: case 10060: case 8855: return "\xD7";
+    case 8776: case 8764: return "~";
+    case 8734: return "oo";
+    case 8470: return "N\xBA";
+    case 8505: return "i";
+    case 9829: case 10084: return "<3";
+    case 9786: return ":)";
+    case 9776: case 9552: case 8801: return "=";
+    case 9993: return "@";
+    case 9472: case 9473: case 8213: case 8210: return "-";
+    case 9474: case 9475: case 9553: return "|";
+    case 9484: case 9488: case 9492: case 9496: case 9500: case 9508: case 9516: case 9524: case 9532: case 9556: case 9559: case 9562: case 9565: return "+";
+    case 8260: case 8725: return "/";
     }
+    /* (los emojis, los selectores de variante y la tecla que rodea: nada) */
+    if ((c >= 0x1F000 && c < 0x20000) || (c >= 0xFE00 && c < 0xFE10) || c == 0x20E3) return "";
+    /* (los demas de cada grupo: flechas, rayas de cuadros, bloques, formas y dibujitos) */
+    if (c >= 0x2190 && c < 0x2200) return ">";
+    if (c >= 0x2500 && c < 0x2580) return "-";
+    if (c >= 0x2580 && c < 0x25A0) return "#";
+    if (c >= 0x25A0 && c < 0x2600) return "\xB7";
+    if (c >= 0x2600 && c < 0x27C0) return "*";
     return "?";
 }
 

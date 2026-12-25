@@ -9427,3 +9427,15 @@ Webs nuevas en la lista: amigatronics.com y las de freemem.space. Medido contra 
 Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; Amiga: maqueta 58/58, estilo 22/22, documento 19/19,
 lienzo 2/2, pintor 3/3, fuente 2/2, imagen 8/8. Pendiente: caracteres fuera de Latin-1, sombras difusas de color, texto con
 degradado, columna fija y botón de Amigatronics.
+
+### 2026-12-26 — Conexiones TLS que esperan sitio y signos fuera de Latin-1
+
+- El runtime de Dash admite 16 conexiones TLS a la vez (`_DASH_TLS_MAX`); la siguiente daba error y lo que la pedía se
+  perdía sin decirlo. En amigatronics.com faltaban entre 23 y 29 descargas de unas 80: el fondo, el logotipo, fuentes y
+  scripts. Ahora `lib/red.dash` las cuenta y espera (fase 3); quedan dos guardadas para un `XMLHttpRequest` síncrono
+  (`red_prisa`), que si no se bloqueaba. Esperando sitio se toma una conexión libre del mismo servidor y, si no la hay, se
+  cierra solo la libre más antigua (antes, todas). La traza dice "no se abre (...)" cuando una conexión falla.
+- Flechas, viñetas, estrellas, marcas, rayas de cuadros y emojis: algo parecido en Latin-1, o nada los emojis, en vez de "?"
+  (`_simbolo_parecido` en `lib/texto.dash` y `_js_parecido` en `src_c/tachyon.c`, las dos con la misma lista).
+
+Linux sin fallos nuevos; Amiga: http 12/12, js_ 15/15, red_ 2/2, texto 5/5.

@@ -1,9 +1,9 @@
 # Test: direcciones data: en imágenes (D68, tarea 40e). Un <img> con un PNG de 3x2 en base64 y un fondo con un SVG
-# de 10x6 escrito con %XX van a su fichero de T: ya llegados (solo les falta decodificarse, como a las bajadas; en
-# 3.1 sin RTG no hay imagen que mirar); imagen_data_a_fichero con base64 y con texto, y false con lo que no es
+# de 10x6 escrito con %XX van a su fichero de T: ya llegados (el SVG espera a decodificarse en
+# otro proceso; el PNG, pequeño, se decodifica al momento: sale de la cola); imagen_data_a_fichero con base64 y con texto, y false con lo que no es
 # base64 o no es data:. Con dos_requesters(false), abrir "data:..." como fichero no pide el volumen DATA.
 # memcheck
-# expect-out: cola 2: true PNG 75 | true <svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><rect width='10' height='6' fill='red'/></svg>
+# expect-out: cola 1: PNG 75 | true <svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><rect width='10' height='6' fill='red'/></svg>
 # expect-out: base64: true Hola | texto: true a b | mal: false | http: false
 # expect-out: fichero data: -1
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
@@ -20,11 +20,11 @@ Main
     estilo_aplicar(doc, estilo_hojas(doc, base))
     im = imagenes_nuevas()
     imagenes_pedir(im, doc, base)
-    a = im.cola[0]
-    b = im.cola[1]
-    ta = file_read_text(a.fichero)
+    fa = im.ficheros[0]
+    b = im.cola[0]
+    ta = file_read_text(fa)
     tb = file_read_text(b.fichero)
-    Print "cola " + im.cola.length + ": " + a.llegada + " " + ta[1:4] + " " + file_size(a.fichero) + " | " + b.llegada + " " + tb
+    Print "cola " + im.cola.length + ": " + ta[1:4] + " " + file_size(fa) + " | " + b.llegada + " " + tb
     x = imagen_data_a_fichero("data:text/plain;base64,SG9sYQ==", "T:dw_data1")
     y = imagen_data_a_fichero("data:text/plain,a%20b", "T:dw_data2")
     t1 = file_read_text("T:dw_data1")

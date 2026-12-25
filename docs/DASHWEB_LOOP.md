@@ -9309,3 +9309,20 @@ Formato:
   solo pide animationend).
 - Comprobado: la batería de Linux sin fallos nuevos; reftests 492/524 y 297/306; WPT css-display 45/48, cssom 3370/4386 y
   domparsing 1027/1111, igual; en el Amiga de 8 MB, 122 de 122 (estilo, documento, maqueta, JavaScript y pintor).
+
+### 2026-12-25 — Las descargas avanzan mientras se maqueta, y los iconos se decodifican en el sitio
+- lib/ceder.dash: una función que ceder() llama cada 60 ms durante el estilo y la maqueta (ceder_red_poner). La de las
+  imágenes (imagenes_vivas) avanza las descargas empezadas y pide las que esperan, sin tocar el documento. Antes, una maqueta
+  de 3 s paraba 3 s la red. IMAGENES_A_LA_VEZ, de 4 a 6. _celda_medir también cede.
+- lib/imagenes.dash: un fichero de menos de 6000 bytes y 10000 píxeles se decodifica sin otro proceso, hasta 40 ms por
+  vuelta (los 50 iconos de amigans.net tardaban ~150 ms cada uno, casi todo esperando turno). El tamaño de las que llegan se
+  pone en sus <img> con una pasada por vuelta, no una por imagen. Al maquetar otra vez se cuentan también las bajadas y sin
+  decodificar.
+- Medido en el Amiga, una pasada por web y con la red de verdad (la variación entre pasadas llega a 2-4 s; en
+  amigaworld.net, una hoja tardó 4 s más en una de ellas): ppa.pl, de 21,6 a 19,8-20,3 s hasta estar entera; amigans.net, 13,2 →
+  13,7; amigafuture.de, 13,5 → 12,7-13,3; amigaworld.net, 14,6 → 12,8 y 16,4. Falta medirlo sin red para saber cuánto es de
+  cada cosa.
+- Comprobado: Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100 con los mismos restos; en el Amiga de
+  8 MB, documento 16/16, maqueta 54/54, estilo 18/18 e imágenes 4/4.
+- Quedan: colocar otra vez solo las cajas que cambian cuando una imagen sin tamaño llega tarde (reutilizar los dibujos de las
+  demás); aminet.net, 5,3 s en la primera maqueta.

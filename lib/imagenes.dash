@@ -69,6 +69,7 @@ struct Imagenes
     # los src que no se pudieron traer o leer: una <img> nueva con uno de ellos recibe su error (antes nada: un
     # new Image() que pedía un formato que no hay no acababa nunca; html5test, tarea 76b)
     fallidas: {String: Bool} = nil
+    sin_poner: {String: Int} = nil   # src -> tamaño de las llegadas en esta vuelta, por poner en sus <img>
     # las pedidas nada más leer el HTML (imagenes_pronto), que aún no saben a qué tamaño se ven
     prontas: {String: Pedida} = nil
 end
@@ -116,13 +117,29 @@ struct Pedida
     dec_t0: Int = 0             # cuándo empezó a decodificarse (traza)
     frenos: Int = 0             # las veces que el servidor pidió esperar (http_frenada) y hasta cuándo
     desde: Int = 0
+    medida: Bool = false        # (su tamaño ya se miró en su fichero: imagenes_saber_medidas)
+end
+
+# Una pequeña (un icono) se decodifica aquí, sin otro proceso: el PNG de 14x14 tarda 2-3 ms, y arrancarlo y esperar su
+# turno, 150 (amigans.net, 50 iconos). Hasta IMAGENES_AQUI_MS por vuelta
+const IMAGEN_PEQUE_BYTES = 6000
+const IMAGEN_PEQUE_PIXELES = 10000
+const IMAGENES_AQUI_MS = 40
+
+func _imagen_peque(p: Pedida) -> Bool
+    n = file_size(p.fichero)
+    if n <= 0 or n > IMAGEN_PEQUE_BYTES
+        return false
+    end
+    wh = imagen_fichero_medidas(p.fichero)
+    return wh != 0 and (wh / 65536) * (wh % 65536) <= IMAGEN_PEQUE_PIXELES
 end
 
 # Una imagen grande no se decodifica entera si el HTML ya dice a qué tamaño se ve (width y height)
 const IMAGEN_MAX_ANCHO = 1280
 const IMAGEN_MAX_ALTO = 1024
 
-const IMAGENES_A_LA_VEZ = 4
+const IMAGENES_A_LA_VEZ = 6
 # Decodificando a la vez, cada una en su proceso (con una sola, freemem.space tardaba unos 5 s más)
 const IMAGENES_DECODIFICANDO = 4
 # Las fuentes van aparte, con sus propias descargas: si no, las imágenes esperaban detrás (freemem.space: 4 pesos
@@ -374,14 +391,21 @@ func _imagenes_pronto_en(im: Imagenes, n: Nodo, base: Url, luego: [Pedida])
     end
 end
 
-# Avanza solo las descargas de las <img> (sin decodificar ni tocar la página); lo que falla lo mira imagenes_avanzar
+# Avanza solo las descargas (las empezadas y, de las que esperan, las <img>), sin decodificar ni tocar la página; lo
+# que falla lo mira imagenes_avanzar
 func imagenes_bajar(im: Imagenes)
     activas = 0
     for p in im.cola
-        if p.llegada or p.dec != nil or p.fuente != "" or p.de_fondo or p.perezosa or p.desde != 0
+        if p.carga != nil and p.fuente == "" and not p.carga.hecha
+            activas = activas + 1
+        end
+    end
+    for p in im.cola
+        if p.llegada or p.dec != nil
             continue
         end
-        if p.carga == nil and activas < IMAGENES_A_LA_VEZ
+        if p.carga == nil and activas < IMAGENES_A_LA_VEZ and p.fuente == "" and not p.de_fondo and not p.perezosa and p.desde == 0
+            activas = activas + 1
             p.carga = http_empezar_a_fichero(p.direccion, p.fichero, 15000)
         end
         if p.carga != nil
@@ -392,11 +416,27 @@ func imagenes_bajar(im: Imagenes)
                     p.carga = ya
                     p.llegada = true
                 end
-            else
-                activas = activas + 1
+                if p.fuente == ""
+                    activas = activas - 1
+                end
             end
         end
     end
+end
+
+# Las de la página que se carga, también mientras se calcula su estilo o su maqueta (lib/ceder.dash)
+var _imagenes_vivas: Imagenes = nil
+
+func imagenes_vivas(im: Imagenes)
+    _imagenes_vivas = im
+    ceder_red_poner(_imagenes_bajar_vivas)
+end
+
+func _imagenes_bajar_vivas(t: Int) -> Int
+    if _imagenes_vivas != nil and _imagenes_vivas.cola.length > 0
+        imagenes_bajar(_imagenes_vivas)
+    end
+    return 0
 end
 
 # ¿Falta por llegar alguna de cuyo tamaño depende la maqueta?
@@ -411,12 +451,13 @@ func imagenes_faltan_medidas(im: Imagenes) -> Bool
     return false
 end
 
-# El tamaño de las que ya están en su fichero, a sus <img> que no lo dicen, sin decodificarlas: antes de la primera
-# maqueta (no cuenta como cambio)
-func imagenes_saber_medidas(im: Imagenes, doc: Nodo)
+# El tamaño de las que ya están en su fichero, a sus <img> que no lo dicen, sin esperar a decodificarlas: antes de la
+# primera maqueta (sin contar) o de una más
+func imagenes_saber_medidas(im: Imagenes, doc: Nodo, contar: Bool)
     var m: {String: Int} = {}
     for p in im.cola
-        if p.llegada and not p.con_medidas and p.fuente == "" and p.tinte < 0 and p.dec == nil
+        if p.llegada and not p.con_medidas and not p.medida and p.fuente == "" and p.tinte < 0 and not p.de_fondo
+            p.medida = true
             wh = imagen_fichero_medidas(p.fichero)
             if wh != 0
                 m[p.src] = wh
@@ -424,20 +465,34 @@ func imagenes_saber_medidas(im: Imagenes, doc: Nodo)
         end
     end
     if m.length > 0
-        _imagenes_poner_medidas(doc, m)
+        _imagenes_poner_medidas(im, doc, m, contar)
     end
 end
 
-func _imagenes_poner_medidas(n: Nodo, m: {String: Int})
-    if dom_es_imagen(n)
-        src = dom_img_src(n)
-        if m.has(src)
-            _imagen_tamano_de(n, m[src] / 65536, m[src] % 65536)
-        end
+# (contar: los que no lo tenían, en im.cambiados y im.tocados, que cambian la maqueta ya hecha)
+func _imagenes_poner_medidas(im: Imagenes, n: Nodo, m: {String: Int}, contar: Bool)
+    if n == nil
         return
     end
+    if dom_es_imagen(n)
+        src = dom_img_src(n)
+        if m.has(src) and _imagen_tamano_de(n, m[src] / 65536, m[src] % 65536) and contar
+            im.cambiados = im.cambiados + 1
+            if im.tocados == nil
+                var l: [Nodo] = []
+                im.tocados = l
+            end
+            im.tocados.push(n)
+        end
+    end
     for h in n.hijos
-        _imagenes_poner_medidas(h, m)
+        _imagenes_poner_medidas(im, h, m, contar)
+    end
+    # (y lo de su sombra; tarea 81a)
+    if n.sombra != nil
+        for h in n.sombra.hijos
+            _imagenes_poner_medidas(im, h, m, contar)
+        end
     end
 end
 
@@ -572,6 +627,7 @@ end
 # está en los <img>). Cada imagen: se baja a su fichero (hasta IMAGENES_A_LA_VEZ a la vez) y se decodifica en
 # otro proceso (hasta IMAGENES_DECODIFICANDO a la vez): la ventana no se para mientras.
 func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
+    t0 = time_ms()
     llegadas = 0
     activas = 0
     fuentes = 0
@@ -605,9 +661,16 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
             im.cola.remove(i)
             continue
         elif p.llegada
-            if decodificando < IMAGENES_DECODIFICANDO
+            aqui = _imagen_peque(p)
+            if aqui and time_ms() - t0 > IMAGENES_AQUI_MS
+                i = i + 1
+                continue
+            end
+            if aqui or decodificando < IMAGENES_DECODIFICANDO
                 _imagen_tamano_final(im, p)
-                p.dec = imagen_empezar(p.fichero, p.maxw, p.maxh)
+                if not aqui
+                    p.dec = imagen_empezar(p.fichero, p.maxw, p.maxh)
+                end
                 p.dec_t0 = time_ms()
                 if p.dec != nil
                     p.dec.tinte = p.tinte
@@ -671,6 +734,10 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
             end
         end
         i = i + 1
+    end
+    if im.sin_poner != nil and im.sin_poner.length > 0
+        _imagenes_poner_medidas(im, doc, im.sin_poner, true)
+        im.sin_poner.clear()
     end
     imagenes_ceder(decodificando)
     return llegadas
@@ -826,7 +893,14 @@ func _imagen_llegada(im: Imagenes, doc: Nodo, p: Pedida, img: Int) -> Bool
         im.recien = r
     end
     im.recien[p.src] = 1
-    _imagenes_tamano_de(im, doc, p.src, img)
+    # (su tamaño, a sus <img>, al acabar la vuelta: una pasada por el documento para todas; imagenes_avanzar)
+    if p.fuente == "" and not p.de_fondo and p.tinte < 0
+        if im.sin_poner == nil
+            var s: {String: Int} = {}
+            im.sin_poner = s
+        end
+        im.sin_poner[p.src] = image_width(img) * 65536 + image_height(img)
+    end
     return true
 end
 
@@ -954,32 +1028,6 @@ func imagenes_posicion(im: Imagenes, src: String, y: Int, empezar: Bool)
     end
     if src != "" and (not im.posiciones.has(src) or y < im.posiciones[src])
         im.posiciones[src] = y
-    end
-end
-
-# width/height de todos los <img src> con esa imagen (los que no lo tenían: cuentan en im.cambiados)
-func _imagenes_tamano_de(im: Imagenes, n: Nodo, src: String, img: Int)
-    if n == nil
-        return
-    end
-    if dom_es_imagen(n) and dom_img_src(n) == src
-        if _imagen_tamano(n, img)
-            im.cambiados = im.cambiados + 1
-            if im.tocados == nil
-                var l: [Nodo] = []
-                im.tocados = l
-            end
-            im.tocados.push(n)
-        end
-    end
-    for h in n.hijos
-        _imagenes_tamano_de(im, h, src, img)
-    end
-    # (y lo de su sombra; tarea 81a)
-    if n.sombra != nil
-        for h in n.sombra.hijos
-            _imagenes_tamano_de(im, h, src, img)
-        end
     end
 end
 
@@ -1160,6 +1208,10 @@ func imagenes_a_tamano(im: Imagenes, src: String, ancho: Int, alto: Int) -> Int
 end
 
 func imagenes_liberar(im: Imagenes)
+    if _imagenes_vivas == im
+        var nadie: Imagenes = nil
+        _imagenes_vivas = nadie
+    end
     for p in im.cola
         if p.carga != nil
             http_cancelar(p.carga)

@@ -695,6 +695,7 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
     end
     d.t_html = time_ms() - t0
     d.recursos = recursos_nuevos()
+    imagenes_vivas(d.im)
     recursos_del_documento(d.recursos, d.doc, d.direccion)
     # (y las <img>, a bajarse mientras tanto; con muchas hojas y scripts por traer, luego: documento_avanzar)
     if recursos_pendientes(d.recursos) <= IMAGENES_TRAS_RECURSOS
@@ -920,7 +921,7 @@ const IMAGENES_TRAS_RECURSOS = 2
 const IMAGENES_ESPERA_MS = 600
 
 func _documento_listo(d: Documento) -> Bool
-    imagenes_saber_medidas(d.im, d.doc)
+    imagenes_saber_medidas(d.im, d.doc, false)
     imagenes_avanzar(d.im, d.doc)
     d.im_hasta = 0
     var nada: Recursos = nil
@@ -2540,6 +2541,10 @@ func documento_imagenes(d: Documento) -> Bool
     esperar = imagenes_pendientes(d.im) > 0 and d.img_maqueta_ms > 0 and time_ms() - d.img_maqueta_fin < d.img_maqueta_ms * 3
     if d.sin_maquetar > 0 and d.ancho > 0 and not esperar
         t0 = time_ms()
+        # (y las que ya bajaron y esperan a decodificarse: así no piden otra maqueta)
+        imagenes_saber_medidas(d.im, d.doc, true)
+        d.sin_maquetar = d.sin_maquetar + d.im.cambiados
+        d.im.cambiados = 0
         solo = not d.im.letras and _documento_imagenes_solas(d)
         if not solo
             # (sin fuentes nuevas, lo medido en la maqueta de antes vale: el <img> ya está tocado, _imagen_tamano)

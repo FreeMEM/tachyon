@@ -9380,3 +9380,26 @@ Formato:
 - Comprobado: Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; WPT cssom 3370/4386, css-variables 396/504,
   dom/events 645/723 y custom-elements 954/1070; en el Amiga de 8 MB, documento 19/19, imágenes 8/8, pintor 2/2, JavaScript
   86/86, svg 6/6, maqueta 55/55, estilo 21/21 y vídeo 6/6.
+
+### 2026-12-25 — Dibujo de las webs antiguas: bordes, degradados, alto de línea, controles y subrayado
+- lib/maqueta.dash, lib/pintor.dash:
+  - Bordes dashed, dotted, double, inset, outset, groove y ridge, con las esquinas en diagonal (_borde_marco, _borde_bisel,
+    _borde_lado; el pintor, _borde_pintar). Entre celdas con border-collapse, inset va como ridge y outset como groove
+    (CSS 2.1 17.6.3).
+  - Degradados con más de dos colores y posiciones en % o px (Dibujo.paradas). En diagonal, aún como vertical u horizontal;
+    los radiales, no.
+  - line-height: normal con las medidas de Arial, Times y Courier (_lh_de): el mismo alto de línea que Chrome en los tamaños
+    probados. Con la topaz, el de antes.
+  - El subrayado es del elemento que lo pone (sub_de): no sigue por el blanco de fuera (sub_menos), tampoco el tachado.
+  - Al medir lo más ancho de una celda, lo alineado por align=right o center va a la izquierda (_mitades): una tabla junto a
+    un texto medía el ancho entero y la cabecera de aminet.net partía su logotipo en dos líneas.
+  - Los controles, con el tamaño de los navegadores: letra de 13,33 px que no se hereda, ancho por letra media (_ancho_campo),
+    casillas de 13 px y botones de 21.
+- lib/estilo.dash: bordercolor, frame y rules de <table>; align, size, noshade y color de <hr>. El borde de una tabla con
+  border=N usa el color del texto.
+- Tests: maqueta_adornos y pintor_bordes (este, solo en Linux).
+- Queda distinto de Chrome: <fieldset> y <legend>, el borde de <iframe>, <select> de varias líneas, writing-mode, y los
+  caracteres que no caben en Latin-1 (• € “ ” — ▾ ✓).
+- Comprobado: Linux sin fallos nuevos (js_fetch y jsdom_load_peticion fallaron con otras pruebas a la vez; solos, 3 de 3);
+  reftests 492/524 y 297/306; Acid3 igual; en el Amiga de 8 MB, maqueta 56/56, estilo 21/21, documento 19/19, pintor 3/3,
+  imágenes 8/8 y JavaScript 71/71. En el Amiga con RTG y las webs de verdad no se ha mirado aún.

@@ -102,7 +102,18 @@ struct Dibujo
     bcx: Int = 0         # (cx, cy antes de animarse)
     bcy: Int = 0
     lim: Nodo = nil      # la caja que se puede maquetar sola que lo puso (la de más dentro; tarea 48h)
+    sub_de: Nodo = nil   # un subrayado: el elemento que lo pone (Pieza.sub_de)
+    borde: Int = 0       # D_RECT, un lado de un borde que no es liso: BORDE_RAYAS, BORDE_PUNTOS o BORDE_BISEL (sus puntas, en
+                         # diagonal), más BORDE_VERTICAL y, en el de abajo y el de la derecha, BORDE_FIN
+    paradas: [Int] = nil # D_DEGRADADO con más de dos colores o con posiciones: de cuatro en cuatro, 0 si la posición va en
+                         # diezmilésimas del largo, 1 en px, 2 en px desde el final, -1 sin ella; la posición, el color y
+                         # su alfa
 end
+const BORDE_RAYAS = 1
+const BORDE_PUNTOS = 2
+const BORDE_BISEL = 3
+const BORDE_VERTICAL = 8
+const BORDE_FIN = 16
 
 # === Maquetar otra vez una caja sola (tarea 48h) ===
 # Una caja absoluta con width y height en px no mueve nada de fuera por lo que lleve dentro: si el JavaScript solo
@@ -189,6 +200,8 @@ struct Pieza
     desde: Nodo = nil        # en uno de varios juntos (_aplanar): lo primero (o lo último) de dentro de ellos; nodo, el de fuera
     caj0: Int = 0            # (y sus cajas en m.cajas, como en FlexHijo)
     caj1: Int = 0
+    sub_de: Nodo = nil       # el elemento que pone el subrayado: el blanco entre dos solo se subraya si es el mismo
+    sub_menos: Int = 0       # lo que su raya (subrayado o tachado) no cubre al final: un blanco de fuera de ese elemento
     dibs: [Dibujo] = nil     # los dibujos de un inline-block maquetado al medirlo (en 0,0): se mueven a su sitio, una vez
 end
 
@@ -476,6 +489,49 @@ func _fuente_ancha_buscar(m: Maquetador, familia: String, tam: Int, ancho: Int) 
     return h
 end
 
+# El alto de una línea de este estilo, a tam px y con la letra f. Con line-height: normal, el que da un navegador a esa
+# letra: subida, bajada y separación, redondeadas cada una (las de Arial, Times y Courier; una de la página, lo que mide).
+# -1 con la topaz, la de reserva: _poner_linea le deja 1 px arriba y 1 abajo
+func _lh_de(m: Maquetador, e: {String: String}, tam: Int, f: Int) -> Int
+    if e.has("line-height")
+        lh = estilo_alto_linea(e["line-height"], tam)
+        if lh >= 0
+            return lh
+        end
+    end
+    if f == m.topaz or f == 0 or tam <= 0
+        return -1
+    end
+    k = 0
+    while k < _lh_letras.length
+        if _lh_letras[k] == f and _lh_letras[k + 1] == tam
+            return _lh_letras[k + 2]
+        end
+        k = k + 3
+    end
+    familia = _val(e, "font-family", "")
+    r = 0
+    if fuente_web_para_ancha(familia, 400, "normal", tam, _estiramiento(e)) != 0
+        font_use(f)
+        r = font_height()
+    else
+        nombre = _familia_del_sistema(familia)
+        if nombre == "courier"
+            r = (tam * 833 + 500) / 1000 + (tam * 300 + 500) / 1000
+        elif nombre == "times"
+            r = (tam * 891 + 500) / 1000 + (tam * 216 + 500) / 1000 + (tam * 42 + 500) / 1000
+        else
+            r = (tam * 905 + 500) / 1000 + (tam * 212 + 500) / 1000 + (tam * 33 + 500) / 1000
+        end
+    end
+    _lh_letras.push(f)
+    _lh_letras.push(tam)
+    _lh_letras.push(r)
+    return r
+end
+# (de tres en tres: la letra, el tamaño y su alto; en esta maqueta)
+var _lh_letras: [Int] = []
+
 # font-stretch en %: "125%" o las palabras (expanded...); 100 si no hay o no se entiende
 func _estiramiento(e: {String: String}) -> Int
     v = _val(e, "font-stretch", "normal")
@@ -498,15 +554,22 @@ func _estiramiento(e: {String: String}) -> Int
     return 100
 end
 
-func _fuente_de(m: Maquetador, familia: String, tam: Int) -> Int
+func _familia_del_sistema(familia: String) -> String
     f = str_lower(familia)
-    nombre = "helvetica"
-    vectorial = "CGTriumvirate"
     if str_find(f, "mono") >= 0 or str_find(f, "courier") >= 0 or str_find(f, "consol") >= 0
-        nombre = "courier"
-        vectorial = "LetterGothic"
+        return "courier"
     elif (str_find(f, "serif") >= 0 and str_find(f, "sans") < 0) or str_find(f, "times") >= 0 or str_find(f, "georgia") >= 0
-        nombre = "times"
+        return "times"
+    end
+    return "helvetica"
+end
+
+func _fuente_de(m: Maquetador, familia: String, tam: Int) -> Int
+    nombre = _familia_del_sistema(familia)
+    vectorial = "CGTriumvirate"
+    if nombre == "courier"
+        vectorial = "LetterGothic"
+    elif nombre == "times"
         vectorial = "CGTimes"
     end
     clave = nombre + "/" + tam
@@ -551,18 +614,20 @@ func _subrayar(m: Maquetador, p: Pieza, x: Int, y: Int)
     n = m.pagina.dibujos.length
     i = n - 1
     k = 0
+    largo = p.ancho - p.sub_menos
     while i >= 0 and k < 4
         d = m.pagina.dibujos[i]
-        if d.tipo == D_LINEA and d.estilo == 7 and d.y == y and d.color == p.sub_color and d.alto == p.sub_grosor and x >= d.x + d.ancho and x - (d.x + d.ancho) <= p.alto
-            d.ancho = x + p.ancho - d.x
+        if d.tipo == D_LINEA and d.estilo == 7 and d.y == y and d.sub_de == p.sub_de and d.color == p.sub_color and d.alto == p.sub_grosor and x >= d.x + d.ancho and x - (d.x + d.ancho) <= p.alto
+            d.ancho = x + largo - d.x
             return
         end
         i = i - 1
         k = k + 1
     end
-    ln = _dibujo(D_LINEA, x, y, p.ancho, p.sub_grosor, p.sub_color)
+    ln = _dibujo(D_LINEA, x, y, largo, p.sub_grosor, p.sub_color)
     ln.estilo = 7       # (un subrayado: los de la misma línea se juntan)
     ln.nodo = p.nodo
+    ln.sub_de = p.sub_de
     ln.enlace = p.enlace
     m.pagina.dibujos.push(ln)
 end
@@ -893,6 +958,7 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     if _topaz == 0
         _topaz = font_open("topaz.font", 8)
     end
+    _lh_letras.clear()
     m = Maquetador(p, _fuentes_abiertas, _topaz)
     var cajas: [CajaNodo] = []
     m.cajas = cajas
@@ -1583,6 +1649,11 @@ func _mitades(n: Nodo) -> Int
         return 0
     end
     v = _val(p.estilo, "text-align", "")
+    # (al medir lo más ancho va a la izquierda, como sus líneas: una tabla al otro lado que el texto medía el ancho
+    # entero, y la cabecera de aminet.net partía su logotipo en dos líneas)
+    if _midiendo_max
+        return 0
+    end
     if v == "-webkit-center"
         return 1
     elif v == "-webkit-right"
@@ -2309,8 +2380,8 @@ func _es_degradado(v: String) -> Bool
     return str_starts(l, "linear-gradient(") or str_starts(l, "-webkit-linear-gradient(") or str_starts(l, "-moz-linear-gradient(") or str_starts(l, "-o-linear-gradient(")
 end
 
-# Un linear-gradient: la dirección (to top/bottom/left/right o un ángulo) y su primer y último color
-# (sin las posiciones de cada parada); nil si no se entiende
+# Un linear-gradient: la dirección (to top/bottom/left/right o un ángulo) y su primer y último color, y sus paradas si
+# son más de dos o llevan posición; nil si no se entiende
 func _degradado(v: String, x: Int, y: Int, ancho: Int) -> Dibujo
     var nada: Dibujo = nil
     a = str_find(v, "(")
@@ -2367,6 +2438,10 @@ func _degradado(v: String, x: Int, y: Int, ancho: Int) -> Dibujo
     end
     c1 = _parada(partes[primera])
     c2 = _parada(partes[partes.length - 1])
+    paradas = _paradas(partes, primera)
+    if paradas != nil and al_reves
+        paradas = _paradas_del_reves(paradas)
+    end
     if al_reves
         t = c1
         c1 = c2
@@ -2380,8 +2455,81 @@ func _degradado(v: String, x: Int, y: Int, ancho: Int) -> Dibujo
     if not vertical
         r.texto = "h"
     end
-    if r.color < 0 or r.fuente < 0 or (r.estilo == 0 and r.espaciado == 0)
+    if r.color < 0 or r.fuente < 0 or (r.estilo == 0 and r.espaciado == 0 and paradas == nil)
         return nada
+    end
+    r.paradas = paradas
+    return r
+end
+
+# Las paradas de un degradado (Dibujo.paradas); nil si son dos colores, el primero en 0 y el último en 100%
+func _paradas(partes: [String], primera: Int) -> [Int]
+    var nada: [Int] = nil
+    var r: [Int] = []
+    for i in (primera..partes.length - 1)
+        color = ""
+        var sitios: [String] = []
+        for t in css_partir(str_trim(partes[i]), 32)
+            tl = str_lower(str_trim(t))
+            if tl == ""
+                continue
+            end
+            if _es_longitud_css(tl)
+                sitios.push(tl)
+            elif color == ""
+                color = str_trim(t)
+            end
+        end
+        if color == ""
+            # (un sitio solo: por dónde va la mitad entre dos colores; se queda en el medio)
+            continue
+        end
+        c = css_color_opaco(color)
+        if c < 0
+            return nada
+        end
+        k = 0
+        while k == 0 or k < sitios.length
+            if k >= sitios.length
+                r.push(-1)
+                r.push(0)
+            elif str_ends(sitios[k], "%")
+                r.push(0)
+                r.push(estilo_px(sitios[k], 16, 10000))
+            else
+                r.push(1)
+                r.push(estilo_px(sitios[k], 16, 0))
+            end
+            r.push(c)
+            r.push(css_alfa(color))
+            k = k + 1
+        end
+    end
+    n = r.length
+    if n < 8
+        return nada
+    end
+    if n == 8 and (r[0] < 0 or r[1] == 0) and (r[4] < 0 or (r[4] == 0 and r[5] == 10000))
+        return nada
+    end
+    return r
+end
+
+# De la última a la primera, con las posiciones desde el otro lado
+func _paradas_del_reves(p: [Int]) -> [Int]
+    var r: [Int] = []
+    i = p.length - 4
+    while i >= 0
+        if p[i] == 1
+            r.push(2)
+            r.push(p[i + 1])
+        else
+            r.push(p[i])
+            r.push(10000 - p[i + 1])
+        end
+        r.push(p[i + 2])
+        r.push(p[i + 3])
+        i = i - 4
     end
     return r
 end
@@ -5592,10 +5740,11 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         # (su alto es el de una línea de su letra: un <br> con la línea vacía, al principio de un bloque o tras otro
         # <br>, deja esa línea en blanco, como en Chrome; el foro de morph.zone)
         tam = estilo_px(_val(e, "font-size", "16px"), 0, 0)
-        font_use(_fuente_ancha(m, _val(e, "font-family", ""), tam, _estiramiento(e)))
+        f_br = _fuente_ancha(m, _val(e, "font-family", ""), tam, _estiramiento(e))
+        font_use(f_br)
         font_style(_estilo_texto(e))
         alto = font_height()
-        lh = estilo_alto_linea(_val(e, "line-height", "normal"), tam)
+        lh = _lh_de(m, e, tam, f_br)
         if lh >= 0
             alto = lh
         end
@@ -6090,17 +6239,41 @@ end
 # suyo)
 var _algo_estirado: Bool = false
 
+# El ancho de n letras de un campo de texto, como en los navegadores: la media de la letra y, en las que no son de ancho
+# fijo, lo que le saca la más ancha. Con otra letra que no sea del sistema, el de sus "n"
+func _ancho_campo(m: Maquetador, e: {String: String}, f: Int, tam: Int, n: Int) -> Int
+    if f != m.topaz and fuente_web_para_ancha(_val(e, "font-family", ""), 400, "normal", tam, 100) == 0
+        nombre = _familia_del_sistema(_val(e, "font-family", ""))
+        if nombre == "helvetica"
+            if tam == 13
+                return n * 8 + 19
+            end
+            return n * tam * 579 / 1000 + tam * 145 / 100
+        elif nombre == "times"
+            return n * tam * 9 / 16 + tam * 14 / 10
+        end
+    end
+    return n * font_text_width("n")
+end
+
 # Un control de formulario: una pieza de su tamaño (lo dibuja el pintor con lo que tenga el nodo)
 func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enlace: String)
     tipo = str_lower(dom_atributo(n, "type"))
     if n.nombre == "input" and tipo == "hidden"
         return
     end
-    f = _fuente(m, e["font-family"], estilo_px(e["font-size"], 0, 0))
+    tam = estilo_px(e["font-size"], 0, 0)
+    f = _fuente(m, e["font-family"], tam)
     font_use(f)
     font_style(0)
     alto_texto = font_height()
     base = font_baseline()
+    # (con line-height: normal, el de su letra; un line-height de la página no cambia un campo de una línea)
+    if f != m.topaz and _val(e, "line-height", "normal") == "normal"
+        al = _lh_de(m, e, tam, f)
+        base = base + (al - alto_texto) / 2
+        alto_texto = al
+    end
     w = 0
     h = alto_texto + 6
     b = 3 + base
@@ -6111,10 +6284,18 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
             end
         end
         w = w + 24
+        if f != m.topaz
+            h = alto_texto + 4
+            b = 2 + base
+        end
     elif n.nombre == "button" or tipo == "submit" or tipo == "reset" or tipo == "button"
         w = font_text_width(formulario_etiqueta(n)) + 16
         h = alto_texto + 8
         b = 4 + base
+        if f != m.topaz
+            h = alto_texto + 6
+            b = 3 + base
+        end
         if _boton_de_pagina(n)
             # (con el relleno y los bordes de la página; sin relleno suyo, el de los navegadores, 6 px a los lados)
             rl = 6
@@ -6134,6 +6315,9 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         if w < 11
             w = 11
         end
+        if f != m.topaz
+            w = 13
+        end
         h = w
         b = w - 1
     elif n.nombre == "textarea"
@@ -6147,12 +6331,17 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         end
         w = cols * font_text_width("n") + _lados_campo(e)
         h = filas * alto_texto + 6
+        if f != m.topaz
+            # (con el sitio de su barra; se apoya entero en la línea)
+            w = w + 15
+            b = h
+        end
     else
         cols = Int(dom_atributo(n, "size"))
         if cols <= 0
             cols = 20
         end
-        w = cols * font_text_width("n") + _lados_campo(e)
+        w = _ancho_campo(m, e, f, tam, cols) + _lados_campo(e)
     end
     # su width de la página en px (o el que le da un flex: _flex_maquetar lo pone en px), con su relleno y su borde si
     # no es border-box: el campo con flex: 1 del buscador de la página de inicio se quedaba en sus 20 letras (tarea 45f)
@@ -6374,6 +6563,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     sub_color = -1
     sub_grosor = 1
     sub_sep = 1
+    sub_de = elemento
     propia = _letra_propia(e, elemento)
     var ld: LetraDe = nil
     if propia
@@ -6424,6 +6614,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             while a != nil and a.tipo == DOM_ELEMENTO and _val(a.estilo, "display", "inline") == "inline"
                 if str_find(_val(a.estilo, "text-decoration", ""), "underline") >= 0
                     ed = a.estilo
+                    sub_de = a
                     deco = ed["text-decoration"]
                     break
                 end
@@ -6481,7 +6672,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     alto = font_height()
     base = font_baseline()
     espacio_ancho = font_text_width(" ")
-    lh = estilo_alto_linea(_val(e, "line-height", "normal"), tam)
+    lh = _lh_de(m, e, tam, f)
     ws = e["white-space"]
     if ws == "pre-wrap" or ws == "pre-line" or ws == "break-spaces"
         # pre-wrap (y pre-line, break-spaces): los saltos de línea cortan, pero una línea larga se parte en los blancos
@@ -6528,6 +6719,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             pz.sub_color = sub_color
             pz.sub_grosor = sub_grosor
             pz.sub_sep = sub_sep
+            pz.sub_de = sub_de
             piezas.push(pz)
             salto = Pieza("", 0, alto, base, f, estilo, color, false, enlace, 0, true, false)
             salto.lh = lh
@@ -6543,6 +6735,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             pz.sub_color = sub_color
             pz.sub_grosor = sub_grosor
             pz.sub_sep = sub_sep
+            pz.sub_de = sub_de
             piezas.push(pz)
         end
         return
@@ -6660,6 +6853,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         pz.sub_color = sub_color
         pz.sub_grosor = sub_grosor
         pz.sub_sep = sub_sep
+        pz.sub_de = sub_de
         if not hubo_blanco and piezas.length > 0 and blancos[k] != 2
             anterior = piezas[piezas.length - 1]
             # (tras una imagen, un control o un inline-block se puede cortar: WPT inline-block-width-002b)
@@ -6687,6 +6881,10 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             # justo, WPT block-in-inline-first-line-002)
             ultima.texto = ultima.texto + " "
             ultima.ancho = ultima.ancho + espacio_ancho
+            if (ultima.sub_color >= 0 and ultima.sub_de != sub_de) or (ultima.tachado and not tachado)
+                # (el blanco es de fuera del elemento subrayado: no se subraya)
+                ultima.sub_menos = espacio_ancho
+            end
         end
     end
 end
@@ -6937,6 +7135,7 @@ func _palabras_partidas(piezas: [Pieza], ancho: Int) -> [Pieza]
             pz.sub_color = p.sub_color
             pz.sub_grosor = p.sub_grosor
             pz.sub_sep = p.sub_sep
+            pz.sub_de = p.sub_de
             if primero
                 pz.espacio = p.espacio
                 pz.pegada = p.pegada
@@ -7047,10 +7246,23 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
         # el "strut" (10.8.1): la línea empieza con una caja vacía de la letra y el line-height del bloque, así que
         # nunca es más baja que él aunque lo de dentro sea más pequeño (la barbilla de Acid2: texto de 2px/4px en
         # un bloque con line-height 1em)
-        tam_b = estilo_px(_val(e, "font-size", "16px"), 0, 0)
-        lh_b = estilo_alto_linea(_val(e, "line-height", "normal"), tam_b)
+        # (con texto suelto del bloque en la línea ya la lleva; y en modo quirks solo la hay entonces: un <td><font size=1>)
+        suelto = false
+        for p in linea
+            if p.lh >= 0 and p.nodo != nil and p.nodo.estilo == e and p.texto != ""
+                suelto = true
+                break
+            end
+        end
+        tam_b = 0
+        lh_b = -1
+        if not suelto and not (estilo_casi_raro and _val(e, "line-height", "normal") == "normal")
+            tam_b = estilo_px(_val(e, "font-size", "16px"), 0, 0)
+            f_b = _fuente_ancha(m, _val(e, "font-family", ""), tam_b, _estiramiento(e))
+            lh_b = _lh_de(m, e, tam_b, f_b)
+            font_use(f_b)
+        end
         if lh_b >= 0 and tam_b > 0
-            font_use(_fuente_ancha(m, _val(e, "font-family", ""), tam_b, _estiramiento(e)))
             a = font_baseline() + (lh_b - font_height()) / 2
             if a > base
                 base = a
@@ -7105,20 +7317,20 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             if tam_b > 0
                 sa = tam_b * 9 / 10
                 sd = tam_b / 4
+                f_b = m.topaz
                 if tam_b <= 64
-                    font_use(_fuente_ancha(m, _val(e, "font-family", ""), tam_b, _estiramiento(e)))
+                    f_b = _fuente_ancha(m, _val(e, "font-family", ""), tam_b, _estiramiento(e))
+                    font_use(f_b)
                     sa = font_baseline()
                     sd = font_height() - font_baseline()
                 end
                 # (con line-height en el bloque, el strut es de ese alto, la mitad de lo que sobra arriba y la otra
                 # abajo, sin el px de aire: WPT fixed-table-layout-021, imágenes en un bloque de 22px/26px)
-                if e.has("line-height") and e["line-height"] != "normal"
-                    lh_b = estilo_alto_linea(e["line-height"], tam_b)
-                    if lh_b >= 0
-                        sa = sa + (lh_b - sa - sd) / 2
-                        sd = lh_b - sa
-                        con_strut = true
-                    end
+                lh_b = _lh_de(m, e, tam_b, f_b)
+                if lh_b >= 0
+                    sa = sa + (lh_b - sa - sd) / 2
+                    sd = lh_b - sa
+                    con_strut = true
                 end
                 if sa > base
                     base = sa
@@ -7364,7 +7576,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             m.pagina.dibujos.push(actual)
         end
         if p.tachado and p.color != -2
-            m.pagina.dibujos.push(_dibujo(D_LINEA, cx, y + base - pbase + uno + p.alto / 2, p.ancho, 1, p.color))
+            m.pagina.dibujos.push(_dibujo(D_LINEA, cx, y + base - pbase + uno + p.alto / 2, p.ancho - p.sub_menos, 1, p.color))
         end
         if p.sub_color >= 0 and p.texto != "" and p.ancho > 0
             _subrayar(m, p, cx, y + base + uno + p.sub_sep)
@@ -7833,8 +8045,8 @@ func _marca(m: Maquetador, n: Nodo, x: Int, y: Int)
     f = _fuente(m, n.estilo["font-family"], tam)
     font_use(f)
     font_style(0)
-    alto_linea = estilo_alto_linea(_val(n.estilo, "line-height", "normal"), tam)
-    if _val(n.estilo, "line-height", "normal") == "normal" or alto_linea <= 0
+    alto_linea = _lh_de(m, n.estilo, tam, f)
+    if alto_linea <= 0
         alto_linea = font_height()
     end
     # la imagen (list-style-image): D_FONDO de estilo 2, que el pintor pone una vez, a la derecha y abajo del todo de su
@@ -7884,6 +8096,14 @@ end
 
 # Bordes como rectángulos llenos
 func _bordes(m: Maquetador, e: {String: String}, x: Int, y: Int, ancho: Int, alto: Int, bt: Int, br: Int, bb: Int, bl: Int)
+    if bt >= 2 and bt == br and bt == bb and bt == bl
+        s = _val(e, "border-top-style", "solid")
+        if s != "solid" and s != "dashed" and s != "dotted" and s == _val(e, "border-right-style", "") and s == _val(e, "border-bottom-style", "") and s == _val(e, "border-left-style", "")
+            if _borde_marco(m, e, s, x, y, ancho, alto, bt)
+                return
+            end
+        end
+    end
     if bt > 0
         _borde_lado(m, e, "top", x, y, ancho, bt)
     end
@@ -7898,24 +8118,130 @@ func _bordes(m: Maquetador, e: {String: String}, x: Int, y: Int, ancho: Int, alt
     end
 end
 
-# Un lado del borde: transparente no se pinta (Acid2: border: 1em solid transparent; tarea 41a), con alfa se mezcla
-func _borde_lado(m: Maquetador, e: {String: String}, lado: String, x: Int, y: Int, ancho: Int, alto: Int)
-    alfa = 255
-    if e.has("border-" + lado + "-color")
-        v = e["border-" + lado + "-color"]
-        if css_color_opaco(v) >= 0
-            alfa = css_alfa(v)
-        end
+# Un borde double, inset, outset, groove o ridge, con los cuatro lados iguales de gruesos (g): un marco o dos, uno dentro
+# de otro, con las esquinas en diagonal
+func _borde_marco(m: Maquetador, e: {String: String}, s: String, x: Int, y: Int, ancho: Int, alto: Int, g: Int) -> Bool
+    if s == "inset" or s == "outset"
+        _borde_bisel(m, e, x, y, ancho, alto, g, s == "outset", true)
+        return true
+    elif s == "groove" or s == "ridge"
+        fuera = (g + 1) / 2
+        _borde_bisel(m, e, x, y, ancho, alto, fuera, s == "ridge", true)
+        _borde_bisel(m, e, x + fuera, y + fuera, ancho - 2 * fuera, alto - 2 * fuera, g - fuera, s == "groove", true)
+        return true
+    elif s == "double" and g >= 3
+        t = (g + 1) / 3
+        _borde_bisel(m, e, x, y, ancho, alto, t, true, false)
+        _borde_bisel(m, e, x + g - t, y + g - t, ancho - 2 * (g - t), alto - 2 * (g - t), t, true, false)
+        return true
     end
-    if alfa == 0
+    return false
+end
+
+# Los cuatro lados de un marco de g px: claro, el de arriba y el de la izquierda claros y los otros oscuros (o al revés);
+# sin relieve, cada uno con su color
+func _borde_bisel(m: Maquetador, e: {String: String}, x: Int, y: Int, ancho: Int, alto: Int, g: Int, claro: Bool, relieve: Bool)
+    if g <= 0
         return
     end
-    d = _dibujo(D_RECT, x, y, ancho, alto, _color_borde(e, lado))
-    if alfa < 255
-        d.color = css_color_opaco(e["border-" + lado + "-color"])
-        d.espaciado = alfa
+    for lado in ["top", "right", "bottom", "left"]
+        d = _dibujo(D_RECT, x, y, ancho, g, 0)
+        principio = lado == "top" or lado == "left"
+        d.borde = BORDE_BISEL
+        if lado == "left" or lado == "right"
+            d.ancho = g
+            d.alto = alto
+            d.borde = BORDE_BISEL + BORDE_VERTICAL
+        end
+        if lado == "bottom"
+            d.y = y + alto - g
+        elif lado == "right"
+            d.x = x + ancho - g
+        end
+        if not principio
+            d.borde = d.borde + BORDE_FIN
+        end
+        if _borde_color(e, lado, d)
+            if relieve
+                d.color = _borde_tono(d.color, principio == claro)
+            end
+            m.pagina.dibujos.push(d)
+        end
+    end
+end
+
+# El color de un lado, y su alfa si la tiene; false si no se pinta (transparente: Acid2, border: 1em solid transparent)
+func _borde_color(e: {String: String}, lado: String, d: Dibujo) -> Bool
+    d.color = _color_borde(e, lado)
+    if e.has("border-" + lado + "-color")
+        v = e["border-" + lado + "-color"]
+        c = css_color_opaco(v)
+        if c >= 0
+            alfa = css_alfa(v)
+            if alfa == 0
+                return false
+            end
+            if alfa < 255
+                d.color = c
+                d.espaciado = alfa
+            end
+        end
+    end
+    return true
+end
+
+func _borde_lado(m: Maquetador, e: {String: String}, lado: String, x: Int, y: Int, ancho: Int, alto: Int)
+    d = _dibujo(D_RECT, x, y, ancho, alto, 0)
+    if not _borde_color(e, lado, d)
+        return
+    end
+    s = _val(e, "border-" + lado + "-style", "solid")
+    if s != "solid"
+        if s == "dashed"
+            d.borde = BORDE_RAYAS
+        elif s == "dotted"
+            d.borde = BORDE_PUNTOS
+        elif s == "inset" or s == "outset"
+            d.color = _borde_tono(d.color, (lado == "top" or lado == "left") == (s == "outset"))
+        end
+        if d.borde != 0 and (lado == "left" or lado == "right")
+            d.borde = d.borde + BORDE_VERTICAL
+        end
     end
     m.pagina.dibujos.push(d)
+end
+
+# El tono claro u oscuro de un borde con relieve (inset, outset, groove, ridge), como en Chrome: un tercio más o menos de
+# brillo; el negro, con grises suyos, y uno casi blanco no se aclara
+func _borde_tono(rgb: Int, claro: Bool) -> Int
+    r = rgb / 65536
+    g = (rgb / 256) % 256
+    b = rgb % 256
+    v = r
+    if g > v
+        v = g
+    end
+    if b > v
+        v = b
+    end
+    if v == 0
+        if claro
+            return 11053224
+        end
+        return 5526612
+    elif claro and r >= 235 and g >= 235 and b >= 235
+        return rgb
+    end
+    n = v - 84
+    if claro
+        n = v + 85
+    end
+    if n < 0
+        n = 0
+    elif n > 255
+        n = 255
+    end
+    return (r * n / v) * 65536 + (g * n / v) * 256 + b * n / v
 end
 
 # Los cuatro lados del borde transparentes (o sin borde)
@@ -9029,7 +9355,13 @@ func _bc_poner(e: {String: String}, lado: Int, b: BordeC, w: Int)
         return
     end
     e[_bc_claves[k]] = "" + w + "px"
+    # (juntos, inset va como ridge y outset como groove; CSS 2.1 17.6.3)
     e[_bc_claves[k + 1]] = b.estilo
+    if b.estilo == "inset"
+        e[_bc_claves[k + 1]] = "ridge"
+    elif b.estilo == "outset"
+        e[_bc_claves[k + 1]] = "groove"
+    end
     e[_bc_claves[k + 2]] = b.color
 end
 

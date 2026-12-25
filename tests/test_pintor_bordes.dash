@@ -1,0 +1,129 @@
+# Test: el pintor pone los bordes que no son lisos (lib/pintor.dash _borde_pintar) y los degradados de varios colores: a
+# rayas y a puntos se ve el fondo entre medias, inset va oscuro arriba y claro abajo (outset al revés), double deja el
+# hueco del medio, y cada parada del degradado cae en su sitio, también repintando solo un trozo
+# solo-linux
+# memcheck
+# expect-out: rayas: si, con huecos
+# expect-out: puntos: si, con huecos
+# expect-out: doble: raya hueco raya
+# expect-out: inset: arriba más oscuro que abajo
+# expect-out: outset: arriba más claro que abajo
+# expect-out: degradado: rojo amarillo azul
+# expect-out: trozo: 0 distintos
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+import "../lib/pintor.dash"
+
+Window W
+    title "Bordes"
+    width 260
+    height 200
+end
+
+var otra: Documento = nil
+
+# lo de antes ya no hace falta
+func suelta()
+    if otra != nil
+        documento_liberar(otra)
+        otra = nil
+    end
+end
+
+func pon(css: String, x0: Int, y0: Int) -> Documento
+    suelta()
+    d = documento_html("http://x/a.html", "<html><body style='margin:0;background:white'><div style='width:120px;height:40px;" + css + "'></div></body></html>")
+    documento_maquetar(d, 200)
+    pintar(d.pagina, d.im, 0, x0, y0, 200, 100)
+    otra = d
+    return d
+end
+
+# cuántos puntos de la fila de arriba del borde no son blancos, de los 120
+func tinta(x0: Int, y: Int) -> Int
+    k = 0
+    for i in (0..119)
+        if gfx_pixel_rgb(x0 + i, y) != 16777215
+            k = k + 1
+        end
+    end
+    return k
+end
+
+func huecos(k: Int) -> String
+    if k > 40 and k < 100
+        return "si, con huecos"
+    end
+    return "" + k + " puntos"
+end
+
+func suma(c: Int) -> Int
+    return c / 65536 + (c / 256) % 256 + c % 256
+end
+
+# (la pantalla de los tests tiene pocos colores: solo el tono)
+func tono(c: Int) -> String
+    r = c / 65536
+    g = (c / 256) % 256
+    b = c % 256
+    if r > 200 and g < 60 and b < 60
+        return "rojo"
+    elif r > 200 and g > 200 and b < 60
+        return "amarillo"
+    elif b > 200 and r < 60 and g < 60
+        return "azul"
+    end
+    return "" + r + "," + g + "," + b
+end
+
+func blanco(c: Int) -> String
+    if c == 16777215
+        return "hueco"
+    end
+    return "raya"
+end
+
+func compara(x0: Int, y0: Int) -> String
+    a = suma(gfx_pixel_rgb(x0 + 60, y0 + 1))
+    b = suma(gfx_pixel_rgb(x0 + 60, y0 + 46))
+    if a < b
+        return "arriba más oscuro que abajo"
+    elif a > b
+        return "arriba más claro que abajo"
+    end
+    return "iguales"
+end
+
+Main
+    W.open
+    x0 = W.inner_left
+    y0 = W.inner_top
+    pon("border: 3px dashed red", x0, y0)
+    Print "rayas: " + huecos(tinta(x0, y0 + 1))
+    pon("border: 3px dotted red", x0, y0)
+    Print "puntos: " + huecos(tinta(x0, y0 + 1))
+    pon("border: 6px double red", x0, y0)
+    Print "doble: " + blanco(gfx_pixel_rgb(x0 + 60, y0)) + " " + blanco(gfx_pixel_rgb(x0 + 60, y0 + 3)) + " " + blanco(gfx_pixel_rgb(x0 + 60, y0 + 5))
+    pon("border: 4px inset #ccc", x0, y0)
+    Print "inset: " + compara(x0, y0)
+    pon("border: 4px outset #ccc", x0, y0)
+    Print "outset: " + compara(x0, y0)
+    d = pon("width: 200px; background: linear-gradient(to right, #f00 0, #f00 10px, #ff0 100px, #00f 190px)", x0, y0)
+    Print "degradado: " + tono(gfx_pixel_rgb(x0 + 4, y0 + 20)) + " " + tono(gfx_pixel_rgb(x0 + 100, y0 + 20)) + " " + tono(gfx_pixel_rgb(x0 + 196, y0 + 20))
+    var l: [Int] = []
+    for i in (0..199)
+        l.push(gfx_pixel_rgb(x0 + i, y0 + 35))
+    end
+    # (la página 30 px más abajo, y solo la franja que se ve)
+    pintar(d.pagina, d.im, 30, x0, y0 + 30, 200, 30)
+    k = 0
+    for i in (0..199)
+        if gfx_pixel_rgb(x0 + i, y0 + 35) != l[i]
+            k = k + 1
+        end
+    end
+    Print "trozo: " + k + " distintos"
+    suelta()
+    W.close
+end

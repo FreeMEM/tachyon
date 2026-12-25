@@ -312,6 +312,8 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
             _redondo_pintar(d, x, y, cx0, cy0, cx1, cy1)
         elif d.tipo == D_RECT and d.difuso > 0
             _sombra_difusa(d, x, y, cx0, cy0, cx1, cy1)
+        elif d.tipo == D_RECT and d.borde != 0
+            _borde_pintar(d, x, y, cx0, cy0, cx1, cy1)
         elif d.tipo == D_RECT and d.espaciado > 0
             _mezcla_recortada(x, y, d.ancho, d.alto, cx0, cy0, cx1, cy1, d.color, d.espaciado)
         elif d.tipo == D_RECT or d.tipo == D_LINEA
@@ -504,7 +506,7 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
             font_style(0)
             etiqueta = formulario_etiqueta(n)
             gfx_pen(_lapiz(0))
-            gfx_text_at(x + (w - font_text_width(etiqueta)) / 2, y + 4 + font_baseline(), etiqueta)
+            gfx_text_at(x + (w - font_text_width(etiqueta)) / 2, y + (h - font_height()) / 2 + font_baseline(), etiqueta)
         end
         return
     end
@@ -1135,6 +1137,10 @@ func _degradado_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1:
         return
     end
     vertical = d.texto != "h"
+    if d.paradas != nil
+        _paradas_pintar(d, x, y, a, b, c, e, vertical)
+        return
+    end
     largo = d.alto
     desde = b - y
     hasta = e - y
@@ -1144,6 +1150,194 @@ func _degradado_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1:
         hasta = c - x
     end
     gfx_gradient_rect(a, b, c, e, _color_en(d.color, d.fuente, desde, largo), d.estilo + (d.espaciado - d.estilo) * desde / largo, _color_en(d.color, d.fuente, hasta, largo), d.estilo + (d.espaciado - d.estilo) * hasta / largo, vertical)
+end
+
+# Un linear-gradient con sus paradas: un tramo entre cada dos, y lo de antes de la primera y lo de después de la última
+# con su color. Las que no dicen dónde van se reparten entre sus vecinas, y ninguna va antes que la anterior (CSS Images 3)
+func _paradas_pintar(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: Int, vertical: Bool)
+    p = d.paradas
+    n = p.length / 4
+    largo = d.ancho
+    origen = x
+    desde = a - x
+    hasta = c - x
+    if vertical
+        largo = d.alto
+        origen = y
+        desde = b - y
+        hasta = e - y
+    end
+    var en: [Int] = []
+    for i in (0..n - 1)
+        if p[i * 4] == 0
+            en.push(p[i * 4 + 1] * largo / 10000)
+        elif p[i * 4] == 1
+            en.push(p[i * 4 + 1])
+        elif p[i * 4] == 2
+            en.push(largo - p[i * 4 + 1])
+        elif i == 0
+            en.push(0)
+        elif i == n - 1
+            en.push(largo)
+        else
+            en.push(-1000000)
+        end
+    end
+    tope = en[0]
+    i = 1
+    while i < n
+        if en[i] != -1000000
+            if en[i] < tope
+                en[i] = tope
+            end
+            tope = en[i]
+        end
+        i = i + 1
+    end
+    i = 1
+    while i < n
+        if en[i] == -1000000
+            j = i
+            while en[j] == -1000000
+                j = j + 1
+            end
+            k = i
+            while k < j
+                en[k] = en[i - 1] + (en[j] - en[i - 1]) * (k - i + 1) / (j - i + 1)
+                k = k + 1
+            end
+            i = j
+        end
+        i = i + 1
+    end
+    _degradado_tramo(a, b, c, e, vertical, origen, desde, hasta, 0, en[0], p[2], p[3], p[2], p[3])
+    i = 1
+    while i < n
+        _degradado_tramo(a, b, c, e, vertical, origen, desde, hasta, en[i - 1], en[i], p[i * 4 - 2], p[i * 4 - 1], p[i * 4 + 2], p[i * 4 + 3])
+        i = i + 1
+    end
+    _degradado_tramo(a, b, c, e, vertical, origen, desde, hasta, en[n - 1], largo, p[n * 4 - 2], p[n * 4 - 1], p[n * 4 - 2], p[n * 4 - 1])
+end
+
+# De t0 a t1 (sin él) de un degradado, lo que cae entre desde y hasta
+func _degradado_tramo(a: Int, b: Int, c: Int, e: Int, vertical: Bool, origen: Int, desde: Int, hasta: Int, t0: Int, t1: Int, color1: Int, alfa1: Int, color2: Int, alfa2: Int)
+    largo = t1 - t0
+    i = _mayor(t0, desde)
+    f = _menor(t1 - 1, hasta)
+    if i > f or (alfa1 == 0 and alfa2 == 0)
+        return
+    end
+    # (hacia transparente, con el color del otro: se mezclan ya multiplicados por su alfa)
+    if alfa1 == 0
+        color1 = color2
+    elif alfa2 == 0
+        color2 = color1
+    end
+    if vertical
+        b = origen + i
+        e = origen + f
+    else
+        a = origen + i
+        c = origen + f
+    end
+    if color1 == color2 and alfa1 == 255 and alfa2 == 255
+        _llenar(a, b, c, e, _lleno(color1))
+        return
+    end
+    gfx_gradient_rect(a, b, c, e, _color_en(color1, color2, i - t0, largo), alfa1 + (alfa2 - alfa1) * (i - t0) / largo, _color_en(color1, color2, f - t0, largo), alfa1 + (alfa2 - alfa1) * (f - t0) / largo, vertical)
+end
+
+# Un lado de un borde dashed, dotted o de un marco (BORDE_BISEL). Las rayas, de dos veces el grueso (tres si es fino) y el hueco, de una
+# (dos), estirado para que acabe en raya; los puntos, tan separados como gruesos
+func _borde_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int)
+    vertical = d.borde % BORDE_FIN >= BORDE_VERTICAL
+    que = d.borde % BORDE_VERTICAL
+    largo = d.ancho
+    g = d.alto
+    if vertical
+        largo = d.alto
+        g = d.ancho
+    end
+    if que == BORDE_BISEL
+        for j in (0..g - 1)
+            q = j
+            if d.borde >= BORDE_FIN
+                q = g - 1 - j
+            end
+            if vertical
+                _borde_llano(d, x + j, y + q, 1, largo - 2 * q, x0, y0, x1, y1)
+            else
+                _borde_llano(d, x + q, y + j, largo - 2 * q, 1, x0, y0, x1, y1)
+            end
+        end
+        return
+    end
+    raya = g
+    hueco = g
+    if que == BORDE_RAYAS
+        raya = g * 2
+        if g < 3
+            raya = g * 3
+            hueco = g * 2
+        end
+    end
+    if largo <= raya
+        _borde_trozo(d, x, y, d.ancho, d.alto, x0, y0, x1, y1)
+        return
+    end
+    # (n huecos entre n + 1 rayas)
+    n = (largo - raya + (raya + hueco) / 2) / (raya + hueco)
+    if n < 1
+        n = 1
+    end
+    k = 0
+    if vertical and y < y0
+        k = _mayor(0, (y0 - y) * n / (largo - raya) - 1)
+    elif not vertical and x < x0
+        k = _mayor(0, (x0 - x) * n / (largo - raya) - 1)
+    end
+    while k <= n
+        p = (largo - raya) * k / n
+        if vertical
+            if y + p > y1
+                return
+            end
+            _borde_trozo(d, x, y + p, g, raya, x0, y0, x1, y1)
+        else
+            if x + p > x1
+                return
+            end
+            _borde_trozo(d, x + p, y, raya, g, x0, y0, x1, y1)
+        end
+        k = k + 1
+    end
+end
+
+func _borde_trozo(d: Dibujo, x: Int, y: Int, w: Int, h: Int, x0: Int, y0: Int, x1: Int, y1: Int)
+    # (un punto grueso, redondo)
+    if d.borde % BORDE_VERTICAL == BORDE_PUNTOS and w == h and w > 2
+        for j in (0..h - 1)
+            q = 2 * j + 1 - h
+            m = w
+            while m > 1 and (m - 1) * (m - 1) + q * q > h * h
+                m = m - 1
+            end
+            if (w - m) % 2 != 0
+                m = m - 1
+            end
+            _borde_llano(d, x + (w - m) / 2, y + j, m, 1, x0, y0, x1, y1)
+        end
+        return
+    end
+    _borde_llano(d, x, y, w, h, x0, y0, x1, y1)
+end
+
+func _borde_llano(d: Dibujo, x: Int, y: Int, w: Int, h: Int, x0: Int, y0: Int, x1: Int, y1: Int)
+    if d.espaciado > 0
+        _mezcla_recortada(x, y, w, h, x0, y0, x1, y1, d.color, d.espaciado)
+    else
+        _rect_recortado(x, y, w, h, x0, y0, x1, y1, _lleno(d.color))
+    end
 end
 
 # El color a esa distancia (de 0 a largo) entre dos colores 0xRRGGBB

@@ -281,10 +281,14 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "ul ul, ol ul { list-style-type: circle } ul ul ul, ul ol ul, ol ul ul, ol ol ul { list-style-type: square } ul ul, ul ol, ol ul, ol ol { margin-top: 0; margin-bottom: 0 } blockquote { margin-left: 40px; margin-right: 40px } "
     c = c + "dd { margin-left: 40px } center { text-align: -webkit-center } th { text-align: -internal-center } table { text-align: -internal-table } "
     c = c + "a:link { color: #0000ee; text-decoration: underline } small { font-size: smaller } big { font-size: larger } "
-    c = c + "hr { color: gray; border: 1px inset; margin: 0.5em 0 } sub, sup { font-size: smaller } "
+    c = c + "hr { color: gray; border: 1px inset #eee; margin: 0.5em auto } sub, sup { font-size: smaller } "
     # (ruby: el paréntesis de <rp> es para quien no sabe de ruby; la lectura, <rt>, pequeña y alzada tras su base, no
     # encima; html5test mira que rp no se vea, tarea 76b)
     c = c + "rp { display: none } rt { display: inline-block; font-size: 50%; vertical-align: 1.2em } "
+    # (los controles no heredan la letra ni el color: 13,33 px, como en los navegadores)
+    c = c + "input, select, button, textarea { font-size: 13.3333px; font-family: Arial; font-weight: normal; font-style: normal; "
+    c = c + "line-height: normal; letter-spacing: normal; text-transform: none; color: black } textarea { font-family: monospace } "
+    c = c + "input[type=checkbox] { margin-left: 4px; margin-right: 3px } input[type=radio] { margin-left: 5px; margin-right: 3px } "
     c = c + "img { display: inline }"
     hoja = css_leer(c, -10000)
     return hoja
@@ -7101,6 +7105,123 @@ func _pista(r: [Declaracion], p: String, v: String)
     end
 end
 
+func _pistas_lado(r: [Declaracion], lado: String, ancho: String, tipo: String, color: String)
+    _pista(r, "border-" + lado + "-width", ancho)
+    _pista(r, "border-" + lado + "-style", tipo)
+    _pista(r, "border-" + lado + "-color", color)
+end
+
+# El borde de una <table border>: en px, 1 si no dice un número y 0 si no lo lleva (HTML 15.3.8)
+func _borde_tabla(t: Nodo) -> Int
+    if not dom_tiene_atributo(t, "border")
+        return 0
+    end
+    b = str_trim(dom_atributo(t, "border"))
+    if b == ""
+        return 1
+    end
+    c = str_code(b, 0)
+    if c < 48 or c > 57
+        return 1
+    end
+    return Int(b)
+end
+
+# rules de una <table>, o "" si no lo lleva o no vale
+func _reglas_tabla(t: Nodo) -> String
+    if not dom_tiene_atributo(t, "rules")
+        return ""
+    end
+    v = str_lower(str_trim(dom_atributo(t, "rules")))
+    if v == "none" or v == "groups" or v == "rows" or v == "cols" or v == "all"
+        return v
+    end
+    return ""
+end
+
+# border, bordercolor, frame (qué lados de fuera) y rules (qué líneas de dentro: en sus celdas) de una <table>
+func _pistas_borde_tabla(r: [Declaracion], n: Nodo)
+    px = _borde_tabla(n)
+    color = str_trim(dom_atributo(n, "bordercolor"))
+    reglas = _reglas_tabla(n)
+    marco = ""
+    if dom_tiene_atributo(n, "frame")
+        marco = str_lower(str_trim(dom_atributo(n, "frame")))
+    end
+    lados = ""
+    if marco == "box" or marco == "border"
+        lados = "top right bottom left"
+    elif marco == "above"
+        lados = "top"
+    elif marco == "below"
+        lados = "bottom"
+    elif marco == "hsides"
+        lados = "top bottom"
+    elif marco == "lhs"
+        lados = "left"
+    elif marco == "rhs"
+        lados = "right"
+    elif marco == "vsides"
+        lados = "left right"
+    elif marco != "void"
+        marco = ""
+    end
+    if marco != "" and not dom_tiene_atributo(n, "border")
+        px = 1
+    end
+    if reglas != ""
+        _pista(r, "border-collapse", "collapse")
+    end
+    tipo = "outset"
+    if color != ""
+        tipo = "solid"
+    end
+    if px > 0 or marco != "" or reglas != ""
+        for lado in ["top", "right", "bottom", "left"]
+            if (marco != "" and str_find(lados, lado) < 0) or (px == 0 and marco == "")
+                _pista(r, "border-" + lado + "-style", "hidden")
+            else
+                _pistas_lado(r, lado, "" + px + "px", tipo, color)
+            end
+        end
+    end
+end
+
+# align, size, noshade y color de un <hr> (HTML 15.3.12)
+func _pistas_hr(r: [Declaracion], n: Nodo)
+    al = str_lower(str_trim(dom_atributo(n, "align")))
+    if al == "left"
+        _pista(r, "margin-left", "0")
+    elif al == "right"
+        _pista(r, "margin-right", "0")
+    end
+    color = str_trim(dom_atributo(n, "color"))
+    liso = color != "" or dom_tiene_atributo(n, "noshade")
+    grueso = Int(dom_atributo(n, "size"))
+    if liso
+        if color == ""
+            color = "gray"
+        end
+        _pista(r, "color", color)
+        for lado in ["top", "right", "bottom", "left"]
+            _pista(r, "border-" + lado + "-style", "solid")
+            _pista(r, "border-" + lado + "-color", color)
+            if grueso > 1
+                mitad = grueso / 2
+                if lado == "top"
+                    mitad = (grueso + 1) / 2
+                end
+                _pista(r, "border-" + lado + "-width", "" + mitad + "px")
+            end
+        end
+    elif grueso > 2
+        _pista(r, "height", "" + (grueso - 2) + "px")
+    end
+    if grueso == 1
+        _pista(r, "border-bottom-width", "0")
+    end
+end
+
 # La tabla de una celda o fila (para cellpadding y border)
 func _tabla_de(n: Nodo) -> Nodo
     p = n.padre
@@ -7221,6 +7342,9 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             end
         end
     end
+    if nombre == "hr"
+        _pistas_hr(r, n)
+    end
     va = str_lower(str_trim(dom_atributo(n, "valign")))
     if va == "" and (nombre == "td" or nombre == "th")
         # (el de su fila o su grupo de filas: en los navegadores, vertical-align: inherit; "Búsqueda avanzada" de Google)
@@ -7234,23 +7358,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         _pista(r, "vertical-align", va)
     end
     if nombre == "table"
-        b = dom_atributo(n, "border")
-        if dom_tiene_atributo(n, "border")
-            px = _html_largo(b)
-            if b == ""
-                px = "1px"
-            end
-            if px != "0px" and px != ""
-                _pista(r, "border-top-width", px)
-                _pista(r, "border-right-width", px)
-                _pista(r, "border-bottom-width", px)
-                _pista(r, "border-left-width", px)
-                for lado in ["top", "right", "bottom", "left"]
-                    _pista(r, "border-" + lado + "-style", "outset")
-                    _pista(r, "border-" + lado + "-color", "gray")
-                end
-            end
-        end
+        _pistas_borde_tabla(r, n)
         _pista(r, "border-spacing", _html_largo(dom_atributo(n, "cellspacing")))
     end
     if nombre == "td" or nombre == "th"
@@ -7262,12 +7370,23 @@ func _pistas_html(n: Nodo) -> [Declaracion]
                     _pista(r, "padding-" + lado, cp)
                 end
             end
-            if dom_tiene_atributo(tabla, "border") and dom_atributo(tabla, "border") != "0"
-                for lado in ["top", "right", "bottom", "left"]
-                    _pista(r, "border-" + lado + "-width", "1px")
-                    _pista(r, "border-" + lado + "-style", "inset")
-                    _pista(r, "border-" + lado + "-color", "gray")
-                end
+            reglas = _reglas_tabla(tabla)
+            color = str_trim(dom_atributo(tabla, "bordercolor"))
+            tipo = "inset"
+            if color != "" or reglas != ""
+                tipo = "solid"
+            end
+            if reglas == "all" or (reglas == "" and _borde_tabla(tabla) > 0)
+                _pistas_lado(r, "top", "1px", tipo, color)
+                _pistas_lado(r, "bottom", "1px", tipo, color)
+                _pistas_lado(r, "left", "1px", tipo, color)
+                _pistas_lado(r, "right", "1px", tipo, color)
+            elif reglas == "rows"
+                _pistas_lado(r, "top", "1px", tipo, color)
+                _pistas_lado(r, "bottom", "1px", tipo, color)
+            elif reglas == "cols"
+                _pistas_lado(r, "left", "1px", tipo, color)
+                _pistas_lado(r, "right", "1px", tipo, color)
             end
         end
         if dom_tiene_atributo(n, "nowrap")

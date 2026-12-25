@@ -1,0 +1,28 @@
+# Test: lo que faltaba de Flexbox (WPT css/css-flexbox): la línea base, los márgenes auto en el eje cruzado, wrap-
+# reverse, el mínimo automático, border-box, min-height en una columna que crece, y las medidas de JavaScript sobre
+# todo ello. Cada caja, x,y dentro de su contenedor y ancho x alto.
+# memcheck
+# expect-out: 0,20 10x10 | 10,0 10x30
+# expect-out: 0,45 10x10 | 10,90 10x10
+# expect-out: 0,20 60x20 | 0,0 60x20
+# expect-out: 0,0 80x10 | 80,0 20x10
+# expect-out: 0,0 53x20 | 53,0 47x20
+# expect-out: 0,0 100x10 | 0,10 100x90
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    estilo_vars_todas = true
+    h = "<head><style>body { margin: 0 } .f { display: flex; width: 100px } .f > div { flex: none; width: 10px; height: 10px }</style></head><body><div class=f style='align-items: flex-end'><div id=a1></div><div id=a2 style='height: 30px'></div></div><div class=f style='height: 100px'><div id=b1 style='margin: auto 0'></div><div id=b2 style='margin-top: auto'></div></div><div class=f style='flex-wrap: wrap-reverse'><div id=c1 style='width: 60px; height: 20px'></div><div id=c2 style='width: 60px; height: 20px'></div></div><div class=f><div id=d1 style='flex: 1 1 0; width: auto'><p style='margin: 0; width: 80px; height: 1px'></p></div><div id=d2 style='flex: 1 1 0; width: auto'></div></div><div class=f><div id=e1 style='box-sizing: border-box; flex: 1; padding: 5px; height: 20px'></div><div id=e2 style='box-sizing: border-box; flex: 1; border: 2px solid; height: 20px'></div></div><div class=f style='flex-direction: column; min-height: 100px'><div id=f1 style='width: auto'></div><div id=f2 style='flex: 1 0 auto; width: auto'></div></div><script>function el(i) { return document.getElementById(i) } function cs(i, k) { return getComputedStyle(el(i))[k] } function caja(i) { var r = el(i).getBoundingClientRect(), p = el(i).parentNode.getBoundingClientRect(); return (r.left - p.left) + ',' + (r.top - p.top) + ' ' + r.width + 'x' + r.height }</script></body>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    Print js_evaluar(doc.js, "caja('a1') + ' | ' + caja('a2')", "t.js")
+    Print js_evaluar(doc.js, "caja('b1') + ' | ' + caja('b2')", "t.js")
+    Print js_evaluar(doc.js, "caja('c1') + ' | ' + caja('c2')", "t.js")
+    Print js_evaluar(doc.js, "caja('d1') + ' | ' + caja('d2')", "t.js")
+    Print js_evaluar(doc.js, "caja('e1') + ' | ' + caja('e2')", "t.js")
+    Print js_evaluar(doc.js, "caja('f1') + ' | ' + caja('f2')", "t.js")
+    documento_liberar(doc)
+end

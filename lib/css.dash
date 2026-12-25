@@ -217,9 +217,12 @@ func _css_buscar(s: String, c: Int, desde: Int) -> Int
 end
 
 # La "}" que cierra la "{" de la posición i (bloques anidados); el final si no hay
+var _css_dentro: Bool = false      # el último bloque de _css_cierre tenía otro dentro (CSS anidado)
+
 func _css_cierre(s: String, i: Int) -> Int
     n = s.length
     nivel = 0
+    _css_dentro = false
     comilla = 0
     j = i
     while j < n
@@ -238,6 +241,9 @@ func _css_cierre(s: String, i: Int) -> Int
             comilla = x
         elif x == 123
             nivel = nivel + 1
+            if nivel > 1
+                _css_dentro = true
+            end
         elif x == 125
             nivel = nivel - 1
             if nivel == 0
@@ -261,6 +267,25 @@ func css_partir(s: String, c: Int) -> [String]
     end
     r.push(s[desde:])
     return r
+end
+
+# ¿Es un valor de solo palabras clave, con alguna mayúscula? (los nombres que pone la página distinguen mayúsculas)
+func _css_de_palabra(p: String, v: String) -> Bool
+    mayus = false
+    i = 0
+    while i < v.length
+        c = str_code(v, i)
+        if c >= 65 and c <= 90
+            mayus = true
+        elif not ((c >= 97 and c <= 122) or c == 45 or c == 32)
+            return false
+        end
+        i = i + 1
+    end
+    if not mayus or str_starts(p, "--") or str_starts(p, "font") or str_starts(p, "animation") or str_starts(p, "grid") or str_starts(p, "counter")
+        return false
+    end
+    return p != "content" and p != "will-change" and p != "quotes" and p != "list-style" and p != "list-style-type" and not str_starts(p, "view-") and not str_starts(p, "container") and not str_starts(p, "transition")
 end
 
 # Las declaraciones de un bloque (o del atributo style)
@@ -290,6 +315,10 @@ func css_declaraciones(texto: String) -> [Declaracion]
                     importante = true
                     valor = str_trim(valor[:q])
                 end
+            end
+            # (las palabras clave, en minúsculas: "display: FLEX" o "text-align: CENTER" valen igual)
+            if _css_de_palabra(propiedad, valor)
+                valor = str_lower(valor)
             end
             if propiedad != "" and valor != "" and css_valor_valido(propiedad, valor)
                 r.push(Declaracion(propiedad, valor, importante))
@@ -837,9 +866,44 @@ func _css_soporta(condicion: String) -> Bool
     return resultado
 end
 
+const CSS_PSEUDOS = " hover focus focus-within focus-visible active visited link any-link target root empty scope defined first-child last-child only-child first-of-type last-of-type only-of-type nth-child nth-last-child nth-of-type nth-last-of-type is where not has matches -webkit-any -moz-any lang dir host host-context slotted checked disabled enabled required optional valid invalid user-valid user-invalid in-range out-of-range read-only read-write default indeterminate placeholder-shown open heading modal fullscreen popover-open autofill -webkit-autofill playing paused "
+const CSS_PSEUDO_ELEMENTOS = " before after first-line first-letter selection placeholder marker backdrop file-selector-button slotted part cue "
+
+# (para @supports selector(...) y CSS.supports: sin pseudoclases ni pseudoelementos que no se conozcan)
+func _css_pseudos_sabidas(sel: Selector) -> Bool
+    for parte in sel.partes
+        for p in parte.simple.pseudo
+            q = str_find(p, "(")
+            nombre = p
+            if q >= 0
+                nombre = p[:q]
+            end
+            if str_find(CSS_PSEUDOS, " " + nombre + " ") < 0
+                return false
+            end
+        end
+        pe = parte.simple.pseudo_elemento
+        if pe != "" and not str_starts(pe, "-webkit-")
+            q = str_find(pe, "(")
+            if q >= 0
+                pe = pe[:q]
+            end
+            if str_find(CSS_PSEUDO_ELEMENTOS, " " + pe + " ") < 0
+                return false
+            end
+        end
+    end
+    return true
+end
+
+func css_soporta(condicion: String) -> Bool
+    return _css_soporta(condicion)
+end
+
 func _css_soporta_uno(t: String) -> Bool
     if str_starts(t, "selector(") and str_ends(t, ")")
-        return css_selector(t[9:t.length - 1]) != nil
+        s = css_selector(t[9:t.length - 1])
+        return s != nil and _css_pseudos_sabidas(s)
     end
     if not (str_starts(t, "(") and str_ends(t, ")"))
         return false
@@ -854,6 +918,9 @@ func _css_soporta_uno(t: String) -> Bool
     end
     propiedad = str_trim(dentro[:p])
     valor = str_trim(dentro[p + 1:])
+    if valor == "" or (not str_starts(propiedad, "--") and not css_valor_valido(propiedad, valor))
+        return false
+    end
     if propiedad == "display"
         return valor != "ruby" and valor != "math" and not str_starts(valor, "-")
     end
@@ -882,6 +949,155 @@ func css_leer(texto: String, orden: Int) -> HojaCSS
     hoja.orden0 = orden
     hoja.con_capas = str_find(texto, "@layer") >= 0
     return hoja
+end
+
+# CSS anidado (CSS Nesting: ".a { color: red; &:hover {...} .b {...} @media (...) {...} }"): cada bloque de dentro es
+# otra regla, con el selector de fuera delante o en el lugar de su &. fuera: los selectores de fuera, ya partidos
+func _css_anidada(hoja: HojaCSS, fuera: [String], s: String, orden: Int, medios: [String]) -> Int
+    var esp: [Int] = nil
+    return _css_anidada_con(hoja, fuera, esp, s, orden, medios)
+end
+
+func _css_regla_suelta(hoja: HojaCSS, fuera: [String], esp: [Int], cuerpo: String, orden: Int, medios: [String]) -> Int
+    if str_trim(cuerpo) == ""
+        return orden
+    end
+    var selectores: [Selector] = []
+    k = 0
+    for parte in fuera
+        sel = css_selector(parte)
+        if sel != nil
+            if esp != nil and esp[k] > sel.especificidad
+                sel.especificidad = esp[k]
+            end
+            selectores.push(sel)
+        end
+        k = k + 1
+    end
+    if selectores.length > 0
+        var sin_leer: [Declaracion] = nil
+        r = Regla(selectores, sin_leer, orden)
+        r.texto = cuerpo
+        r.medios = medios
+        r.capa = _css_capa
+        hoja.reglas.push(r)
+        orden = orden + 1
+    end
+    return orden
+end
+
+func _css_anidada_con(hoja: HojaCSS, fuera: [String], esp: [Int], s: String, orden: Int, medios: [String]) -> Int
+    n = s.length
+    i = 0
+    sueltas = ""
+    while i < n
+        pc = _css_buscar(s, 59, i)
+        llave = _css_buscar(s, 123, i)
+        if llave >= 0 and (pc < 0 or llave < pc)
+            cabeza = str_trim(s[i:llave])
+            cierre = _css_cierre(s, llave)
+            if str_starts(cabeza, "--")
+                # (--x: { ... }: el valor de una propiedad propia)
+                pc = _css_buscar(s, 59, cierre)
+                if pc < 0
+                    pc = n
+                end
+                sueltas = sueltas + s[i:pc] + ";"
+                i = pc + 1
+                continue
+            end
+            orden = _css_regla_suelta(hoja, fuera, esp, sueltas, orden, medios)
+            sueltas = ""
+            dentro = s[llave + 1:cierre]
+            cl = str_lower(cabeza)
+            if str_starts(cl, "@media")
+                if _css_media_posible(cl[6:])
+                    var ms: [String] = []
+                    if medios != nil
+                        for m in medios
+                            ms.push(m)
+                        end
+                    end
+                    ms.push(cl[6:])
+                    orden = _css_anidada_con(hoja, fuera, esp, dentro, orden, ms)
+                end
+            elif str_starts(cl, "@supports")
+                if _css_soporta(cl[9:])
+                    orden = _css_anidada_con(hoja, fuera, esp, dentro, orden, medios)
+                end
+            elif str_starts(cl, "@layer")
+                nombre = str_trim(cabeza[6:])
+                if nombre == ""
+                    _css_capas_anonimas = _css_capas_anonimas + 1
+                    nombre = "#" + _css_capas_anonimas
+                end
+                antes_capa = _css_capa
+                antes_nombre = _css_capa_nombre
+                _css_capa_nombre = _css_capa_completa(nombre)
+                _css_capa = _css_capa_puesto(_css_capa_nombre)
+                orden = _css_anidada_con(hoja, fuera, esp, dentro, orden, medios)
+                _css_capa = antes_capa
+                _css_capa_nombre = antes_nombre
+            elif cabeza != "" and str_code(cabeza, 0) != 64
+                var sels: [String] = []
+                var esps: [Int] = []
+                _css_combinar(fuera, css_partir(cabeza, 44), sels, esps)
+                orden = _css_anidada_con(hoja, sels, esps, dentro, orden, medios)
+            end
+            i = cierre + 1
+        else
+            if pc < 0
+                pc = n
+            end
+            sueltas = sueltas + s[i:pc] + ";"
+            i = pc + 1
+        end
+    end
+    return _css_regla_suelta(hoja, fuera, esp, sueltas, orden, medios)
+end
+
+# Los selectores de dentro con los de fuera: ".b" y "& .b" son ".a .b"; "&.b", ".a.b"; "> .b", ".a > .b"; ".x &", ".x
+# :is(.a)". Cada uno cuenta como el más específico de los de fuera, como :is(); con muchos, un :is() de verdad
+func _css_combinar(fuera: [String], partes: [String], sels: [String], esps: [Int])
+    todos = ""
+    for f in fuera
+        if todos != ""
+            todos = todos + ", "
+        end
+        todos = todos + str_trim(f)
+    end
+    for parte in partes
+        t = str_trim(parte)
+        if t == ""
+            continue
+        end
+        a = _css_buscar(t, 38, 0)
+        otro = str_find(t[a + 1:], "&") >= 0
+        if a < 0 and not otro
+            t = "& " + t
+        end
+        if (a == 0 or (a < 0 and not otro)) and str_find(t[1:], "&") < 0 and fuera.length * partes.length <= 64
+            mayor = 0
+            desde = sels.length
+            for f in fuera
+                junto = str_trim(f) + t[1:]
+                sel = css_selector(junto)
+                if sel != nil
+                    if sel.especificidad > mayor
+                        mayor = sel.especificidad
+                    end
+                    sels.push(junto)
+                end
+            end
+            while desde < sels.length
+                esps.push(mayor)
+                desde = desde + 1
+            end
+        else
+            sels.push(str_replace(t, "&", ":is(" + todos + ")"))
+            esps.push(0)
+        end
+    end
 end
 
 # medios: las condiciones de los @media de fuera (se miran al aplicar el estilo, con el ancho de la
@@ -980,6 +1196,11 @@ func _css_bloque(hoja: HojaCSS, s: String, orden: Int, medios: [String]) -> Int
             # un ";" suelto (".a { } ; .b { }") es parte del selector de la regla siguiente, que entonces no vale y
             # no cuenta (CSS Syntax 3; Acid2: ".parser { m\argin: 2em; };" deja fuera ".parser { height: 3em }")
             if _css_buscar(s[i:llave], 59, 0) >= 0
+                i = cierre + 1
+                continue
+            end
+            if _css_dentro
+                orden = _css_anidada(hoja, css_partir(s[i:llave], 44), s[llave + 1:cierre], orden, medios)
                 i = cierre + 1
                 continue
             end
@@ -1405,6 +1626,10 @@ func _css_media_px(v: String) -> Int
 end
 
 # "37.5" * 16 sin coma flotante
+func css_decimal_por(v: String, k: Int) -> Int
+    return _css_decimal_por(v, k)
+end
+
 func _css_decimal_por(v: String, k: Int) -> Int
     punto = str_find(v, ".")
     if punto < 0

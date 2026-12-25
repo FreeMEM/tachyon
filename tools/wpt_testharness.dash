@@ -9,77 +9,133 @@
 # "WPT SUB estado ruta | nombre" por cada subprueba y "WPT FILE ruta pasan/total estado" (estado del harness:
 # OK, ERROR, TIMEOUT; o "sin acabar").
 
+#
+# La página se carga como en el navegador (documento_empezar/avanzar: hojas, estilo, imágenes y maqueta en una vista de
+# 800x600, y las medidas al día cuando el JavaScript las pide): antes solo había DOM y JavaScript, y las pruebas de CSS
+# que miran tamaños o estilos (check-layout-th.js, getComputedStyle) no podían pasar (tanda 9).
+
+import "../lib/pintor.dash"
 import "../lib/jsdom.dash"
-import "../lib/documento.dash"     # (su @export documento_maquetar_por_js lo llama el pegamento: en Linux, sin él no enlaza)
+import "../lib/documento.dash"
 import "../lib/html5.dash"
 
-var _ultima: Respuesta = nil
+const ANCHO = 784     # (y 16 de la barra: 800)
+const ALTO = 600
+var TOPE_MS: Int = 60000     # (en Linux, 30 s: Main)
 
 func traer(direccion: String) -> String
     r = http_get(direccion, 20000)
-    _ultima = r
     if r.error != "" or r.estado < 200 or r.estado >= 300
         return ""
     end
     return http_texto(r)
 end
 
+# (testharnessreport.js, el de tools/wpt_js.py, deja el informe en __dashweb_wpt)
+func acabada(js: Int) -> Bool
+    return js_evaluar(js, "typeof __dashweb_wpt == 'string' ? 'si' : ''", "wpt") == "si"
+end
+
+# Lo que hace el navegador en cada vuelta: peticiones, imágenes, temporizadores, desplazamiento y maqueta
+var _desde: Int = 0
+var _pagina_vista: Pagina = nil
+
+func vuelta(d: Documento)
+    jsdom_peticiones_avanzar(d.js)
+    faltan = imagenes_pendientes(d.im)
+    if faltan != d.imgs_js
+        d.imgs_js = faltan
+        js_evaluar(d.js, "__dashweb_imgs = " + faltan, "wpt")
+    end
+    documento_resize(d)
+    jsdom_temporizadores(d.js)
+    documento_imagenes(d)
+    y = jsdom_desplazamiento(d.js)
+    if y >= 0
+        tope = d.pagina.alto - ALTO
+        if y > tope
+            y = tope
+        end
+        if y < 0
+            y = 0
+        end
+        if y != _desde
+            _desde = y
+            documento_vista(d, ANCHO, ALTO, _desde)
+            jsdom_desplazado(d.js)
+            jsdom_intersecciones(d.js, true)
+        end
+    end
+    documento_al_dia(d)
+    documento_animar(d)
+    if _pagina_vista != d.pagina
+        _pagina_vista = d.pagina
+        documento_vista(d, ANCHO, ALTO, _desde)
+        jsdom_intersecciones(d.js, true)
+    end
+end
+
 func correr_una(base: String, ruta: String)
     direccion = base + ruta
-    texto = traer(direccion)
-    if texto == ""
+    r = http_get(direccion, 20000)
+    if r.error != "" or r.estado < 200 or r.estado >= 300
         Print "WPT FILE " + ruta + " 0/0 no llega"
         return
     end
-    # (como el navegador, lib/documento.dash: una página en UTF-8, a Hubbub tal cual, y sus scripts en línea
-    # conservan lo que no cabe en Latin-1; antes "\u6a5f" escrito tal cual en un <script> llegaba como "?")
-    var doc: Nodo = nil
-    if _ultima != nil and documento_html_utf8(_ultima)
-        doc = dom_desde_html5_utf8(_ultima.cuerpo)
-    else
-        doc = dom_desde_html5(texto)
-    end
-    js = js_nuevo()
-    jsdom_preparar(js, doc)
-    js_evaluar(js, "__dashweb_imgs = 0; var __dashweb_wpt = null;", "wpt")
-    jsdom_ejecutar_scripts(js, doc, direccion)
+    css_vista(ANCHO + 16, ALTO)
+    d = documento_empezar(direccion, r)
     t0 = time_ms()
-    hecho = ""
-    while time_ms() - t0 < 60000
-        jsdom_peticiones_avanzar(js)
-        jsdom_temporizadores(js)
-        hecho = js_evaluar(js, "__dashweb_wpt === null ? '' : 'si'", "wpt")
-        if hecho == "si"
+    while not documento_avanzar(d) and time_ms() - t0 < TOPE_MS
+        time_delay(1)
+    end
+    _desde = 0
+    estilo_vh = ALTO
+    d.vh = ALTO
+    documento_maquetar(d, ANCHO)
+    if d.js == 0
+        Print "WPT FILE " + ruta + " 0/0 sin JavaScript"
+        documento_liberar(d)
+        return
+    end
+    documento_vista(d, ANCHO, ALTO, 0)
+    hecho = false
+    while time_ms() - t0 < TOPE_MS
+        vuelta(d)
+        if acabada(d.js)
+            hecho = true
             break
         end
         time_delay(1)
     end
-    if hecho != "si"
+    if not hecho
         # (sin acabar: lo que haya, y testharness lo da por terminado)
-        js_evaluar(js, "try { if (typeof done == 'function') done(); } catch (e) {}", "wpt")
+        js_evaluar(d.js, "try { if (typeof done == 'function') done(); } catch (e) {}", "wpt")
         k = 0
-        while k < 50 and js_evaluar(js, "__dashweb_wpt === null ? '' : 'si'", "wpt") != "si"
-            jsdom_temporizadores(js)
+        while k < 50 and not acabada(d.js)
+            jsdom_temporizadores(d.js)
             time_delay(1)
             k = k + 1
         end
     end
-    r = js_evaluar(js, "__dashweb_wpt === null ? 'NADA' : __dashweb_wpt", "wpt")
-    if r == "NADA"
+    if not acabada(d.js)
         Print "WPT FILE " + ruta + " 0/0 sin acabar"
     else
-        for linea in str_split(r, "\n")
+        for linea in str_split(js_evaluar(d.js, "__dashweb_wpt", "wpt"), "\n")
             if linea != ""
                 Print linea
             end
         end
     end
     # (las que siguen en marcha, fuera: si no, su respuesta llegaba a la página siguiente, con los mismos números)
-    jsdom_peticiones_cancelar(js)
-    js_liberar(js)
+    documento_liberar(d)
 end
 
 Main
+    if os_name() != "AmigaOS"
+        documento_exacto = true
+        estilo_vars_todas = true
+        TOPE_MS = 30000
+    end
     if arg_count() < 2
         Print "uso: wpt_testharness base lista"
     else

@@ -1,0 +1,26 @@
+# Test: el foco en el estilo (:focus, :focus-within y :focus-visible, también dentro de :not()), y las pseudoclases de
+# los campos (:valid, :invalid, :required, :read-only, :in-range), :dir() y :heading. Si el que tiene el foco sale de
+# la página, document.activeElement es <body> y nadie cumple :focus. Antes se conocían y no se cumplían nunca.
+# memcheck
+# expect-out: antes rgb(0, 0, 0) 77px | con foco rgb(1, 1, 1) auto rgb(2, 2, 2) rgb(3, 3, 3)
+# expect-out: n | html,body,div,input
+# expect-out: fuera BODY 0 rgb(0, 0, 0)
+# expect-out: v2 | v1 v3 | v1 | v2 v3 v4
+# expect-out: v3 | v4 | true false | H1 H2 H1
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    estilo_vars_todas = true
+    h = "<head><style>input:focus { color: rgb(1,1,1) } .f:not(:focus) { margin-left: 77px } div:focus-within { color: rgb(2,2,2) } html:focus-within { background-color: rgb(3,3,3) }</style></head><body><div id=w><input id=n class=f></div><form id=f><input id=v1 required><input id=v2 value=x><input id=v3 type=number max=5 value=9><input id=v4 readonly></form><p dir=rtl><b id=r>x</b></p><h1>a</h1><h2>b</h2><script>function el(i) { return document.getElementById(i) } function cs(i, k) { return getComputedStyle(el(i))[k] } function caja(i) { var r = el(i).getBoundingClientRect(), p = el(i).parentNode.getBoundingClientRect(); return (r.left - p.left) + ',' + (r.top - p.top) + ' ' + r.width + 'x' + r.height }</script></body>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    Print js_evaluar(doc.js, "var r = 'antes ' + cs('n', 'color') + ' ' + cs('n', 'marginLeft'); el('n').focus(); r + ' | con foco ' + cs('n', 'color') + ' ' + (cs('n', 'marginLeft') == '0px' ? 'auto' : cs('n', 'marginLeft')) + ' ' + cs('w', 'color') + ' ' + getComputedStyle(document.documentElement).backgroundColor", "t.js")
+    Print js_evaluar(doc.js, "document.activeElement.id + ' | ' + Array.from(document.querySelectorAll(':focus-within'), function (e) { return e.localName }).join()", "t.js")
+    Print js_evaluar(doc.js, "el('n').remove(); 'fuera ' + document.activeElement.tagName + ' ' + document.querySelectorAll(':focus-within').length + ' ' + cs('w', 'color')", "t.js")
+    Print js_evaluar(doc.js, "function q(s) { return Array.from(document.querySelectorAll('#f input' + s), function (e) { return e.id }).join(' ') } q(':valid') + ' | ' + q(':invalid') + ' | ' + q(':required') + ' | ' + q(':optional')", "t.js")
+    Print js_evaluar(doc.js, "q(':out-of-range') + ' | ' + q(':read-only') + ' | ' + el('r').matches(':dir(rtl)') + ' ' + el('r').matches(':dir(ltr)') + ' | ' + Array.from(document.querySelectorAll(':heading'), function (e) { return e.tagName }).join(' ') + ' ' + document.querySelector(':heading(1)').tagName", "t.js")
+    documento_liberar(doc)
+end

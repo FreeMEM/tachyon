@@ -36,6 +36,9 @@ var _ant_ids: {String: Int} = {}
 var _ant_cuenta: [Int] = []
 # Hojas.vars_usadas de las hojas que se están aplicando (nil: se guardan todas)
 var _vars_usadas: {String: Int} = nil
+# Guarda todas las --x, también las que no usa ninguna regla: el JavaScript las lee con getComputedStyle (en el Amiga,
+# por memoria, solo las usadas)
+var estilo_vars_todas: Bool = false
 # Las propiedades --x del último _calcular: van aparte del estilo y un hijo comparte las de su padre
 # (el mismo diccionario) mientras no declare otro valor
 var _calc_vars: {String: String} = nil
@@ -384,6 +387,15 @@ func _estilo_suma(t: String, s: Int) -> Int
     return suma
 end
 
+# ¿Es un <link> de hoja que se aplica? (rel="alternate stylesheet" no, hasta que alguien la elige)
+func estilo_link_de_hoja(n: Nodo) -> Bool
+    if n.tipo != DOM_ELEMENTO or n.nombre != "link"
+        return false
+    end
+    rel = str_lower(dom_atributo(n, "rel"))
+    return str_find(rel, "stylesheet") >= 0 and str_find(rel, "alternate") < 0
+end
+
 func _estilo_firma(n: Nodo, r: String) -> String
     if n.tipo == DOM_ELEMENTO and (n.nombre == "style" or n.nombre == "link") and dom_tiene_atributo(n, "disabled")
         # una hoja apagada desde JavaScript (style.disabled = true) no cuenta (WPT table-anonymous-objects-015)
@@ -404,7 +416,7 @@ func _estilo_firma(n: Nodo, r: String) -> String
         t = dom_atributo(n, ESTILO_ADOPTADAS)
         r = r + "a" + t.length + "." + _estilo_suma(t, 0) + ";"
     end
-    if n.tipo == DOM_ELEMENTO and n.nombre == "link" and str_find(str_lower(dom_atributo(n, "rel")), "stylesheet") >= 0
+    if estilo_link_de_hoja(n)
         r = r + "l" + dom_atributo(n, "href") + ";"
     end
     for hijo in n.hijos
@@ -426,7 +438,7 @@ func _estilo_recoger(h: Hojas, n: Nodo, base: Url)
             clave = "s" + texto
         end
         _estilo_agregar(h, _estilo_leer(h, clave, texto), base, 0)
-    elif n.tipo == DOM_ELEMENTO and n.nombre == "link" and str_find(str_lower(dom_atributo(n, "rel")), "stylesheet") >= 0
+    elif estilo_link_de_hoja(n)
         href = dom_atributo(n, "href")
         if url_es_data(href)
             _estilo_cargar(h, href, 0)
@@ -682,12 +694,49 @@ end
 func _cumple_pseudo(n: Nodo, p: String) -> Bool
     # (las de la posición entre hermanos, solo con un elemento por padre: la raíz no es :first-child; Acid3, tarea 41c)
     if str_ends(p, "-child") or str_ends(p, "-of-type") or str_starts(p, "nth-")
-        if n.padre == nil or (n.padre.tipo != DOM_ELEMENTO and not dom_es_sombra(n.padre))
+        if n.padre != nil and n.padre.tipo == DOM_DOCUMENTO
             return false
         end
     end
     if p == "hover"
         return n.raton
+    elif p == "focus"
+        return (n.foco & 1) != 0
+    elif p == "focus-within"
+        return n.foco != 0
+    elif p == "focus-visible"
+        return (n.foco & 4) != 0
+    elif p == "required" or p == "optional"
+        if n.nombre != "input" and n.nombre != "select" and n.nombre != "textarea"
+            return false
+        end
+        return dom_tiene_atributo(n, "required") == (p == "required")
+    elif p == "valid" or p == "invalid"
+        cv = _campo_valido(n)
+        return cv >= 0 and (cv == 1) == (p == "valid")
+    elif p == "in-range" or p == "out-of-range"
+        if n.nombre != "input" or not (dom_tiene_atributo(n, "min") or dom_tiene_atributo(n, "max")) or _desactivado(n) or dom_tiene_atributo(n, "readonly")
+            return false
+        end
+        return _campo_fuera(n, _campo_texto(n)) == (p == "out-of-range")
+    elif p == "read-only" or p == "read-write"
+        escribe = dom_tiene_atributo(n, "contenteditable") and str_lower(dom_atributo(n, "contenteditable")) != "false"
+        if n.nombre == "textarea" or (n.nombre == "input" and str_find(" checkbox radio range color file hidden submit reset button image ", " " + str_lower(dom_atributo(n, "type")) + " ") < 0)
+            escribe = not dom_tiene_atributo(n, "readonly") and not _desactivado(n)
+        end
+        return escribe == (p == "read-write")
+    elif p == "open"
+        return (n.nombre == "details" or n.nombre == "dialog") and dom_tiene_atributo(n, "open")
+    elif p == "default"
+        return (n.nombre == "option" and dom_tiene_atributo(n, "selected")) or (n.nombre == "input" and dom_tiene_atributo(n, "checked"))
+    elif p == "indeterminate"
+        return n.nombre == "progress" and not dom_tiene_atributo(n, "value")
+    elif str_starts(p, "dir(")
+        return _direccion(n) == str_lower(str_trim(p[4:p.length - 1]))
+    elif p == "heading"
+        return _es_titulo(n, "")
+    elif str_starts(p, "heading(")
+        return _es_titulo(n, p[8:p.length - 1])
     elif p == "placeholder-shown"
         # (un campo con placeholder y sin nada escrito)
         if (n.nombre == "input" or n.nombre == "textarea") and dom_tiene_atributo(n, "placeholder")
@@ -891,7 +940,7 @@ var _de_interaccion: {String: Bool} = nil
 func _pseudo_de_interaccion(p: String) -> Bool
     if _de_interaccion == nil
         var m: {String: Bool} = {}
-        for x in ["focus", "focus-visible", "focus-within", "active", "visited", "target", "target-within", "autofill", "-webkit-autofill", "fullscreen", "modal", "popover-open", "user-invalid", "user-valid", "playing", "paused", "picture-in-picture"]
+        for x in ["active", "visited", "target", "target-within", "autofill", "-webkit-autofill", "fullscreen", "modal", "popover-open", "user-invalid", "user-valid", "playing", "paused", "picture-in-picture"]
             m[x] = true
         end
         _de_interaccion = m
@@ -902,6 +951,12 @@ end
 # Las pseudo-clases que se saben sin interacción y :hover; las de interacción (_pseudo_de_interaccion) se conocen y no
 # se cumplen; querySelector da un error con las demás, como los navegadores con las que no conocen
 func css_pseudo_conocida(p: String) -> Bool
+    if p == "focus" or p == "focus-within" or p == "focus-visible" or p == "required" or p == "optional" or p == "valid" or p == "invalid" or p == "in-range" or p == "out-of-range" or p == "read-only" or p == "read-write" or p == "open" or p == "default" or p == "indeterminate" or p == "heading"
+        return true
+    end
+    if str_starts(p, "dir(") or str_starts(p, "heading(")
+        return p.length > str_find(p, "(") + 2
+    end
     if p == "scope" or p == "placeholder-shown" or _pseudo_de_interaccion(p)
         return true
     end
@@ -1189,7 +1244,7 @@ func _cumple_pseudo_prep(n: Nodo, pp: PseudoPrep) -> Bool
     elif c == PSEUDO_ROOT
         return n.padre != nil and n.padre.tipo == DOM_DOCUMENTO
     elif c == PSEUDO_FIRST_CHILD or c == PSEUDO_LAST_CHILD or c == PSEUDO_ONLY_CHILD
-        if n.padre == nil or (n.padre.tipo != DOM_ELEMENTO and not dom_es_sombra(n.padre))
+        if n.padre != nil and n.padre.tipo == DOM_DOCUMENTO
             return false
         end
         if c == PSEUDO_FIRST_CHILD
@@ -1529,6 +1584,10 @@ func _estilo_usos(h: Hojas, sel: Selector)
         for ps in si.pseudo
             if ps == "hover"
                 h.con_hover = true
+            end
+            rp = _rasgo_de_pseudo(ps)
+            if str_starts(rp, "[")
+                h.atributos_usados[rp[1:]] = 1
             end
             if ps == "first-child" or ps == "last-child"
                 if h.hermanos < 1
@@ -1882,8 +1941,9 @@ func _has_dentro(a: HasAncla, t: String)
             while j < n and (_estilo_letra(str_code(t, j)) or str_code(t, j) == 58)
                 j = j + 1
             end
-            if t[i:j] == ":hover"
-                a.rasgos[":hover"] = 1
+            rp = _rasgo_de_pseudo(t[i + 1:j])
+            if rp != ""
+                a.rasgos[rp] = 1
             end
             empezada = true
             i = j
@@ -1939,10 +1999,258 @@ func _estilo_usos_texto(h: Hojas, t: String)
                 end
             end
             i = j
+        elif c == 58
+            j = i + 1
+            while j < n and _estilo_letra(str_code(t, j))
+                j = j + 1
+            end
+            rp = _rasgo_de_pseudo(t[i + 1:j])
+            if rp == ":hover"
+                h.con_hover = true
+            elif str_starts(rp, "[")
+                h.atributos_usados[rp[1:]] = 1
+            end
+            i = j
         else
             i = i + 1
         end
     end
+end
+
+# De qué depende una pseudoclase para rehacer el estilo: ":hover", ":focus" (el foco)
+# o el atributo ("[disabled"); "" si de nada de eso
+var estilo_usa_foco: Bool = false      # alguna hoja nombra :focus, :focus-within o :focus-visible
+
+func _rasgo_de_pseudo(p: String) -> String
+    if p == "hover"
+        return ":hover"
+    elif str_starts(p, "focus")
+        estilo_usa_foco = true
+        return ":focus"
+    elif p == "valid" or p == "invalid" or p == "user-valid" or p == "user-invalid" or p == "in-range" or p == "out-of-range" or p == "placeholder-shown"
+        return "[value"
+    elif p == "disabled" or p == "enabled"
+        return "[disabled"
+    elif p == "required" or p == "optional"
+        return "[required"
+    elif p == "read-only" or p == "read-write"
+        return "[readonly"
+    elif p == "open"
+        return "[open"
+    elif p == "dir" or str_starts(p, "dir(")
+        return "[dir"
+    end
+    return ""
+end
+
+# ¿El campo está bien relleno? (:valid e :invalid; como validity de lib/jsdom_preludio.js, sin pattern). Un <form> o
+# un <fieldset>, si lo están todos los de dentro
+func _campo_texto(n: Nodo) -> String
+    if n.valor != nil
+        return n.valor
+    end
+    if n.nombre == "textarea"
+        return dom_texto(n)
+    end
+    return dom_atributo(n, "value")
+end
+
+# 1: vale; 0: no vale; -1: no se valida
+func _campo_valido(n: Nodo) -> Int
+    if n.nombre == "form" or n.nombre == "fieldset"
+        for h in n.hijos
+            if h.tipo == DOM_ELEMENTO and not _hijos_validos(h)
+                return 0
+            end
+        end
+        return 1
+    end
+    if n.nombre != "input" and n.nombre != "select" and n.nombre != "textarea" and n.nombre != "button"
+        return -1
+    end
+    if _desactivado(n) or dom_tiene_atributo(n, "readonly")
+        return -1
+    end
+    t = str_lower(dom_atributo(n, "type"))
+    if n.nombre == "button"
+        if t == "button" or t == "reset"
+            return -1
+        end
+        return 1
+    end
+    if n.nombre == "input" and (t == "hidden" or t == "button" or t == "reset")
+        return -1
+    end
+    exige = dom_tiene_atributo(n, "required")
+    if n.nombre == "input" and (t == "checkbox" or t == "radio")
+        if exige and not dom_marcado(n)
+            return 0
+        end
+        return 1
+    end
+    if n.nombre == "select"
+        if exige
+            var elegida: Nodo = _opcion_elegida(n)
+            if elegida == nil or (dom_tiene_atributo(elegida, "value") and dom_atributo(elegida, "value") == "") or (not dom_tiene_atributo(elegida, "value") and str_trim(dom_texto(elegida)) == "")
+                return 0
+            end
+        end
+        return 1
+    end
+    v = _campo_texto(n)
+    if v == ""
+        if exige
+            return 0
+        end
+        return 1
+    end
+    if t == "email"
+        a = str_find(v, "@")
+        if a < 1 or a == v.length - 1 or str_find(v, " ") >= 0
+            return 0
+        end
+    elif t == "url"
+        if str_find(v, ":") < 1
+            return 0
+        end
+    elif t == "number" or t == "range"
+        if _campo_fuera(n, v)
+            return 0
+        end
+    end
+    return 1
+end
+
+func _hijos_validos(n: Nodo) -> Bool
+    if n.nombre != "form" and n.nombre != "fieldset" and _campo_valido(n) == 0
+        return false
+    end
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO and not _hijos_validos(h)
+            return false
+        end
+    end
+    return true
+end
+
+func _opcion_elegida(n: Nodo) -> Nodo
+    var r: Nodo = nil
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            if h.nombre == "option"
+                if dom_marcado(h)
+                    return h
+                end
+                if r == nil
+                    r = h
+                end
+            elif h.nombre == "optgroup"
+                o = _opcion_elegida(h)
+                if o != nil and (r == nil or dom_marcado(o))
+                    r = o
+                end
+            end
+        end
+    end
+    return r
+end
+
+# Un número fuera de su min o su max
+func _campo_fuera(n: Nodo, v: String) -> Bool
+    if v == ""
+        return false
+    end
+    x = css_decimal_por(v, 1000)
+    if dom_tiene_atributo(n, "min") and x < css_decimal_por(dom_atributo(n, "min"), 1000)
+        return true
+    end
+    return dom_tiene_atributo(n, "max") and x > css_decimal_por(dom_atributo(n, "max"), 1000)
+end
+
+# La dirección del texto (:dir): el dir del elemento o del primero de arriba que lo tenga; con auto, la de su primera
+# letra que la tenga (hebreo y árabe, de derecha a izquierda)
+func _direccion(n: Nodo) -> String
+    a = n
+    while a != nil and a.tipo == DOM_ELEMENTO
+        d = str_lower(dom_atributo(a, "dir"))
+        if d == "ltr" or d == "rtl"
+            return d
+        end
+        if d == "auto" or (d == "" and a.nombre == "bdi")
+            r = ""
+            if a.nombre == "input" or a.nombre == "textarea"
+                r = _direccion_texto(_campo_texto(a))
+            else
+                r = _direccion_dentro(a)
+            end
+            if r == ""
+                return "ltr"
+            end
+            return r
+        end
+        if a.nombre == "input" and str_lower(dom_atributo(a, "type")) == "tel"
+            return "ltr"
+        end
+        a = a.padre
+        if a != nil and dom_es_sombra(a)
+            a = a.padre
+        end
+    end
+    return "ltr"
+end
+
+func _direccion_dentro(n: Nodo) -> String
+    for h in n.hijos
+        r = ""
+        if h.tipo == DOM_TEXTO
+            r = _direccion_texto(h.texto)
+        elif h.tipo == DOM_ELEMENTO and h.nombre != "script" and h.nombre != "style" and h.nombre != "bdi" and h.nombre != "textarea" and not dom_tiene_atributo(h, "dir")
+            r = _direccion_dentro(h)
+        end
+        if r != ""
+            return r
+        end
+    end
+    return ""
+end
+
+# (el texto va en UTF-8: 0xD6 a 0xDF empiezan el hebreo, el árabe, el siríaco y el thaana)
+func _direccion_texto(t: String) -> String
+    i = 0
+    while i < t.length
+        c = str_code(t, i) & 255
+        if (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
+            return "ltr"
+        elif c >= 214 and c <= 223
+            return "rtl"
+        elif c == 239 and i + 1 < t.length and (str_code(t, i + 1) & 255) >= 172 and (str_code(t, i + 1) & 255) <= 187
+            return "rtl"
+        elif c >= 195
+            return "ltr"
+        end
+        i = i + 1
+    end
+    return ""
+end
+
+# :heading (h1 a h6) y :heading(1, 2): Selectors 5
+func _es_titulo(n: Nodo, args: String) -> Bool
+    if n.nombre.length != 2 or str_code(n.nombre, 0) != 104
+        return false
+    end
+    c = str_code(n.nombre, 1) - 48
+    if c < 1 or c > 6
+        return false
+    end
+    if args == ""
+        return true
+    end
+    for a in css_partir(args, 44)
+        if str_trim(a) == "" + c
+            return true
+        end
+    end
+    return false
 end
 
 # Las clases, el id y los atributos de una parte de un selector (".c", "#id", "[atr"), también los de dentro de
@@ -1959,8 +2267,9 @@ func _estilo_rasgos(si: SelSimple) -> [String]
         r.push("[" + a.nombre)
     end
     for ps in si.pseudo
-        if ps == "hover"
-            r.push(":hover")
+        rp = _rasgo_de_pseudo(ps)
+        if rp != ""
+            r.push(rp)
         end
         if str_find(ps, "(") >= 0
             n = ps.length
@@ -1978,6 +2287,16 @@ func _estilo_rasgos(si: SelSimple) -> [String]
                         else
                             r.push(ps[i:j])
                         end
+                    end
+                    i = j
+                elif c == 58
+                    j = i + 1
+                    while j < n and _estilo_letra(str_code(ps, j))
+                        j = j + 1
+                    end
+                    rp2 = _rasgo_de_pseudo(ps[i + 1:j])
+                    if rp2 != ""
+                        r.push(rp2)
                     end
                     i = j
                 else
@@ -2169,6 +2488,10 @@ func _estilo_indexar(h: Hojas)
         end
     end
     h.vars_usadas = usadas
+    if estilo_vars_todas
+        var sin_mirar: {String: Int} = nil
+        h.vars_usadas = sin_mirar
+    end
     var fotogramas: {String: [Declaracion]} = {}
     for hoja in h.lista
         if hoja.fotogramas != nil
@@ -2986,6 +3309,11 @@ var _hojas_doc: Hojas = nil
 # Las hojas de cada sombra de doc, hechas otra vez si cambiaron sus <style> o <link> (o las del documento son otras);
 # las --x que usan se guardan también en los de fuera, que las heredan
 func _sombras_preparar(doc: Nodo, hojas: Hojas)
+    _sombras_listas(hojas)
+    _sombras_buscar(doc, hojas)
+end
+
+func _sombras_listas(hojas: Hojas)
     if hojas.sombras == nil
         var l: [Hojas] = []
         hojas.sombras = l
@@ -2994,7 +3322,6 @@ func _sombras_preparar(doc: Nodo, hojas: Hojas)
         var f: [String] = []
         hojas.sombras_firma = f
     end
-    _sombras_buscar(doc, hojas)
 end
 
 func _sombras_buscar(n: Nodo, hojas: Hojas)
@@ -3019,9 +3346,11 @@ end
 # Las hojas de la raíz de sombra r (en las del documento hojas), hechas si hace falta
 func _sombra_hojas(r: Nodo, hojas: Hojas) -> Hojas
     var nada: Hojas = nil
-    if hojas == nil or hojas.sombras == nil
+    if hojas == nil
         return nada
     end
+    # (la primera sombra de la página puede nacer con su estilo ya hecho: attachShadow desde el JavaScript)
+    _sombras_listas(hojas)
     firma = _estilo_firma(r, "")
     i = r.sombra_i - 1
     if i >= 0 and i < hojas.sombras.length and hojas.sombras_raiz[i] == r
@@ -3451,6 +3780,8 @@ func _estilo_toque(t: Toque, hojas: Hojas) -> Bool
                 return true
             end
             rasgos.push(":hover")
+        elif t.nombre == ":focus"
+            rasgos.push(t.nombre)
         elif hojas.atributos_usados.has(t.nombre)
             rasgos.push("[" + t.nombre)
         end
@@ -3645,6 +3976,8 @@ func _estilo_has(t: Toque, hojas: Hojas) -> Bool
             rasgos["#" + t.despues] = 1
         elif t.nombre == ":hover"
             rasgos[":hover"] = 1
+        elif t.nombre == ":focus"
+            rasgos[t.nombre] = 1
         else
             rasgos["[" + t.nombre] = 1
         end
@@ -5661,10 +5994,16 @@ end
 # del contenedor: los dos van como CSS, _pistas_html), el tamaño real de la imagen, que guarda imagenes.dash aparte;
 # 0 si no se sabe
 func estilo_img_dim(n: Nodo, k: String) -> Int
-    if estilo_img_en_cien(n)
-        return Int(dom_atributo(n, "data-dashweb-" + k))
+    if not estilo_img_en_cien(n)
+        v = Int(dom_atributo(n, k))
+        if v > 0
+            return v
+        end
     end
-    return Int(dom_atributo(n, k))
+    if k == "width"
+        return n.nat_w
+    end
+    return n.nat_h
 end
 
 func estilo_img_en_cien(n: Nodo) -> Bool

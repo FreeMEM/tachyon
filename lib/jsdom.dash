@@ -240,6 +240,10 @@ end
     for a in n.atributos
         if a.nombre == clave
             if a.valor != valor
+                if clave == "src" or clave == "srcset"
+                    n.nat_w = 0
+                    n.nat_h = 0
+                end
                 dom_apuntar(n, TOQUE_ATRIBUTO, clave, a.valor, valor)
                 if clave == "id"
                     viejo = a.valor
@@ -282,6 +286,45 @@ end
 
 @export func jsdom_valor(n: Nodo) -> String
     return formulario_valor(n)
+end
+
+# El foco (document.activeElement): n lo tiene ahora (nil: nadie), viejo lo tenía. ve: también cumple :focus-visible
+# (con el teclado, desde el JavaScript o en un campo donde se escribe)
+@export func jsdom_foco(n: Nodo, viejo: Nodo, ve: Bool)
+    p = viejo
+    while p != nil and p.tipo != DOM_DOCUMENTO
+        if p.foco != 0
+            p.foco = 0
+            if estilo_usa_foco
+                dom_apuntar(p, TOQUE_ATRIBUTO, ":focus", "", "")
+            end
+        end
+        p = p.padre
+    end
+    p = n
+    while p != nil and p.tipo != DOM_DOCUMENTO
+        p.foco = 2
+        if p == n
+            p.foco = 3
+            if ve
+                p.foco = 7
+            end
+        end
+        if estilo_usa_foco
+            dom_apuntar(p, TOQUE_ATRIBUTO, ":focus", "", "")
+        end
+        p = p.padre
+    end
+end
+
+# CSS.supports: una condición ("(display: grid)", "selector(:has(a))")
+@export func jsdom_soporta(t: String) -> Bool
+    return css_soporta(t)
+end
+
+# ¿Vale el valor para esa propiedad? (el.style.color = "x-bogus" no cambia nada)
+@export func jsdom_valor_css_vale(p: String, v: String) -> Bool
+    return css_valor_valido(p, v)
 end
 
 @export func jsdom_poner_valor(n: Nodo, v: String)
@@ -940,12 +983,54 @@ end
 
 # getComputedStyle: lo calculado por lib/estilo.dash; si el elemento es nuevo (sin estilo aún),
 # display según la etiqueta
+# Lo mismo de su ::before (1) o su ::after (2): el estilo del pseudoelemento, si lo tiene
+@export func jsdom_estilo_pseudo(n: Nodo, propiedad: String, cual: Int) -> String
+    if str_starts(propiedad, "--")
+        return jsdom_estilo_calculado(n, propiedad)
+    end
+    jsdom_estilo_calculado(n, "display")
+    p = n.pseudo_antes
+    if cual == 2
+        p = n.pseudo_despues
+    end
+    if p != nil and p.estilo != nil and p.estilo.has(propiedad)
+        return p.estilo[propiedad]
+    end
+    if estilo_se_hereda(propiedad)
+        return jsdom_estilo_calculado(n, propiedad)
+    end
+    return ""
+end
+
+# Un color de CSS como número: su opacidad (0 a 255) por 2^24 y 0xRRGGBB; -1 si no se entiende
+@export func jsdom_color_css(v: String) -> Int
+    return css_color_opaco(v)
+end
+
+@export func jsdom_alfa_css(v: String) -> Int
+    return css_alfa(v)
+end
+
 @export func jsdom_estilo_calculado(n: Nodo, propiedad: String) -> String
     _jsdom_estilo_aparte(n)
     e = n.estilo
     fresco = _jsdom_estilo_fresco(n)
     if fresco != nil
         e = fresco
+    end
+    if str_starts(propiedad, "--")
+        # (una propiedad propia: la suya o la que le llega; las páginas leen así sus colores y tamaños)
+        a = n
+        while a != nil
+            if a.vars != nil and a.vars.has(propiedad)
+                return a.vars[propiedad]
+            end
+            if a.vars != nil
+                return ""
+            end
+            a = a.padre
+        end
+        return ""
     end
     if e != nil and e.has(propiedad)
         return e[propiedad]

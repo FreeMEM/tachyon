@@ -9043,3 +9043,45 @@ Formato:
   | encoding | 11742/12007 | 11772/12063 |
   | url | 8421/8708 | 8527/8784 |
   | xhr | 1061/1183 | 1168/1378 |
+
+### 2026-12-25 — WPT, tanda 9, solo en Linux: Flexbox, CSS anidado, selectores y el modelo de estilos (encargo del usuario)
+- **Sin probar en el Amiga**: ni los tests, ni la memoria, ni la velocidad. El preludio crece y el.style trabaja más.
+- Flexbox: línea base, márgenes auto en el eje cruzado, wrap-reverse, mínimo automático, border-box, porcentajes de alto y
+  columnas con min-height. Lo que falta es casi todo escritura vertical. Test: test_maqueta_flex_mas.
+- CSS anidado, con @media, @supports y @layer dentro. Antes, una regla con otra dentro se perdía entera. Test:
+  test_css_anidado.
+- Selectores que se conocían y no se cumplían nunca: :focus, :focus-within, :focus-visible, :valid, :invalid, :required,
+  :read-only, :in-range, :default, :indeterminate, :open, :dir() y :heading. Si el que tiene el foco sale de la página,
+  activeElement vuelve a <body>. Test: test_jsdom_foco_estilo.
+- getComputedStyle da valores calculados como los navegadores (px, rgb(), matrix(), porcentajes ya resueltos,
+  abreviadas, --x y ::before); antes daba el texto de la hoja. Test: test_jsdom_calculado.
+- el.style y rule.style no aceptan lo que no vale; CSS.supports contesta de verdad (antes, siempre que no); las reglas,
+  MediaList y CSSStyleSheet son objetos con su clase. elementFromPoint mira las cajas (antes, siempre <body>). Test:
+  test_jsdom_cssom.
+- Dos fallos de verdad, no solo de WPT: las hojas de una sombra creada por el JavaScript con la página ya hecha no se
+  aplicaban, y un border-radius en px en una caja no cuadrada podía salir como una elipse (el botón del idioma del aviso
+  de cookies de YouTube). Test: test_maqueta_pildora.
+- Una hoja "alternate stylesheet" ya no se aplica. Las palabras clave en mayúsculas (display: FLEX) valen. El tamaño
+  natural de una imagen ya no se escribe en sus atributos width y height. La opacidad se redondea (0.5 es 128, no 127).
+- Tests con otro resultado esperado, porque ahora sale lo de los navegadores: acid2, colores4, maqueta_css, maqueta_flex,
+  documento_estilo_js, jsdom_interfaces y los tres de imagenes.
+- El corredor maqueta la página (800x600), trae su testdriver y con --fallos guarda los mensajes.
+- Velocidad en Linux, binario de la tanda 8 y este: 2000 getComputedStyle, 98 y 19 ms; 8000 el.style.left, 17 y 25 ms;
+  3000 con tres propiedades, 28 y 55 ms; 3000 cssText, 4 y 63 ms. Este último habrá que mirarlo en el Amiga.
+- Webs comparadas con el binario de antes: github.com, es.wikipedia.org, youtube.com y xataka.com. Google, sin mirar.
+- Acid3 100/100 en Linux, con el dibujo idéntico al de la tanda 8.
+- Linux: 207 de 230 tests, con los mismos fallos de siempre, y 19 que se saltan. Reftests de CSS2, a solas: ninguno perdido.
+
+  | | Linux antes | Linux ahora |
+  |---|---|---|
+  | css-flexbox | 541 | 1231/1721 |
+  | cssom | 1915/4366 | 3192/4382 |
+  | selectors | 258/942 | 605/890 |
+  | css-cascade | 38/606 | 177/606 |
+  | css-variables | 162/504 | 263/504 |
+  | css-position | 65/256 | 114/256 |
+  | css-display | 11/43 | 16/43 |
+  | dom_events | 575/680 | 583/680 |
+  | xhr | 1168/1378 | 1170/1380 |
+  | custom-elements (sin tocar) | 267/1064 | 267/1064 |
+  | shadow-dom (sin tocar) | 118/456 | 118/456 |

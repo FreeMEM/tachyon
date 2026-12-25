@@ -84,6 +84,7 @@ struct Nodo
     med_reloj: Int = 0
     sub_cambio: Int = 0       # el dom_reloj del último cambio en él o dentro (dom_tocar)
     raton: Bool = false       # el ratón está encima (él o uno de dentro): :hover (lib/documento.dash, tarea 37f3)
+    foco: Int = 0             # 1: tiene el foco (:focus), 2: él o uno de dentro (:focus-within), 4: y se ve (:focus-visible)
     orden: Int = 0            # lib/maqueta.dash: su orden en el árbol en la última maqueta (para pintar lo posicionado)
     cl: [Int] = nil           # márgenes, bordes y rellenos en px con el contenedor cl_cont en la maqueta cl_pase
     cl_pase: Int = 0
@@ -135,6 +136,8 @@ struct Nodo
     pg_y0: Int = 0
     pg_top: Int = 0
     pg_fin: Int = 0
+    nat_w: Int = 0           # una imagen sin width o height: su tamaño real al llegar (lib/imagenes.dash; antes se
+    nat_h: Int = 0           # escribía en sus atributos y la página lo veía en getAttribute y outerHTML)
     est_pase: Int = 0        # lib/maqueta.dash: donde iría en el flujo (posición estática) un absoluto sin top ni
     est_y: Int = 0           # bottom, en la maqueta est_pase
     est_x: Int = 0           # (y el borde derecho del contenido de su padre: el sitio estático en RTL)
@@ -222,6 +225,10 @@ end
 
 # El anfitrión de la sombra en que está n (nil si no está en una)
 func dom_anfitrion(n: Nodo) -> Nodo
+    # (la raíz misma: le cambian sus hojas adoptadas)
+    if dom_es_sombra(n)
+        return n.padre
+    end
     p = n.padre
     while p != nil
         if p.tipo == DOM_FRAGMENTO
@@ -414,8 +421,29 @@ end
     end
 end
 
+func dom_quitar_foco(n: Nodo)
+    n.foco = 0
+    for h in n.hijos
+        if h.foco != 0
+            dom_quitar_foco(h)
+        end
+    end
+end
+
 # El elemento hijo sale de padre: un TOQUE_SALE en padre que lo recuerda
 func dom_apuntar_salida(padre: Nodo, hijo: Nodo)
+    if hijo.foco != 0
+        # (el que tenía el foco se va: nadie lo tiene, ni él ni los de arriba)
+        dom_quitar_foco(hijo)
+        a = padre
+        while a != nil and a.tipo != DOM_DOCUMENTO
+            if a.foco != 0
+                a.foco = 0
+                dom_apuntar(a, TOQUE_ATRIBUTO, ":focus", "", "")
+            end
+            a = a.padre
+        end
+    end
     dom_apuntar(padre, TOQUE_SALE, "", "", "")
     doc = padre
     while doc.padre != nil

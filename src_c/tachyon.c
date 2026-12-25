@@ -22,6 +22,9 @@ __declspec(dllimport) void __stdcall GetCurrentThreadStackLimits(ULONG_PTR *bajo
    @export y el enlazador no las encuentra (71 tests de tests/ no enlazaban en Linux): débiles. _documento_enganchar
    solo lo llama documento.dash, que trae la suya; la otra se mira antes de llamarla. En el Amiga, como siempre */
 #pragma weak documento_maquetar_por_js
+#pragma weak documento_estilo_por_js
+#pragma weak documento_desborde
+#pragma weak documento_en_punto
 #pragma weak dom_olvidar_toques
 #pragma weak jsdom_modulo_url
 #pragma weak jsdom_modulo_traer
@@ -3088,6 +3091,8 @@ static JSValue _jsdom_defaultValue(JSContext *ctx, JSValueConst this_val) {
    al pedirle una medida). Se llama cuando se mide un elemento sin caja de la última maqueta: lo que estaba escondido
    y se acaba de enseñar (el diálogo de cookies de YouTube se centraba con su tamaño a 0; tarea 38c5) */
 static int (*jsdom_al_pedir_caja)(_Dash_Nodo *doc, _Dash_Nodo *n) = 0;
+/* (lo mismo para getComputedStyle: solo hace algo con documento_exacto; WPT tanda 9) */
+static int (*jsdom_al_pedir_estilo)(_Dash_Nodo *doc, _Dash_Nodo *n) = 0;
 /* (devuelve el documento de su maqueta: el de la p�gina o el del <iframe> en que est�) */
 static _Dash_Nodo *_jsdom_caja_al_dia(JSContext *ctx, _Dash_Nodo *n) {
     _JsDom *d = _jsdom_de(ctx);
@@ -3164,6 +3169,16 @@ static JSValue _jsdom_caja(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         }
     }
     return a;
+}
+
+/* __dashweb_desborde(node, 0 or 1): the right or bottom end of what is inside (scrollWidth, scrollHeight); 2 to 5: its
+   top, right, bottom or left border */
+static JSValue _jsdom_desborde(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _Dash_Nodo *n = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
+    _Dash_Nodo *doc = _jsdom_caja_al_dia(ctx, n);
+    int32_t lado = 0;
+    if (!n || argc < 2 || JS_ToInt32(ctx, &lado, argv[1]) || !documento_desborde || !jsdom_caja_valida(n, doc)) return JS_NULL;
+    return JS_NewInt32(ctx, documento_desborde(doc, n, lado));
 }
 
 /* __dashweb_vista(): [width, height, scroll y, page height] (jsdom_vista) */
@@ -3436,9 +3451,70 @@ static JSValue _jsdom_calculado(JSContext *ctx, JSValueConst this_val, int argc,
     if (!n) return JS_NewString(ctx, "");
     p = _jsdom_arg(ctx, argc, argv, 1);
     if (!p) return JS_EXCEPTION;
-    v = _jsdom_cadena(ctx, jsdom_estilo_calculado(n, (STRPTR)p));
+    if (jsdom_al_pedir_estilo) {
+        _JsDom *d = _jsdom_de(ctx);
+        if (d && d->doc) jsdom_al_pedir_estilo(jsdom_doc_de_caja(n, d->doc), n);
+    }
+    {
+        int32_t ps = 0;
+        if (argc > 2) JS_ToInt32(ctx, &ps, argv[2]);
+        v = _jsdom_cadena(ctx, ps ? jsdom_estilo_pseudo(n, (STRPTR)p, ps) : jsdom_estilo_calculado(n, (STRPTR)p));
+    }
     _jsdom_soltar(p);
     return v;
+}
+
+/* __dashweb_color(text): alpha * 2^24 + 0xRRGGBB, or -1 */
+static JSValue _jsdom_color(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    char *a = _jsdom_arg(ctx, argc, argv, 0);
+    LONG c;
+    double r = -1;
+    if (!a) return JS_EXCEPTION;
+    c = jsdom_color_css((STRPTR)a);
+    if (c >= 0) r = (double)jsdom_alfa_css((STRPTR)a) * 16777216.0 + (double)c;
+    _jsdom_soltar(a);
+    return JS_NewFloat64(ctx, r);
+}
+
+/* __dashweb_en_punto(x, y): the element drawn on top at that point of the window */
+static JSValue _jsdom_en_punto(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _JsDom *d = _jsdom_de(ctx);
+    int32_t x = 0, y = 0;
+    if (!d || !d->doc || !documento_en_punto || argc < 2 || JS_ToInt32(ctx, &x, argv[0]) || JS_ToInt32(ctx, &y, argv[1])) return JS_NULL;
+    _jsdom_caja_al_dia(ctx, d->doc);
+    return _jsdom_objeto(ctx, documento_en_punto(d->doc, x, y, d->vista[2]));
+}
+
+static JSValue _jsdom_selector_vale(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    char *a = _jsdom_arg(ctx, argc, argv, 0);
+    BOOL r;
+    if (!a) return JS_EXCEPTION;
+    r = jsdom_selector_valido((STRPTR)a);
+    _jsdom_soltar(a);
+    return JS_NewBool(ctx, r);
+}
+
+/* __dashweb_foco(new or null, old or null, visible): :focus, :focus-within and :focus-visible */
+static JSValue _jsdom_foco(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    jsdom_foco(argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL, argc > 1 ? _jsdom_nodo(ctx, argv[1]) : NULL,
+               argc > 2 && JS_ToBool(ctx, argv[2]));
+    _jsdom_tocado(ctx, NULL);
+    return JS_UNDEFINED;
+}
+
+/* __dashweb_soporta(condition): CSS.supports; __dashweb_css_vale(property, value) */
+static JSValue _jsdom_soporta(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv, int magic) {
+    char *a = _jsdom_arg(ctx, argc, argv, 0), *b = NULL;
+    BOOL r;
+    if (!a) return JS_EXCEPTION;
+    if (magic) {
+        b = _jsdom_arg(ctx, argc, argv, 1);
+        if (!b) { _jsdom_soltar(a); return JS_EXCEPTION; }
+        r = jsdom_valor_css_vale((STRPTR)a, (STRPTR)b);
+        _jsdom_soltar(b);
+    } else r = jsdom_soporta((STRPTR)a);
+    _jsdom_soltar(a);
+    return JS_NewBool(ctx, r);
 }
 
 /* magic 0: body, 1: documentElement, 2: head (of this document: also those of createHTMLDocument),
@@ -4083,6 +4159,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_traza", JS_NewCFunction(m->ctx, _jsdom_traza_js, "__dashweb_traza", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_version", JS_NewCFunction(m->ctx, _jsdom_version, "__dashweb_version", 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_galletas", JS_NewCFunction(m->ctx, _jsdom_galletas, "__dashweb_galletas", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_desborde", JS_NewCFunction(m->ctx, _jsdom_desborde, "__dashweb_desborde", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_caja", JS_NewCFunction(m->ctx, _jsdom_caja, "__dashweb_caja", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_modulo", JS_NewCFunction(m->ctx, _jsdom_modulo, "__dashweb_modulo", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_definido", JS_NewCFunction(m->ctx, _jsdom_definido, "__dashweb_definido", 1));
@@ -4103,6 +4180,12 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_historia", JS_NewCFunction(m->ctx, _jsdom_historia, "__dashweb_historia", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_es_nodo", JS_NewCFunction(m->ctx, _jsdom_es_nodo, "__dashweb_es_nodo", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_calculado", JS_NewCFunction(m->ctx, _jsdom_calculado, "__dashweb_calculado", 2));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_color", JS_NewCFunction(m->ctx, _jsdom_color, "__dashweb_color", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_en_punto", JS_NewCFunction(m->ctx, _jsdom_en_punto, "__dashweb_en_punto", 2));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_selector_vale", JS_NewCFunction(m->ctx, _jsdom_selector_vale, "__dashweb_selector_vale", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_foco", JS_NewCFunction(m->ctx, _jsdom_foco, "__dashweb_foco", 3));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_soporta", JS_NewCFunctionMagic(m->ctx, _jsdom_soporta, "__dashweb_soporta", 1, JS_CFUNC_generic_magic, 0));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_css_vale", JS_NewCFunctionMagic(m->ctx, _jsdom_soporta, "__dashweb_css_vale", 2, JS_CFUNC_generic_magic, 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_media", JS_NewCFunction(m->ctx, _jsdom_media, "__dashweb_media", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_documento_nuevo", JS_NewCFunction(m->ctx, _jsdom_documento_nuevo, "__dashweb_documento_nuevo", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_instruccion", JS_NewCFunction(m->ctx, _jsdom_instruccion, "__dashweb_instruccion", 2));
@@ -4718,7 +4801,9 @@ LONG _h5_modo_de(LONG h)
 
 /* ==== lib/documento.dash ==== */
 static int _documento_por_js_c(_Dash_Nodo *doc, _Dash_Nodo *n) { return documento_maquetar_por_js(doc, n) ? 1 : 0; }
+static int _documento_estilo_c(_Dash_Nodo *doc, _Dash_Nodo *n) { return documento_estilo_por_js(doc, n) ? 1 : 0; }
 void _documento_enganchar(void)
 {
     jsdom_al_pedir_caja = _documento_por_js_c;
+    jsdom_al_pedir_estilo = _documento_estilo_c;
 }

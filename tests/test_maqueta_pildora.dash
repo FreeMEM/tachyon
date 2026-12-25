@@ -1,0 +1,24 @@
+# Test: border-radius en px de la mitad del alto (o más) en una caja que no es cuadrada es una píldora, con los lados
+# rectos, y no una elipse (el botón del idioma del aviso de cookies de YouTube salía ovalado); en una cuadrada, un
+# círculo; con 50 %, una elipse. Sale el tipo de cada caja: 8 elipse, 12 esquinas redondas.
+# memcheck
+# expect-out: 60x40: 12 | 40x40: 8 | 61x40: 8
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    doc = documento_html("http://x/", "<body><div style='width: 60px; height: 40px; border-radius: 20px; background: red'></div><div style='width: 40px; height: 40px; border-radius: 20px; background: red'></div><div style='width: 61px; height: 40px; border-radius: 50%; background: red'></div></body>")
+    documento_maquetar(doc, 300)
+    s = ""
+    for d in doc.pagina.dibujos
+        if d.tipo == D_ELIPSE or d.tipo == D_REDONDO
+            if s != ""
+                s = s + " | "
+            end
+            s = s + d.ancho + "x" + d.alto + ": " + d.tipo
+        end
+    end
+    Print s
+    documento_liberar(doc)
+end

@@ -105,7 +105,8 @@ def build_pegamento_lib() -> bool:
     src_c/tachyon.c) when it is missing or older than its C, the .dash files whose structs it sees, or dashc"""
     lib = ROOT / "build" / "pegamento-lib" / "libpegamento.a"
     sources = list((ROOT / "src_c").glob("*.c")) + list((ROOT / "lib").glob("*.dash")) + \
-        list((ROOT / "src").glob("*.dash")) + [ROOT / "tools" / "build_pegamento.sh", DASH / "dashc" / "dashc"]
+        list((ROOT / "src").glob("*.dash")) + [ROOT / "lib" / "jsdom_preludio.js"] + \
+        list((ROOT / "tools").glob("preludio*")) + [ROOT / "tools" / "build_pegamento.sh", DASH / "dashc" / "dashc"]
     hecha = lib.parent / "linea"
     if lib.exists() and hecha.exists() and hecha.read_text().strip() == LINEA and \
             lib.stat().st_mtime >= max(f.stat().st_mtime for f in sources if f.exists()):
@@ -141,9 +142,6 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
-    # lib/jsdom_preludio.dash sale de lib/jsdom_preludio.js (tools/preludio.py)
-    if subprocess.run([sys.executable, str(ROOT / "tools" / "preludio.py"), "--check"]).returncode != 0:
-        return 2
     if not (DASH / "dash").exists():
         print(f"Dash not found in {DASH} (set $DASH; see docs/DASHWEB_LOOP.md, rule 3)", file=sys.stderr)
         return 2

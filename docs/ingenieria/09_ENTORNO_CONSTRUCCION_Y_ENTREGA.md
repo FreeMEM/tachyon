@@ -111,7 +111,7 @@ PYTHONPATH=$DASH ./dash ~/Projects/tachyon/src/visor.dash -o visor            # 
 
 | Script | Genera | Cuándo |
 |---|---|---|
-| `tools/preludio.py` | `lib/jsdom_preludio.dash` desde `lib/jsdom_preludio.js` | Al cambiar el preludio (los tests lo comprueban) |
+| `tools/preludio.py` | `build/preludio/preludio_bc_*.h` (bytecode) desde `lib/jsdom_preludio.js` | Solo: lo llaman `build_pegamento.sh` y `build_anfitrion.sh` |
 | `tools/gen_entidades.py` | `lib/entidades.dash` | Rara vez |
 | `tools/iconos.py` | `iconos/*.iff` (16x14, 4 colores) | Al cambiar un icono |
 | `tools/iconos_wb.py` | Iconos de Workbench del paquete | En `paquete.sh` |

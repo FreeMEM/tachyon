@@ -233,7 +233,7 @@ lleva su recorte, su capa y el nodo de donde sale.
     Cada interfaz (`HTMLElement`, `HTMLIFrameElement`, `SVGElement`, `Text`, `Window`, `EventTarget`...) tiene su
     `instanceof` con `Symbol.hasInstance`; está `PromiseRejectionEvent` (sin él, core-js cambia el `Promise` de QuickJS
     por el suyo, mucho más lento).
-    `tools/preludio.py` lo convierte en `jsdom_preludio.dash`; los tests comprueban que esté al día.
+    `tools/preludio.py` lo compila a bytecode en el PC y va ya hecho en `libpegamento.a` (`src_c/preludio.c`).
 - **Scripts:** en orden de documento, sin `async`/`defer` ni módulos. Un `src` que no llegó se baja en ese momento,
   de forma síncrona. Luego `DOMContentLoaded`, y `load` con el primer tic.
 - **Eventos desde el navegador:** clic y envío de formulario. No: teclado, `input`, `change`, `focus`, `scroll`,

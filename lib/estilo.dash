@@ -5310,7 +5310,15 @@ func _estilo_propio(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: 
     var sin_p: [Declaracion] = nil
     _rev_pistas = sin_p
     _rev_propias = sin_p
+    var propia: String = nil
     if dom_tiene_atributo(n, "style") or pistas.length > 0 or tabla_rara
+        propia = _clave_propia(n, pistas, tabla_rara, cumplidas)
+    end
+    if propia != nil and _ganadoras_hechas.has(propia)
+        n.gan_clave = propia
+        n.gan_ind = hojas.ind_num
+        ganadoras = _ganadoras_hechas[propia]
+    elif dom_tiene_atributo(n, "style") or pistas.length > 0 or tabla_rara
         var propias: {String: Candidata} = {}
         ganadoras = propias
         if tabla_rara
@@ -5334,15 +5342,13 @@ func _estilo_propio(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: 
         end
         if con_revert
             _revertir(cumplidas, _rev_pistas, _rev_propias, ganadoras)
+        elif propia != nil
+            n.gan_clave = propia
+            n.gan_ind = hojas.ind_num
+            _ganadoras_hechas[propia] = ganadoras
         end
     else
-        clave = ""
-        for ce in cumplidas
-            clave = clave + ce.num + ","
-            if ce.cerca != ESTILO_LEJOS
-                clave = clave + "s" + ce.cerca + ","
-            end
-        end
+        clave = _clave_cumplidas(cumplidas)
         if _ganadoras_cache
             n.gan_clave = clave
             n.gan_ind = hojas.ind_num
@@ -5387,6 +5393,41 @@ func _estilo_propio(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: 
     _estilo_propio_fin(n, hojas, ganadoras, debajo, padre, padre_vars)
     var sin_e: [Entrada] = nil
     _rev_cumplidas = sin_e
+end
+
+# Las reglas que cumple un elemento, en texto (los números de sus entradas en el índice)
+func _clave_cumplidas(cumplidas: [Entrada]) -> String
+    clave = ""
+    for ce in cumplidas
+        clave = clave + ce.num + ","
+        if ce.cerca != ESTILO_LEJOS
+            clave = clave + "s" + ce.cerca + ","
+        end
+    end
+    return clave
+end
+
+# La clave (Nodo.gan_clave) de un elemento con atributos de presentación o con style: sus reglas y lo que dicen ellos.
+# Las celdas y los <font> de una tabla antigua comparten así su estilo, como los que solo tienen reglas (aminet.net:
+# 7400 elementos, casi todos con bgcolor, align o size). nil si no se comparte: un var() en style puede acabar en
+# revert, que mira lo del elemento, y con muchos style distintos (los que cambia un script) la lista crecería sin fin
+func _clave_propia(n: Nodo, pistas: [Declaracion], tabla_rara: Bool, cumplidas: [Entrada]) -> String
+    var no: String = nil
+    if not _ganadoras_cache
+        return no
+    end
+    s = dom_atributo(n, "style")
+    if s != "" and (s.length > 200 or _ganadoras_hechas.length > 3000 or str_find(s, "var(") >= 0)
+        return no
+    end
+    clave = _clave_cumplidas(cumplidas) + "|"
+    if tabla_rara
+        clave = clave + "t"
+    end
+    for d in pistas
+        clave = clave + d.propiedad + ":" + d.valor + ";"
+    end
+    return clave + "|" + s
 end
 
 # Las animaciones en pausa se quedan donde están (con su retardo): lo que valen ahí sus propiedades, a la lista

@@ -235,7 +235,7 @@ carries its clip, its layer and the node it comes from.
     Each interface (`HTMLElement`, `HTMLIFrameElement`, `SVGElement`, `Text`, `Window`, `EventTarget`...) has its
     `instanceof` via `Symbol.hasInstance`; `PromiseRejectionEvent` is there (without it, core-js replaces QuickJS's
     `Promise` with its own, which is much slower).
-    `tools/preludio.py` turns it into `jsdom_preludio.dash`; the tests check that it is up to date.
+    `tools/preludio.py` compiles it to bytecode on the PC and it ships inside `libpegamento.a` (`src_c/preludio.c`).
 - **Scripts:** in document order, without `async`/`defer` or modules. A `src` that has not arrived is fetched at that
   moment, synchronously. Then `DOMContentLoaded`, and `load` on the first tick.
 - **Events from the browser:** click and form submission. Not: keyboard, `input`, `change`, `focus`, `scroll`,

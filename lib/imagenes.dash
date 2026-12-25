@@ -69,6 +69,8 @@ struct Imagenes
     # los src que no se pudieron traer o leer: una <img> nueva con uno de ellos recibe su error (antes nada: un
     # new Image() que pedía un formato que no hay no acababa nunca; html5test, tarea 76b)
     fallidas: {String: Bool} = nil
+    # las pedidas nada más leer el HTML (imagenes_pronto), que aún no saben a qué tamaño se ven
+    prontas: {String: Pedida} = nil
 end
 
 # Apunta el aviso de una imagen (img 0: no se pudo) para el JavaScript
@@ -136,6 +138,10 @@ func imagenes_nuevas() -> Imagenes
 end
 
 # Empieza a traer las imágenes que falten (las de disco se cargan ya) y vuelve
+func imagenes_pedir_en(im: Imagenes, doc: Nodo, base: String)
+    _imagenes_pedir_en(im, doc, url_parse(base))
+end
+
 func imagenes_pedir(im: Imagenes, doc: Nodo, base: String)
     t0 = time_ms()
     _imagenes_pedir_en(im, doc, url_parse(base))
@@ -289,6 +295,220 @@ func _imagenes_pedir_cartel(im: Imagenes, n: Nodo, base: Url)
     end
 end
 
+# A qué tamaño se decodifica la imagen de la <img> n, y si es perezosa
+func _pedida_medidas(pedida: Pedida, n: Nodo)
+    pedida.perezosa = str_lower(dom_atributo(n, "loading")) == "lazy"
+    w = estilo_img_dim(n, "width")
+    h = estilo_img_dim(n, "height")
+    if w > 0 and h > 0 and not estilo_img_en_cien(n)
+        pedida.con_medidas = true
+        if w < IMAGEN_MAX_ANCHO and h < IMAGEN_MAX_ALTO
+            pedida.maxw = w
+            pedida.maxh = h
+        end
+    elif _imagen_estilo_fija(n)
+        # (con su ancho y alto en el CSS, igual: se decodifica al tamaño al que se ve. El logo de
+        # Wikipedia, un SVG sin tamaño propio con width: 7.5em, se rasterizaba a 1280x1024: 7,9 s; tarea 76)
+        pedida.con_medidas = true
+        # (y, antes de la primera maqueta, lo que dice el CSS en px o em)
+        fs = 16
+        if n.estilo.has("font-size")
+            fs = estilo_px(n.estilo["font-size"], 0, 0)
+        end
+        if fs <= 0
+            fs = 16
+        end
+        pw = estilo_px(n.estilo["width"], fs, 0)
+        ph = estilo_px(n.estilo["height"], fs, 0)
+        if pw >= 16 and ph >= 16 and pw < IMAGEN_MAX_ANCHO and ph < IMAGEN_MAX_ALTO
+            pedida.maxw = pw
+            pedida.maxh = ph
+        end
+    end
+end
+
+# Las <img> de la página, a bajarse nada más leer su HTML, sin esperar al estilo: así se sabe su tamaño antes de la
+# primera maqueta (imagenes_saber_medidas) y no hay que hacerla otra vez al llegar. Primero, las que no dicen el suyo.
+# Aún no se decodifican: a qué tamaño lo dice el CSS (imagenes_pedir)
+func imagenes_pronto(im: Imagenes, doc: Nodo, base: String)
+    var luego: [Pedida] = []
+    _imagenes_pronto_en(im, doc, url_parse(base), luego)
+    for p in luego
+        im.cola.push(p)
+    end
+    imagenes_bajar(im)
+end
+
+func _imagenes_pronto_en(im: Imagenes, n: Nodo, base: Url, luego: [Pedida])
+    if n.nombre == "svg" or n.nombre == "template"
+        return
+    end
+    if dom_es_imagen(n)
+        src = dom_img_src(n)
+        if src == "" or im.por_src.has(src) or url_es_data(src) or str_lower(dom_atributo(n, "loading")) == "lazy"
+            return
+        end
+        u = url_resolve(base, src)
+        if u.esquema != "http" and u.esquema != "https"
+            return
+        end
+        im.por_src[src] = 0
+        fichero = "T:dashweb_img" + im.ficheros.length
+        im.ficheros.push(fichero)
+        var sin: Carga = nil
+        p = Pedida(src, url_text(u), fichero, sin)
+        if im.prontas == nil
+            var pr: {String: Pedida} = {}
+            im.prontas = pr
+        end
+        im.prontas[src] = p
+        if Int(dom_atributo(n, "width")) > 0 and Int(dom_atributo(n, "height")) > 0
+            luego.push(p)
+        else
+            im.cola.push(p)
+        end
+        return
+    end
+    for h in n.hijos
+        _imagenes_pronto_en(im, h, base, luego)
+    end
+end
+
+# Avanza solo las descargas de las <img> (sin decodificar ni tocar la página); lo que falla lo mira imagenes_avanzar
+func imagenes_bajar(im: Imagenes)
+    activas = 0
+    for p in im.cola
+        if p.llegada or p.dec != nil or p.fuente != "" or p.de_fondo or p.perezosa or p.desde != 0
+            continue
+        end
+        if p.carga == nil and activas < IMAGENES_A_LA_VEZ
+            p.carga = http_empezar_a_fichero(p.direccion, p.fichero, 15000)
+        end
+        if p.carga != nil
+            if http_avanzar(p.carga)
+                r = p.carga.respuesta
+                if r.error == "" and r.estado >= 200 and r.estado < 300
+                    var ya: Carga = nil
+                    p.carga = ya
+                    p.llegada = true
+                end
+            else
+                activas = activas + 1
+            end
+        end
+    end
+end
+
+# ¿Falta por llegar alguna de cuyo tamaño depende la maqueta?
+func imagenes_faltan_medidas(im: Imagenes) -> Bool
+    for p in im.cola
+        if p.carga != nil and not p.llegada and not p.con_medidas and p.fuente == "" and not p.de_fondo and not p.perezosa
+            if not p.carga.hecha
+                return true
+            end
+        end
+    end
+    return false
+end
+
+# El tamaño de las que ya están en su fichero, a sus <img> que no lo dicen, sin decodificarlas: antes de la primera
+# maqueta (no cuenta como cambio)
+func imagenes_saber_medidas(im: Imagenes, doc: Nodo)
+    var m: {String: Int} = {}
+    for p in im.cola
+        if p.llegada and not p.con_medidas and p.fuente == "" and p.tinte < 0 and p.dec == nil
+            wh = imagen_fichero_medidas(p.fichero)
+            if wh != 0
+                m[p.src] = wh
+            end
+        end
+    end
+    if m.length > 0
+        _imagenes_poner_medidas(doc, m)
+    end
+end
+
+func _imagenes_poner_medidas(n: Nodo, m: {String: Int})
+    if dom_es_imagen(n)
+        src = dom_img_src(n)
+        if m.has(src)
+            _imagen_tamano_de(n, m[src] / 65536, m[src] % 65536)
+        end
+        return
+    end
+    for h in n.hijos
+        _imagenes_poner_medidas(h, m)
+    end
+end
+
+# El ancho * 65536 + alto de un PNG, GIF, JPEG o WebP, de su cabecera; 0 si no se sabe
+func imagen_fichero_medidas(fichero: String) -> Int
+    f = file_open(fichero, 1005)
+    if f == 0
+        return 0
+    end
+    tam = 32768
+    b = buffer_alloc(tam)
+    if b == 0
+        file_close(f)
+        return 0
+    end
+    n = file_read(f, b, tam)
+    file_close(f)
+    w = 0
+    h = 0
+    if n >= 30
+        b0 = buffer_get_byte(b, 0)
+        b1 = buffer_get_byte(b, 1)
+        if b0 == 137 and b1 == 80
+            if buffer_get_byte(b, 16) == 0 and buffer_get_byte(b, 20) == 0
+                w = buffer_get_byte(b, 17) * 65536 + _be16(b, 18)
+                h = buffer_get_byte(b, 21) * 65536 + _be16(b, 22)
+            end
+        elif b0 == 71 and b1 == 73
+            w = buffer_get_byte(b, 6) + buffer_get_byte(b, 7) * 256
+            h = buffer_get_byte(b, 8) + buffer_get_byte(b, 9) * 256
+        elif b0 == 255 and b1 == 216
+            # (de trozo en trozo hasta el SOF; con una miniatura EXIF grande no cabe en lo leído: no se sabe)
+            i = 2
+            while i + 9 < n and buffer_get_byte(b, i) == 255
+                c = buffer_get_byte(b, i + 1)
+                if c == 255
+                    i = i + 1
+                elif c >= 192 and c <= 207 and c != 196 and c != 200 and c != 204
+                    h = _be16(b, i + 5)
+                    w = _be16(b, i + 7)
+                    break
+                else
+                    i = i + 2 + _be16(b, i + 2)
+                end
+            end
+        elif b0 == 82 and b1 == 73 and buffer_get_byte(b, 8) == 87 and buffer_get_byte(b, 9) == 69
+            c = buffer_get_byte(b, 15)
+            if c == 32
+                w = (buffer_get_byte(b, 26) + buffer_get_byte(b, 27) * 256) % 16384
+                h = (buffer_get_byte(b, 28) + buffer_get_byte(b, 29) * 256) % 16384
+            elif c == 76
+                x = buffer_get_byte(b, 21) + buffer_get_byte(b, 22) * 256 + buffer_get_byte(b, 23) * 65536
+                w = x % 16384 + 1
+                h = x / 16384 + (buffer_get_byte(b, 24) % 16) * 1024 + 1
+            elif c == 88
+                w = buffer_get_byte(b, 24) + buffer_get_byte(b, 25) * 256 + 1
+                h = buffer_get_byte(b, 27) + buffer_get_byte(b, 28) * 256 + 1
+            end
+        end
+    end
+    buffer_free(b)
+    if w < 1 or h < 1 or w > 30000 or h > 30000
+        return 0
+    end
+    return w * 65536 + h
+end
+
+func _be16(b: Int, i: Int) -> Int
+    return buffer_get_byte(b, i) * 256 + buffer_get_byte(b, i + 1)
+end
+
 func _imagenes_pedir_en(im: Imagenes, n: Nodo, base: Url)
     _imagenes_pedir_fondo(im, n, base)
     _imagenes_pedir_mascara(im, n, base)
@@ -306,6 +526,9 @@ func _imagenes_pedir_en(im: Imagenes, n: Nodo, base: Url)
                 _imagen_avisar(im, src, im.por_src[src])
             elif im.fallidas != nil and im.fallidas.has(src)
                 _imagen_avisar(im, src, 0)
+            elif im.prontas != nil and im.prontas.has(src)
+                _pedida_medidas(im.prontas[src], n)
+                im.prontas.remove(src)
             end
         elif src != ""
             u = url_resolve(base, src)
@@ -324,34 +547,7 @@ func _imagenes_pedir_en(im: Imagenes, n: Nodo, base: Url)
                     _imagen_avisar(im, src, 0)
                     return
                 end
-                pedida.perezosa = str_lower(dom_atributo(n, "loading")) == "lazy"
-                w = estilo_img_dim(n, "width")
-                h = estilo_img_dim(n, "height")
-                if w > 0 and h > 0 and not estilo_img_en_cien(n)
-                    pedida.con_medidas = true
-                    if w < IMAGEN_MAX_ANCHO and h < IMAGEN_MAX_ALTO
-                        pedida.maxw = w
-                        pedida.maxh = h
-                    end
-                elif _imagen_estilo_fija(n)
-                    # (con su ancho y alto en el CSS, igual: se decodifica al tamaño al que se ve. El logo de
-                    # Wikipedia, un SVG sin tamaño propio con width: 7.5em, se rasterizaba a 1280x1024: 7,9 s; tarea 76)
-                    pedida.con_medidas = true
-                    # (y, antes de la primera maqueta, lo que dice el CSS en px o em)
-                    fs = 16
-                    if n.estilo.has("font-size")
-                        fs = estilo_px(n.estilo["font-size"], 0, 0)
-                    end
-                    if fs <= 0
-                        fs = 16
-                    end
-                    pw = estilo_px(n.estilo["width"], fs, 0)
-                    ph = estilo_px(n.estilo["height"], fs, 0)
-                    if pw >= 16 and ph >= 16 and pw < IMAGEN_MAX_ANCHO and ph < IMAGEN_MAX_ALTO
-                        pedida.maxw = pw
-                        pedida.maxh = ph
-                    end
-                end
+                _pedida_medidas(pedida, n)
                 im.cola.push(pedida)
             else
                 im.por_src[src] = _imagen_traer(im, base, src)
@@ -884,6 +1080,10 @@ func _imagen_tamano(n: Nodo, img: Int) -> Bool
     if img == 0
         return false
     end
+    return _imagen_tamano_de(n, image_width(img), image_height(img))
+end
+
+func _imagen_tamano_de(n: Nodo, rw: Int, rh: Int) -> Bool
     # (con ancho y alto en su CSS, su sitio no depende de la imagen: ni atributos ni maqueta otra vez; el logo de
     # Wikipedia rehacía la maqueta entera al llegar, 2-2,7 s en el emulador RTG; tarea 76)
     if _imagen_estilo_fija(n)
@@ -899,8 +1099,6 @@ func _imagen_tamano(n: Nodo, img: Int) -> Bool
     if (w > 0 and h > 0) or (n.nat_w > 0 and n.nat_h > 0)
         return false
     end
-    rw = image_width(img)
-    rh = image_height(img)
     if w <= 0 and h <= 0
         w = rw
         h = rh

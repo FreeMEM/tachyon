@@ -1,7 +1,7 @@
 # Test: los avisos de las animaciones y transiciones de CSS (animationstart, animationiteration, animationend,
 # transitionstart, transitionend), las partes de los atajos animation y transition en getComputedStyle, y una animación
 # en pausa, que se queda donde dice su retardo.
-# expect-out: partes: a 0.06s 2 | opacity, left 0.05s, 0.1s
+# expect-out: partes: a 0.3s 2 | opacity, left 0.05s, 0.1s
 # expect-out: pausa: 25px 0.75
 # expect-out: x: animationstart animationiteration animationend
 # expect-out: y: transitionstart transitionend(opacity) transitionend(left)
@@ -19,7 +19,7 @@ end
 
 Main
     h = "<!DOCTYPE html><html><head><style>@keyframes a { from { opacity: 0 } to { opacity: 1 } } @keyframes m { from { margin-top: 0; opacity: 1 } to { margin-top: 100px; opacity: 0 } } "
-    h = h + "#x { animation: a 60ms 2 } #y { position: absolute; left: 0; opacity: 1; transition: opacity 50ms, left 100ms } #y.f { opacity: 0; left: 40px } "
+    h = h + "#x { animation: a 300ms 2 } #y { position: absolute; left: 0; opacity: 1; transition: opacity 50ms, left 100ms } #y.f { opacity: 0; left: 40px } "
     h = h + "#q { animation: m 100s linear -25s paused }</style></head><body><div id=x>x</div><div id=y>y</div><div id=q>q</div><script>var z = 1;</script></body></html>"
     d = documento_html("http://x.com/", h)
     documento_maquetar(d, 300)

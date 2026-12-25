@@ -32,6 +32,10 @@ CF="-noixemul -O2 -fno-branch-count-reg -fomit-frame-pointer -fbbb=abcfhilmnpz0 
     -I$H/libhubbub/include -I$H/libparserutils/include $DASH_CFLAGS"
 . "$R/tools/emu68_cf.sh"
 $GCC $CF -c "$R/src_c/tachyon.c" -o "$B/tachyon.o"
+# (el preludio de JavaScript, ya compilado en este PC)
+python3 "$R/tools/preludio.py" be
+cp "$R/build/preludio/preludio_bc_be.h" "$B/preludio_bc.h"
+$GCC $CF -I"$B" -c "$R/src_c/preludio.c" -o "$B/preludio.o"
 rm -f "$B/libpegamento.a"
-${AR:-/opt/amiga/bin/m68k-amigaos-ar} rcs "$B/libpegamento.a" "$B/tachyon.o"
+${AR:-/opt/amiga/bin/m68k-amigaos-ar} rcs "$B/libpegamento.a" "$B/tachyon.o" "$B/preludio.o"
 echo "$LINEA" > "$B/linea"

@@ -1226,229 +1226,33 @@ static ULONG _js_bc_compilacion(void)
     return h;
 }
 
-/* El bytecode del preludio a ese fichero (a un nombre aparte y luego al de verdad); 0 si no se pudo */
-static int _js_bc_guardar(const char *nombre, size_t n, ULONG suma, const uint8_t *bc, size_t largo)
+/* El preludio (src_c/preludio.c: su bytecode, hecho en el PC) en este motor. El error, si lo hay, en js_error */
+extern const unsigned char PRELUDIO_BC[];
+extern const unsigned long PRELUDIO_LARGO;
+void js_preludio(LONG js)
 {
-    char nuevo[64], viejo[64];
-    BPTR f2;
-    ULONG cab[5];
-    LONG bien;
-    strcpy(viejo, nombre);
-    strcpy(nuevo, nombre);
-    strcat(nuevo, ".nuevo");
-    f2 = Open((STRPTR)nuevo, MODE_NEWFILE);
-    if (!f2) return 0;
-    cab[0] = 0x54504232UL; cab[1] = n; cab[2] = suma; cab[3] = _js_bc_compilacion(); cab[4] = largo;
-    bien = Write(f2, cab, sizeof(cab)) == sizeof(cab) && Write(f2, (APTR)bc, largo) == (LONG)largo;
-    Close(f2);
-    if (bien) {
-        DeleteFile((STRPTR)viejo);
-        bien = Rename((STRPTR)nuevo, (STRPTR)viejo);
-    }
-    if (!bien) DeleteFile((STRPTR)nuevo);
-    return bien ? 1 : 0;
-}
-
-/* js_guardado_solo_compilar(1): la llamada que sigue a js_evaluar_guardado solo deja listo el bytecode (de
-   PROGDIR:Tachyon.bc o compilado), sin ejecutarlo. Así quien la llama suelta el texto (los 387 KB del preludio) antes
-   de ejecutarlo con codigo "": en un A1200 de 8 MB el preludio ya no cabía con su texto aún en memoria */
-static int _jg_solo = 0;
-static JSValue _jg_f = JS_UNDEFINED;
-static JSContext *_jg_ctx = NULL;
-void js_guardado_solo_compilar(LONG si)
-{
-    _jg_solo = si ? 1 : 0;
-}
-STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
-{
-    static uint8_t *bc = NULL;
-    static size_t bc_largo = 0, bc_fuente = 0;
-    static ULONG bc_suma = 0;
-    static int bc_disco = 0;    /* el bytecode est� tambi�n en PROGDIR:Tachyon.bc */
+    static int borrado = 0;
     _JsMotor *m = (_JsMotor *)js;
-    const char *t = codigo ? (const char *)codigo : "";
-    size_t n = strlen(t), i;
-    ULONG suma = 5381;
-    int ascii = 1, ya;
     JSValue f, v;
-    char *texto;
-    STRPTR r;
-    if (!m) return (STRPTR)"";
+    if (!m) return;
     free(m->error);
     m->error = NULL;
-    for (i = 0; i < n; i++) suma = suma * 33 + (unsigned char)t[i];
-    /* (codigo "": lo compilado que ya hay, tras js_guardado_solo_compilar: lo que se quedó de este motor o el
-       bytecode; si no hay nada, "sin bytecode" y quien llama lo compila otra vez con su texto) */
-    ya = n == 0 && (bc != NULL || (_jg_ctx == m->ctx && !JS_IsUndefined(_jg_f)));
-    if (n == 0 && !ya) { m->error = strdup("sin bytecode"); return (STRPTR)""; }
-    /* el de otra vez, de PROGDIR:Tachyon.bc (en el disco: dura entre arranques y no ocupa memoria; tarea 61: compilar
-       el preludio es 1,4 s de la primera página con scripts en el emulador rápido) o de T: (cabecera: "TPB2", largo
-       del texto, su suma, la compilación de este programa y largo del bytecode: el de otra versión no vale) */
-    if (!ya && (!bc || bc_fuente != n || bc_suma != suma)) {
-        static const char *nombres[2] = { "PROGDIR:Tachyon.bc", "T:tachyon_preludio.bc" };
-        int k;
-        for (k = 0; k < 2 && (!bc || bc_fuente != n || bc_suma != suma); k++) {
-            BPTR f2 = Open((STRPTR)nombres[k], MODE_OLDFILE);
-            if (f2) {
-                ULONG cab[5];
-                if (Read(f2, cab, sizeof(cab)) == sizeof(cab) && cab[0] == 0x54504232UL && cab[1] == n && cab[2] == suma && cab[3] == _js_bc_compilacion() && cab[4] > 0 && cab[4] < 4000000UL) {
-                    uint8_t *nb = (uint8_t *)malloc(cab[4]);
-                    if (nb && Read(f2, nb, cab[4]) == (LONG)cab[4]) { free(bc); bc = nb; bc_largo = cab[4]; bc_fuente = n; bc_suma = suma; bc_disco = k == 0; }
-                    else free(nb);
-                }
-                Close(f2);
-            }
-        }
-    }
-    f = JS_UNDEFINED;
-    if (!ya && (!bc || bc_fuente != n || bc_suma != suma)) {
-        char *fuente;
-        uint8_t *b = NULL;
-        size_t largo = 0;
-        JSRuntime *crt = m->rt;
-        JSContext *cctx = m->ctx;
-        APTR tpool = NULL;
-        ULONG reserva;
-        int quitar = JS_GetStripInfo(m->rt);
-        /* (el preludio es solo ASCII, tools/preludio.py lo mira: tal cual, sin otra copia en UTF-8; se mira aquí, no
-           con la suma, que va en cada página) */
-        for (i = 0; i < n && ascii; i++)
-            if ((unsigned char)t[i] >= 0x80) ascii = 0;
-        fuente = ascii ? (char *)t : _js_utf8(t);
-        if (!fuente) { m->error = strdup("sin memoria (texto del guardado)"); return (STRPTR)""; }
-        /* con memoria de sobra, en un motor aparte con su pool, que se borra entero al acabar: en el de la página, los
-           charcos de 512 KB que llenaba la compilación se quedaban con ella (algo que dura acaba en cada uno) y la
-           primera página de un A1200 de 8 MB tenía 520 KB menos (tarea 61). Solo con lo que pide compilar: Eval y el
-           compilador de expresiones regulares (el mismo bytecode). Con poca (el motor aparte no cabría), en el de la
-           página, y lo compilado se ejecuta tal cual, sin leerlo otra vez del bytecode */
-        /* (más de 12 MB: con 4, en un A1200 de 8 MB, pasarlo a bytecode pedía 576 KB seguidos con la memoria ya
-           troceada por la página, no los había y la página se quedaba sin JavaScript) */
-        if (AvailMem(MEMF_ANY) > 12UL * 1024 * 1024) {
-            JSRuntime *trt;
-            JSContext *tctx = NULL;
-#ifdef _JS_GUARDAS
-            trt = JS_NewRuntime2(&_jg_funciones, NULL);
-#else
-            tpool = _jm_pool_crear();
-            trt = tpool ? JS_NewRuntime2(&_jm_funciones, tpool) : NULL;
-#endif
-            if (trt) {
-                JS_SetMemoryLimit(trt, _js_memoria_tope());
-                JS_SetMaxStackSize(trt, _js_pila_tope());
-                tctx = JS_NewContextRaw(trt);
-                if (tctx) {
-                    JS_AddIntrinsicRegExpCompiler(tctx);
-                    if (JS_AddIntrinsicEval(tctx)) {
-                        JS_FreeContext(tctx);
-                        tctx = NULL;
-                    }
-                }
-            }
-            if (tctx) {
-                crt = trt;
-                cctx = tctx;
-            } else {
-                if (trt) JS_FreeRuntime(trt);
-                if (tpool) _jm_pool_borrar(tpool);
-                tpool = NULL;
-            }
-        }
-        _js_empieza();
-        /* sin el texto de sus funciones (el de toString): QuickJS guarda el de cada una, también el de las de dentro,
-           y va en el bytecode; con el preludio de 245 KB ya no cabía en un A1200 de 8 MB (tarea 41d). Sus funciones
-           dicen [native code], como las de un navegador */
-        /* (y con poca memoria, tambi�n sin las l�neas y nombres de sus errores: el preludio ya no cab�a en el A1200 de
-           los tests con su programa y dos documentos; WPT tanda 8) */
-        JS_SetStripInfo(crt, quitar | JS_STRIP_SOURCE | (crt == m->rt ? JS_STRIP_DEBUG : 0));
-        /* (compilar pide mucho un momento y lo devuelve, y mientras nadie m�s pide memoria: con la reserva de siempre,
-           ~640 KB en el A1200 de 10 MB de los tests, no cab�a con 1,7 MB libres) */
-        _jm_hay(0);
-        reserva = _jm_reserva;
-        if (crt == m->rt) _jm_reserva = 160UL * 1024;
-        f = JS_Eval(cctx, fuente, strlen(fuente), nombre ? (const char *)nombre : "<js>", JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
-        _jm_reserva = reserva;
-        JS_SetStripInfo(crt, quitar);
-        if (!ascii) free(fuente);
-        if (JS_IsException(f))
-            m->error = _js_excepcion(cctx);
-        else {
-            b = JS_WriteObject(cctx, &largo, f, JS_WRITE_OBJ_BYTECODE);
-            /* (en el motor de la página, sin bytecode no pasa nada: lo compilado se ejecuta tal cual, y se compilará
-               otra vez en la página siguiente) */
-            if (!b && cctx != m->ctx) m->error = _js_excepcion(cctx);
-            else if (!b) { JSValue x = JS_GetException(cctx); JS_FreeValue(cctx, x); }
-        }
-        if (b) {
-            free(bc);
-            bc = (uint8_t *)malloc(largo);
-            if (bc) {
-                memcpy(bc, b, largo); bc_largo = largo; bc_fuente = n; bc_suma = suma;
-                /* para los programas que vengan (a un nombre aparte y luego al de verdad: dos Tachyon a la vez): en
-                   PROGDIR:, y si no se puede (un disco protegido), en T: solo con memoria de sobra: el fichero de RAM:
-                   se queda en medio de la memoria libre y la parte, y en una máquina de 8 MB el siguiente programa
-                   grande ya no cabía ("not enough memory") */
-                bc_disco = _js_bc_guardar("PROGDIR:Tachyon.bc", n, suma, bc, largo);
-                if (!bc_disco && AvailMem(MEMF_ANY | MEMF_LARGEST) > 32UL * 1024 * 1024)
-                    _js_bc_guardar("T:tachyon_preludio.bc", n, suma, bc, largo);
-            }
-            js_free(cctx, b);
-        }
-        if (cctx != m->ctx) {
-            JS_FreeValue(cctx, f);
-            f = JS_UNDEFINED;
-            JS_FreeContext(cctx);
-            JS_FreeRuntime(crt);
-            if (tpool) _jm_pool_borrar(tpool);
-        }
-        if ((!bc || bc_fuente != n || bc_suma != suma) && (JS_IsUndefined(f) || m->error)) {
-            JS_FreeValue(m->ctx, f);
-            if (!m->error) m->error = strdup(b ? "sin memoria (bytecode del guardado)" : "error");
-            return (STRPTR)"";
-        }
-    }
-    if (_jg_solo) {
-        /* (lo compilado en el motor de la página se queda para la llamada que sigue, con codigo "") */
-        JS_FreeValue(_jg_ctx ? _jg_ctx : m->ctx, _jg_f);
-        _jg_f = JS_UNDEFINED;
-        _jg_ctx = NULL;
-        if (!JS_IsUndefined(f)) { _jg_f = f; _jg_ctx = m->ctx; }
-        return (STRPTR)"";
-    }
-    if (n == 0 && _jg_ctx == m->ctx && !JS_IsUndefined(_jg_f)) {
-        f = _jg_f;
-        _jg_f = JS_UNDEFINED;
-        _jg_ctx = NULL;
+    if (!borrado) {
+        /* (hasta la 0.13.15 se compilaba aqui y se guardaba en ese fichero: ya no sirve) */
+        BPTR l = Lock((STRPTR)"PROGDIR:Tachyon.bc", ACCESS_READ);
+        borrado = 1;
+        if (l) { UnLock(l); DeleteFile((STRPTR)"PROGDIR:Tachyon.bc"); }
     }
     _js_empieza();
-    if (JS_IsUndefined(f)) {
-        f = JS_ReadObject(m->ctx, bc, bc_largo, JS_READ_OBJ_BYTECODE);
-        if (JS_IsException(f)) {
-            m->error = _js_excepcion(m->ctx);
-            if (!m->error) m->error = strdup("error");
-            return (STRPTR)"";
-        }
-    }
-    /* con poca memoria, el bytecode (~600 KB) no se queda mientras el preludio se ejecuta y la p�gina trabaja: est� en
-       el disco, y la p�gina siguiente lo lee de ah� ("sin bytecode" y otra vez con su texto). WPT tanda 8 */
-    if (bc_disco && AvailMem(MEMF_ANY) < 4UL * 1024 * 1024) {
-        free(bc);
-        bc = NULL;
-        bc_largo = bc_fuente = 0;
-        bc_disco = 0;
-    }
-    v = JS_EvalFunction(m->ctx, f);
-
-    _js_trabajos(m->rt);
+    f = JS_ReadObject(m->ctx, PRELUDIO_BC, PRELUDIO_LARGO, JS_READ_OBJ_BYTECODE);
+    v = JS_IsException(f) ? f : JS_EvalFunction(m->ctx, f);
     if (JS_IsException(v)) {
         m->error = _js_excepcion(m->ctx);
         if (!m->error) m->error = strdup("error");
-        return (STRPTR)"";
+        return;
     }
-    texto = _js_texto(m->ctx, v);
+    _js_trabajos(m->rt);
     JS_FreeValue(m->ctx, v);
-    r = _dash_str_dup((STRPTR)(texto ? texto : ""), TRUE);
-    free(texto);
-    return r;
 }
 void js_gc_siempre(LONG si)
 {
@@ -1526,8 +1330,6 @@ void js_liberar(LONG js)
     _JsMotor *m = (_JsMotor *)js;
     if (!m) return;
     if (m->liberar_extra) m->liberar_extra(m);
-    /* (lo compilado del preludio que se quedó para este motor: js_guardado_solo_compilar) */
-    if (_jg_ctx == m->ctx) { JS_FreeValue(_jg_ctx, _jg_f); _jg_f = JS_UNDEFINED; _jg_ctx = NULL; }
 #ifdef JS_PERFIL
     _jp_parar(m->rt);
 #endif

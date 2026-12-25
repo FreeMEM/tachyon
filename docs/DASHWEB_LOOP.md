@@ -9273,7 +9273,7 @@ Formato:
   demás de esa lista hay que mirarlos.
 - En el A1200 de 8 MB, test_jsdom_animate, test_jsdom_animaciones_css, test_documento_quitar y
   test_maqueta_absolutos no tienen memoria para el preludio (810 KB; en la 0.13.15, 619; los demás tests
-  de JavaScript llevan 4 MB más, por el memcheck). Hay que arreglarlo antes de la próxima versión.
+  de JavaScript llevan 4 MB más, por el memcheck). Arreglado en la entrada siguiente.
 - Comprobado. Linux: la batería, sin fallos nuevos; reftests 492/524 (uno más) y 297/306; WPT cssom 3370/4386, css-flexbox
   1253/1787, css-variables 396/504, css-position 189/256 y domparsing 1027/1111; Acid3 100/100 con los mismos restos. En
   el Amiga: los de maqueta, estilo, documento, pintor, html5, JavaScript y red; con más memoria pasan los cuatro que no
@@ -9284,3 +9284,28 @@ Formato:
   | ppa.pl | 30,4 | 27,5 |
   | indieretronews.com | 29,5 | 25,5 |
   | hyperion-entertainment.com | 13,5 | 12,5 |
+
+### 2026-12-25 — El preludio, ya compilado en el PC; estilo compartido con atributos antiguos; las imágenes, antes
+- El preludio de JavaScript va en el programa como bytecode de QuickJS (src_c/preludio.c, tools/preludio.py,
+  tools/preludio_bc.c), y no como texto que el Amiga compilaba. El bytecode de QuickJS es siempre little-endian; solo el de
+  las expresiones regulares va en el orden del procesador, y por eso uno hecho en el PC abortaba en el 68k: libregexp.c se
+  compila con tools/preludio_be.h y sale byte a byte el mismo que hacía el Amiga (663709 bytes; sin líneas de depuración,
+  505806, el que se usa allí). Fuera lib/jsdom_preludio.dash, js_evaluar_guardado, PROGDIR:Tachyon.bc (se borra si está)
+  y T:tachyon_preludio.bc.
+  - El ejecutable, de 7463688 a 6195932 bytes: el texto iba tres veces (dashc copia una constante String en cada uso).
+  - En el A1200 de 8 MB caben otra vez test_jsdom_animate, test_jsdom_animaciones_css, test_documento_quitar y
+    test_maqueta_absolutos. Con 16 MB, ppa.pl llega a estar entera (la 0.13.15 se quedaba en blanco).
+  - Preparar el JavaScript en la primera página: de 4,2 s a 0,5 s en el Amiga emulado.
+- lib/estilo.dash: los elementos con atributos de presentación (bgcolor, align, <font size>) o style comparten su estilo
+  por clave (_clave_propia), como los que solo tienen reglas. aminet.net, 7400 elementos: el estilo, de 4,7 s a 1,5 s.
+- lib/imagenes.dash: las <img> se piden nada más leer el HTML (imagenes_pronto) y su tamaño sale de la cabecera del
+  fichero antes de la primera maqueta (imagenes_saber_medidas), con una espera de como mucho la mitad de lo que tardó el
+  estilo. aminet.net ya no se maqueta dos veces.
+
+  | Hasta estar entera, en el Amiga (ms) | Antes | Ahora |
+  |---|---|---|
+  | aminet.net | 16555 | 10134 |
+- test_jsdom_animaciones_css: vueltas de 300 ms (con 60, entre dos fotogramas del emulador acababa la animación y la norma
+  solo pide animationend).
+- Comprobado: la batería de Linux sin fallos nuevos; reftests 492/524 y 297/306; WPT css-display 45/48, cssom 3370/4386 y
+  domparsing 1027/1111, igual; en el Amiga de 8 MB, 122 de 122 (estilo, documento, maqueta, JavaScript y pintor).

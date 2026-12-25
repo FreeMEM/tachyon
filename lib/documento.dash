@@ -106,6 +106,8 @@ struct Documento
     ms_maquetas: Int = 0
     ms_temporizadores: Int = 0
     js_sin_memoria: Bool = false   # su JavaScript, soltado por falta de memoria (dashweb js_sin_memoria; tarea 64g)
+    im_pronto: Bool = false        # sus <img>, ya pedidas (imagenes_pronto)
+    im_hasta: Int = 0              # con el estilo hecho, hasta cuándo se espera el tamaño de las <img> (documento_avanzar)
 end
 
 const DOCUMENTO_CARO = 150
@@ -694,6 +696,11 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
     d.t_html = time_ms() - t0
     d.recursos = recursos_nuevos()
     recursos_del_documento(d.recursos, d.doc, d.direccion)
+    # (y las <img>, a bajarse mientras tanto; con muchas hojas y scripts por traer, luego: documento_avanzar)
+    if recursos_pendientes(d.recursos) <= IMAGENES_TRAS_RECURSOS
+        imagenes_pronto(d.im, d.doc, d.direccion)
+        d.im_pronto = true
+    end
     d.ms = time_ms() - t0
     d.t_creado = time_ms()
     return d
@@ -839,8 +846,23 @@ func documento_avanzar(d: Documento) -> Bool
     if d.recursos == nil
         return true
     end
+    if d.im_hasta != 0
+        # (con el estilo hecho: un momento, por si llegan las <img> que no dicen su tamaño)
+        imagenes_bajar(d.im)
+        if imagenes_faltan_medidas(d.im) and time_ms() < d.im_hasta
+            return false
+        end
+        return _documento_listo(d)
+    end
     recursos_avanzar(d.recursos)
-    if recursos_pendientes(d.recursos) > 0
+    faltan = recursos_pendientes(d.recursos)
+    if d.im_pronto
+        imagenes_bajar(d.im)
+    elif faltan <= IMAGENES_TRAS_RECURSOS
+        imagenes_pronto(d.im, d.doc, d.direccion)
+        d.im_pronto = true
+    end
+    if faltan > 0
         return false
     end
     t0 = time_ms()
@@ -875,10 +897,34 @@ func documento_avanzar(d: Documento) -> Bool
     d.t_estilo = time_ms() - t1
     traza("estilo hecho")
     imagenes_pedir_fuentes(d.im, estilo_caras(d.hojas))
-    imagenes_pedir(d.im, d.doc, d.direccion)
+    imagenes_bajar(d.im)
+    imagenes_pedir_en(d.im, d.doc, d.direccion)
+    d.ms = d.ms + time_ms() - t0
+    # Las <img> que no dicen su tamaño: la maqueta de antes de saberlo hay que hacerla otra vez, y cuesta más que el
+    # estilo. Se esperan como mucho la mitad de lo que tardó el estilo en esta máquina
+    if imagenes_faltan_medidas(d.im)
+        espera = d.t_estilo / 2
+        if espera > IMAGENES_ESPERA_MS
+            espera = IMAGENES_ESPERA_MS
+        end
+        if espera > 0
+            d.im_hasta = time_ms() + espera
+            return false
+        end
+    end
+    return _documento_listo(d)
+end
+
+# Con cuántas hojas y scripts por traer se empieza ya con las <img>, y lo que se esperan como mucho antes de maquetar
+const IMAGENES_TRAS_RECURSOS = 2
+const IMAGENES_ESPERA_MS = 600
+
+func _documento_listo(d: Documento) -> Bool
+    imagenes_saber_medidas(d.im, d.doc)
+    imagenes_avanzar(d.im, d.doc)
+    d.im_hasta = 0
     var nada: Recursos = nil
     d.recursos = nada
-    d.ms = d.ms + time_ms() - t0
     return true
 end
 
@@ -942,7 +988,6 @@ func documento_desde_html(d: Documento, texto: String, t0: Int) -> Documento
     d.bytes = texto.length
     d.doc = dom_desde_html5(texto)
     if dom_buscar(d.doc, "script") != nil
-        jsdom_preludio_pronto()
         d.js = js_nuevo()
         _documento_con_js(d)
         jsdom_preparar(d.js, d.doc)

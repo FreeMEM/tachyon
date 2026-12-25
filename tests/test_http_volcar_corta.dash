@@ -1,0 +1,42 @@
+# Test: el servidor cierra a mitad del cuerpo de una respuesta que se vuelca: queda lo que llegó y "cut body". Antes se pedía
+# otra vez y la respuesta nueva, con sus cabeceras, iba detrás de lo que ya había (un vídeo estropeado).
+# emu-server: corta.py 40963
+# expect-out: conexión nueva: 60000 bytes, cut body, en su sitio: true
+# expect-out: conexión reusada: 60000 bytes, cut body, en su sitio: true
+# expect-out: a un fichero: 60000 bytes, cut body, mide 60000
+
+import "../lib/http.dash"
+
+func _acabar(c: Carga)
+    while not http_avanzar(c)
+        time_delay(1)
+    end
+end
+
+func _corta(como: String)
+    c = http_volcar_en_trozos(http_empezar_a_fichero("http://127.0.0.1:40963/corta", "", 20000))
+    _acabar(c)
+    n = http_trozos_listos(c)
+    bien = n > 0
+    i = 0
+    while i < n
+        if buffer_get_byte(http_trozos(c)[0], i) != 48 + i % 10
+            bien = false
+        end
+        i = i + 1
+    end
+    Print "conexión " + como + ": " + n + " bytes, " + c.respuesta.error + ", en su sitio: " + bien
+    http_trozos_soltar(c)
+end
+
+Main
+    _corta("nueva")
+    _acabar(http_empezar("http://127.0.0.1:40963/entera", 20000))
+    _corta("reusada")
+    f = "T:volcar_corta"
+    c = http_volcar(http_empezar_a_fichero("http://127.0.0.1:40963/corta", f, 20000))
+    _acabar(c)
+    Print "a un fichero: " + c.volcados + " bytes, " + c.respuesta.error + ", mide " + file_size(f)
+    file_delete(f)
+    http_cerrar_libres()
+end

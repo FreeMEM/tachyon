@@ -9085,3 +9085,12 @@ Formato:
   | xhr | 1168/1378 | 1170/1380 |
   | custom-elements (sin tocar) | 267/1064 | 267/1064 |
   | shadow-dom (sin tocar) | 118/456 | 118/456 |
+
+### 2026-12-25 — Las descargas que el servidor corta (arreglo de DeltaSoft-Amiga, issue 54)
+- Si el servidor cerraba a mitad de una descarga que se iba guardando, Tachyon la pedía otra vez y pegaba la respuesta
+  nueva, con sus cabeceras, detrás de lo que ya tenía. Con su test: 120157 bytes en vez de 60000. Ahora se queda en lo
+  que llegó y dice "cut body". Test: test_http_volcar_corta (también suyo).
+- Del parche solo entra esto. Lo de YouTube y el arreglo de compilación, para después.
+- Probado en Linux; en el Amiga, no.
+- Ramas: fuera tres locales viejas y cuatro de GitHub ya unidas. Sus sha y una copia de las locales, en
+  ~/recuperar/limpieza-tachyon-2026-12-25-ramas (.txt y .bundle).

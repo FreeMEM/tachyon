@@ -1104,12 +1104,15 @@ func http_avanzar(c: Carga) -> Bool
         end
         n = red_recibir_ya(c.conexion)
     end
-    if n < 0 and c.reusada and red_pendientes(c.conexion) == 0
+    # (volcando no: red_pendientes es 0 porque lo que llegó ya se volcó; pedirla otra vez ponía sus cabeceras y su
+    # principio detrás de lo que había, y el vídeo o el fichero quedaba estropeado. Acaba con "cut body"; de
+    # DeltaSoft-Amiga)
+    if n < 0 and c.reusada and not c.volcando and red_pendientes(c.conexion) == 0
         # el servidor había cerrado la conexión libre: otra vez, con una nueva
         _carga_otra_conexion(c)
         return false
     end
-    if n < 0 and not c.otra and c.metodo == "GET" and red_pendientes(c.conexion) == 0
+    if n < 0 and not c.otra and not c.volcando and c.metodo == "GET" and red_pendientes(c.conexion) == 0
         # una nueva que cerró sin responder nada: la red la abre en cuanto se pide y la petición puede salir muchos
         # segundos después (el programa maquetaba), cuando el servidor ya se cansó de esperarla; una vez más
         c.otra = true

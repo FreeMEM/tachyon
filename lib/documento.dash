@@ -112,6 +112,7 @@ struct Documento
     # de JavaScript que no da abasto deja libre la mitad del tiempo)
     lig_ms: Int = 0
     lig_fin: Int = 0
+    aparte: [Nodo] = nil           # cajas fuera de la vista maquetadas solas, sin dibujos en la página (maqueta_aparte)
     scripts_luego: Bool = false    # ya se puede pintar, pero sus scripts están por ejecutar (documento_scripts)
 end
 
@@ -1130,6 +1131,7 @@ func documento_maquetar(d: Documento, ancho: Int)
         maqueta_conservar = false
         estilo_aplicar(d.doc, d.hojas)
     end
+    d.aparte = nil
     d.pagina = maquetar(d.doc, ancho)
     d.ancho = ancho
     if d.medida_vieja
@@ -1687,7 +1689,16 @@ func _documento_al_dia(d: Documento) -> Bool
     end
     svgs = _documento_svgs_tocados(d, toques)
     _documento_zona_vacia(d)
-    if ligero and parte and _documento_sin_maqueta(d, toques, estilo_cambios)
+    if ligero and parte and not documento_exacto and _documento_solo_aparte(d, toques, estilo_cambios)
+        d.zona = true
+        d.lig_fin = time_ms()
+        d.lig_ms = d.lig_fin - t0
+        if traza_activa
+            traza("el JavaScript hizo " + toques.length + " cambios en una caja fuera de la vista: maquetada aparte en " + (time_ms() - t0) + " ms (" + maqueta_bloques + " bloques)")
+        end
+        return true
+    end
+    if ligero and parte and not _documento_aparte_tocada(d, toques, estilo_cambios) and _documento_sin_maqueta(d, toques, estilo_cambios)
         for dib in d.pagina.dibujos
             for s in svgs
                 if dib.nodo == s
@@ -1787,6 +1798,7 @@ func _documento_al_dia(d: Documento) -> Bool
     end
     if d.ancho > 0
         maqueta_conservar = parte
+        d.aparte = nil
         d.pagina = maquetar(d.doc, d.ancho)
         _documento_vistas(d)
     end
@@ -2726,6 +2738,7 @@ func documento_imagenes(d: Documento) -> Bool
         if not solo
             # (sin fuentes nuevas, lo medido en la maqueta de antes vale: el <img> ya está tocado, _imagen_tamano)
             maqueta_conservar = not d.im.letras and d.pagina != nil
+            d.aparte = nil
             d.pagina = maquetar(d.doc, d.ancho)
         end
         d.im.letras = false
@@ -3068,6 +3081,113 @@ func _documento_limite(d: Documento, toques: [Toque]) -> Nodo
         end
     end
     return b
+end
+
+# === Cajas fuera de la vista ===
+# jQuery, al primer .css(), mete una caja en <html> a left: -11111px, le cambia el estilo, la mide y la quita; Web Font
+# Loader mide así las letras. Cada paso rehacía la página entera (amigatronics.com en el Amiga: 4 s por paso). Una caja
+# así no mueve nada: se maqueta aparte (maqueta_aparte), solo para lo que mida el JavaScript.
+
+# ¿Es una caja absoluta que empieza muy a la izquierda, hija de <html> o de <body>, sin nada posicionado fuera?
+func _documento_fuera_de_vista(n: Nodo) -> Bool
+    e = n.estilo
+    if e == nil or n.padre == nil or n.padre.estilo == nil or (n.padre.nombre != "body" and n.padre.nombre != "html")
+        return false
+    end
+    if _val_estilo(e, "position", "static") != "absolute" or _val_estilo(e, "right", "auto") != "auto"
+        return false
+    end
+    izq = _val_estilo(e, "left", "auto")
+    if not str_ends(izq, "px") or Int(izq) > -4000 or _documento_con_transform(e)
+        return false
+    end
+    p = n.padre
+    while p != nil and p.tipo == DOM_ELEMENTO
+        d = _val_estilo(p.estilo, "display", "block")
+        if _val_estilo(p.estilo, "position", "static") != "static" or _documento_con_transform(p.estilo) or d != "block"
+            return false
+        end
+        p = p.padre
+    end
+    return true
+end
+
+# ¿Todos los cambios son de una caja así? Entonces la maqueta aparte y da true
+func _documento_solo_aparte(d: Documento, toques: [Toque], cambios: [EstiloCambio]) -> Bool
+    var b: Nodo = nil
+    for t in toques
+        if t.tipo == TOQUE_VECINO or not _dentro_de_nodo(t.nodo, d.doc) or _documento_sin_caja(t.nodo)
+            continue
+        end
+        if b == nil
+            b = t.nodo
+            while b != nil and b.tipo == DOM_ELEMENTO and not _documento_fuera_de_vista(b)
+                b = b.padre
+            end
+            if b == nil or b.tipo != DOM_ELEMENTO
+                return false
+            end
+        end
+        if not _dentro_de_nodo(t.nodo, b)
+            return false
+        end
+    end
+    if b == nil
+        return false
+    end
+    for c in cambios
+        if not _dentro_de_nodo(c.nodo, b) and not _documento_sin_caja(c.nodo)
+            return false
+        end
+        # (la que venía de verse, o de otro sitio: la página tiene sus dibujos)
+        if c.nodo == b and c.viejo != nil and c.viejo.has("display") and (d.aparte == nil or not _documento_entre(d.aparte, b))
+            return false
+        end
+    end
+    imagenes_pedir(d.im, b, d.direccion)
+    if not maqueta_aparte(d.pagina, d.doc, b)
+        return false
+    end
+    if d.aparte == nil
+        var l: [Nodo] = []
+        d.aparte = l
+    end
+    if not _documento_entre(d.aparte, b)
+        d.aparte.push(b)
+    end
+    return true
+end
+
+func _documento_entre(l: [Nodo], n: Nodo) -> Bool
+    for x in l
+        if x == n
+            return true
+        end
+    end
+    return false
+end
+
+# ¿Cambia algo de una caja maquetada aparte? (sus dibujos no están en la página: si pasa a verse, la maqueta entera)
+func _documento_aparte_tocada(d: Documento, toques: [Toque], cambios: [EstiloCambio]) -> Bool
+    if d.aparte == nil
+        return false
+    end
+    for b in d.aparte
+        if not _dentro_de_nodo(b, d.doc)
+            continue
+        end
+        for t in toques
+            if t.nodo != nil and t.tipo != TOQUE_VECINO and _dentro_de_nodo(t.nodo, b)
+                return true
+            end
+        end
+        for c in cambios
+            if _dentro_de_nodo(c.nodo, b)
+                return true
+            end
+        end
+    end
+    return false
 end
 
 func _dentro_de_nodo(x: Nodo, anc: Nodo) -> Bool

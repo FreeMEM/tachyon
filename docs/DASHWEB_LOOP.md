@@ -9490,3 +9490,17 @@ jsdom_ 71/71.
 - Tests: `test_http_aplazada`, `test_estilo_indice_is`.
 
 Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: http 13/13, estilo 25/25, recursos 2/2.
+
+### 2026-12-26 — Cajas fuera de la vista, maquetadas aparte
+
+- jQuery, al primer `.css()`, mete en `<html>` una caja absoluta a `left: -11111px`, le cambia el estilo, la mide y la quita;
+  Web Font Loader mide así las letras. Cada medida rehacía la página entera. Ahora, si todos los cambios son de una caja
+  absoluta hija de `<html>` o `<body>` que empieza a -4000 px o más a la izquierda, se maqueta sola para saber sus medidas
+  (`_documento_solo_aparte`, `maqueta_aparte`) y sus dibujos no van a la página. Si asoma o pasa a verse, la maqueta entera.
+  No se usa con `documento_exacto` (Linux y Windows).
+- amigatronics.com en el Amiga emulado: los dos pasos de esa prueba, de unos 4200 ms cada uno a 30 y 9.
+- Lo que más pesa ahora tras pintar: 596 cambios de los scripts de amigatronics.com (estilo, 5 s; maqueta, 5 s) y los scripts
+  de dash.freemem.space (14 s).
+- Test: `test_documento_aparte`.
+
+Linux sin fallos nuevos; Amiga: documento 20/20, jsdom_ 71/71, js_ 15/15.

@@ -13190,6 +13190,55 @@ end
 
 # b otra vez en p (ya con su estilo nuevo): sus dibujos nuevos, ya puestos en p en lugar de los de antes; nil si no
 # se puede (algo de fuera la transforma, anima, fija o pega; lo de dentro se anima): entonces, la maqueta entera
+# Una caja absoluta fuera de la vista por la izquierda (la de pruebas de jQuery, la de medir letras de Web Font Loader):
+# maquetada aparte, solo para saber sus medidas. Sus dibujos no van a la página. false si asoma: entonces cuenta
+func maqueta_aparte(p: Pagina, doc: Nodo, b: Nodo) -> Bool
+    _anon_pagina = p
+    _maqueta_seguir(doc)
+    _ma_epoca = _ma_epoca + 1
+    maqueta_bloques = 0
+    var dibs: [Dibujo] = []
+    p2 = Pagina(dibs, p.ancho, 0, p.fondo)
+    _pagina_num = _pagina_num + 1
+    p2.num = _pagina_num
+    m2 = Maquetador(p2, _fuentes_abiertas, _topaz)
+    var cajas: [CajaNodo] = []
+    m2.cajas = cajas
+    m2.ancho_linea = p.ancho
+    _limite_olvidar(b)
+    cat = _cat_atomica
+    fondo = _cat_fondo
+    ad = _alto_definido
+    tmp = _abs_temporal
+    pend = _abs_pend.length
+    ff = _flot_fuera
+    var sin_flot: [Flotante] = nil
+    _flot_fuera = sin_flot
+    _cat_atomica = -1
+    _cat_fondo = false
+    _alto_definido = -1
+    _abs_temporal = 0
+    _absoluto(m2, b, 0, 0, p.ancho, css_alto_vista(), 0, 0)
+    _cat_atomica = cat
+    _cat_fondo = fondo
+    _alto_definido = ad
+    _abs_temporal = tmp
+    _flot_fuera = ff
+    while _abs_pend.length > pend
+        _abs_pend.pop()
+        _abs_px.pop()
+        _abs_py.pop()
+    end
+    _cajas_finales(m2, doc)
+    _anon_pagina = nil
+    for d in p2.dibujos
+        if d.x + d.ancho > 0
+            return false
+        end
+    end
+    return b.caja_x + b.caja_w <= 0
+end
+
 func maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
     # (las anónimas de lo que se rehace, a la página de siempre)
     _anon_pagina = p

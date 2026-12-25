@@ -99,9 +99,39 @@ func fuente_web_para_ancha(familias: String, peso: Int, estilo: String, tam: Int
     end
     clave = fichero + "|" + tam + "|" + ancho
     if not _fuentes_web_hechas.has(clave)
-        _fuentes_web_hechas[clave] = fuente_web_ancha(fichero, tam, ancho)
+        f = fuente_web_ancha(fichero, tam, ancho)
+        _fuentes_web_hechas[clave] = f
+        lleva = 0
+        for k in fuentes_web.keys()
+            if fuentes_web[k] == fichero
+                trozos = css_partir(k, 124)
+                if Int(trozos[1]) >= 600
+                    lleva = 1
+                end
+                if trozos[2] != "normal"
+                    lleva = lleva + 2
+                end
+            end
+        end
+        if f != 0
+            if _fuentes_web_lleva == nil
+                var l: {Int: Int} = {}
+                _fuentes_web_lleva = l
+            end
+            _fuentes_web_lleva[f] = lleva
+        end
     end
     return _fuentes_web_hechas[clave]
+end
+
+# De cada fuente hecha, si su fichero es ya de una letra en negrita (1) y en cursiva (2)
+var _fuentes_web_lleva: {Int: Int} = nil
+
+func fuente_web_lleva(f: Int) -> Int
+    if _fuentes_web_lleva == nil or not _fuentes_web_lleva.has(f)
+        return 0
+    end
+    return _fuentes_web_lleva[f]
 end
 
 # El fichero de la fuente de la web para un font-family (la primera familia de la lista que tenga alguna, con el peso

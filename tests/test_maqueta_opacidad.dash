@@ -1,0 +1,52 @@
+# Test: el texto con opacity (suya o de fuera) se mezcla con el fondo liso de detrás (lib/maqueta.dash maqueta_opacar); con
+# una imagen detrás se queda como está; un degradado lleva los radios de su caja
+# memcheck
+# expect-out: entero ffffff | medio 7f7f7f | anidado 3f3f3f | rojo ff7f7f | sobre su fondo 7f7f7f | con imagen ffffff
+# expect-out: subrayado: 7f7f7f
+# expect-out: radio: true false
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func hex(c: Int) -> String
+    h = "0123456789abcdef"
+    r = ""
+    for i in (0..5)
+        r = h[c % 16] + r
+        c = c / 16
+    end
+    return r
+end
+
+func color(d: Documento, texto: String, tipo: Int) -> String
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_TEXTO and dib.texto == texto and tipo == D_TEXTO
+            return hex(dib.color)
+        elif dib.tipo == tipo and tipo == D_LINEA and dib.estilo == 7
+            return hex(dib.color)
+        end
+    end
+    return "nada"
+end
+
+func radio(d: Documento, id: String) -> Bool
+    n = dom_por_id(d.doc, id)
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_DEGRADADO and dib.nodo == n
+            return dib.radio != 0
+        end
+    end
+    return false
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{background:#000;color:#fff} .m{opacity:.5} .r{background:#f00;color:#fff}</style><body><p>entero</p><p class=m>medio</p>"
+    h = h + "<div class=m><b class=m>anidado</b></div><div class=r style='color:#fff;background:#fff'><p class=m style='color:#f00'>rojo</p></div>"
+    h = h + "<p class=m style='background:#00f'>propio</p><div style='background:url(a.png)'><p class=m>imagen</p></div><p class=m><a href=x style='color:#fff;text-decoration:underline'>enlace</a></p>"
+    h = h + "<div id=g style='border-radius:8px;height:40px;background:linear-gradient(red,blue)'></div><div id=k style='height:40px;background:linear-gradient(red,blue)'></div></body>"
+    d = documento_html("http://x/a.html", h)
+    documento_maquetar(d, 600)
+    Print "entero " + color(d, "entero", D_TEXTO) + " | medio " + color(d, "medio", D_TEXTO) + " | anidado " + color(d, "anidado", D_TEXTO) + " | rojo " + color(d, "rojo", D_TEXTO) + " | sobre su fondo " + color(d, "propio", D_TEXTO) + " | con imagen " + color(d, "imagen", D_TEXTO)
+    Print "subrayado: " + color(d, "", D_LINEA)
+    Print "radio: " + radio(d, "g") + " " + radio(d, "k")
+end

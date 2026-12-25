@@ -337,8 +337,11 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
         elif d.tipo == D_LIENZO
             # un <canvas>: su búfer (a la mitad si es grande) escalado a su caja (tarea 48a)
             lz = lienzo_de(d.nodo)
+            if d.color > 0
+                _rect_recortado(x, y, d.ancho, d.alto, cx0, cy0, cx1, cy1, _lapiz(d.color - 1))
+            end
             if lz != 0 and lienzo_rgb(lz) != 0
-                gfx_rgb_draw_scaled(lienzo_rgb(lz), lienzo_bw(lz), lienzo_bh(lz), x, y, d.ancho, d.alto)
+                _lienzo_pintar(d, lz, x, y, cy0, cy1)
             end
         elif d.tipo == D_DEGRADADO
             _degradado_pintar(d, x, y, cx0, cy0, cx1, cy1)
@@ -480,6 +483,34 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
         _campo_propio_pintar(d, n, tipo, x, y, w, h, y0, y1)
         return
     end
+    if d.estilo == 3
+        # un campo en la línea con el fondo o el borde de la página: su caja ya está puesta (salvo el marco, si no dice
+        # nada de él); aquí, su texto, entre sus rellenos
+        if not n.estilo.has("border-top-style")
+            _rect_recortado(x, y, w, 1, x0, y0, x1, y1, oscuro)
+            _rect_recortado(x, y + h - 1, w, 1, x0, y0, x1, y1, oscuro)
+            _rect_recortado(x, y, 1, h, x0, y0, x1, y1, oscuro)
+            _rect_recortado(x + w - 1, y, 1, h, x0, y0, x1, y1, oscuro)
+        end
+        der = d.radio
+        if n.nombre == "select" and texto_visible and (not n.estilo.has("appearance") or n.estilo["appearance"] != "none") and (not n.estilo.has("-webkit-appearance") or n.estilo["-webkit-appearance"] != "none")
+            font_use(d.fuente)
+            font_style(0)
+            gfx_pen(_lapiz(_color_campo(n)))
+            _flecha_pintar(x + w - 13, y + h / 2 - 2)
+            der = _mayor(der, 14)
+        end
+        if n.nombre == "textarea"
+            if texto_visible
+                font_use(d.fuente)
+                font_style(0)
+                _textarea_pintar(n, x + d.espaciado - 3, y, w - d.espaciado - der + 8, h)
+            end
+            return
+        end
+        _campo_propio_pintar(d, n, tipo, x + d.espaciado, y, w - d.espaciado - der, h, y0, y1)
+        return
+    end
     if d.estilo == 2
         # un botón que dibuja la página: su caja ya está puesta (lib/maqueta.dash _caja_de_pieza); aquí, su texto
         if texto_visible
@@ -533,6 +564,9 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
     hueco = w - 6
     # el texto empieza tras el padding-left de la página, si tiene (el buscador de Wikipedia deja 36 px a su lupa)
     izq = 3
+    if n.nombre == "select"
+        izq = 5
+    end
     if n.nombre != "select" and n.estilo != nil and n.estilo.has("padding-left")
         pl = estilo_px(n.estilo["padding-left"], 16, w)
         if pl > izq and pl < w / 2
@@ -545,13 +579,13 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
         return
     end
     if n.nombre == "select"
-        hueco = w - 18
+        hueco = w - 20
         o = formulario_opcion(n)
         if o != nil
             texto = str_trim(dom_texto(o))
         end
         gfx_pen(_lapiz(0))
-        gfx_text_at(x + w - 12, y + (h - font_height()) / 2 + font_baseline(), "v")
+        _flecha_pintar(x + w - 11, y + h / 2 - 2)
         while texto != "" and font_text_width(texto) > hueco
             texto = texto[:texto.length - 1]
         end
@@ -591,6 +625,51 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
     end
 end
 
+# La flecha de un desplegable: una punta hacia abajo de 8 x 5
+func _flecha_pintar(x: Int, y: Int)
+    for i in (0..3)
+        gfx_rect(x + i, y + i, x + i, y + i + 1)
+        gfx_rect(x + 7 - i, y + i, x + 7 - i, y + i + 1)
+    end
+end
+
+# Un <canvas> en x, y: solo lo que no es transparente de las filas entre y0 e y1, para que se vea lo de detrás
+func _lienzo_pintar(d: Dibujo, lz: Int, x: Int, y: Int, y0: Int, y1: Int)
+    bw = lienzo_bw(lz)
+    bh = lienzo_bh(lz)
+    if d.ancho <= 0 or d.alto <= 0
+        return
+    end
+    n = lienzo_tramos(lz, (y0 - y) * bh / d.alto - 1, (y1 - y) * bh / d.alto + 1)
+    if n < 0
+        gfx_rgb_draw_scaled(lienzo_rgb(lz), bw, bh, x, y, d.ancho, d.alto)
+        return
+    end
+    i = 0
+    while i < n
+        tx = lienzo_tramo(i, 0)
+        ty = lienzo_tramo(i, 1)
+        tw = lienzo_tramo(i, 2)
+        th = lienzo_tramo(i, 3)
+        a = tx * d.ancho / bw
+        b = ty * d.alto / bh
+        w = (tx + tw) * d.ancho / bw - a
+        h = (ty + th) * d.alto / bh - b
+        if w > 0 and h > 0
+            gfx_rgb_draw_scaled(lienzo_rgb(lz) + (ty * bw + tx) * 3, tw, th, x + a, y + b, w, h)
+        end
+        i = i + 1
+    end
+end
+
+# El color de lo escrito en un campo
+func _color_campo(n: Nodo) -> Int
+    if n.estilo != nil and n.estilo.has("color") and css_color(n.estilo["color"]) >= 0
+        return css_color(n.estilo["color"])
+    end
+    return 0
+end
+
 # Un campo de texto que dibuja la página (display block...; d.estilo 1): sin marco, su texto (o su placeholder en
 # gris) y el cursor, centrados en el alto de su caja de contenido, del color de su texto
 func _campo_propio_pintar(d: Dibujo, n: Nodo, tipo: String, x: Int, y: Int, w: Int, h: Int, y0: Int, y1: Int)
@@ -622,12 +701,8 @@ func _campo_propio_pintar(d: Dibujo, n: Nodo, tipo: String, x: Int, y: Int, w: I
     while texto != "" and font_text_width(texto) > w - 2
         texto = texto[1:]
     end
-    color = 0
-    if n.estilo != nil and n.estilo.has("color") and css_color(n.estilo["color"]) >= 0
-        color = css_color(n.estilo["color"])
-    end
     if texto != ""
-        gfx_pen(_lapiz(color))
+        gfx_pen(_lapiz(_color_campo(n)))
         gfx_text_at(x, ty + font_baseline(), texto)
     elif dom_atributo(n, "placeholder") != ""
         ayuda = dom_atributo(n, "placeholder")
@@ -665,7 +740,7 @@ func _textarea_pintar(n: Nodo, x: Int, y: Int, w: Int, h: Int)
     if primera < 0
         primera = 0
     end
-    gfx_pen(_lapiz(0))
+    gfx_pen(_lapiz(_color_campo(n)))
     cy = y + 3
     ultima = ""
     for i in (primera..lineas.length - 1)
@@ -1136,6 +1211,10 @@ func _degradado_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1:
     if a > c or b > e
         return
     end
+    if d.radio != 0
+        _degradado_redondo(d, x, y, a, b, c, e)
+        return
+    end
     vertical = d.texto != "h"
     if d.paradas != nil
         _paradas_pintar(d, x, y, a, b, c, e, vertical)
@@ -1150,6 +1229,31 @@ func _degradado_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1:
         hasta = c - x
     end
     gfx_gradient_rect(a, b, c, e, _color_en(d.color, d.fuente, desde, largo), d.estilo + (d.espaciado - d.estilo) * desde / largo, _color_en(d.color, d.fuente, hasta, largo), d.estilo + (d.espaciado - d.estilo) * hasta / largo, vertical)
+end
+
+# Un degradado con border-radius: las filas de las esquinas, una a una y más cortas, y lo del medio de una vez
+func _degradado_redondo(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: Int)
+    r = d.radio
+    tl = (r / 16777216) % 256
+    tr = (r / 65536) % 256
+    br = (r / 256) % 256
+    bl = r % 256
+    arriba = _mayor(tl, tr)
+    abajo = d.alto - _mayor(bl, br)
+    d.radio = 0
+    fila = b
+    while fila <= e
+        f = fila - y
+        if f >= arriba and f < abajo
+            hasta = _menor(y + abajo - 1, e)
+            _degradado_pintar(d, x, y, a, fila, c, hasta)
+            fila = hasta + 1
+        else
+            _degradado_pintar(d, x, y, _mayor(a, x + _entra_izq(tl, bl, d.alto, f)), fila, _menor(c, x + d.ancho - 1 - _entra_izq(tr, br, d.alto, f)), fila)
+            fila = fila + 1
+        end
+    end
+    d.radio = r
 end
 
 # Un linear-gradient con sus paradas: un tramo entre cada dos, y lo de antes de la primera y lo de después de la última

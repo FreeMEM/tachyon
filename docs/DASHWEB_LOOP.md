@@ -9403,3 +9403,27 @@ Formato:
 - Comprobado: Linux sin fallos nuevos (js_fetch y jsdom_load_peticion fallaron con otras pruebas a la vez; solos, 3 de 3);
   reftests 492/524 y 297/306; Acid3 igual; en el Amiga de 8 MB, maqueta 56/56, estilo 21/21, documento 19/19, pintor 3/3,
   imágenes 8/8 y JavaScript 71/71. En el Amiga con RTG y las webs de verdad no se ha mirado aún.
+
+### 2026-12-26 — Webs del Amiga: lienzos transparentes, modo antiguo, letra en vw, negrita de la página y opacidad
+
+Webs nuevas en la lista: amigatronics.com y las de freemem.space. Medido contra Chrome a 1168 px.
+
+- **`<canvas>`**: lo transparente ya no se pinta (`lienzo_tramos`, por filas; con más de 1500 tramos, entero): la portada de
+  forja.freemem.space salía en blanco. Con `display: block` va en su línea; absoluto y sin width, a su tamaño; con su
+  `background-color`. Lo translúcido sigue mezclado con el color liso de detrás.
+- **Sin DOCTYPE**: los márgenes de la hoja del navegador no cuentan al principio de `td`, `th` y `body`, ni el de abajo de
+  un `<p>` al final de una celda (`_mt`, `_mb`; esos márgenes van en la hoja con un cero de más, "1.0em", y así se
+  distinguen de los de la página). `input` y `textarea`, con `border-box`; `form`, con `margin-bottom: 1em`.
+- Un `<p>` con solo un `<span>` en blanco está vacío: sus márgenes se juntan (Hyperion).
+- Campos con fondo o borde de la página: su caja la pinta la página, y el desplegable lleva una flecha.
+- **`font-size` en vw, vh o `clamp()`**: se calculaba con el ancho de antes de abrirse la ventana. `Hojas.letra_vw` apunta
+  con cuál se hizo, y `documento_maquetar` repite el estilo si es otro. Solo en las páginas que lo usan.
+- **Negrita y cursiva de `@font-face`**: se bajaban y no se usaban (se engordaba la normal). `_cara_de` pide el peso y el
+  estilo; `_estilo_con` quita lo que el fichero ya lleva. Una fuente variable se apunta con su peso menor.
+- **`opacity` en el texto**: mezclado con el fondo liso de detrás (`maqueta_opacar`); con una imagen o un degradado detrás,
+  como estaba.
+- Degradados con `border-radius`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; Amiga: maqueta 58/58, estilo 22/22, documento 19/19,
+lienzo 2/2, pintor 3/3, fuente 2/2, imagen 8/8. Pendiente: caracteres fuera de Latin-1, sombras difusas de color, texto con
+degradado, columna fija y botón de Amigatronics.

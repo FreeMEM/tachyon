@@ -969,7 +969,14 @@ func imagenes_pedir_fuentes(im: Imagenes, caras: [CaraFuente])
         im.ficheros.push(fichero)
         var sin: Carga = nil
         pedida = Pedida(src, src, fichero, sin)
-        pedida.fuente = c.familia + "|" + c.peso + "|" + c.estilo
+        # (una fuente variable, el mismo fichero para varios pesos: el menor, que es como se ve; la negrita se hace)
+        peso = c.peso
+        for o in caras
+            if o.peso < peso and o.src == c.src
+                peso = o.peso
+            end
+        end
+        pedida.fuente = c.familia + "|" + peso + "|" + c.estilo
         if url_es_data(src) and not _imagenes_data(im, pedida)
             continue
         end

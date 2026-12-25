@@ -1120,6 +1120,13 @@ func documento_maquetar(d: Documento, ancho: Int)
             estilo_aplicar(d.doc, d.hojas)
         end
     end
+    # (y los font-size en vw o vh, hechos con otra ventana: los titulares con clamp(2.6rem, 6.2vw, 5.4rem) de
+    # dash.freemem.space salían con la de antes de abrirse)
+    estilo_vw = ancho
+    if d.hojas != nil and d.hojas.letra_vw != 0 and (d.hojas.letra_vw != estilo_vw or d.hojas.letra_vh != estilo_vh)
+        maqueta_conservar = false
+        estilo_aplicar(d.doc, d.hojas)
+    end
     d.pagina = maquetar(d.doc, ancho)
     d.ancho = ancho
     if d.medida_vieja
@@ -2116,6 +2123,8 @@ func _documento_sin_maqueta(d: Documento, toques: [Toque], cambios: [EstiloCambi
             col = css_color(dib.nodo.estilo["color"])
             if dib.color != col and col >= 0
                 dib.color = col
+                dib.color0 = -1
+                maqueta_opacar(d.pagina, dib)
                 _documento_zona(d, dib)
             end
         end
@@ -2149,6 +2158,7 @@ func _documento_sin_maqueta(d: Documento, toques: [Toque], cambios: [EstiloCambi
         if vis
             dib.velado = maqueta_escondido(dib.nodo)
             dib.bvelado = dib.velado
+            maqueta_opacar(d.pagina, dib)
         end
         if dx != 0 or dy != 0
             _documento_zona(d, dib)

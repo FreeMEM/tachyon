@@ -1975,6 +1975,47 @@ LONG lienzo_bh(LONG l)
 {
     return l ? ((_Lienzo *)l)->bh : 0;
 }
+/* Lo que tapa el lienzo entre las filas y0 e y1 (del bufer), en tramos de una fila o de varias enteras: lo transparente no
+   se pinta y se ve lo de detras (las chispas de forja.freemem.space, un lienzo encima de la portada). Devuelve cuantos hay;
+   -1, demasiados para ir uno a uno: el lienzo entero */
+#define LZ_TRAMOS 1500
+static LONG _lz_tr[LZ_TRAMOS][4];
+LONG lienzo_tramos(LONG l, LONG y0, LONG y1)
+{
+    _Lienzo *z = (_Lienzo *)l;
+    LONG n = 0, y, x, x0, w;
+    UBYTE *o;
+    if (!z || !z->rgb || !z->opaco) return 0;
+    w = z->bw;
+    if (y0 < 0) y0 = 0;
+    if (y1 >= z->bh) y1 = z->bh - 1;
+    for (y = y0; y <= y1; y++) {
+        o = z->opaco + y * w;
+        x = 0;
+        while (x < w) {
+            UBYTE *q = o + x, *f = o + w;
+            while (q < f && *q == 0) q++;
+            x = q - o;
+            if (x >= w) break;
+            x0 = x;
+            while (q < f && *q != 0) q++;
+            x = q - o;
+            if (x0 == 0 && x == w && n > 0 && _lz_tr[n - 1][0] == 0 && _lz_tr[n - 1][2] == w && _lz_tr[n - 1][1] + _lz_tr[n - 1][3] == y) {
+                _lz_tr[n - 1][3]++;
+                continue;
+            }
+            if (n >= LZ_TRAMOS) return -1;
+            _lz_tr[n][0] = x0; _lz_tr[n][1] = y; _lz_tr[n][2] = x - x0; _lz_tr[n][3] = 1;
+            n++;
+        }
+    }
+    return n;
+}
+/* Del tramo i: 0 x, 1 y, 2 ancho, 3 alto */
+LONG lienzo_tramo(LONG i, LONG que)
+{
+    return i >= 0 && i < LZ_TRAMOS && que >= 0 && que < 4 ? _lz_tr[i][que] : 0;
+}
 LONG lienzo_sucio(LONG l)
 {
     _Lienzo *z = (_Lienzo *)l;

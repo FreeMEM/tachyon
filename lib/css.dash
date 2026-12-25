@@ -1681,6 +1681,9 @@ func _css_cara(hoja: HojaCSS, cuerpo: String)
             end
         elif d.propiedad == "font-style"
             estilo = str_lower(str_trim(d.valor))
+            if str_starts(estilo, "oblique")
+                estilo = "italic"
+            end
         elif d.propiedad == "unicode-range" and not css_rango_latin1(d.valor)
             # (un trozo sin nada de Latin-1, lo único que se dibuja de una fuente web: cirílico, griego, latin-ext...)
             return

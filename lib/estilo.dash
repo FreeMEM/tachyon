@@ -173,6 +173,10 @@ struct Hojas
     # en el índice con la clave "[nombre": solo se prueban en los elementos con ese atributo (tarea 61: en GitHub eran
     # unos 300 de sus 550 universales, probados en cada elemento)
     con_atributos: Bool = false
+    # el font-size va en px en el estilo: si alguno está en vw o vh, con qué ventana se hizo (0: ninguno). Con otra, el
+    # estilo otra vez (documento_maquetar)
+    letra_vw: Int = 0
+    letra_vh: Int = 0
     indice_ancho: Int = -1             # el ancho de la página con que se hizo (por los @media)
     # los de ::before y ::after, con la clave "before .clase", "after a"... ("before " los universales)
     indice_pe: {String: [Entrada]} = nil
@@ -268,12 +272,14 @@ func _estilo_leer_navegador() -> HojaCSS
     # (las columnas no tienen caja: sin esto, un <col> iba en una fila anónima; CSS 2.1, 17.2)
     c = c + "colgroup { display: table-column-group } col { display: table-column } "
     c = c + "table { border-spacing: 2px; border-collapse: separate } caption { text-align: center } "
-    c = c + "body { margin: 8px } p, dl, blockquote, pre, ul, ol, figure { margin-top: 1em; margin-bottom: 1em } "
-    c = c + "h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold } "
-    c = c + "h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: bold } "
-    c = c + "h3 { font-size: 1.17em; margin: 1em 0; font-weight: bold } "
-    c = c + "h4 { margin: 1.33em 0; font-weight: bold } h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold } "
-    c = c + "h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold } "
+    c = c + "body { margin: 8px } figure { margin-top: 1em; margin-bottom: 1em } "
+    # (los que acaban en 0em, un cero de más, no cuentan al principio de una celda sin <!DOCTYPE>: lib/maqueta.dash _mt)
+    c = c + "dl, blockquote, pre, ul, ol { margin-top: 1.0em; margin-bottom: 1em } p { margin-top: 1.0em; margin-bottom: 1.0em } "
+    c = c + "h1 { font-size: 2em; margin: 0.670em 0 0.67em; font-weight: bold } "
+    c = c + "h2 { font-size: 1.5em; margin: 0.830em 0 0.83em; font-weight: bold } "
+    c = c + "h3 { font-size: 1.17em; margin: 1.0em 0 1em; font-weight: bold } "
+    c = c + "h4 { margin: 1.330em 0 1.33em; font-weight: bold } h5 { font-size: 0.83em; margin: 1.670em 0 1.67em; font-weight: bold } "
+    c = c + "h6 { font-size: 0.67em; margin: 2.330em 0 2.33em; font-weight: bold } "
     c = c + "b, strong, th { font-weight: bold } i, em, cite, var, dfn, address { font-style: italic } "
     c = c + "u, ins { text-decoration: underline } s, strike, del { text-decoration: line-through } "
     c = c + "pre, code, tt, kbd, samp { font-family: monospace } pre { white-space: pre } "
@@ -287,7 +293,7 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "rp { display: none } rt { display: inline-block; font-size: 50%; vertical-align: 1.2em } "
     # (los controles no heredan la letra ni el color: 13,33 px, como en los navegadores)
     c = c + "input, select, button, textarea { font-size: 13.3333px; font-family: Arial; font-weight: normal; font-style: normal; "
-    c = c + "line-height: normal; letter-spacing: normal; text-transform: none; color: black } textarea { font-family: monospace } "
+    c = c + "line-height: normal; letter-spacing: normal; text-transform: none; color: black } select, button, input[type=submit], input[type=reset], input[type=button], input[type=checkbox], input[type=radio] { box-sizing: border-box } textarea { font-family: monospace } "
     c = c + "input[type=checkbox] { margin-left: 4px; margin-right: 3px } input[type=radio] { margin-left: 5px; margin-right: 3px } "
     c = c + "img { display: inline }"
     hoja = css_leer(c, -10000)
@@ -3990,6 +3996,8 @@ func estilo_aplicar(doc: Nodo, hojas: Hojas)
     var nadie: Nodo = nil
     _sombra_anfitrion = nadie
     _hojas_doc = hojas
+    hojas.letra_vw = 0
+    hojas.letra_vh = 0
     for h in doc.hijos
         _estilo_nodo(h, hojas, raiz, sin_vars)
     end
@@ -6713,7 +6721,13 @@ func estilo_tamano(v: String, padre: Int) -> Int
     elif x == "larger"
         return padre * 6 / 5
     end
-    return estilo_px(x, padre, padre)
+    _px_ventana = false
+    r = estilo_px(x, padre, padre)
+    if _px_ventana and _hojas_doc != nil
+        _hojas_doc.letra_vw = estilo_vw
+        _hojas_doc.letra_vh = estilo_vh
+    end
+    return r
 end
 
 # Una longitud CSS en píxeles: px, pt, em (respecto a em_px), % (respecto a cien), sin unidad = px.
@@ -6822,15 +6836,20 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
         elif k == 3 and a == 114 and b == 101 and _minuscula(str_code(v, i + 2)) == 109
             r = entero * estilo_rem + (valor4 * estilo_rem + 50) / 10000
         elif k == 2 and a == 118 and b == 119
+            _px_ventana = true
             r = valor * estilo_vw / 10000
         elif k == 2 and a == 118 and b == 104
+            _px_ventana = true
             r = valor * estilo_vh / 10000
         elif k == 3 and (a == 115 or a == 108 or a == 100) and b == 118 and _minuscula(str_code(v, i + 2)) == 104
             # svh, lvh, dvh: como vh (en una ventana del Amiga no hay barras que aparezcan y se escondan)
+            _px_ventana = true
             r = valor * estilo_vh / 10000
         elif k == 3 and (a == 115 or a == 108 or a == 100) and b == 118 and _minuscula(str_code(v, i + 2)) == 119
+            _px_ventana = true
             r = valor * estilo_vw / 10000
         elif k == 4 and a == 118 and b == 109
+            _px_ventana = true
             menor = estilo_vw
             if estilo_vh < menor
                 menor = estilo_vh
@@ -6867,6 +6886,7 @@ end
 # divide. El tanto por ciento es de cien (lo mismo que en estilo_px).
 
 # Lo que mide el sitio donde se ve la página (vw, vh: lo pone la maqueta) y 1rem (el font-size de <html>)
+var _px_ventana: Bool = false     # el último estilo_px miró la ventana (vw, vh...)
 var estilo_vw: Int = 940
 var estilo_vh: Int = 614
 var estilo_rem: Int = ESTILO_MEDIUM
@@ -7240,10 +7260,18 @@ var _hay_link: Bool = false
 
 func _pistas_html(n: Nodo) -> [Declaracion]
     var r: [Declaracion] = []
-    if n.atributos.length == 0 and n.nombre != "td" and n.nombre != "th"
+    if n.atributos.length == 0 and n.nombre != "td" and n.nombre != "th" and not (estilo_raro and (n.nombre == "form" or n.nombre == "input" or n.nombre == "textarea"))
         return r
     end
     nombre = n.nombre
+    # (sin <!DOCTYPE>: HTML 15.3.10 y 15.5.1)
+    if estilo_raro
+        if nombre == "form"
+            _pista(r, "margin-bottom", "1em")
+        elif nombre == "textarea" or (nombre == "input" and str_lower(dom_atributo(n, "type")) != "image")
+            _pista(r, "box-sizing", "border-box")
+        end
+    end
     # dir="rtl" o "ltr": direction (HTML 15.3.1; WPT block-in-inline-align-001)
     dir = dom_atributo(n, "dir")
     if dir != ""

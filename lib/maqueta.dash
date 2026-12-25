@@ -108,6 +108,7 @@ struct Dibujo
     paradas: [Int] = nil # D_DEGRADADO con más de dos colores o con posiciones: de cuatro en cuatro, 0 si la posición va en
                          # diezmilésimas del largo, 1 en px, 2 en px desde el final, -1 sin ella; la posición, el color y
                          # su alfa
+    color0: Int = -1     # el color de un texto (o de su subrayado) sin la opacity de fuera; -1: sin ella (_opacar)
 end
 const BORDE_RAYAS = 1
 const BORDE_PUNTOS = 2
@@ -451,6 +452,27 @@ func _fuente(m: Maquetador, familia: String, tam: Int) -> Int
     return _fuente_ancha(m, familia, tam, 100)
 end
 
+# Lo que se le dice a _fuente_ancha de un estilo: font-stretch y, en los miles, si la letra va en negrita y en cursiva
+# (EST_*). Si la página trae esa letra hecha, se usa; lo que no traiga lo hace font_style (_estilo_con)
+func _cara_de(e: {String: String}) -> Int
+    return _estiramiento(e) + 1000 * _estilo_texto(e)
+end
+
+# Lo que falta por hacer con la letra f: la negrita o la cursiva que su fichero ya lleva, no
+func _estilo_con(f: Int, estilo: Int) -> Int
+    if estilo == 0 or fuentes_web == nil or fuentes_web.length == 0
+        return estilo
+    end
+    lleva = fuente_web_lleva(f)
+    if lleva % 2 == 1 and estilo % 4 >= EST_NEGRITA
+        estilo = estilo - EST_NEGRITA
+    end
+    if lleva >= 2 and estilo >= EST_CURSIVA
+        estilo = estilo - EST_CURSIVA
+    end
+    return estilo
+end
+
 # Con font-stretch (ancho en %, _estiramiento): solo en las fuentes de la página (las del Amiga no se estiran)
 # (la última que se pidió: bloque tras bloque se repite la misma, y armar la clave con un font-family largo y buscarla
 # costaba el 2 % de la maqueta de html5test; tarea 76. Las fuentes abiertas no se cierran nunca: el número vale)
@@ -479,7 +501,15 @@ func _fuente_ancha_buscar(m: Maquetador, familia: String, tam: Int, ancho: Int) 
         return m.fuentes[cruda]
     end
     # las de la página (@font-face) primero
-    h = fuente_web_para_ancha(familia, 400, "normal", tam, ancho)
+    peso = 400
+    estilo = "normal"
+    if ancho / 1000 % 4 >= EST_NEGRITA
+        peso = 700
+    end
+    if ancho / 1000 >= EST_CURSIVA
+        estilo = "italic"
+    end
+    h = fuente_web_para_ancha(familia, peso, estilo, tam, ancho % 1000)
     if h != 0
         m.fuentes[cruda] = h
         return h
@@ -770,6 +800,86 @@ const KP_ABSOLUTE = 2
 const KP_FIXED = 3
 const KP_STICKY = 4
 
+# opacity en milésimas (1000 si no se entiende)
+func _opacidad(o: String) -> Int
+    mil = 0
+    if str_ends(o, "%")
+        mil = _mil(o[:o.length - 1]) / 100
+    else
+        mil = _mil(o)
+    end
+    if mil < 0 or mil > 1000
+        return 1000
+    end
+    return mil
+end
+
+# ¿Algún elemento tiene opacity entre 0 y 1? (si no, no se mira nada)
+var _hay_opacidad: Bool = false
+
+# El color de un texto o de su subrayado con la opacity de sus elementos: mezclado con el fondo liso que hay detrás del
+# más de fuera que la tiene (los enlaces del menú de dash.freemem.space, al 70 %). Con una imagen o un degradado detrás,
+# se queda como estaba
+func maqueta_opacar(p: Pagina, d: Dibujo)
+    if d.nodo == nil or not (d.tipo == D_TEXTO or (d.tipo == D_LINEA and d.estilo == 7))
+        return
+    end
+    if d.color0 >= 0
+        d.color = d.color0
+        d.color0 = -1
+    end
+    mil = 1000
+    var fuera: Nodo = nil
+    n = d.nodo
+    while n != nil
+        if n.tipo == DOM_ELEMENTO
+            _k(n)
+            if n.k_opaca < 1000
+                mil = mil * n.k_opaca / 1000
+                fuera = n.padre
+            end
+        end
+        n = n.padre
+    end
+    if mil <= 0 or mil >= 1000
+        return
+    end
+    detras = p.fondo
+    n = fuera
+    while n != nil and n.tipo == DOM_ELEMENTO
+        e = n.estilo
+        if n.nombre != "html" and n.nombre != "body" and _val(e, "background-image", "none") != "none"
+            return
+        end
+        if e.has("background-color") and css_alfa(e["background-color"]) == 255
+            detras = css_color_opaco(e["background-color"])
+            break
+        end
+        n = n.padre
+    end
+    d.color0 = d.color
+    d.color = _mezclado(d.color, detras, mil)
+end
+
+func _mezclado(c: Int, detras: Int, mil: Int) -> Int
+    r = (c / 65536 * mil + detras / 65536 * (1000 - mil)) / 1000
+    v = (c / 256 % 256 * mil + detras / 256 % 256 * (1000 - mil)) / 1000
+    a = (c % 256 * mil + detras % 256 * (1000 - mil)) / 1000
+    return r * 65536 + v * 256 + a
+end
+
+# Todos los textos de una maqueta
+func _opacar_todos(p: Pagina, dibujos: [Dibujo])
+    if not _hay_opacidad
+        return
+    end
+    for d in dibujos
+        if d.tipo == D_TEXTO or d.tipo == D_LINEA
+            maqueta_opacar(p, d)
+        end
+    end
+end
+
 func _k(n: Nodo)
     e = n.estilo
     if n.kc_est == e
@@ -808,6 +918,13 @@ func _k(n: Nodo)
         end
     end
     n.k_caja = _con_transform(e)
+    n.k_opaca = 1000
+    if e.has("opacity") and e["opacity"] != "1"
+        n.k_opaca = _opacidad(e["opacity"])
+        if n.k_opaca > 0 and n.k_opaca < 1000
+            _hay_opacidad = true
+        end
+    end
     n.k_flota = 0
     # (un elemento de un flex o de un grid no flota: CSS Flexbox 3; el campo del buscador de amigakit.com)
     if e.has("float") and not _en_flex_o_grid(n)
@@ -984,6 +1101,7 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     _pegajosos(m)
     _alto_con_absolutos(p, doc)
     _por_capas(p)
+    _opacar_todos(p, p.dibujos)
     _anon_pagina = nil
     _guardadas = nil
     _letras_de = nil
@@ -1606,7 +1724,7 @@ func _caja_leida(n: Nodo, contenedor: Int) -> [Int]
     e = n.estilo
     # (sin una lista de los ocho nombres en cada llamada: va una vez por bloque; tarea 76a)
     n.cl_pct = _pct_en(e, "margin-top") or _pct_en(e, "margin-bottom") or _pct_en(e, "margin-left") or _pct_en(e, "margin-right") or _pct_en(e, "padding-top") or _pct_en(e, "padding-bottom") or _pct_en(e, "padding-left") or _pct_en(e, "padding-right")
-    var c: [Int] = [_px(e, "margin-top", contenedor), _px(e, "margin-bottom", contenedor), _px(e, "margin-left", contenedor), _px(e, "margin-right", contenedor), _borde(e, "top"), _borde(e, "bottom"), _borde(e, "left"), _borde(e, "right"), _px(e, "padding-top", contenedor), _px(e, "padding-bottom", contenedor), _px(e, "padding-left", contenedor), _px(e, "padding-right", contenedor)]
+    var c: [Int] = [_mt(n, contenedor), _mb(n, contenedor), _px(e, "margin-left", contenedor), _px(e, "margin-right", contenedor), _borde(e, "top"), _borde(e, "bottom"), _borde(e, "left"), _borde(e, "right"), _px(e, "padding-top", contenedor), _px(e, "padding-bottom", contenedor), _px(e, "padding-left", contenedor), _px(e, "padding-right", contenedor)]
     if (c[0] != 0 or c[1] != 0 or c[2] != 0 or c[3] != 0) and e.get("display", "") == "table-cell"
         # (una celda no tiene márgenes, CSS 2.1 17.5: los de un <p> con display: table-cell no cuentan; WPT
         # caption-position-001)
@@ -1619,6 +1737,78 @@ func _caja_leida(n: Nodo, contenedor: Int) -> [Int]
     n.cl_pase = _maqueta_pase
     n.cl_cont = contenedor
     return c
+end
+
+# Los márgenes de arriba y abajo de n. Sin <!DOCTYPE>, el que la hoja del navegador pone a un párrafo, un título, una
+# lista... no cuenta si toca el principio de una celda o del <body>, ni el de abajo de un <p> si toca el final de una celda
+# (HTML 15.3.10, y los "__qem" de los navegadores). Los de la página, sí: los de la hoja del navegador se distinguen por
+# cómo están escritos ("1.0em"; lib/estilo.dash)
+func _mt(n: Nodo, contenedor: Int) -> Int
+    if estilo_raro and _margen_raro(n, "margin-top") and (_toca_borde(n, true) or (_vacio(n) and _toca_borde(n, false)))
+        return 0
+    end
+    return _px(n.estilo, "margin-top", contenedor)
+end
+
+func _mb(n: Nodo, contenedor: Int) -> Int
+    if estilo_raro and _margen_raro(n, "margin-bottom") and (_toca_borde(n, false) or (_vacio(n) and _toca_borde(n, true)))
+        return 0
+    end
+    return _px(n.estilo, "margin-bottom", contenedor)
+end
+
+func _margen_raro(n: Nodo, k: String) -> Bool
+    e = n.estilo
+    if not e.has(k)
+        return false
+    end
+    v = e[k]
+    return str_ends(v, "0em") and str_find(v, ".") > 0
+end
+
+# ¿Entre n y el principio (o el final) de su celda, o el principio del <body>, no hay nada?
+func _toca_borde(n: Nodo, arriba: Bool) -> Bool
+    h = n
+    p = n.padre
+    while p != nil and p.tipo == DOM_ELEMENTO
+        hs = _hijos(p)
+        i = 0
+        d = 1
+        if not arriba
+            i = hs.length - 1
+            d = -1
+        end
+        while i >= 0 and i < hs.length and hs[i] != h
+            t = _hijo_margen(p, hs[i])
+            if t == 2 or (t == 1 and not _vacio(hs[i]))
+                return false
+            end
+            i = i + d
+        end
+        if i < 0 or i >= hs.length
+            return false
+        end
+        if p.nombre == "td" or p.nombre == "th"
+            return true
+        end
+        if p.nombre == "body"
+            return arriba
+        end
+        if _val(p.estilo, "display", "inline") != "inline"
+            if not _junta_hijos(p)
+                return false
+            end
+            if arriba and (_borde(p.estilo, "top") != 0 or _px(p.estilo, "padding-top", 10000) != 0)
+                return false
+            end
+            if not arriba and (_borde(p.estilo, "bottom") != 0 or _px(p.estilo, "padding-bottom", 10000) != 0 or _alto_puesto(p.estilo))
+                return false
+            end
+        end
+        h = p
+        p = p.padre
+    end
+    return false
 end
 
 # el contenedor de n (el primer antepasado que no va en línea: un bloque dentro de un <span> es del bloque de fuera)
@@ -1799,16 +1989,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     # opacity entre 0 y 1: el fondo, mezclado (lo de dentro se pinta entero: el pintor no mezcla texto)
     if fondo >= 0 and e.has("opacity") and e["opacity"] != "1"
-        o = e["opacity"]
-        mil = 1000
-        if str_ends(o, "%")
-            mil = _mil(o[:o.length - 1]) / 100
-        else
-            mil = _mil(o)
-        end
-        if mil >= 0 and mil < 1000
-            alfa_fondo = alfa_fondo * mil / 1000
-        end
+        alfa_fondo = alfa_fondo * _opacidad(e["opacity"]) / 1000
     end
     # con mask-image (un icono hecho de un fondo del color del texto recortado por un SVG: los de Wikipedia) el fondo
     # no se pinta: sin máscaras saldría un cuadrado lleno
@@ -2185,6 +2366,14 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             caja_fondo.tipo = D_REDONDO
             caja_fondo.radio = radios
             caja_fondo.estilo = 0
+        end
+    end
+    if radios != 0
+        if degradado != nil
+            degradado.radio = radios
+        end
+        for dg in capas_llenas
+            dg.radio = radios
         end
     end
     if imagen_mascara != nil
@@ -3276,6 +3465,34 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         if tiene_l and tiene_r and e.has("width") and e["width"] != "auto"
             w = _px(e, "width", cw)
         end
+        if n.nombre == "canvas"
+            # (es un reemplazado: sin width ni height en el CSS, los de sus atributos aunque tenga los cuatro lados;
+            # CSS 2.1 10.3.8)
+            aw = Int(dom_atributo(n, "width"))
+            ah = Int(dom_atributo(n, "height"))
+            if aw <= 0
+                aw = 300
+            end
+            if ah <= 0
+                ah = 150
+            end
+            con_alto = e.has("height") and e["height"] != "auto"
+            if con_alto
+                vh = _px(e, "height", ch)
+            end
+            if _val(e, "width", "auto") == "auto"
+                w = aw
+                if con_alto
+                    w = vh * aw / ah
+                end
+                if not tiene_l and tiene_r
+                    ax = cx + cw - r - w
+                end
+            end
+            if not con_alto
+                vh = w * ah / aw
+            end
+        end
         if vh <= 0
             aw = Int(dom_atributo(n, "width"))
             ah = Int(dom_atributo(n, "height"))
@@ -3294,6 +3511,9 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         vd = _dibujo(tipo_d, ax, vy, w, vh, 0)
         if tipo_d == D_VIDEO
             vd.texto = video_src(n)
+        elif e.has("background-color") and css_alfa(e["background-color"]) > 0
+            # (el pintor lo pone antes que el dibujo, que deja ver lo de detrás: uno más que el color, 0 si no hay)
+            vd.color = css_color_opaco(e["background-color"]) + 1
         end
         vd.nodo = n
         # su z-index, como _absoluto_imagen; uno negativo (las estrellas de tachyon.freemem.space, -1, detrás de la
@@ -3700,8 +3920,6 @@ func _svg_textos_de(m: Maquetador, d: Dibujo, n: Nodo, ox: Int, oy: Int, esc: In
                 if e != nil and e.has("font-family")
                     familia = e["font-family"]
                 end
-                f = _fuente(m, familia, tam)
-                font_use(f)
                 estilo = 0
                 peso = dom_atributo(h, "font-weight")
                 if peso == "" and e != nil and e.has("font-weight")
@@ -3710,6 +3928,9 @@ func _svg_textos_de(m: Maquetador, d: Dibujo, n: Nodo, ox: Int, oy: Int, esc: In
                 if peso == "bold" or (peso.length >= 3 and str_code(peso, 0) <= 57 and Int(peso) >= 600)
                     estilo = EST_NEGRITA
                 end
+                f = _fuente_ancha(m, familia, tam, 100 + 1000 * estilo)
+                font_use(f)
+                estilo = _estilo_con(f, estilo)
                 font_style(estilo)
                 w = font_text_width(t)
                 x = hx + estilo_px(dom_atributo(h, "x"), 0, 0) * esc / 1000
@@ -5375,9 +5596,41 @@ func _hijo_margen_mirar(n: Nodo, h: Nodo) -> Int
         return 0
     end
     if fl != "" or not _es_bloque(h) or dom_es_video(h) or h.nombre == "canvas"
+        if fl == "" and _linea_vacia(n, h)
+            return 0
+        end
         return 2
     end
     return 1
+end
+
+# Un elemento en línea sin nada que ocupe: ni texto, ni márgenes, bordes o relleno a los lados (CSS 2.1 9.4.2: su línea es
+# como si no estuviera). Los <p><span> </span></p> que deja Word en las páginas separaban el doble los párrafos
+const LINEA_VACIA = " span a b i em strong font u small big tt code sub sup s strike cite abbr acronym q "
+func _linea_vacia(n: Nodo, h: Nodo) -> Bool
+    if h.tipo != DOM_ELEMENTO or str_find(LINEA_VACIA, " " + h.nombre + " ") < 0 or _val(h.estilo, "display", "inline") != "inline"
+        return false
+    end
+    e = h.estilo
+    if e.has("border-left-style") or e.has("border-right-style")
+        return false
+    end
+    for k in ["margin-left", "margin-right", "padding-left", "padding-right"]
+        if e.has(k) and _px(e, k, 10000) != 0
+            return false
+        end
+    end
+    for k in _hijos(h)
+        if k.tipo == DOM_TEXTO
+            ws = _val(e, "white-space", "normal")
+            if str_trim(k.texto) != "" or ws == "pre" or ws == "pre-wrap"
+                return false
+            end
+        elif k.tipo != DOM_COMENTARIO and not _linea_vacia(h, k)
+            return false
+        end
+    end
+    return true
 end
 
 # Un bloque vacío: sin borde ni relleno arriba o abajo, sin alto, y dentro solo bloques vacíos; sus márgenes se tocan
@@ -5517,7 +5770,7 @@ end
 
 # Junta en _acum_pos/_acum_neg el margen de arriba de n y los que se le juntan
 func _juntar_arriba(n: Nodo, contenedor: Int)
-    _acumular(_px(n.estilo, "margin-top", contenedor))
+    _acumular(_mt(n, contenedor))
     if not _colapsa_arriba(n)
         return
     end
@@ -5538,7 +5791,7 @@ end
 
 # Lo mismo con el de abajo
 func _juntar_abajo(n: Nodo, contenedor: Int)
-    _acumular(_px(n.estilo, "margin-bottom", contenedor))
+    _acumular(_mb(n, contenedor))
     if not _colapsa_abajo(n)
         return
     end
@@ -5564,7 +5817,7 @@ end
 # El margen de arriba de n con los que se le juntan
 func _margen_arriba(n: Nodo, contenedor: Int) -> Int
     if not _colapsa_arriba(n)
-        return _px(n.estilo, "margin-top", contenedor)
+        return _mt(n, contenedor)
     end
     _acum_pos = 0
     _acum_neg = 0
@@ -5575,7 +5828,7 @@ end
 # El de abajo
 func _margen_abajo(n: Nodo, contenedor: Int) -> Int
     if not _colapsa_abajo(n)
-        return _px(n.estilo, "margin-bottom", contenedor)
+        return _mb(n, contenedor)
     end
     _acum_pos = 0
     _acum_neg = 0
@@ -5740,9 +5993,9 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         # (su alto es el de una línea de su letra: un <br> con la línea vacía, al principio de un bloque o tras otro
         # <br>, deja esa línea en blanco, como en Chrome; el foro de morph.zone)
         tam = estilo_px(_val(e, "font-size", "16px"), 0, 0)
-        f_br = _fuente_ancha(m, _val(e, "font-family", ""), tam, _estiramiento(e))
+        f_br = _fuente_ancha(m, _val(e, "font-family", ""), tam, _cara_de(e))
         font_use(f_br)
-        font_style(_estilo_texto(e))
+        font_style(_estilo_con(f_br, _estilo_texto(e)))
         alto = font_height()
         lh = _lh_de(m, e, tam, f_br)
         if lh >= 0
@@ -5916,7 +6169,16 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         vid = Pieza(src, w, h, h, 0, 0, 0, false, enlace, m.blanco, false, false)
         vid.video = true
         vid.nodo = n
+        # (con display: block, en su propia línea)
+        solo = _val(e, "display", "inline") == "block" and not _imagen_sola
+        if solo and piezas.length > 0 and not piezas[piezas.length - 1].salto
+            piezas.push(Pieza("", 0, 0, 0, 0, 0, 0, false, enlace, 0, true, false))
+        end
         piezas.push(vid)
+        if solo
+            vid.espacio = 0
+            piezas.push(Pieza("", 0, 0, 0, 0, 0, 0, false, enlace, 0, true, false))
+        end
         m.blanco = 0
         return
     end
@@ -6199,6 +6461,15 @@ func _boton_de_pagina(n: Nodo) -> Bool
     return e.has("background-color") or e.has("border-top-style") or _url_en(e, "background-image") or _val(e, "appearance", "") == "none" or _val(e, "-webkit-appearance", "") == "none"
 end
 
+# ¿Un campo (de texto, <select> o <textarea>) en la línea con el fondo o el borde de la página?
+func _campo_de_pagina(n: Nodo) -> Bool
+    if not (n.nombre == "select" or n.nombre == "textarea" or _campo_de_texto(n))
+        return false
+    end
+    e = n.estilo
+    return e.has("background-color") or e.has("border-top-style") or _url_en(e, "background-image") or _val(e, "appearance", "") == "none" or _val(e, "-webkit-appearance", "") == "none"
+end
+
 func _boton_propio(n: Nodo) -> Bool
     if n.nombre != "button"
         return false
@@ -6219,20 +6490,18 @@ end
 
 # Lo que suman a los lados el relleno y el borde de un campo: los de la página o, sin ellos, 1 y 2 px
 func _lados_campo(e: {String: String}) -> Int
-    r = 0
-    for l in ["left", "right"]
-        if e.has("padding-" + l)
-            r = r + _px(e, "padding-" + l, 0)
-        else
-            r = r + 1
-        end
-        if e.has("border-" + l + "-style")
-            r = r + _borde(e, l)
-        else
-            r = r + 2
-        end
+    return _hueco_campo(e, "left") + _hueco_campo(e, "right")
+end
+
+func _hueco_campo(e: {String: String}, l: String) -> Int
+    r = 1
+    if e.has("padding-" + l)
+        r = _px(e, "padding-" + l, 0)
     end
-    return r
+    if e.has("border-" + l + "-style")
+        return r + _borde(e, l)
+    end
+    return r + 2
 end
 
 # Un campo que ha tomado el ancho de su línea, o algo que ha crecido en un flex (al medir una caja que encoge, no es lo
@@ -6283,7 +6552,13 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
                 w = font_text_width(str_trim(dom_texto(o)))
             end
         end
-        w = w + 24
+        # (con el sitio de su flecha, su relleno y sus bordes; de 1 px si la página no dice)
+        w = w + 22 + _px(e, "padding-left", 0) + _px(e, "padding-right", 0)
+        if e.has("border-left-style")
+            w = w + _borde(e, "left") + _borde(e, "right")
+        else
+            w = w + 2
+        end
         if f != m.topaz
             h = alto_texto + 4
             b = 2 + base
@@ -6592,8 +6867,8 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
                 ls = 0 - tam / 4
             end
         end
-        f = _fuente_ancha(m, e["font-family"], tam, _estiramiento(e))
-        estilo = _estilo_texto(e)
+        f = _fuente_ancha(m, e["font-family"], tam, _cara_de(e))
+        estilo = _estilo_con(f, _estilo_texto(e))
         deco = ""
         if e.has("text-decoration")
             deco = e["text-decoration"]
@@ -7151,8 +7426,17 @@ end
 func _caja_de_pieza(m: Maquetador, nodo: Nodo, mc: [Int], x: Int, y: Int, ancho: Int, alto: Int)
     # su fondo (redondo con border-radius), su imagen de fondo (en el relleno) y sus bordes; la imagen, dentro
     ne = nodo.estilo
-    if ne.has("background-color") and css_alfa(ne["background-color"]) > 0
-        fd = _dibujo(D_RECT, x, y, ancho, alto, css_color_opaco(ne["background-color"]))
+    color_fondo = -1
+    if ne.has("background-color")
+        if css_alfa(ne["background-color"]) > 0
+            color_fondo = css_color_opaco(ne["background-color"])
+        end
+    elif _campo_de_pagina(nodo)
+        # (un campo es blanco si la página no dice otra cosa)
+        color_fondo = 16777215
+    end
+    if color_fondo >= 0
+        fd = _dibujo(D_RECT, x, y, ancho, alto, color_fondo)
         if _redonda(ne, ancho, alto)
             fd.tipo = D_ELIPSE
             fd.estilo = 0
@@ -7258,7 +7542,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
         lh_b = -1
         if not suelto and not (estilo_casi_raro and _val(e, "line-height", "normal") == "normal")
             tam_b = estilo_px(_val(e, "font-size", "16px"), 0, 0)
-            f_b = _fuente_ancha(m, _val(e, "font-family", ""), tam_b, _estiramiento(e))
+            f_b = _fuente_ancha(m, _val(e, "font-family", ""), tam_b, _cara_de(e))
             lh_b = _lh_de(m, e, tam_b, f_b)
             font_use(f_b)
         end
@@ -7296,7 +7580,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             end
         end
         # (una imagen con display: block va sola en su línea y sin strut: mide lo que ella; WPT block-replaced-height-001)
-        if sin_texto and linea.length == 1 and linea[0].imagen and linea[0].nodo != nil and (_imagen_sola or _val(linea[0].nodo.estilo, "display", "inline") == "block")
+        if sin_texto and (linea.length == 1 or (linea.length == 2 and linea[1].salto)) and (linea[0].imagen or linea[0].video) and linea[0].nodo != nil and (_imagen_sola or _val(linea[0].nodo.estilo, "display", "inline") == "block")
             sin_texto = false
             con_strut = true
         end
@@ -7319,7 +7603,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 sd = tam_b / 4
                 f_b = m.topaz
                 if tam_b <= 64
-                    f_b = _fuente_ancha(m, _val(e, "font-family", ""), tam_b, _estiramiento(e))
+                    f_b = _fuente_ancha(m, _val(e, "font-family", ""), tam_b, _cara_de(e))
                     font_use(f_b)
                     sa = font_baseline()
                     sd = font_height() - font_baseline()
@@ -7459,9 +7743,14 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             end
             actual = nil
         elif p.control
+            campo = p.nodo != nil and _campo_de_pagina(p.nodo)
             propio = p.nodo != nil and _boton_de_pagina(p.nodo)
-            if propio
+            if propio or campo
                 mb = _img_marco(p.nodo.estilo, ancho)
+                if mb == nil and campo
+                    var sin_marco: [Int] = [0, 0, 0, 0, 0, 0, 0, 0]
+                    mb = sin_marco
+                end
                 if mb != nil and not _invisible(p.nodo)
                     _caja_de_pieza(m, p.nodo, mb, cx, y + base - pbase + uno, p.ancho, p.alto)
                 end
@@ -7472,6 +7761,14 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             ctl.enlace = p.enlace
             if propio
                 ctl.estilo = 2
+            elif campo
+                # (su caja ya está puesta; el pintor, el texto, entre estos dos huecos)
+                ctl.estilo = 3
+                ctl.espaciado = _hueco_campo(p.nodo.estilo, "left")
+                ctl.radio = _hueco_campo(p.nodo.estilo, "right")
+                if p.nodo.nombre == "select"
+                    ctl.espaciado = ctl.espaciado + 3
+                end
             end
             # (con opacity: 0 o visibility: hidden, velado: la casilla invisible que abre los menús de Wikipedia salía
             # como un recuadro junto a sus iconos; tarea 42g)
@@ -7481,6 +7778,11 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             m.pagina.dibujos.push(ctl)
             actual = nil
         elif p.video and p.nodo != nil and p.nodo.nombre == "canvas"
+            # (lo transparente deja ver lo de detrás: primero, su fondo)
+            mb = _img_marco(p.nodo.estilo, ancho)
+            if mb != nil and not _invisible(p.nodo)
+                _caja_de_pieza(m, p.nodo, mb, cx, y + base - pbase + uno, p.ancho, p.alto)
+            end
             vd = _dibujo(D_LIENZO, cx, y + base - pbase + uno, p.ancho, p.alto, 0)
             vd.enlace = p.enlace
             vd.nodo = p.nodo
@@ -7832,7 +8134,7 @@ func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: In
             continue
         end
         tam = estilo_px(_val(e, "font-size", "16px"), 0, 0)
-        font_use(_fuente_ancha(m, _val(e, "font-family", ""), tam, _estiramiento(e)))
+        font_use(_fuente_ancha(m, _val(e, "font-family", ""), tam, _cara_de(e)))
         bt = _borde(e, "top")
         bb = _borde(e, "bottom")
         bl = 0
@@ -12618,6 +12920,9 @@ func maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
     _anon_pagina = p
     _maqueta_seguir(doc)
     r = _maqueta_rehacer(p, doc, b)
+    if r != nil
+        _opacar_todos(p, r)
+    end
     _anon_pagina = nil
     return r
 end

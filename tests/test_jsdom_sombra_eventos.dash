@@ -1,0 +1,26 @@
+# Test: el camino de un evento por las sombras (DOM, dispatch; WPT shadow-dom event-*): pasa por los <slot>, el
+# anfitrión lo oye en la fase del objetivo, composedPath no enseña lo de una sombra cerrada, y sin composed no sale de
+# la suya. Y lo que hay en un punto, visto desde fuera y desde la sombra.
+# memcheck
+# expect-out: i:i:2 S:i:3 h:h:2 BODY:h:3
+# expect-out: i:i:2 S:i:3
+# expect-out: b,SLOT,P,#document-fragment,g,BODY,HTML,#document | b,g,BODY,HTML,#document
+# expect-out: h i | true
+# expect-out: 8 0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    estilo_vars_todas = true
+    h = "<body style='margin: 8px'><div id=h></div><div id=g><b id=b>x</b></div><script>function el(i) { return document.getElementById(i) } var r = []; function n(l) { return Array.from(l, function (x) { return x.id || x.nodeName }).join() }</script></body>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    Print js_evaluar(doc.js, "var s = el('h').attachShadow({mode: 'open'}); s.innerHTML = '<i id=i>texto</i>'; var i = s.firstChild; function oye(x, k) { x.addEventListener('ver', function (e) { r.push(k + ':' + (e.target.id || e.target.nodeName) + ':' + e.eventPhase) }) } oye(i, 'i'); oye(s, 'S'); oye(el('h'), 'h'); oye(document.body, 'BODY'); i.dispatchEvent(new Event('ver', {bubbles: true, composed: true})); r.splice(0).join(' ')", "t.js")
+    Print js_evaluar(doc.js, "i.dispatchEvent(new Event('ver', {bubbles: true})); r.splice(0).join(' ')", "t.js")
+    Print js_evaluar(doc.js, "var c = el('g').attachShadow({mode: 'closed'}), a, z; c.innerHTML = '<p><slot></slot></p>'; function cam(e) { return n(e.composedPath().filter(function (x) { return x !== window })) } c.firstChild.addEventListener('ver', function (e) { a = cam(e) }); el('b').addEventListener('ver', function (e) { z = cam(e) }); el('b').dispatchEvent(new Event('ver', {bubbles: true})); a + ' | ' + z", "t.js")
+    Print js_evaluar(doc.js, "var q = i.getBoundingClientRect(); document.elementFromPoint(q.left + 2, q.top + 2).id + ' ' + s.elementFromPoint(q.left + 2, q.top + 2).id + ' | ' + (q.width > 0)", "t.js")
+    Print js_evaluar(doc.js, "el('h').offsetLeft + ' ' + document.body.offsetLeft", "t.js")
+    documento_liberar(doc)
+end

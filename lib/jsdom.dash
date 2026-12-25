@@ -73,6 +73,10 @@ func _jsdom_buscar(n: Nodo, sels: [Selector], todos: Bool, r: [Nodo]) -> Bool
             break
         end
     end
+    # (lo de dentro de un <template> está en su content, aparte: no se encuentra desde fuera)
+    if n.nombre == "template"
+        return false
+    end
     for h in n.hijos
         if _jsdom_buscar(h, sels, todos, r)
             return true
@@ -1734,6 +1738,10 @@ end
             return false
         end
         p = p.padre
+        # (de la raíz de una sombra, a su anfitrión)
+        if p != nil and p.tipo == DOM_FRAGMENTO and p.padre != nil
+            p = p.padre
+        end
     end
     return p != nil and p.tipo == DOM_DOCUMENTO
 end

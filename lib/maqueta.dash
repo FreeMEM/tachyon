@@ -848,6 +848,10 @@ func _cajas_finales(m: Maquetador, doc: Nodo)
     end
     for d in m.pagina.dibujos
         n = d.nodo
+        # (el texto suelto de una sombra es de su anfitrión)
+        if n != nil and n.tipo == DOM_FRAGMENTO
+            n = n.padre
+        end
         while n != nil and n.tipo == DOM_ELEMENTO and n.caja_bloque != pase
             if n.caja_pase != pase
                 n.caja_pase = pase
@@ -874,7 +878,7 @@ func _cajas_finales(m: Maquetador, doc: Nodo)
                 n.caja_w = x1 - n.caja_x
                 n.caja_h = y1 - n.caja_y
             end
-            n = n.padre
+            n = dom_padre_pintado(n)
         end
     end
 end

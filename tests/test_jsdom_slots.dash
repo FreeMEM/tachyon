@@ -1,0 +1,32 @@
+# Test: los <slot> desde JavaScript (DOM, 4.2.2; WPT shadow-dom): assignedNodes, assignedElements, assignedSlot,
+# assign() a mano y slotchange, que avisa una vez por tanda y también si el slot ya no está; lo de dentro de un
+# <template> no sale en querySelector ni en getElementById; una sombra escrita en el HTML (shadowrootmode).
+# memcheck
+# expect-out: a,#text | b | s1 s2 null
+# expect-out: s1:a,#text s2:b
+# expect-out: 
+# expect-out: s1:a,#text,b,U s2: res
+# expect-out: 
+# expect-out: s1:
+# expect-out: m1 m2 null | NotSupportedError TypeError
+# expect-out: 0 null dentro false | hola
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    estilo_vars_todas = true
+    h = "<body><div id=h><b id=a></b>x<b id=b slot=z></b></div><div id=m><i id=m1></i><i id=m2></i></div><template id=t><p class=t id=dt></p></template><div id=d><template shadowrootmode=open>hola</template></div><script>function el(i) { return document.getElementById(i) } var r = []; function n(l) { return Array.from(l, function (x) { return x.id || x.nodeName }).join() }</script></body>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    Print js_evaluar(doc.js, "var h = el('h'), s = h.attachShadow({mode: 'open'}); s.innerHTML = '<p id=p><slot id=s1></slot></p><slot id=s2 name=z><i id=res></i></slot>'; var s1 = s.getElementById('s1'), s2 = s.getElementById('s2'); [s1, s2].forEach(function (x) { x.addEventListener('slotchange', function (e) { r.push(e.target.id + ':' + n(x.assignedNodes())) }) }); n(s1.assignedNodes()) + ' | ' + n(s2.assignedElements()) + ' | ' + el('a').assignedSlot.id + ' ' + el('b').assignedSlot.id + ' ' + h.assignedSlot", "t.js")
+    Print js_evaluar(doc.js, "r.splice(0).join(' ')", "t.js")
+    Print js_evaluar(doc.js, "el('b').slot = ''; h.appendChild(document.createElement('u')); r.join()", "t.js")
+    Print js_evaluar(doc.js, "r.splice(0).join(' ') + ' ' + n(s2.assignedNodes({flatten: true}))", "t.js")
+    Print js_evaluar(doc.js, "el('a').remove(); s1.remove(); r.join()", "t.js")
+    Print js_evaluar(doc.js, "r.splice(0).join(' ')", "t.js")
+    Print js_evaluar(doc.js, "var m = el('m').attachShadow({mode: 'closed', slotAssignment: 'manual'}), q = m.appendChild(document.createElement('slot')); q.assign(el('m2'), el('m1')); function e(f) { try { f() } catch (x) { return x.name } } n(q.assignedNodes()).split(',').sort().join(' ') + ' ' + el('m1').assignedSlot + ' | ' + e(function () { el('m').attachShadow({mode: 'open'}) }) + ' ' + e(function () { document.createElement('div').attachShadow({}) })", "t.js")
+    Print js_evaluar(doc.js, "document.querySelectorAll('.t').length + ' ' + el('dt') + ' ' + el('t').content.firstChild.id.replace('dt', 'dentro') + ' ' + (el('t').content.ownerDocument === document) + ' | ' + el('d').shadowRoot.textContent", "t.js")
+    documento_liberar(doc)
+end

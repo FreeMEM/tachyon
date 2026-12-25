@@ -1,6 +1,6 @@
-WPT TOTAL css/css-cascade: 177/606 subpruebas en 102 de 102 ficheros
+WPT TOTAL css/css-cascade: 475/906 subpruebas en 102 de 102 ficheros
 
-WPT FILE css/css-cascade/all-prop-initial-xml.html 2/2 OK
+WPT FILE css/css-cascade/all-prop-initial-xml.html 300/302 OK
 WPT FILE css/css-cascade/all-prop-revert-layer-noop.html?include=0 0/0 TIMEOUT 
 WPT FILE css/css-cascade/all-prop-revert-layer-noop.html?include=1 0/0 TIMEOUT 
 WPT FILE css/css-cascade/all-prop-revert-layer-noop.html?include=2 0/0 TIMEOUT 
@@ -103,6 +103,8 @@ WPT FILE css/css-cascade/scope-supports.html 0/1 OK
 WPT FILE css/css-cascade/scope-visited-cssom.html 8/16 OK
 WPT FILE css/css-cascade/unset-value-storage.html 1/1 OK
 
+WPT SUB FAIL css/css-cascade/all-prop-initial-xml.html | font-family | assert_equals: expected "sans-serif" but got "serif"
+WPT SUB FAIL css/css-cascade/all-prop-initial-xml.html | text-align | assert_equals: expected "left" but got "start"
 WPT SUB FAIL css/css-cascade/at-scope-parsing.html | @scope (.a)to (.b) is valid | assert_equals: expected "@scope (.a) to (.b) {\n}" but got "@scope (.a)to (.b) {\n}"
 WPT SUB FAIL css/css-cascade/at-scope-parsing.html | @scope () is not valid | assert_equals: expected 0 but got 1
 WPT SUB FAIL css/css-cascade/at-scope-parsing.html | @scope to () is not valid | assert_equals: expected 0 but got 1
@@ -472,15 +474,15 @@ WPT SUB FAIL css/css-cascade/scope-proximity.html | Proximity wins over order of
 WPT SUB FAIL css/css-cascade/scope-proximity.html | Specificity wins over proximity | assert_equals: expected "rgb(0, 128, 0)" but got "rgb(0, 0, 0)"
 WPT SUB FAIL css/css-cascade/scope-proximity.html | Identical root with further proximity is not ignored | assert_equals: expected "rgb(0, 128, 0)" but got "rgb(0, 0, 0)"
 WPT SUB FAIL css/css-cascade/scope-proximity.html | Most proximate match wins under multiple scoping roots | assert_equals: expected "rgb(0, 128, 0)" but got "rgb(0, 0, 0)"
-WPT SUB FAIL css/css-cascade/scope-shadow.html | @scope can match :host | cannot read property 'querySelector' of undefined
-WPT SUB FAIL css/css-cascade/scope-shadow.html | @scope can match :host(...) | cannot read property 'querySelector' of undefined
+WPT SUB FAIL css/css-cascade/scope-shadow.html | @scope can match :host | assert_equals: expected "1" but got "auto"
+WPT SUB FAIL css/css-cascade/scope-shadow.html | @scope can match :host(...) | assert_equals: expected "1" but got "auto"
 WPT SUB FAIL css/css-cascade/scope-shadow.html | :scope matches host via the scoping root | assert_equals: expected "1" but got "auto"
-WPT SUB FAIL css/css-cascade/scope-shadow.html | :scope within :is() matches host via the scoping root | assert_equals: expected "1" but got "2"
-WPT SUB FAIL css/css-cascade/scope-shadow.html | Implicit @scope as direct child of shadow root | cannot read property 'querySelector' of undefined
-WPT SUB FAIL css/css-cascade/scope-shadow.html | Implicit @scope in construted stylesheet | cannot set property 'adoptedStyleSheets' of undefined
-WPT SUB FAIL css/css-cascade/scope-shadow.html | Matching :host via &, :scope (subject) | assert_equals: expected "1" but got "2"
-WPT SUB FAIL css/css-cascade/scope-shadow.html | Matching :host via &, :scope (non-subject) | cannot read property 'querySelector' of undefined
-WPT SUB FAIL css/css-cascade/scope-shadow.html | Matching :host via &, :scope (non-subject, >) | cannot read property 'querySelector' of undefined
+WPT SUB FAIL css/css-cascade/scope-shadow.html | :scope within :is() matches host via the scoping root | assert_equals: expected "1" but got "auto"
+WPT SUB FAIL css/css-cascade/scope-shadow.html | Implicit @scope as direct child of shadow root | assert_equals: expected "1" but got "auto"
+WPT SUB FAIL css/css-cascade/scope-shadow.html | Implicit @scope in construted stylesheet | assert_equals: expected "1" but got "auto"
+WPT SUB FAIL css/css-cascade/scope-shadow.html | Matching :host via &, :scope (subject) | assert_equals: expected "1" but got "auto"
+WPT SUB FAIL css/css-cascade/scope-shadow.html | Matching :host via &, :scope (non-subject) | assert_equals: expected "1" but got "auto"
+WPT SUB FAIL css/css-cascade/scope-shadow.html | Matching :host via &, :scope (non-subject, >) | assert_equals: expected "1" but got "auto"
 WPT SUB FAIL css/css-cascade/scope-specificity.html | @scope (#main) { .b { } } and .b | assert_equals: scoped rule expected "1" but got "auto"
 WPT SUB FAIL css/css-cascade/scope-specificity.html | @scope (#main) to (.b) { .a { } } and .a | assert_equals: scoped rule expected "1" but got "auto"
 WPT SUB FAIL css/css-cascade/scope-specificity.html | @scope (#main, .foo, .bar) { #a { } } and #a | assert_equals: scoped rule expected "1" but got "auto"

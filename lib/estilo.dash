@@ -755,7 +755,11 @@ func _cumple_pseudo(n: Nodo, p: String) -> Bool
         return n == _ambito
     elif p == "defined"
         # (los de HTML siempre; uno propio, <x-y>, cuando el JavaScript lo ha definido: customElements.define)
-        return str_find(n.nombre, "-") < 0 or estilo_definidos.has(n.nombre)
+        # (y uno de HTML con is="x-y", cuando está definido x-y)
+        if str_find(n.nombre, "-") < 0 and dom_tiene_atributo(n, "is")
+            return estilo_definidos.has(dom_atributo(n, "is"))
+        end
+        return str_find(n.nombre, "-") < 0 or estilo_definidos.has(n.nombre) or n.nombre == "font-face" or n.nombre == "annotation-xml"
     elif p == "first-child"
         return _es_primero(n)
     elif p == "last-child"

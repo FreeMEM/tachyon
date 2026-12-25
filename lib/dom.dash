@@ -273,6 +273,29 @@ func _dom_slot(s: Nodo, r: [Nodo])
     end
 end
 
+# Dentro de quién se pinta n: su padre; de la raíz de una sombra, su anfitrión; y lo que va en un <slot>, donde esté el
+# <slot> (que no tiene caja)
+func dom_padre_pintado(n: Nodo) -> Nodo
+    p = n.padre
+    if not dom_hay_sombras or p == nil
+        return p
+    end
+    if dom_es_sombra(p)
+        return p.padre
+    end
+    if p.sombra != nil and p.sombra != n
+        nombre = ""
+        if n.tipo == DOM_ELEMENTO
+            nombre = dom_atributo(n, "slot")
+        end
+        s = _dom_primer_slot(p.sombra, nombre)
+        if s != nil
+            return dom_padre_pintado(s)
+        end
+    end
+    return p
+end
+
 # ¿n, hijo de un anfitrión, va en un <slot> de su sombra? (el de su atributo slot; sin él, el <slot> sin name)
 func dom_asignado(n: Nodo) -> Bool
     a = n.padre
@@ -897,6 +920,10 @@ func _dom_por_id_andar(n: Nodo, id: String) -> Nodo
     if n.tipo == DOM_ELEMENTO and dom_id(n) == id
         return n
     end
+    if n.nombre == "template" and n.padre != nil
+        var fuera: Nodo = nil
+        return fuera
+    end
     for h in n.hijos
         if h.tipo == DOM_ELEMENTO
             r = _dom_por_id_andar(h, id)
@@ -938,6 +965,10 @@ func _dom_ids_hacer_en(doc: Nodo, n: Nodo)
             doc.ids[id] = n
         end
     end
+    # (lo de dentro de un <template>, no: está en su content, aparte del documento)
+    if n.nombre == "template"
+        return
+    end
     for h in n.hijos
         if h.tipo == DOM_ELEMENTO
             _dom_ids_hacer_en(doc, h)
@@ -948,10 +979,21 @@ end
 # Un elemento (con lo suyo) que entra bajo padre: sus ids, al índice de su documento (si lo tiene hecho)
 func dom_ids_entra(padre: Nodo, n: Nodo)
     r = _dom_raiz(padre)
-    if r.tipo != DOM_DOCUMENTO or r.ids == nil or r.ids_sucio
+    if r.tipo != DOM_DOCUMENTO or r.ids == nil or r.ids_sucio or _dom_en_plantilla(padre)
         return
     end
     _dom_ids_meter(r, n)
+end
+
+func _dom_en_plantilla(n: Nodo) -> Bool
+    r = n
+    while r != nil
+        if r.nombre == "template"
+            return true
+        end
+        r = r.padre
+    end
+    return false
 end
 
 func _dom_ids_meter(r: Nodo, n: Nodo)
@@ -965,6 +1007,9 @@ func _dom_ids_meter(r: Nodo, n: Nodo)
             r.ids_sucio = true
             return
         end
+    end
+    if n.nombre == "template"
+        return
     end
     for h in n.hijos
         if h.tipo == DOM_ELEMENTO
@@ -1008,7 +1053,7 @@ end
 # El id de n cambia de viejo a nuevo (n ya con el nuevo)
 func dom_ids_cambia(n: Nodo, viejo: String, nuevo: String)
     r = _dom_raiz(n)
-    if r.tipo != DOM_DOCUMENTO or r.ids == nil or r.ids_sucio
+    if r.tipo != DOM_DOCUMENTO or r.ids == nil or r.ids_sucio or _dom_en_plantilla(n)
         return
     end
     if viejo != "" and r.ids[viejo] == n

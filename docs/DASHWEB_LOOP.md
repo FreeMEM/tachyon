@@ -9094,3 +9094,43 @@ Formato:
 - Probado en Linux; en el Amiga, no.
 - Ramas: fuera tres locales viejas y cuatro de GitHub ya unidas. Sus sha y una copia de las locales, en
   ~/recuperar/limpieza-tachyon-2026-12-25-ramas (.txt y .bundle).
+
+### 2026-12-25 — WPT, tanda 10: componentes web (encargo del usuario; solo Linux)
+- Elementos propios (customElements) completos: is= con las clases de HTML (class extends HTMLButtonElement), new,
+  adoptedCallback, el orden de las reacciones como dice el DOM, las comprobaciones de define, getName, y un registro por
+  ventana (cada <iframe>, el suyo). ElementInternals: ARIA, validación, estados. Test: test_jsdom_elementos_propios.
+- <slot>: assignedNodes, assignedElements, assignedSlot, assign() y slotchange, que se manda tras los MutationObserver.
+  Si nadie escucha slotchange, las sombras tocadas solo se apuntan. Test: test_jsdom_slots.
+- Los eventos pasan por los <slot> y las sombras como dice el DOM, y composedPath no enseña lo de una sombra cerrada.
+  Con la página sin sombras, el camino de siempre. Test: test_jsdom_sombra_eventos.
+- Sombras escritas en el HTML (<template shadowrootmode>), setHTMLUnsafe, getHTML y Document.parseHTMLUnsafe.
+- Lo de dentro de un <template> ya no sale en querySelector ni en getElementById, su documento es otro, sin ventana, y
+  sus elementos propios no se mejoran hasta que salen de ahí.
+- Fallos de verdad, no solo de WPT:
+  - el offsetLeft y offsetTop de <body> eran su margen (son 0): quien suma por offsetParent lo contaba dos veces;
+  - form="id" en un campo que está fuera de su formulario: campo.form y form.elements;
+  - document.write en un marco se ve al escribir, no al cerrar;
+  - la caja de un elemento en línea no contaba lo de dentro de su sombra; elementFromPoint, también desde una sombra.
+- isConnected vale en cualquier documento. Lo que solo toca a la página (ejecutar <script>, cargar marcos, el foco) mira
+  enPagina: con isConnected corrían los <script> de un documento aparte.
+- YouTube y GitHub cambian HTMLElement por la suya, que llama a la de verdad: se guarda la de verdad (HTML_BASE). Y ShadyDOM
+  pone host y mode a fragmentos que no son sombras: esSombra. WPT no veía ninguno de los dos; salieron al abrir YouTube.
+- Quedan: 68 pruebas de roles de accesibilidad, que piden testdriver, y que cada clase tenga su prototipo (hoy lo
+  comparten: Node.prototype tiene attachShadow).
+- Acid3 100/100 en Linux, con el dibujo idéntico al de la tanda 9.
+- Linux: 210 de 233 tests, los mismos fallos de siempre, y 19 que se saltan. Reftests de CSS2, a solas: los mismos.
+  Velocidad, igual que la tanda 9. Webs miradas: YouTube (portada y un vídeo), Xataka y Wikipedia, sin errores nuevos.
+- github.com se queda en blanco, también con la tanda 9: le falta Element.animate y React rehace la portada sin parar.
+  Es lo primero de la tanda 11.
+
+  | | Linux antes | Linux ahora |
+  |---|---|---|
+  | custom-elements | 267/1064 | 954/1070 |
+  | shadow-dom | 118/456 | 397/456 |
+  | css-cascade | 177/606 | 475/906 |
+  | cssom | 3192/4382 | 3198/4382 |
+  | dom | 1197/2071 | 1202/2071 |
+  | dom_events | 583/680 | 627/723 |
+  | dom_nodes | 12402/13068 | 12424/13073 |
+  | dom_ranges | 44477/44525 | 44495/44525 |
+  | domparsing | 1023/1111 | 1027/1111 |

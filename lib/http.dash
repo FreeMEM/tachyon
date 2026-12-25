@@ -1610,6 +1610,48 @@ func _http_libre(host: String, puerto: Int, con_tls: Bool) -> Conexion
     return nada
 end
 
+# Abrir una conexión cifrada le cuesta al 68k alrededor de un segundo de procesador. Lo que no hace falta para ver la
+# página (imágenes, letras, scripts) espera a que esté pintada, salvo que haya una conexión libre de su servidor.
+# http_aplazar lo activa (dashweb, en el Amiga); http_frenar lo pide mientras la página se prepara y http_soltar_freno
+# lo quita al pintarla. Caduca solo, por si no llega a pintarse
+var http_aplazar: Bool = false
+var _http_freno_hasta: Int = 0
+const HTTP_FRENO_MS = 20000
+
+func http_frenar()
+    if http_aplazar
+        _http_freno_hasta = time_ms() + HTTP_FRENO_MS
+    end
+end
+
+func http_soltar_freno()
+    _http_freno_hasta = 0
+end
+
+# ¿Tiene que esperar esa dirección? (habría que abrir una conexión cifrada, y ahora no toca)
+func http_aplazada(direccion: String) -> Bool
+    if _http_freno_hasta == 0
+        return false
+    end
+    if time_ms() >= _http_freno_hasta
+        _http_freno_hasta = 0
+        return false
+    end
+    if not str_starts(direccion, "https:")
+        return false
+    end
+    if _http_libres == nil
+        return true
+    end
+    u = url_parse(direccion)
+    for x in _http_libres
+        if x.host == u.host and x.con_tls and x.puerto == url_port(u) and time_ms() - x.empezada <= HTTP_LIBRE_MS
+            return false
+        end
+    end
+    return true
+end
+
 # La conexión reusada resultó cerrada: una nueva para la misma petición
 func _carga_otra_conexion(c: Carga)
     red_cerrar(c.conexion)

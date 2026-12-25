@@ -9474,3 +9474,19 @@ Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: estil
 
 Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: maqueta 59/59, documento 19/19, pintor 3/3,
 jsdom_ 71/71.
+
+### 2026-12-26 — Conexiones cifradas tras pintar, hojas antes que scripts y reglas con ":is()" repartidas
+
+- Abrir una conexión TLS cuesta en el Amiga emulado (68040 con JIT) alrededor de un segundo de procesador. Con la página a
+  medio hacer se abrían hasta diez, para imágenes, letras y scripts, y el estilo y la maqueta tardaban casi el doble que
+  sin red. Ahora, hasta que la página se pinta, eso solo sale por conexiones ya abiertas (`http_frenar`,
+  `http_aplazada`, `http_soltar_freno` en `lib/http.dash`; solo en AmigaOS, y caduca a los 20 s).
+- Las hojas se piden antes que los scripts (`recursos_avanzar`).
+- Las reglas sin clase, id ni etiqueta pero con `:is()` o `:where()` se probaban en cada elemento: 488 en amigatronics.com y
+  261 en github.com. Van al índice por las claves de sus alternativas (`_claves_dentro`). Las de `:hover` se descartan sin
+  probar el selector y las que son solo su clave se dan por cumplidas.
+- Primera pintada con red en el Amiga emulado: amigatronics.com, de 21,4 a 16,9 s; dash.freemem.space, de 9,9 a 7,8.
+- `run.py` lanzado varias veces a la vez con `libpegamento.a` por hacer la compila en todas y alguna falla: antes, compilarla.
+- Tests: `test_http_aplazada`, `test_estilo_indice_is`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: http 13/13, estilo 25/25, recursos 2/2.

@@ -1,0 +1,17 @@
+# Test: mientras se prepara la página (http_frenar), lo que tendría que abrir una conexión cifrada espera (el Amiga
+# tarda alrededor de un segundo en cada una), hasta pintarla (http_soltar_freno). Con http_aplazar a false no se aplaza nada.
+# expect-out: sin activar: false
+# expect-out: frenada: true, sin cifrar: false
+# expect-out: suelta: false
+
+import "../lib/http.dash"
+
+Main
+    http_frenar()
+    Print "sin activar: " + http_aplazada("https://ejemplo.org/a.png")
+    http_aplazar = true
+    http_frenar()
+    Print "frenada: " + http_aplazada("https://ejemplo.org/a.png") + ", sin cifrar: " + http_aplazada("http://ejemplo.org/a.png")
+    http_soltar_freno()
+    Print "suelta: " + http_aplazada("https://ejemplo.org/a.png")
+end

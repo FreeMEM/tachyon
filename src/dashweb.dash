@@ -757,6 +757,9 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         insp_marcar(w, x, y, ancho, alto)
     end
     traza("pintada en " + (time_ms() - t0) + " ms")
+    if w.preparando == nil
+        http_soltar_freno()
+    end
 end
 
 # Barra de desplazamiento: total de la página y lo que se ve
@@ -3575,6 +3578,8 @@ Main
             # y las medidas que pide el JavaScript, exactas y al momento (lib/documento.dash)
             documento_exacto = true
             estilo_vars_todas = true
+        else
+            http_aplazar = true
         end
         documento_pintar_antes = true
         z = Int(preferencia(FICHERO_PREFERENCIAS, "zoom_texto"))

@@ -159,6 +159,15 @@ end
 func recursos_avanzar(r: Recursos) -> Int
     hechas = 0
     activas = 0
+    hojas = false
+    for p in r.cola
+        if p.es_css and p.carga == nil and p.desde == 0
+            hojas = true
+        end
+        if p.carga != nil
+            activas = activas + 1
+        end
+    end
     i = 0
     while i < r.cola.length
         p = r.cola[i]
@@ -170,6 +179,11 @@ func recursos_avanzar(r: Recursos) -> Int
             end
             p.desde = 0
         end
+        if p.carga == nil and not p.es_css and (hojas or http_aplazada(url_fuentes_latin1(p.direccion)))
+            # (primero las hojas: la página se pinta con ellas, antes de sus scripts)
+            i = i + 1
+            continue
+        end
         if p.carga == nil and activas < RECURSOS_A_LA_VEZ
             if p.intentos == 0
                 p.carga = http_empezar(url_fuentes_latin1(p.direccion), recurso_espera_ms)
@@ -178,6 +192,7 @@ func recursos_avanzar(r: Recursos) -> Int
             end
             p.empezada = time_ms()
             p.intentos = p.intentos + 1
+            activas = activas + 1
         end
         if p.carga != nil
             hecha = http_avanzar(p.carga)
@@ -193,10 +208,12 @@ func recursos_avanzar(r: Recursos) -> Int
                 traza("otra vez (" + p.carga.respuesta.error + "): " + p.direccion)
                 var otra: Carga = nil
                 p.carga = otra
+                activas = activas - 1
                 i = i + 1
                 continue
             end
             if hecha
+                activas = activas - 1
                 p.desde = http_frenada(p.carga.respuesta, p.direccion, p.frenos)
                 if p.desde != 0
                     p.frenos = p.frenos + 1
@@ -234,7 +251,6 @@ func recursos_avanzar(r: Recursos) -> Int
                 hechas = hechas + 1
                 continue
             end
-            activas = activas + 1
         end
         i = i + 1
     end

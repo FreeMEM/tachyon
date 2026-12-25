@@ -879,6 +879,9 @@ func documento_avanzar(d: Documento) -> Bool
     if d.recursos == nil
         return true
     end
+    if documento_pintar_antes
+        http_frenar()
+    end
     if d.scripts_luego
         # (los scripts siguen llegando mientras se esperan las imágenes)
         recursos_avanzar(d.recursos)

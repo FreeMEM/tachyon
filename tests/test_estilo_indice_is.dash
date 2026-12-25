@@ -1,0 +1,38 @@
+# Test: las reglas con :is() o :where() se buscan por lo que nombran sus alternativas, y las de :hover no se prueban sin
+# el ratón encima: sale lo mismo que probándolas en cada elemento.
+# expect-out: a: 1px 2px 3px
+# expect-out: b: 1px 0 3px
+# expect-out: c: 0 2px 0
+# expect-out: dentro: 7px
+# expect-out: atributo: 9px 0
+# expect-out: dos clases: 5px
+# expect-out: raton: 0 4px
+
+import "../lib/documento.dash"
+
+func v(d: Documento, id: String, prop: String) -> String
+    e = dom_por_id(d.doc, id).estilo
+    if e.has(prop)
+        return e[prop]
+    end
+    return "0"
+end
+
+Main
+    h = "<!DOCTYPE html><style>:is(.x,.y){padding-left:1px} :where(p,.z){padding-right:2px} div :is(b,:is(.x,.w)){padding-top:3px}"
+    h = h + " .k :is(.m,*){margin-left:7px} :where(.x):where([data-q]){margin-right:9px} :is(.x,.y){margin-top:4px} :is(.y,.x):not(.no){margin-top:5px}"
+    h = h + " .h:hover{padding-bottom:4px}</style>"
+    h = h + "<div><p id=a class='x y'>a</p><span id=b class=x data-q>b</span></div><p id=c>c</p><section class=k><i id=d>d</i></section><u id=r class=h>r</u>"
+    d = documento_html("http://x/", h)
+    Print "a: " + v(d, "a", "padding-left") + " " + v(d, "a", "padding-right") + " " + v(d, "a", "padding-top")
+    Print "b: " + v(d, "b", "padding-left") + " " + v(d, "b", "padding-right") + " " + v(d, "b", "padding-top")
+    Print "c: " + v(d, "c", "padding-left") + " " + v(d, "c", "padding-right") + " " + v(d, "c", "padding-top")
+    Print "dentro: " + v(d, "d", "margin-left")
+    Print "atributo: " + v(d, "b", "margin-right") + " " + v(d, "a", "margin-right")
+    Print "dos clases: " + v(d, "a", "margin-top")
+    antes = v(d, "r", "padding-bottom")
+    dom_por_id(d.doc, "r").raton = true
+    estilo_aplicar(d.doc, d.hojas)
+    Print "raton: " + antes + " " + v(d, "r", "padding-bottom")
+    documento_liberar(d)
+end

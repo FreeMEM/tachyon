@@ -31,7 +31,14 @@ struct Entrada
     antes_n: [Int] = nil  # (lo mismo con los números de _ant_ids)
     num: Int = 0         # su número en el índice (la clave de _ganadoras_hechas)
     cerca: Int = ESTILO_LEJOS     # en un @scope, a cuántos pasos está su raíz (la más cercana gana a igual especificidad)
+    raton: Bool = false  # su último elemento lleva :hover: si no está el ratón encima, ni se prueba
+    segura: Bool = false # es solo la clave con que está en el índice: quien la tiene la cumple
+    vista: Int = 0       # (en varias listas, por las alternativas de un :is(): el último elemento que la probó)
+    varias: Bool = false
 end
+
+# El número del elemento que está buscando sus reglas (Entrada.vista)
+var _entradas_vuelta: Int = 0
 
 # Cuántos antecesores del nodo que se está mirando tienen cada etiqueta, "#id" y ".clase" (el filtro de
 # antecesores de los navegadores: un selector como ".menu a" se descarta sin subir por el árbol). Solo las claves que
@@ -1906,6 +1913,67 @@ func _clave(s: SelSimple) -> String
     return s.etiqueta
 end
 
+# Lo que se sabe de una entrada antes de probarla (Entrada.raton y .segura)
+func _entrada_directa(e: Entrada, s: SelSimple, clave: String)
+    for p in s.pseudo
+        if p == "hover"
+            e.raton = true
+        end
+    end
+    if clave == "" or clave == ":root" or e.sel.partes.length != 1 or e.regla.ambitos != nil or s.pseudo.length > 0 or s.atributos.length > 0
+        return
+    end
+    cuantas = s.clases.length
+    if s.id != ""
+        cuantas = cuantas + 1
+    end
+    if s.etiqueta != ""
+        cuantas = cuantas + 1
+    end
+    e.segura = cuantas == 1
+end
+
+# Las claves de un selector sin clase, id ni etiqueta pero con un :is() o :where(): la de cada alternativa. Quien lo
+# cumple tiene alguna, y así no se prueba en cada elemento (las hojas de WordPress y de GitHub traen cientos). nil si
+# no hay ninguno o alguna alternativa no tiene clave
+func _claves_dentro(s: SelSimple) -> [String]
+    var no: [String] = nil
+    if s.pprep == nil
+        s.pprep = _pseudo_preparar(s.pseudo)
+    end
+    for pp in s.pprep
+        if pp.cod != PSEUDO_IS or pp.sels.length == 0
+            continue
+        end
+        var r: [String] = []
+        bien = true
+        for sel in pp.sels
+            dentro = sel.partes[sel.partes.length - 1].simple
+            k = _clave(dentro)
+            var suyas: [String] = nil
+            if k != "" and k != "*"
+                var una: [String] = [k]
+                suyas = una
+            elif k == "" and dentro.pseudo.length > 0
+                suyas = _claves_dentro(dentro)
+            end
+            if suyas == nil
+                bien = false
+                break
+            end
+            for x in suyas
+                if not r.has(x)
+                    r.push(x)
+                end
+            end
+        end
+        if bien
+            return r
+        end
+    end
+    return no
+end
+
 # Lo que nombra un selector: clases, ids, atributos, combinadores y pseudoclases de hermanos, :has()
 func _estilo_usos(h: Hojas, sel: Selector)
     ultima = sel.partes.length - 1
@@ -2929,6 +2997,22 @@ func _estilo_indexar(h: Hojas)
                     if clave == "" and _pseudo_root(ultima)
                         clave = ":root"
                     end
+                    _entrada_directa(e, ultima, clave)
+                    if clave == "" and ultima.pseudo.length > 0
+                        var otras: [String] = _claves_dentro(ultima)
+                        if otras != nil
+                            e.varias = otras.length > 1
+                            for k_o in otras
+                                if indice.has(k_o)
+                                    indice[k_o].push(e)
+                                else
+                                    var lista_o: [Entrada] = [e]
+                                    indice[k_o] = lista_o
+                                end
+                            end
+                            continue
+                        end
+                    end
                     if clave == "" and ultima.atributos.length > 0
                         clave = "[" + str_lower(ultima.atributos[0].nombre)
                         h.con_atributos = true
@@ -3071,9 +3155,20 @@ func _entrada_cerca(e: Entrada, cerca: Int) -> Entrada
 end
 
 func _cumplidas(n: Nodo, entradas: [Entrada], cumplidas: [Entrada])
+    raton = n.raton
     for e in entradas
-        if e.antes_n != nil and not _antepasados_tienen(e.antes_n)
+        if e.segura
+            cumplidas.push(e)
             continue
+        end
+        if (e.raton and not raton) or (e.antes_n != nil and not _antepasados_tienen(e.antes_n))
+            continue
+        end
+        if e.varias
+            if e.vista == _entradas_vuelta
+                continue
+            end
+            e.vista = _entradas_vuelta
         end
         if e.regla.ambitos != nil
             cerca = _ambito_cerca(n, e.sel, e.regla.ambitos)
@@ -5370,6 +5465,7 @@ end
 
 func _estilo_propio(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: {String: String})
     _estilo_propios_n = _estilo_propios_n + 1
+    _entradas_vuelta = _entradas_vuelta + 1
     var cumplidas: [Entrada] = []
     _cumplidas(n, hojas.universales, cumplidas)
     if hojas.con_atributos

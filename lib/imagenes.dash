@@ -406,7 +406,7 @@ func imagenes_bajar(im: Imagenes)
         if p.llegada or p.dec != nil
             continue
         end
-        if p.carga == nil and activas < IMAGENES_A_LA_VEZ and p.fuente == "" and not p.de_fondo and not p.perezosa and p.desde == 0
+        if p.carga == nil and activas < IMAGENES_A_LA_VEZ and p.fuente == "" and not p.de_fondo and not p.perezosa and p.desde == 0 and not http_aplazada(p.direccion)
             activas = activas + 1
             p.carga = http_empezar_a_fichero(p.direccion, p.fichero, 15000)
         end
@@ -707,7 +707,7 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
             continue
         else
             es_fuente = p.fuente != ""
-            if p.carga == nil and ((not es_fuente and activas < IMAGENES_A_LA_VEZ) or (es_fuente and fuentes < FUENTES_A_LA_VEZ))
+            if p.carga == nil and ((not es_fuente and activas < IMAGENES_A_LA_VEZ) or (es_fuente and fuentes < FUENTES_A_LA_VEZ)) and not http_aplazada(p.direccion)
                 p.carga = http_empezar_a_fichero(p.direccion, p.fichero, 15000)
             end
             if p.carga != nil

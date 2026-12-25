@@ -9222,6 +9222,9 @@ Formato:
   | indieretronews.com | 29,5 | 46,5 |
   | amigafuture.de | 19,5 | 43,0 |
 
+  (Corregido el 2026-12-26: los tiempos de Amelinium de esta tabla llevan dentro unos 23 s de bajar sus letras en el primer
+  arranque; no valen para comparar.)
+
   Sin tiempo válido: amigakit.com, amigaimpact.org y generationamiga.com no habían terminado a los 50 s. En amigaimpact.org,
   ejecutar recaptcha__fr.js (885 KB) para la página unos 20 s; en las otras dos quedaban 83 y 38 imágenes por bajar.
 

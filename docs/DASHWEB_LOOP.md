@@ -9197,8 +9197,7 @@ Formato:
   el buscador. A veces contesta 429 a un icono si se piden muchos seguidos y ese icono falta.
 - El preludio del JavaScript creció con la tanda 11 y en el A1200 de 8 MB de los tests ya no caben dos motores a la vez:
   hay que mirar las webs con JavaScript en 8 MB antes de la próxima versión.
-- Quedan: los flotantes que sobresalen de su bloque (amigafuture.de), writing-mode vertical, las letras que no son
-  Latin-1 (polaco, griego, ruso: salen "?"), el menú y el carrusel de amigakit.com, y los iconos de amigaimpact.org.
+- Quedan: writing-mode vertical, el menú de amigakit.com y los iconos de amigaimpact.org.
 
   | Entera, en el Amiga (ms) | Tanda 11 | Ahora |
   |---|---|---|
@@ -9228,3 +9227,60 @@ Formato:
 
 - Linux: la batería, sin fallos nuevos; WPT css-display, css-variables y cssom, y los reftests de CSS2, iguales; Acid3
   100/100 con los mismos restos. En el Amiga: los tests de tablas, cssom, url, imágenes y el nuevo.
+
+### 2026-12-25 — Las webs del Amiga, segunda parte: listas, flotantes, letras y colores
+
+- Un bloque ya no crece para abarcar sus flotantes (CSS 2.1 10.6.3): lo que sobresale pasa al bloque de fuera, que lo
+  rodea (amigafuture.de, amigakit.com). Los tests test_maqueta_cajas, _rodea y test_documento_quitar llevan ahora las
+  cifras de Chrome.
+- Letras que no son Latin-1: las latinas salen sin acento y el griego y el cirílico, con letras latinas. Se leen
+  ISO-8859-2, -5, -7 y -9, windows-1250, -1251, -1253 y -1254, y KOI8-R (ppa.pl, aros.sourceforge.io).
+- Un 429, o un 503 con Retry-After, a un recurso de la página se pide otra vez: a 1, 2 y 4 s o cuando diga el
+  servidor (15 s como mucho), tres veces y de uno en uno. La página misma no se repite. generationamiga.com contestaba
+  429 a casi todos sus scripts y se quedaba vacía.
+- font: con un peso como 850 lo tomaba por un tamaño de 850 px; y con calc() o clamp() con espacios, y "/" dentro de
+  paréntesis, también se lee bien.
+- Rejillas: una fila fr sin alto fijo mide lo que pide su contenido (css-grid 12.7.1). minmax(0, 1fr) se quedaba en 0.
+- Listas: list-style-image, disc y circle redondos, letras y romanos, start, value y type; las listas de dentro, sin
+  margen.
+- Un <th> va centrado solo si nada de fuera dice otra cosa (<tr align="left">). text-align vale start por defecto.
+- Fondos con imagen en los elementos en línea (el menú de hyperion-entertainment.com).
+- Las filas de una tabla tienen caja para el JavaScript (getBoundingClientRect daba 0).
+- Una imagen que flota o es un bloque, con width en %, lo aplicaba dos veces, y contaba dos veces su relleno y su
+  margen (ppa.pl). hspace y vspace cuentan.
+- Modo casi estándar (doctype Transitional con dirección): una línea de solo imágenes no lleva el alto de la letra
+  (las rayas de 1 px de amiga-news.de).
+- em y rem con cuatro decimales: 0.8125em son 13 px y no 12. Un campo con width en % mide ese tanto de su línea.
+- Colores claros: color_pen da por bueno un lápiz que se aleje hasta 16 por componente y #efefef salía blanco. Al
+  rellenar, la primera vez que sale un color se mira el píxel; si el lápiz no es exacto y la pantalla sí puede, se pinta
+  el color tal cual (lib/pintor.dash, _llenar).
+- Quedan: los degradados de más de dos colores (las pestañas de wiki.amigaos.net), el subrayado que sigue por el blanco
+  entre dos enlaces (whdload.de), los botones de amigakit.com, height en % en una imagen que flota, la
+  letra de 13 px de los campos, writing-mode vertical, y el peso de recaptcha__fr.js en amigaimpact.org.
+- El DOM llamaba a documento_en_punto y documento_desborde con referencias weak, que el enlazador del Amiga no tiene:
+  desde la tanda 9 de WPT no enlazaba allí ningún test que use lib/jsdom.dash sin lib/documento.dash (el navegador, sí).
+  Ahora las pone _documento_enganchar, como las otras.
+- <center> y align=center (o right) colocan las cajas de dentro, pero una tabla no los pasa a sus celdas, como en Chrome:
+  text-align vale -webkit-center y la tabla lo resuelve a start (los nombres de los ficheros de whdload.de).
+- <br clear=all> (y clear en un <br>): lo que sigue va debajo de los flotantes. No hacía nada.
+- Campos: su ancho de siempre cuenta el relleno y el borde de la página; los márgenes a los lados; al 100 % dentro de un
+  flex toman el ancho del flex; y una caja que encoge con un flex que crece dentro mide lo suyo y no toda la línea
+  (CSS 2.1 10.3.5).
+- getBoundingClientRect de un elemento en línea, una imagen o un campo ya no cuenta sus márgenes.
+- Escritorio de 64 bits: WebSocket.send() cerraba el programa (la dirección de los bytes, recortada a 32 bits).
+- Tests: test_js_eventsource y test_js_websocket esperaban siempre hasta su tope (comparaban 1 con "true"): de 327 y 167 s
+  a pocos segundos en el Amiga; en Linux pasaban por fallos conocidos y uno de ellos tapaba lo del WebSocket. Los
+  demás de esa lista hay que mirarlos.
+- En el A1200 de 8 MB, test_jsdom_animate, test_jsdom_animaciones_css, test_documento_quitar y
+  test_maqueta_absolutos no tienen memoria para el preludio (810 KB; en la 0.13.15, 619; los demás tests
+  de JavaScript llevan 4 MB más, por el memcheck). Hay que arreglarlo antes de la próxima versión.
+- Comprobado. Linux: la batería, sin fallos nuevos; reftests 492/524 (uno más) y 297/306; WPT cssom 3370/4386, css-flexbox
+  1253/1787, css-variables 396/504, css-position 189/256 y domparsing 1027/1111; Acid3 100/100 con los mismos restos. En
+  el Amiga: los de maqueta, estilo, documento, pintor, html5, JavaScript y red; con más memoria pasan los cuatro que no
+  caben en 8 MB, menos test_jsdom_animaciones_css, que pierde un animationiteration (una vuelta de 60 ms).
+
+  | Segundos hasta que la página no cambia, en el Amiga | Antes | Ahora |
+  |---|---|---|
+  | ppa.pl | 30,4 | 27,5 |
+  | indieretronews.com | 29,5 | 25,5 |
+  | hyperion-entertainment.com | 13,5 | 12,5 |

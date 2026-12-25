@@ -124,8 +124,11 @@ func _dom_desde_html5(texto: String, utf8: Bool) -> Nodo
     doc = dom_nodo(DOM_DOCUMENTO, "#document", "")
     doc.texto = _h5_doctype_de(h)
     # (lib/estilo.dash lo mira: en modo estándar una longitud sin unidad no vale; tarea 41a)
-    if _h5_modo_de(h) == 2
+    modo = _h5_modo_de(h)
+    if modo == 2
         doc.atributos.push(Atributo("modo", "quirks"))
+    elif modo == 1
+        doc.atributos.push(Atributo("modo", "casi"))
     end
     _h5_copiar(h, 1, doc)
     _h5_liberar(h)

@@ -112,6 +112,8 @@ struct Pedida
     de_fondo: Bool = false      # un background-image: espera a que algo lo pinte
     tinte: Int = -1             # una máscara (mask-image, mascara_clave): teñida de este color al decodificarla
     dec_t0: Int = 0             # cuándo empezó a decodificarse (traza)
+    frenos: Int = 0             # las veces que el servidor pidió esperar (http_frenada) y hasta cuándo
+    desde: Int = 0
 end
 
 # Una imagen grande no se decodifica entera si el HTML ya dice a qué tamaño se ve (width y height)
@@ -146,10 +148,14 @@ end
 
 # La imagen de fondo de un elemento (background-image: url(...)), como dirección completa; "" si no
 func imagenes_fondo(n: Nodo, base: Url) -> String
-    if n.tipo != DOM_ELEMENTO or not n.estilo.has("background-image")
+    return _imagenes_en_estilo(n, base, "background-image")
+end
+
+func _imagenes_en_estilo(n: Nodo, base: Url, prop: String) -> String
+    if n.tipo != DOM_ELEMENTO or not n.estilo.has(prop)
         return ""
     end
-    u = css_url(n.estilo["background-image"])
+    u = css_url(n.estilo[prop])
     if u == ""
         return ""
     end
@@ -161,13 +167,20 @@ func imagenes_fondo(n: Nodo, base: Url) -> String
     # como la escriben las hojas: si no, el estilo siguiente salía distinto, url(x) frente a url("x"), y html5test
     # rehacía la maqueta entera por nada; tarea 76)
     if completa != u
-        n.estilo["background-image"] = "url(\"" + completa + "\")"
+        n.estilo[prop] = "url(\"" + completa + "\")"
     end
     return completa
 end
 
 func _imagenes_pedir_fondo(im: Imagenes, n: Nodo, base: Url)
-    src = imagenes_fondo(n, base)
+    _imagenes_pedir_de_estilo(im, n, base, imagenes_fondo(n, base))
+    # (la viñeta de una lista: list-style-image)
+    if n.tipo == DOM_ELEMENTO and n.estilo != nil and n.estilo.has("list-style-image") and n.estilo["display"] == "list-item"
+        _imagenes_pedir_de_estilo(im, n, base, _imagenes_en_estilo(n, base, "list-style-image"))
+    end
+end
+
+func _imagenes_pedir_de_estilo(im: Imagenes, n: Nodo, base: Url, src: String)
     if src == "" or im.por_src.has(src)
         return
     end
@@ -420,6 +433,10 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
                 end
                 decodificando = decodificando + 1
             end
+        elif p.carga == nil and p.desde != 0 and time_ms() < p.desde
+            # (el servidor pidió esperar: http_frenada)
+            i = i + 1
+            continue
         elif p.carga == nil and _imagen_aparcada(im, p)
             i = i + 1
             continue
@@ -436,6 +453,12 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
                     if r.error == "" and r.estado >= 200 and r.estado < 300
                         p.llegada = true
                         continue                     # (a decodificarse, en esta misma vuelta si le toca)
+                    end
+                    p.desde = http_frenada(r, p.direccion, p.frenos)
+                    if p.desde != 0
+                        p.frenos = p.frenos + 1
+                        i = i + 1
+                        continue
                     end
                     im.por_src[p.src] = 0
                     if p.fuente == ""

@@ -22,6 +22,8 @@ struct Pedido
     carga: Carga               # nil hasta que le toca
     empezada: Int = 0          # time_ms de cuando se pidió (el intento de ahora)
     intentos: Int = 0
+    frenos: Int = 0            # las veces que el servidor pidió esperar (http_frenada) y hasta cuándo
+    desde: Int = 0
 end
 
 # Una hoja o un script que tarda más que esto llegando a menos de RECURSO_GOTAS bytes/s se da por atascado (además
@@ -150,6 +152,14 @@ func recursos_avanzar(r: Recursos) -> Int
     i = 0
     while i < r.cola.length
         p = r.cola[i]
+        if p.desde != 0
+            # (el servidor pidió esperar: http_frenada)
+            if time_ms() < p.desde
+                i = i + 1
+                continue
+            end
+            p.desde = 0
+        end
         if p.carga == nil and activas < RECURSOS_A_LA_VEZ
             if p.intentos == 0
                 p.carga = http_empezar(url_fuentes_latin1(p.direccion), recurso_espera_ms)
@@ -177,6 +187,15 @@ func recursos_avanzar(r: Recursos) -> Int
                 continue
             end
             if hecha
+                p.desde = http_frenada(p.carga.respuesta, p.direccion, p.frenos)
+                if p.desde != 0
+                    p.frenos = p.frenos + 1
+                    p.intentos = 0
+                    var luego: Carga = nil
+                    p.carga = luego
+                    i = i + 1
+                    continue
+                end
                 resp = p.carga.respuesta
                 if resp.error == "" and resp.estado == 200
                     # (una hoja que llega con otro tipo, como text/html, no vale: Acid3 pone un empty.css que es HTML y
@@ -187,6 +206,7 @@ func recursos_avanzar(r: Recursos) -> Int
                     elif p.es_css
                         r.traidos[p.direccion] = http_texto(resp)
                     elif texto_es_utf8(resp.juego)
+                        resp.cuerpo = texto_a_utf8(resp.cuerpo, resp.juego)
                         r.scripts[p.direccion] = resp
                         r.traidos[p.direccion] = ""
                     else

@@ -41,7 +41,7 @@ Main
     esperar(js, "fin")
     Print js_evaluar(js, "'eventos: ' + log.join(' | ')", "t.js")
     Print js_evaluar(js, "'cerrado: ' + s.readyState", "t.js")
-    c = "var r = {}; function seguir(es, k) { r[k] = ''; es.onerror = function () { r[k] += 'error ' + es.readyState; r[k + 'ok'] = 1; }; es.onmessage = function () { r[k] += 'mensaje '; }; }"
+    c = "var r = {}; function seguir(es, k) { r[k] = ''; es.onerror = function () { r[k] += 'error ' + es.readyState; r[k + 'ok'] = true; }; es.onmessage = function () { r[k] += 'mensaje '; }; }"
     c = c + "seguir(new EventSource('http://127.0.0.1:40874/texto'), 'texto');"
     js_evaluar(js, c, "t.js")
     esperar(js, "r.textook")

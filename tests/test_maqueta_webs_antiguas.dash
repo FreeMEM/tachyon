@@ -9,6 +9,7 @@
 # expect-out: suelto: 30 130
 # expect-out: linea centrada: true
 # expect-out: atajo: true
+# expect-out: font: 14 cursiva 21 | 12 18
 # expect-out: /a%20b/%C3%B1.png?x=%22 /ya%20va /%C3%B1
 
 import "../lib/documento.dash"
@@ -86,5 +87,14 @@ Main
     Print "linea centrada: " + (caja_de(d, 0xff0000).ancho < 200)
     documento_liberar(d)
     Print "atajo: " + (a == anchos(false))
+    d = pagina("<!DOCTYPE html><p id=a style='font:850 italic 14px/1.5 sans-serif'>a</p><p id=b style='font:italic 700 calc(10px + 2px) / 1.5 sans-serif'>b</p>")
+    ea = dom_por_id(d.doc, "a").estilo
+    eb = dom_por_id(d.doc, "b").estilo
+    cur = "recta"
+    if ea["font-style"] == "italic" and ea["font-weight"] == "850"
+        cur = "cursiva"
+    end
+    Print "font: " + estilo_px(ea["font-size"], 0, 0) + " " + cur + " " + dom_por_id(d.doc, "a").caja_h + " | " + estilo_px(eb["font-size"], 0, 0) + " " + dom_por_id(d.doc, "b").caja_h
+    documento_liberar(d)
     Print url_para_pedir("/a b/" + str_char(241) + ".png?x=\"") + " " + url_para_pedir("/ya%20va") + " " + url_para_pedir("/" + str_char(195) + str_char(177))
 end

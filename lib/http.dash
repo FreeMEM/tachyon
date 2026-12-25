@@ -62,7 +62,7 @@ struct Respuesta
     escapada: Bool = false
 end
 
-func _respuesta_vacia(url: String) -> Respuesta
+func respuesta_vacia(url: String) -> Respuesta
     var c: {String: String} = {}
     return Respuesta(0, "", c, "", url, "", "", "", 0)
 end
@@ -90,13 +90,13 @@ func _http_get(direccion: String, espera_ms: Int, fichero: String) -> Respuesta
         end
         actual = url_resolve(actual, r.cabeceras["location"])
     end
-    r = _respuesta_vacia(url_text(actual))
+    r = respuesta_vacia(url_text(actual))
     r.error = tr(400, "too many redirects")
     return r
 end
 
 func _http_una(u: Url, espera_ms: Int, fichero: String) -> Respuesta
-    r = _respuesta_vacia(url_text(u))
+    r = respuesta_vacia(url_text(u))
     c = _http_conectar(u, espera_ms, r, fichero == "")
     if c == nil
         return r
@@ -660,6 +660,58 @@ func _leer_chunked(c: Conexion, r: Respuesta, f: Int, b: Bytes)
     r.error = tr(405, "cut body")
 end
 
+# Un servidor que contesta 429 (demasiadas peticiones) a algo de una página (generationamiga.com a 8 de sus 9 scripts,
+# aminet.net a algún icono), o 503 diciendo cuándo volver: a qué time_ms pedirlo otra vez, o 0 si ya no. Lo que diga
+# Retry-After o 1, 2 y 4 s, y los del mismo servidor separados entre sí, para no volver a pasarse. veces: las que ya se
+# ha esperado por él. (Solo para lo de dentro de una página: la página misma con 429 se enseña, que puede pedir algo.)
+var _http_frenos: {String: Int} = nil
+const HTTP_FRENO_TOPE = 15000
+const HTTP_FRENO_HUECO = 250
+
+func http_frenada(r: Respuesta, direccion: String, veces: Int) -> Int
+    if r.error != "" or (r.estado != 429 and r.estado != 503) or veces >= 3
+        return 0
+    end
+    espera = 1000
+    if veces == 1
+        espera = 2000
+    elif veces == 2
+        espera = 4000
+    end
+    if r.cabeceras.has("retry-after")
+        v = r.cabeceras["retry-after"]
+        if v == "" or v.length > 6 or str_code(v, 0) < 48 or str_code(v, 0) > 57
+            return 0
+        end
+        if Int(v) * 1000 > espera
+            espera = Int(v) * 1000
+        end
+    elif r.estado == 503
+        return 0
+    end
+    if espera > HTTP_FRENO_TOPE
+        return 0
+    end
+    if _http_frenos == nil
+        var h: {String: Int} = {}
+        _http_frenos = h
+    end
+    ahora = time_ms()
+    cuando = ahora + espera
+    host = url_parse(direccion).host
+    if _http_frenos.has(host) and _http_frenos[host] + HTTP_FRENO_HUECO > cuando
+        cuando = _http_frenos[host] + HTTP_FRENO_HUECO
+    end
+    if cuando - ahora > HTTP_FRENO_TOPE + 5000
+        return 0
+    end
+    _http_frenos[host] = cuando
+    if traza_activa
+        traza("" + r.estado + ": otra vez en " + (cuando - ahora) + " ms: " + direccion)
+    end
+    return cuando
+end
+
 # El cuerpo en Latin-1, según su juego de caracteres (sin él: UTF-8)
 func http_texto(r: Respuesta) -> String
     http_juego_html(r)
@@ -874,7 +926,7 @@ end
 
 func http_empezar(direccion: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.t0 = c.ultimo
     if traza_activa
         traza("pide " + direccion)
@@ -886,7 +938,7 @@ end
 # Lo mismo que http_a_fichero, sin esperar
 func http_empezar_a_fichero(direccion: String, fichero: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.t0 = c.ultimo
     c.fichero = fichero
     if traza_activa
@@ -900,7 +952,7 @@ end
 # lo que se quedó a medias (una libre que el wifi o el router dejó muerta sin cerrarla; tarea 68)
 func http_empezar_nueva(direccion: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.t0 = c.ultimo
     c.nueva = true
     if traza_activa
@@ -913,7 +965,7 @@ end
 # POST sin esperar: el cuerpo (application/x-www-form-urlencoded si tipo es "")
 func http_empezar_post(direccion: String, cuerpo: String, tipo: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.metodo = "POST"
     c.cuerpo = cuerpo
     c.tipo = tipo
@@ -928,7 +980,7 @@ end
 # tarea 37e2), sin esperar
 func http_empezar_metodo(direccion: String, metodo: String, cuerpo: String, tipo: String, extra: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.t0 = c.ultimo
     c.metodo = metodo
     c.cuerpo = cuerpo
@@ -989,7 +1041,7 @@ end
 
 # Empieza a abrir la conexión sin esperar (http_avanzar manda la petición cuando está abierta)
 func _carga_conectar(c: Carga)
-    c.respuesta = _respuesta_vacia(url_text(c.actual))
+    c.respuesta = respuesta_vacia(url_text(c.actual))
     c.total = -1
     c.cabecera = -1
     c.ultimo = time_ms()
@@ -1305,7 +1357,7 @@ func http_cabeceras_ya(c: Carga) -> Respuesta
         return nada
     end
     texto = str_from_buffer(c.conexion.buf, c.conexion.ini, c.cabecera)
-    r = _respuesta_vacia(url_text(c.actual))
+    r = respuesta_vacia(url_text(c.actual))
     primera = true
     for linea in str_split(texto, "\r\n")
         if primera

@@ -513,11 +513,40 @@ static char *_js_utf8(const char *s) {
 
 /* What lib/texto.dash latin1_de puts for a code point outside Latin-1 (never longer than its UTF-8: it is written
    in place): "EUR" for the euro, straight quotes, "-", "..."; "?" for the rest */
+/* (las letras de lib/texto.dash _letra_parecida: como mucho dos, lo que ocupan en UTF-8) */
+static const char *const _js_latinas[128] = {
+    "A", "a", "A", "a", "A", "a", "C", "c", "C", "c", "C", "c", "C", "c", "D", "d",
+    "D", "d", "E", "e", "E", "e", "E", "e", "E", "e", "E", "e", "G", "g", "G", "g",
+    "G", "g", "G", "g", "H", "h", "H", "h", "I", "i", "I", "i", "I", "i", "I", "i",
+    "I", "i", "IJ", "ij", "J", "j", "K", "k", "k", "L", "l", "L", "l", "L", "l", "L",
+    "l", "L", "l", "N", "n", "N", "n", "N", "n", "'n", "N", "n", "O", "o", "O", "o",
+    "O", "o", "OE", "oe", "R", "r", "R", "r", "R", "r", "S", "s", "S", "s", "S", "s",
+    "S", "s", "T", "t", "T", "t", "T", "t", "U", "u", "U", "u", "U", "u", "U", "u",
+    "U", "u", "U", "u", "W", "w", "Y", "y", "Y", "Z", "z", "Z", "z", "Z", "z", "s",
+};
+static const char *const _js_griegas[73] = {
+    "A", "?", "E", "I", "I", "?", "O", "?", "Y", "O", "i", "A", "V", "G", "D", "E",
+    "Z", "I", "Th", "I", "K", "L", "M", "N", "X", "O", "P", "R", "?", "S", "T", "Y",
+    "F", "Ch", "Ps", "O", "I", "Y", "a", "e", "i", "i", "y", "a", "v", "g", "d", "e",
+    "z", "i", "th", "i", "k", "l", "m", "n", "x", "o", "p", "r", "s", "s", "t", "y",
+    "f", "ch", "ps", "o", "i", "y", "o", "y", "o",
+};
+static const char *const _js_cirilicas[96] = {
+    "E", "Yo", "Dj", "G", "Ye", "Dz", "I", "Yi", "J", "Lj", "Nj", "C", "K", "I", "U", "Dz",
+    "A", "B", "V", "G", "D", "E", "Zh", "Z", "I", "J", "K", "L", "M", "N", "O", "P",
+    "R", "S", "T", "U", "F", "H", "Ts", "Ch", "Sh", "Sc", "'", "Y", "'", "E", "Yu", "Ya",
+    "a", "b", "v", "g", "d", "e", "zh", "z", "i", "j", "k", "l", "m", "n", "o", "p",
+    "r", "s", "t", "u", "f", "h", "ts", "ch", "sh", "sc", "'", "y", "'", "e", "yu", "ya",
+    "e", "yo", "dj", "g", "ye", "dz", "i", "yi", "j", "lj", "nj", "c", "k", "i", "u", "dz",
+};
 static int _js_sin_parecidos = 0;   /* (1: todo lo que no cabe, "?": class e id; ver _jsdom_setAttribute) */
 static const char *_js_parecido(unsigned long c) {
     /* (un surrogate suelto, que QuickJS da en WTF-8, se quita: es de lo que permite Unicode; Acid3 68) */
     if (c >= 0xD800 && c <= 0xDFFF) return "";
     if (_js_sin_parecidos) return "?";
+    if (c >= 0x100 && c < 0x180) return _js_latinas[c - 0x100];
+    if (c >= 902 && c < 975) return _js_griegas[c - 902];
+    if (c >= 0x400 && c < 0x460) return _js_cirilicas[c - 0x400];
     switch (c) {
     case 8216: case 8217: case 8218: case 8242: return "'";
     case 8249: return "\xAB";
@@ -530,14 +559,11 @@ static const char *_js_parecido(unsigned long c) {
     case 8226: return "\xB7";
     case 8194: case 8195: case 8201: case 8239: case 8287: return " ";
     case 8203: case 8204: case 8205: case 8206: case 8207: case 65279: return "";
-    case 338: return "OE";
-    case 339: return "oe";
-    case 352: return "S";
-    case 353: return "s";
-    case 376: return "Y";
-    case 381: return "Z";
-    case 382: return "z";
     case 402: return "f";
+    case 536: return "S";
+    case 537: return "s";
+    case 538: return "T";
+    case 539: return "t";
     case 710: return "^";
     case 732: return "~";
     case 8224: case 8225: return "+";
@@ -1096,6 +1122,46 @@ static JSValue _js_compilar_correr(_JsMotor *m, const char *fuente, size_t n, co
         v = JS_EvalFunction(m->ctx, v);
     return v;
 }
+/* Una pagina que dice ser UTF-8 y lleva bytes sueltos que no lo son (amigaworld.net: 0xBB en el menu) es casi siempre
+   una de windows-1252 mal servida: esos bytes, como sus letras, en vez de U+FFFD, que aqui solo puede salir "?". Una
+   copia arreglada (malloc), o NULL si todo vale, que es lo normal */
+static int _h5_largo_utf8(const unsigned char *p)
+{
+    int n = p[0] < 0x80 ? 1 : p[0] >= 0xC2 && p[0] < 0xE0 ? 2 : p[0] >= 0xE0 && p[0] < 0xF0 ? 3 : p[0] >= 0xF0 && p[0] < 0xF5 ? 4 : 0;
+    int i;
+    for (i = 1; i < n; i++) if ((p[i] & 0xC0) != 0x80) return 0;
+    return n;
+}
+static char *_h5_enderezar(const char *texto)
+{
+    static const unsigned short altos[32] = {
+        0x20AC, 0x81, 0x201A, 0x192, 0x201E, 0x2026, 0x2020, 0x2021, 0x2C6, 0x2030, 0x160, 0x2039, 0x152, 0x8D, 0x17D, 0x8F,
+        0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x2DC, 0x2122, 0x161, 0x203A, 0x153, 0x9D, 0x17E, 0x178};
+    const unsigned char *p = (const unsigned char *)texto;
+    unsigned char *r, *q;
+    unsigned long malos = 0;
+    int n;
+    while (*p) {
+        if (*p < 0x80) { p++; continue; }
+        n = _h5_largo_utf8(p);
+        if (!n) malos++;
+        p += n ? n : 1;
+    }
+    if (!malos) return NULL;
+    r = q = (unsigned char *)malloc((size_t)(p - (const unsigned char *)texto) + malos * 2 + 1);
+    if (!r) return NULL;
+    for (p = (const unsigned char *)texto; *p; ) {
+        n = _h5_largo_utf8(p);
+        if (n) { while (n-- > 0) *q++ = *p++; continue; }
+        n = *p < 0xA0 ? altos[*p - 0x80] : *p;
+        p++;
+        if (n >= 0x800) { *q++ = 0xE0 | (n >> 12); *q++ = 0x80 | ((n >> 6) & 0x3F); }
+        else *q++ = 0xC0 | (n >> 6);
+        *q++ = 0x80 | (n & 0x3F);
+    }
+    *q = 0;
+    return (char *)r;
+}
 STRPTR js_evaluar(LONG js, STRPTR codigo, STRPTR nombre)
 {
     _JsMotor *m = (_JsMotor *)js;
@@ -1113,6 +1179,12 @@ STRPTR js_evaluar(LONG js, STRPTR codigo, STRPTR nombre)
         while (*p && *p < 0x80) p++;
         copia = *p != 0 && !_js_es_utf8;
         fuente = copia ? _js_utf8(codigo ? (const char *)codigo : "") : (char *)(codigo ? (const char *)codigo : "");
+        /* (un byte suelto que no es UTF-8, como los guiones de windows-1252 del jquery-ui de amigakit.com, no tira el
+           script: va como su letra) */
+        if (*p && _js_es_utf8) {
+            char *recto = _h5_enderezar(fuente);
+            if (recto) { fuente = recto; copia = 1; }
+        }
     }
     if (!fuente) { m->error = strdup("sin memoria"); return (STRPTR)""; }
     _js_empieza();
@@ -3092,6 +3164,10 @@ static JSValue _jsdom_defaultValue(JSContext *ctx, JSValueConst this_val) {
    y se acaba de ense√±ar (el di√°logo de cookies de YouTube se centraba con su tama√±o a 0; tarea 38c5) */
 static int (*jsdom_al_pedir_caja)(_Dash_Nodo *doc, _Dash_Nodo *n) = 0;
 /* (lo mismo para getComputedStyle: solo hace algo con documento_exacto; WPT tanda 9) */
+/* Las de lib/documento.dash que usa el DOM, si el programa la trae (las pone _documento_enganchar): el enlazador del
+   Amiga no tiene referencias weak */
+static LONG (*_doc_desborde)(_Dash_Nodo *, _Dash_Nodo *, LONG);
+static _Dash_Nodo *(*_doc_en_punto)(_Dash_Nodo *, LONG, LONG, LONG);
 static int (*jsdom_al_pedir_estilo)(_Dash_Nodo *doc, _Dash_Nodo *n) = 0;
 /* (devuelve el documento de su maqueta: el de la p·gina o el del <iframe> en que est·) */
 static _Dash_Nodo *_jsdom_caja_al_dia(JSContext *ctx, _Dash_Nodo *n) {
@@ -3177,8 +3253,8 @@ static JSValue _jsdom_desborde(JSContext *ctx, JSValueConst this_val, int argc, 
     _Dash_Nodo *n = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
     _Dash_Nodo *doc = _jsdom_caja_al_dia(ctx, n);
     int32_t lado = 0;
-    if (!n || argc < 2 || JS_ToInt32(ctx, &lado, argv[1]) || !documento_desborde || !jsdom_caja_valida(n, doc)) return JS_NULL;
-    return JS_NewInt32(ctx, documento_desborde(doc, n, lado));
+    if (!n || argc < 2 || JS_ToInt32(ctx, &lado, argv[1]) || !_doc_desborde || !jsdom_caja_valida(n, doc)) return JS_NULL;
+    return JS_NewInt32(ctx, _doc_desborde(doc, n, lado));
 }
 
 /* __dashweb_vista(): [width, height, scroll y, page height] (jsdom_vista) */
@@ -3254,7 +3330,20 @@ static JSValue _jsdom_ws_enviar(JSContext *ctx, JSValueConst this_val, int argc,
     ab = JS_GetTypedArrayBuffer(ctx, argv[1], &off, &len, &por);
     if (JS_IsException(ab)) return ab;
     b = JS_GetArrayBuffer(ctx, &tam, ab);
-    if (b && off + len <= tam && len > 0) jsdom_ws_enviar(d->motor, id, (LONG)(b + off), (LONG)len);
+    if (b && off + len <= tam && len > 0) {
+#ifdef __amigaos__
+        jsdom_ws_enviar(d->motor, id, (LONG)(b + off), (LONG)len);
+#else
+        /* (en 64 bits la memoria de QuickJS no cabe en un Int: una copia en la baja; sin ella, el primer send() de un
+           WebSocket cerraba el programa) */
+        uint8_t *c = (uint8_t *)_BAJO_CALLOC(len);
+        if (c) {
+            memcpy(c, b + off, len);
+            jsdom_ws_enviar(d->motor, id, (LONG)(size_t)c, (LONG)len);
+            _BAJO_FREE(c);
+        }
+#endif
+    }
     JS_FreeValue(ctx, ab);
     return JS_UNDEFINED;
 }
@@ -3480,9 +3569,9 @@ static JSValue _jsdom_color(JSContext *ctx, JSValueConst this_val, int argc, JSV
 static JSValue _jsdom_en_punto(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     _JsDom *d = _jsdom_de(ctx);
     int32_t x = 0, y = 0;
-    if (!d || !d->doc || !documento_en_punto || argc < 2 || JS_ToInt32(ctx, &x, argv[0]) || JS_ToInt32(ctx, &y, argv[1])) return JS_NULL;
+    if (!d || !d->doc || !_doc_en_punto || argc < 2 || JS_ToInt32(ctx, &x, argv[0]) || JS_ToInt32(ctx, &y, argv[1])) return JS_NULL;
     _jsdom_caja_al_dia(ctx, d->doc);
-    return _jsdom_objeto(ctx, documento_en_punto(d->doc, x, y, d->vista[2]));
+    return _jsdom_objeto(ctx, _doc_en_punto(d->doc, x, y, d->vista[2]));
 }
 
 static JSValue _jsdom_selector_vale(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
@@ -4698,6 +4787,7 @@ LONG _h5_analizar(STRPTR texto, LONG utf8)
     hubbub_parser *p = NULL;
     hubbub_tree_handler th;
     hubbub_parser_optparams o;
+    char *recto;
     hubbub_error e;
     if (!h) return 0;
     if (_h5_nuevo(h, 9) != 1 || hubbub_parser_create(utf8 ? "UTF-8" : "ISO-8859-1", true, &p) != HUBBUB_OK) {
@@ -4729,9 +4819,12 @@ LONG _h5_analizar(STRPTR texto, LONG utf8)
     hubbub_parser_setopt(p, HUBBUB_PARSER_DOCUMENT_NODE, &o);
     o.enable_scripting = true;
     hubbub_parser_setopt(p, HUBBUB_PARSER_ENABLE_SCRIPTING, &o);
+    recto = utf8 ? _h5_enderezar((const char *)texto) : NULL;
+    if (recto) texto = (STRPTR)recto;
     e = hubbub_parser_parse_chunk(p, (const uint8_t *)texto, strlen((const char *)texto));
     if (e == HUBBUB_OK) e = hubbub_parser_completed(p);
     hubbub_parser_destroy(p);
+    free(recto);
     if (e != HUBBUB_OK || h->mal) {
         _h5_liberar_todo(h);
         return 0;
@@ -4802,8 +4895,13 @@ LONG _h5_modo_de(LONG h)
 /* ==== lib/documento.dash ==== */
 static int _documento_por_js_c(_Dash_Nodo *doc, _Dash_Nodo *n) { return documento_maquetar_por_js(doc, n) ? 1 : 0; }
 static int _documento_estilo_c(_Dash_Nodo *doc, _Dash_Nodo *n) { return documento_estilo_por_js(doc, n) ? 1 : 0; }
+/* (por aqui y no directas: en el escritorio, un Int de Dash es de 64 bits y LONG, de 32) */
+static LONG _documento_desborde_c(_Dash_Nodo *doc, _Dash_Nodo *n, LONG lado) { return (LONG)documento_desborde(doc, n, lado); }
+static _Dash_Nodo *_documento_en_punto_c(_Dash_Nodo *doc, LONG x, LONG y, LONG desde) { return documento_en_punto(doc, x, y, desde); }
 void _documento_enganchar(void)
 {
     jsdom_al_pedir_caja = _documento_por_js_c;
     jsdom_al_pedir_estilo = _documento_estilo_c;
+    _doc_desborde = _documento_desborde_c;
+    _doc_en_punto = _documento_en_punto_c;
 }

@@ -687,7 +687,7 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
     end
     if r.error == "" and _documento_html_utf8(r)
         # a Hubbub, los bytes UTF-8 tal cual: los scripts en línea conservan sus caracteres (tarea 37a4)
-        d.doc = dom_desde_html5_utf8(cuerpo)
+        d.doc = dom_desde_html5_utf8(texto_a_utf8(cuerpo, r.juego))
     else
         d.doc = dom_desde_html5(texto)
     end
@@ -2331,7 +2331,7 @@ func _documento_texto_igual(d: Documento, n: Nodo, aplicar: Bool) -> Bool
                 return false
             end
             if aplicar
-                alin = _val_estilo(n.estilo, "text-align", "left")
+                alin = estilo_alineacion(_val_estilo(n.estilo, "text-align", "left"))
                 if alin == "right" or alin == "end"
                     dib.x = dib.x - dif
                 elif alin == "center"

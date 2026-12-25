@@ -277,10 +277,10 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "u, ins { text-decoration: underline } s, strike, del { text-decoration: line-through } "
     c = c + "pre, code, tt, kbd, samp { font-family: monospace } pre { white-space: pre } "
     c = c + "ul, ol { padding-left: 40px } ol { list-style-type: decimal } ul { list-style-type: disc } "
-    c = c + "ul ul { list-style-type: circle } blockquote { margin-left: 40px; margin-right: 40px } "
-    c = c + "dd { margin-left: 40px } center, th { text-align: center } "
+    c = c + "ul ul, ol ul { list-style-type: circle } ul ul ul, ul ol ul, ol ul ul, ol ol ul { list-style-type: square } ul ul, ul ol, ol ul, ol ol { margin-top: 0; margin-bottom: 0 } blockquote { margin-left: 40px; margin-right: 40px } "
+    c = c + "dd { margin-left: 40px } center { text-align: -webkit-center } th { text-align: -internal-center } table { text-align: -internal-table } "
     c = c + "a:link { color: #0000ee; text-decoration: underline } small { font-size: smaller } big { font-size: larger } "
-    c = c + "hr { border: 1px inset; margin: 0.5em 0 } sub, sup { font-size: smaller } "
+    c = c + "hr { color: gray; border: 1px inset; margin: 0.5em 0 } sub, sup { font-size: smaller } "
     # (ruby: el paréntesis de <rp> es para quien no sabe de ruby; la lectura, <rt>, pequeña y alzada tras su base, no
     # encima; html5test mira que rp no se vea, tarea 76b)
     c = c + "rp { display: none } rt { display: inline-block; font-size: 50%; vertical-align: 1.2em } "
@@ -3361,6 +3361,15 @@ end
 # Una declaración, con los atajos ya repartidos en sus propiedades
 # La página está en modo quirks (sin doctype o uno viejo): ahí width: 200 vale 200px, como en los navegadores
 var estilo_raro: Bool = false
+# En modo quirks o casi estándar (los doctype Transitional con dirección): lo único que comparten es el alto de una línea
+# sin texto (las rayas de 1 px de amiga-news.de)
+var estilo_casi_raro: Bool = false
+
+func estilo_modo_de(doc: Nodo)
+    modo = dom_atributo(doc, "modo")
+    estilo_raro = modo == "quirks"
+    estilo_casi_raro = estilo_raro or modo == "casi"
+end
 
 func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp: Int, orden: Int)
     p = _logica_tamano(d.propiedad)
@@ -3532,10 +3541,17 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         _proponer(ganadoras, "background-size", Candidata(tam, d.importante, autor, esp, orden))
         _proponer(ganadoras, "background-attachment", Candidata(fija, d.importante, autor, esp, orden))
     elif p == "list-style"
+        con_imagen = false
         for t in _palabras(v)
-            if t != "inside" and t != "outside" and not str_starts(t, "url(")
+            if str_starts(str_lower(t), "url(")
+                _proponer(ganadoras, "list-style-image", Candidata(t, d.importante, autor, esp, orden))
+                con_imagen = true
+            elif t != "inside" and t != "outside"
                 _proponer(ganadoras, "list-style-type", Candidata(t, d.importante, autor, esp, orden))
             end
+        end
+        if not con_imagen
+            _proponer(ganadoras, "list-style-image", Candidata("none", d.importante, autor, esp, orden))
         end
     elif p == "font"
         _fuente(ganadoras, v, d.importante, autor, esp, orden)
@@ -3719,10 +3735,10 @@ func _fuente(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp: Int
         x = str_lower(t[i])
         if x == "italic" or x == "oblique"
             _proponer(g, "font-style", Candidata(x, imp, autor, esp, orden))
-        elif x == "bold" or x == "bolder" or x == "lighter" or (x.length == 3 and str_ends(x, "00"))
+        elif x == "bold" or x == "bolder" or x == "lighter" or _es_peso(x)
             _proponer(g, "font-weight", Candidata(x, imp, autor, esp, orden))
-        elif _es_longitud(x) or str_find(x, "/") > 0 or x == "small" or x == "medium" or x == "large" or str_ends(x, "-small") or str_ends(x, "-large")
-            barra = str_find(x, "/")
+        elif _es_longitud(x) or _barra_de(x) > 0 or str_ends(x, ")") or x == "small" or x == "medium" or x == "large" or x == "smaller" or x == "larger" or str_ends(x, "-small") or str_ends(x, "-large")
+            barra = _barra_de(x)
             if barra > 0 and barra < x.length - 1
                 _proponer(g, "line-height", Candidata(x[barra + 1:], imp, autor, esp, orden))
                 x = x[:barra]
@@ -3753,6 +3769,40 @@ func _fuente(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp: Int
         end
         i = i + 1
     end
+end
+
+# Un font-weight en número: de 1 a 1000 y sin unidad (generationamiga.com: "850 italic clamp(...)/1.2" salía de 850 px)
+func _es_peso(x: String) -> Bool
+    if x.length > 4
+        return false
+    end
+    i = 0
+    while i < x.length
+        c = str_code(x, i)
+        if c < 48 or c > 57
+            return false
+        end
+        i = i + 1
+    end
+    return x != "" and Int(x) >= 1 and Int(x) <= 1000
+end
+
+# Dónde está la "/" de "16px/1.5", sin contar las de dentro de unos paréntesis; -1 si no hay
+func _barra_de(x: String) -> Int
+    dentro = 0
+    i = 0
+    while i < x.length
+        c = str_code(x, i)
+        if c == 40
+            dentro = dentro + 1
+        elif c == 41
+            dentro = dentro - 1
+        elif c == 47 and dentro == 0
+            return i
+        end
+        i = i + 1
+    end
+    return -1
 end
 
 func _palabras(v: String) -> [String]
@@ -3823,7 +3873,7 @@ var _heredables_lista: [String] = nil
 func _se_hereda(p: String) -> Bool
     if _heredables == nil
         var h: {String: Int} = {}
-        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last"]
+        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last"]
             h[k] = 1
         end
         _heredables = h
@@ -3909,7 +3959,7 @@ end
 
 # Calcula el estilo de todo el árbol
 func estilo_aplicar(doc: Nodo, hojas: Hojas)
-    estilo_raro = dom_atributo(doc, "modo") == "quirks"
+    estilo_modo_de(doc)
     _memo_olvidar()
     if hojas.indice == nil or hojas.indice_ancho != css_vista_ancho()
         _estilo_indexar(hojas)
@@ -4088,7 +4138,7 @@ end
 
 # Lo que hereda <html> (el de encima del todo)
 func _estilo_raiz() -> {String: String}
-    var raiz: {String: String} = {"color": "black", "font-family": "sans-serif", "font-size": "" + ESTILO_MEDIUM * estilo_zoom_texto / 100 + "px", "font-weight": "normal", "font-style": "normal", "text-align": "left", "white-space": "normal", "list-style-type": "disc", "visibility": "visible", "display": "block"}
+    var raiz: {String: String} = {"color": "black", "font-family": "sans-serif", "font-size": "" + ESTILO_MEDIUM * estilo_zoom_texto / 100 + "px", "font-weight": "normal", "font-style": "normal", "text-align": "start", "white-space": "normal", "list-style-type": "disc", "visibility": "visible", "display": "block"}
     return raiz
 end
 
@@ -4103,7 +4153,7 @@ end
 #   con ~ o :nth-child, todo el padre.
 # false si no se puede (:has() en las hojas, demasiados cambios, o hay que rehacer <html> entero): estilo_aplicar.
 func estilo_aplicar_partes(doc: Nodo, hojas: Hojas, toques: [Toque]) -> Bool
-    estilo_raro = dom_atributo(doc, "modo") == "quirks"
+    estilo_modo_de(doc)
     _memo_olvidar()
     if hojas.indice == nil or hojas.indice_ancho != css_vista_ancho() or hojas.invalida == nil or hojas.has_anclas == nil
         if traza_activa
@@ -5264,7 +5314,7 @@ func _estilo_propio(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: 
         var propias: {String: Candidata} = {}
         ganadoras = propias
         if tabla_rara
-            for d in [Declaracion("font-size", "" + ESTILO_MEDIUM + "px", false), Declaracion("font-weight", "normal", false), Declaracion("font-style", "normal", false), Declaracion("line-height", "normal", false), Declaracion("white-space", "normal", false), Declaracion("text-align", "left", false)]
+            for d in [Declaracion("font-size", "" + ESTILO_MEDIUM + "px", false), Declaracion("font-weight", "normal", false), Declaracion("font-style", "normal", false), Declaracion("line-height", "normal", false), Declaracion("white-space", "normal", false), Declaracion("text-align", "start", false)]
                 _declarar(ganadoras, d, false, -1, -1)
             end
         end
@@ -5819,7 +5869,22 @@ func _calcular(ganadoras: {String: Candidata}, padre: {String: String}, padre_va
     end
     _calc_toca_her = prep.toca_her
     _calc_lee_padre = prep.lee_padre
-    return _calcular_lento(ganadoras, padre, padre_vars, display)
+    e = _calcular_lento(ganadoras, padre, padre_vars, display)
+    # (un <th> va centrado solo si nada de fuera ha dicho otra cosa: <tr align=left>, os4depot.net; HTML 15.3.8)
+    if e.has("text-align") and e["text-align"] == "-internal-center"
+        e["text-align"] = "center"
+        if padre.has("text-align") and padre["text-align"] != "start"
+            e["text-align"] = padre["text-align"]
+        end
+    elif e.has("text-align") and e["text-align"] == "-internal-table"
+        # (el centrado de <center> y de align=center coloca la tabla y no pasa a sus celdas, como en Chrome: whdload.de;
+        # el de text-align: center, sí, menos en modo quirks)
+        e["text-align"] = "start"
+        if not estilo_raro and padre.has("text-align") and not str_starts(padre["text-align"], "-webkit-")
+            e["text-align"] = padre["text-align"]
+        end
+    end
+    return e
 end
 
 # Las --x registradas (@property) de las hojas que se están aplicando
@@ -6635,6 +6700,14 @@ func estilo_alto_linea(v: String, em_px: Int) -> Int
     return r.v * em_px / 100
 end
 
+# text-align sin lo que solo dice de dónde viene (-webkit-center: de <center> o de align=center)
+func estilo_alineacion(v: String) -> String
+    if str_starts(v, "-webkit-")
+        return v[8:v.length]
+    end
+    return v
+end
+
 func estilo_px(v: String, em_px: Int, cien: Int) -> Int
     # sin crear textos (se llama decenas de miles de veces al maquetar): se mira el valor en su sitio
     n = v.length
@@ -6663,24 +6736,27 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
         entero = entero * 10 + str_code(v, i) - 48
         i = i + 1
     end
-    # (en milésimas: 9.375em de 16 px son 150, no 149; WPT width-inherit-001. Lo que va en % o vw/vh, en
+    # (en diezmilésimas: 9.375em de 16 px son 150, no 149; WPT width-inherit-001; y 0.8125em, 13 y no 12: la letra de
+    # las webs con MediaWiki y de las que miden en rem. Lo que va en % o vw/vh, en
     # centésimas, para no pasarse de 32 bits con anchos grandes)
     mil = 0
     if i < n and str_code(v, i) == 46
         i = i + 1
         cifras = 0
         while i < n and str_code(v, i) >= 48 and str_code(v, i) <= 57
-            if cifras < 3
+            if cifras < 4
                 mil = mil * 10 + str_code(v, i) - 48
                 cifras = cifras + 1
             end
             i = i + 1
         end
-        while cifras < 3
+        while cifras < 4
             mil = mil * 10
             cifras = cifras + 1
         end
     end
+    valor4 = mil
+    mil = mil / 10
     valor3 = entero * 1000 + mil
     valor = entero * 100 + mil / 10
     r = entero
@@ -6695,9 +6771,9 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
         if k == 2 and a == 112 and b == 120
             r = entero
         elif k == 2 and a == 101 and b == 109
-            r = valor3 * em_px / 1000
+            r = entero * em_px + (valor4 * em_px + 50) / 10000
         elif k == 3 and a == 114 and b == 101 and _minuscula(str_code(v, i + 2)) == 109
-            r = valor3 * estilo_rem / 1000
+            r = entero * estilo_rem + (valor4 * estilo_rem + 50) / 10000
         elif k == 2 and a == 118 and b == 119
             r = valor * estilo_vw / 10000
         elif k == 2 and a == 118 and b == 104
@@ -7059,9 +7135,34 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             if al == "left" or al == "right"
                 _pista(r, "float", al)
             end
-        elif al == "left" or al == "right" or al == "center" or al == "justify"
+        elif nombre.length == 2 and str_code(nombre, 0) == 104 and nombre != "hr"
+            # (el de un <h1>, solo el texto)
+            if al == "left" or al == "right" or al == "center" or al == "justify"
+                _pista(r, "text-align", al)
+            end
+        elif al == "center" or al == "middle"
+            _pista(r, "text-align", "-webkit-center")
+        elif al == "left" or al == "right"
+            _pista(r, "text-align", "-webkit-" + al)
+        elif al == "justify"
             _pista(r, "text-align", al)
         end
+    end
+    if nombre == "br"
+        cl = str_lower(str_trim(dom_atributo(n, "clear")))
+        if cl == "all" or cl == "both"
+            _pista(r, "clear", "both")
+        elif cl == "left" or cl == "right"
+            _pista(r, "clear", cl)
+        end
+    end
+    if nombre == "img" or nombre == "object" or nombre == "embed"
+        hs = _html_largo(dom_atributo(n, "hspace"))
+        _pista(r, "margin-left", hs)
+        _pista(r, "margin-right", hs)
+        vs = _html_largo(dom_atributo(n, "vspace"))
+        _pista(r, "margin-top", vs)
+        _pista(r, "margin-bottom", vs)
     end
     va = str_lower(str_trim(dom_atributo(n, "valign")))
     if va == "" and (nombre == "td" or nombre == "th")
@@ -7115,6 +7216,27 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         if dom_tiene_atributo(n, "nowrap")
             _pista(r, "white-space", "nowrap")
         end
+    end
+    if nombre == "ol" or nombre == "ul" or nombre == "li"
+        # (el type de una lista; las letras, con su mayúscula o minúscula)
+        ty = str_trim(dom_atributo(n, "type"))
+        if ty == "a"
+            ty = "lower-alpha"
+        elif ty == "A"
+            ty = "upper-alpha"
+        elif ty == "i"
+            ty = "lower-roman"
+        elif ty == "I"
+            ty = "upper-roman"
+        elif ty == "1"
+            ty = "decimal"
+        else
+            ty = str_lower(ty)
+            if ty != "disc" and ty != "circle" and ty != "square"
+                ty = ""
+            end
+        end
+        _pista(r, "list-style-type", ty)
     end
     if nombre == "font"
         _pista(r, "color", str_trim(dom_atributo(n, "color")))

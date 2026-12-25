@@ -21,6 +21,89 @@ func _lapiz(rgb: Int) -> Int
     return color_pen(rgb / 65536, (rgb / 256) % 256, rgb % 256)
 end
 
+# Para rellenar: el color en vez del lápiz (0xRRGGBB más esta marca). color_pen da por bueno un lápiz que se aleje hasta
+# 16 por componente: #efefef o #f2f6ff salían blancos (las filas de os4depot.net, las cajas de aros.sourceforge.io)
+const COLOR_LLENO = 16777216
+
+func _lleno(rgb: Int) -> Int
+    return COLOR_LLENO + rgb
+end
+
+# color -> 0 con el lápiz basta, 1 pintado tal cual. Se decide la primera vez que se pinta, mirando el píxel que deja cada
+# uno: en una pantalla de paleta gana el lápiz
+var _llenos: {String: Int} = nil
+var _lleno_px: Int = 0
+var _lleno_px_rgb: Int = -1
+
+func _distancia_rgb(a: Int, b: Int) -> Int
+    r = a / 65536 - b / 65536
+    g = (a / 256) % 256 - (b / 256) % 256
+    z = a % 256 - b % 256
+    return _mayor(r, 0 - r) + _mayor(g, 0 - g) + _mayor(z, 0 - z)
+end
+
+func _lleno_directo(x: Int, y: Int, w: Int, h: Int, rgb: Int)
+    if _lleno_px == 0
+        _lleno_px = buffer_alloc(4)
+    end
+    if _lleno_px == 0
+        return
+    end
+    if _lleno_px_rgb != rgb
+        buffer_set_byte(_lleno_px, 0, rgb / 65536)
+        buffer_set_byte(_lleno_px, 1, (rgb / 256) % 256)
+        buffer_set_byte(_lleno_px, 2, rgb % 256)
+        _lleno_px_rgb = rgb
+    end
+    # (a franjas: en una pantalla RTG se hace en memoria y se copia de una vez)
+    k = 0
+    while k < h
+        gfx_rgb_draw_scaled(_lleno_px, 1, 1, x, y + k, w, _menor(h - k, 32))
+        k = k + 32
+    end
+end
+
+# De a, b a c, e (incluidos), con un lápiz o con un color de _lleno
+func _llenar(a: Int, b: Int, c: Int, e: Int, lapiz: Int)
+    if lapiz < COLOR_LLENO
+        gfx_pen(lapiz)
+        gfx_rect(a, b, c, e)
+        return
+    end
+    rgb = lapiz - COLOR_LLENO
+    if _llenos == nil or _llenos.length > 400
+        var vacio: {String: Int} = {}
+        _llenos = vacio
+    end
+    clave = "" + rgb
+    como = _llenos.get(clave, -1)
+    if como == 1
+        _lleno_directo(a, b, c - a + 1, e - b + 1, rgb)
+        return
+    end
+    gfx_pen(_lapiz(rgb))
+    gfx_rect(a, b, c, e)
+    if como == 0
+        return
+    end
+    con_lapiz = gfx_pixel_rgb(a, b)
+    lejos = _distancia_rgb(con_lapiz, rgb)
+    if lejos < 8
+        # (o casi: una pantalla de 16 bits redondea)
+        _llenos[clave] = 0
+        return
+    end
+    _lleno_directo(a, b, 1, 1, rgb)
+    directo = gfx_pixel_rgb(a, b)
+    if _distancia_rgb(directo, rgb) < lejos
+        _llenos[clave] = 1
+        _lleno_directo(a, b, c - a + 1, e - b + 1, rgb)
+    elif directo != con_lapiz
+        _llenos[clave] = 0
+        gfx_rect(a, b, a, b)
+    end
+end
+
 # Con pintor_zona, solo lo de pintor_zx0..pintor_zx1, pintor_zy0..pintor_zy1 (coordenadas de la ventana, incluidos):
 # su fondo y lo que la toca, recortado a ella; lo que no se sabe recortar (texto, iconos) se pinta entero y lo
 # recorta la región de Dash (mui_canvas_update_area; tarea 37e7)
@@ -96,8 +179,7 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
         end
     end
     gfx_mode(0)
-    gfx_pen(_lapiz(p.fondo))
-    gfx_rect(zx0, zy0, zx1, zy1)
+    _llenar(zx0, zy0, zx1, zy1, _lleno(p.fondo))
     for d in p.dibujos
         # (lo fijo, position: fixed, va con la ventana: sin desplazar)
         dd = desde
@@ -233,7 +315,7 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
         elif d.tipo == D_RECT and d.espaciado > 0
             _mezcla_recortada(x, y, d.ancho, d.alto, cx0, cy0, cx1, cy1, d.color, d.espaciado)
         elif d.tipo == D_RECT or d.tipo == D_LINEA
-            _rect_recortado(x, y, d.ancho, d.alto, cx0, cy0, cx1, cy1, _lapiz(d.color))
+            _rect_recortado(x, y, d.ancho, d.alto, cx0, cy0, cx1, cy1, _lleno(d.color))
         elif d.tipo == D_CONTROL
             _control_pintar(d, x, y, cx0, cy0, cx1, cy1)
         elif d.tipo == D_ICONO
@@ -307,7 +389,7 @@ func _sombra_trozo(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int
     elif d.espaciado > 0
         _mezcla_recortada(x, y, d.ancho, d.alto, x0, y0, x1, y1, d.color, d.espaciado)
     else
-        _rect_recortado(x, y, d.ancho, d.alto, x0, y0, x1, y1, _lapiz(d.color))
+        _rect_recortado(x, y, d.ancho, d.alto, x0, y0, x1, y1, _lleno(d.color))
     end
 end
 
@@ -356,8 +438,7 @@ func _rect_recortado(x: Int, y: Int, ancho: Int, alto: Int, x0: Int, y0: Int, x1
         e = y1
     end
     if a <= c and b <= e
-        gfx_pen(lapiz)
-        gfx_rect(a, b, c, e)
+        _llenar(a, b, c, e, lapiz)
     end
 end
 
@@ -615,6 +696,14 @@ func _fondo_valor(e: {String: String}, d: Dibujo, nombre: String, siempre: Strin
     var ks: [String] = ["background-" + nombre]
     if d.estilo == 1
         ks = ["mask-" + nombre, "-webkit-mask-" + nombre]
+    elif d.estilo == 2
+        # (la viñeta de una lista, list-style-image: una vez, a la derecha y abajo)
+        if nombre == "repeat"
+            return "no-repeat"
+        elif nombre == "position"
+            return "100% 100%"
+        end
+        return siempre
     end
     for k in ks
         if e.has(k) and str_trim(e[k]) != ""
@@ -639,7 +728,7 @@ func _fondo_pintar(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1
     bh = d.alto
     # dónde se coloca (aw x ah): la caja, o la vista con background-attachment: fixed (con cover en el body de una página
     # larga, la imagen se escalaba al alto de toda la página, no cabía y el fondo no salía: amigatronics.com; tarea 55)
-    fija = d.estilo != 1 and e.has("background-attachment") and e["background-attachment"] == "fixed"
+    fija = d.estilo == 0 and e.has("background-attachment") and e["background-attachment"] == "fixed"
     aw = bw
     ah = bh
     if fija and _pintor_vw > 0 and _pintor_vh > 0
@@ -704,7 +793,7 @@ func _fondo_pintar(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1
     cx1 = x + bw - 1
     cy1 = y + bh - 1
     # (y debajo del borde: lib/maqueta.dash guarda en radio los cuatro, arriba, derecha, abajo e izquierda)
-    if d.radio != 0 and d.estilo != 1
+    if d.radio != 0 and d.estilo == 0
         cy0 = cy0 - (d.radio / 16777216) % 256
         cx1 = cx1 + (d.radio / 65536) % 256
         cy1 = cy1 + (d.radio / 256) % 256
@@ -933,6 +1022,10 @@ func _elipse_pintar(d: Dibujo, x: Int, y: Int)
     cy = y + ry
     if d.estilo == 0
         gfx_ellipse_fill(cx, cy, rx, ry)
+        # (una muy pequeña, la viñeta de una lista, sale en punta: con su contorno queda redonda)
+        if rx <= 4 and rx > 0 and ry > 0
+            gfx_ellipse(cx, cy, rx, ry)
+        end
         return
     end
     for k in (0..d.estilo - 1)
@@ -1182,8 +1275,7 @@ func _tramo(x0: Int, x1: Int, y: Int, cx0: Int, cy0: Int, cx1: Int, cy1: Int, la
     if alfa > 0
         gfx_blend_rect(a, y, b, y, rgb, alfa)
     else
-        gfx_pen(lapiz)
-        gfx_rect(a, y, b, y)
+        _llenar(a, y, b, y, lapiz)
     end
 end
 
@@ -1198,7 +1290,7 @@ func _redondo_pintar(d: Dibujo, x: Int, y: Int, cx0: Int, cy0: Int, cx1: Int, cy
     if w <= 0 or h <= 0
         return
     end
-    lapiz = _lapiz(d.color)
+    lapiz = _lleno(d.color)
     alfa = d.espaciado
     arriba = tl
     if tr > arriba

@@ -1,0 +1,57 @@
+# Test: el ancho de las cajas que se ajustan a su contenido (flotantes, flex, inline-block) sale igual midiéndolo
+# sin maquetar (tabla_rapida) que maquetándolas: texto, bloques, listas, flex en fila y en columna, overflow, cortes
+# de palabra y texto entre bloques. Con max-width en un bloque de dentro, el ancho es ese justo (como Chrome).
+# expect-out: distintas: 0
+# expect-out: medidas: true
+# expect-out: con max-width: 0+60 0+60
+
+import "../lib/documento.dash"
+
+# Los anchos de los rectángulos de color de la página, seguidos
+func anchos(h: String, rapida: Bool) -> String
+    tabla_rapida = rapida
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body{margin:0}.r{background:#ff0000}.v{background:#00ff00}.a{background:#0000ff}</style>" + h)
+    documento_maquetar(d, 400)
+    r = ""
+    for b in d.pagina.dibujos
+        if b.tipo == D_RECT and (b.color == 0xff0000 or b.color == 0x00ff00 or b.color == 0x0000ff)
+            r = r + b.x + "+" + b.ancho + " "
+        end
+    end
+    documento_liberar(d)
+    tabla_rapida = true
+    return r
+end
+
+Main
+    var casos: [String] = []
+    casos.push("<div class=r style='float:left'>hola que tal</div>")
+    casos.push("<div class=r style='float:left'><p class=v>uno</p><p class=a style='padding:3px;border:2px solid'>dos tres cuatro</p></div>")
+    casos.push("<div class=r style='float:left;padding:0 5px'><ul><li>uno<li>dos y tres</ul></div>")
+    casos.push("<div style='display:flex;gap:7px'><div class=r>uno</div><div class=v><b>dos</b> tres</div><div class=a style='flex:1'>x</div></div>")
+    casos.push("<div style='display:flex'><div class=r style='display:flex;gap:4px'><span>uno</span><span>dos</span></div><div class=v>z</div></div>")
+    casos.push("<div style='display:flex'><div class=r style='display:flex;flex-direction:column'><span>uno</span><span>dos y tres</span></div><div class=v>z</div></div>")
+    casos.push("<div style='display:flex'><div class=r style='overflow:hidden'>recortado</div><div class=v style='overflow-wrap:break-word'>palabralarga corta</div></div>")
+    casos.push("<div class=r style='float:left'>suelto<div class=v>un bloque de en medio</div>y mas</div>")
+    casos.push("<div class=r style='float:left'>a <span class=v style='display:inline-block;padding:4px'>caja</span> b</div>")
+    casos.push("<div class=r style='float:left'>uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince</div>")
+    casos.push("<div class=r style='display:inline-block'><div style='margin:0 9px' class=v>uno</div><div class=a style='width:70px'>dos</div></div>")
+    casos.push("<div style='display:grid;grid-template-columns:auto 1fr'><div class=r>uno<br>dos dos</div><div class=v>x</div></div>")
+    casos.push("<div style='display:flex'><div class=r style='flex:0 1 auto;min-width:0'>uno dos tres cuatro cinco seis siete ocho nueve diez</div><div class=v style='flex:none'>fijo fijo</div></div>")
+    mal = 0
+    vistas = 0
+    for h in casos
+        a = anchos(h, true)
+        b = anchos(h, false)
+        if a != ""
+            vistas = vistas + 1
+        end
+        if a != b
+            mal = mal + 1
+            Print "corto " + a + "| entero " + b + "| " + h
+        end
+    end
+    Print "distintas: " + mal
+    Print "medidas: " + (vistas == casos.length)
+    Print "con max-width: " + str_trim(anchos("<div class=r style='float:left'><div class=v style='max-width:60px'>uno dos tres cuatro cinco</div></div>", true))
+end

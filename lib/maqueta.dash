@@ -4060,7 +4060,7 @@ func _ancho_flotante(m: Maquetador, h: Nodo, ancho: Int) -> Int
         _maqueta_epoca = _maqueta_epoca + 1
         v = _ancho_flotante_medir(m, h, ancho)
         if v != lento
-            traza("tabla rápida: " + h.nombre + "." + dom_atributo(h, "class") + " a " + ancho + ": " + lento + " y " + v)
+            traza("tabla rápida: " + h.nombre + "." + dom_atributo(h, "class") + " a " + ancho + ": " + lento + " y " + v + " <" + h.padre.nombre + "." + dom_atributo(h.padre, "class") + "> " + str_trim(dom_texto(h))[0:40])
         end
         v = lento
         var nueva2: [Int] = []
@@ -4441,6 +4441,11 @@ func _celda_medir(m: Maquetador, h: Nodo)
     m.ancho_linea = ancho_previo
     m.blanco = 0
     _celda_guardar(h, piezas)
+    _piezas_medir(piezas)
+end
+
+# De unas piezas, lo más estrecho y lo más ancho de sus líneas (_celda_min y _celda_max)
+func _piezas_medir(piezas: [Pieza])
     _celda_min = 0
     _celda_max = 0
     linea = 0       # lo que lleva la línea entera y lo que lleva sin poderse cortar
@@ -4476,6 +4481,235 @@ func _celda_medir(m: Maquetador, h: Nodo)
         trozo = trozo + p.ancho
         vacia = false
     end
+end
+
+# Los que no se miden por lo que llevan dentro (o llevan su propia caja)
+const MEDIR_APARTE = " table tr td th tbody thead tfoot caption img svg canvas video audio iframe input button select textarea object embed fieldset legend hr marquee details summary math meter progress ruby frameset br "
+
+func _va_en_linea(n: Nodo) -> Bool
+    _k(n)
+    if n.k_disp == KD_INLINE
+        return true
+    end
+    d = _val(n.estilo, "display", "inline")
+    return d == "inline-block" or d == "inline-flex" or d == "inline-table" or d == "inline-grid"
+end
+
+# Un elemento en línea sin flotantes ni bloques sueltos dentro (en un inline-block, da igual: va entero)
+func _linea_sencilla(n: Nodo) -> Bool
+    if n.k_disp != KD_INLINE
+        return true
+    end
+    for h in _hijos(n)
+        if h.tipo == DOM_ELEMENTO and not _oculto(h) and h.k_pos != KP_ABSOLUTE and h.k_pos != KP_FIXED
+            if h.k_flota != 0 or not _va_en_linea(h) or not _linea_sencilla(h)
+                return false
+            end
+        end
+    end
+    return true
+end
+
+# Lo más estrecho o lo más ancho de unos nodos seguidos en línea de h
+func _tramo_medir(m: Maquetador, h: Nodo, nodos: [Nodo], ancho: Int) -> Int
+    ancho_previo = m.ancho_linea
+    m.ancho_linea = ancho
+    if ancho < 1
+        m.ancho_linea = 1
+    end
+    m.blanco = 0
+    var piezas: [Pieza] = []
+    for c in nodos
+        _piezas(m, c, h.estilo, piezas, "")
+    end
+    m.ancho_linea = ancho_previo
+    m.blanco = 0
+    _piezas_medir(piezas)
+    if ancho <= 1
+        return _celda_min
+    end
+    return _celda_max
+end
+
+# Lo más estrecho (ancho 1) o lo más ancho (FLEX_GRANDE) del contenido de h sin maquetarlo, si es un bloque sencillo:
+# solo texto y letra en línea (sus palabras) o solo bloques en el flujo (el mayor de ellos, cada uno con su medida
+# guardada). -1: hay que maquetarlo. Medir era más de la mitad de los bloques de una maqueta
+func _ancho_por_dentro(m: Maquetador, h: Nodo, ancho: Int) -> Int
+    e = h.estilo
+    if h.tipo != DOM_ELEMENTO or h.sombra != nil or str_find(MEDIR_APARTE, " " + h.nombre + " ") >= 0
+        return -1
+    end
+    d = _val(e, "display", "inline")
+    flexible = d == "flex" or d == "inline-flex"
+    if not (flexible or d == "block" or d == "inline-block" or d == "list-item" or d == "flow-root" or (d == "inline" and _en_flex_o_grid(h)))
+        return -1
+    end
+    if e.has("column-count") or e.has("column-width") or (e.has("contain") and (str_find(e["contain"], "size") >= 0 or e["contain"] == "strict"))
+        return -1
+    end
+    if e.has("text-indent") and _px(e, "text-indent", 0) != 0
+        return -1
+    end
+    if d == "list-item" and _val(e, "list-style-position", "outside") == "inside"
+        return -1
+    end
+    if flexible
+        return _ancho_flex(m, h, ancho)
+    end
+    hijos = _hijos(h)
+    bloques = false
+    otros = false
+    ws = _val(e, "white-space", "normal")
+    blanco_vale = ws == "normal" or ws == "nowrap"
+    for c in hijos
+        if c.tipo == DOM_TEXTO
+            if not (blanco_vale and str_trim(c.texto) == "")
+                otros = true
+            end
+        elif c.tipo == DOM_ELEMENTO
+            if _oculto(c)
+                continue
+            end
+            if c.k_pos == KP_ABSOLUTE or c.k_pos == KP_FIXED
+                continue
+            end
+            if c.k_flota != 0 or c.k_pos == KP_STICKY or (c.k_pos == KP_RELATIVE and (c.estilo.has("left") or c.estilo.has("right")))
+                return -1
+            end
+            if _va_en_linea(c)
+                # (con flotantes o bloques dentro, o con algo que se corre, a maquetarlo)
+                if not _linea_sencilla(c)
+                    return -1
+                end
+                otros = true
+            else
+                dc = _val(c.estilo, "display", "")
+                if dc != "block" and dc != "list-item" and dc != "flex" and dc != "grid" and dc != "flow-root" and dc != "table"
+                    return -1
+                end
+                bloques = true
+            end
+        end
+    end
+    if otros
+        if not bloques and _solo_en_linea(h)
+            _celda_medir(m, h)
+            if ancho <= 1
+                return _celda_min
+            end
+            return _celda_max
+        end
+    end
+    # (el texto suelto entre bloques, en líneas aparte)
+    var tramo: [Nodo] = []
+    mayor = 0
+    for c in hijos
+        w = 0
+        if c.tipo == DOM_ELEMENTO and (_oculto(c) or c.k_pos == KP_ABSOLUTE or c.k_pos == KP_FIXED)
+            continue
+        end
+        if c.tipo == DOM_ELEMENTO and not _va_en_linea(c)
+            w = _ancho_flotante(m, c, ancho)
+            if tramo.length > 0
+                r = _tramo_medir(m, h, tramo, ancho)
+                if r > w
+                    w = r
+                end
+                var otro: [Nodo] = []
+                tramo = otro
+            end
+        elif otros and (c.tipo == DOM_ELEMENTO or c.tipo == DOM_TEXTO)
+            tramo.push(c)
+        end
+        if w > mayor
+            mayor = w
+        end
+    end
+    if tramo.length > 0
+        r = _tramo_medir(m, h, tramo, ancho)
+        if r > mayor
+            mayor = r
+        end
+    end
+    return mayor
+end
+
+# Lo mismo de una caja flex: en fila, la suma de sus elementos (o el mayor, a lo estrecho si puede partir la línea); en
+# columna, el mayor
+func _ancho_flex(m: Maquetador, h: Nodo, ancho: Int) -> Int
+    e = h.estilo
+    dir = _val(e, "flex-direction", "row")
+    envuelve = _val(e, "flex-wrap", "nowrap") != "nowrap"
+    fila = dir == "row" or dir == "row-reverse"
+    if envuelve and not fila
+        return -1
+    end
+    gap = 0
+    if fila and _val(e, "column-gap", "normal") != "normal"
+        gap = _px(e, "column-gap", ancho)
+    end
+    total = 0
+    mayor = 0
+    k = 0
+    for c in _flex_hijos(h)
+        w = 0
+        if fila
+            it = FlexHijo(c)
+            _flex_base(m, it, true, ancho, -1, false, -1)
+            # (en % del sitio de mentira: lo de su contenido)
+            en_pc = _con_pc(c.estilo, "flex-basis") or (_con_pc(c.estilo, "width") and _val(c.estilo, "flex-basis", "auto") == "auto")
+            if en_pc and not dom_es_imagen(c)
+                it.base = _flex_contenido_ancho(m, it, true) - it.mi - it.mf - it.bp
+                it.fijo = false
+                if it.minimo == -2
+                    it.minimo = 0
+                end
+            end
+            if ancho <= 1
+                # (su contenido más estrecho, no su mínimo: con min-width: 0 también cuenta; CSS Flexbox 9.9.1)
+                if dom_es_imagen(c)
+                    return -1
+                end
+                w = _flex_contenido_ancho(m, it, false) - it.mi - it.mf - it.bp
+                if it.fijo and it.crecer == 0 and w > it.base
+                    w = it.base
+                end
+                if it.encoger == 0 and w < it.base
+                    w = it.base
+                end
+                if it.minimo == -2
+                    it.minimo = 0
+                end
+                w = _flex_limitar(it, w)
+            else
+                if it.minimo == -2 and it.fijo
+                    _flex_minimo(m, it, true, ancho, -1)
+                end
+                w = _flex_limitar(it, it.base)
+                if _val(c.estilo, "width", "auto") == "auto" and _val(c.estilo, "flex-basis", "auto") != "auto"
+                    x = _ancho_flotante(m, c, FLEX_GRANDE) - it.mi - it.mf - it.bp
+                    if x > w
+                        w = _flex_limitar(it, x)
+                    end
+                end
+            end
+            w = w + it.bp + it.mi + it.mf
+        else
+            w = _ancho_flotante(m, c, ancho)
+        end
+        if k > 0
+            total = total + gap
+        end
+        total = total + w
+        if w > mayor
+            mayor = w
+        end
+        k = k + 1
+    end
+    if fila and not (envuelve and ancho <= 1)
+        return total
+    end
+    return mayor
 end
 
 func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
@@ -4545,6 +4779,47 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
             return _celda_min + caja + extra
         end
         return _celda_max + caja + extra
+    end
+    if tabla_rapida
+        corto = -1
+        if ancho <= 1 or ancho >= FLEX_GRANDE
+            corto = _ancho_por_dentro(m, h, ancho)
+        else
+            # (a un ancho de verdad: lo más ancho si cabe; si no, todo el sitio, sin bajar de lo más estrecho; CSS 2.1
+            # 10.3.5)
+            corto = _ancho_por_dentro(m, h, FLEX_GRANDE)
+            sitio = ancho - caja - extra
+            if corto > sitio
+                corto = _ancho_por_dentro(m, h, 1)
+                if corto >= 0 and corto < sitio
+                    corto = sitio
+                end
+            end
+        end
+        if corto >= 0
+            # (max-width: el contenido no pasa de él; en %, con el sitio de mentira, no cuenta)
+            if e.has("max-width") and e["max-width"] != "none" and not (_con_pc(e, "max-width") and (ancho <= 1 or ancho >= FLEX_GRANDE))
+                mx = _px(e, "max-width", ancho)
+                if _val(e, "box-sizing", "") == "border-box"
+                    mx = mx - caja
+                end
+                if mx > 0 and corto > mx
+                    corto = mx
+                end
+            end
+            if corto < mn
+                corto = mn
+            end
+            return corto + caja + extra
+        end
+    end
+    if medir_pc and ancho >= FLEX_GRANDE and tabla_rapida and str_find(" input textarea select button video iframe ", " " + h.nombre + " ") >= 0
+        # (un campo con width: 100%: lo que mide él, no los 4000 del sitio de mentira)
+        suyo = e["width"]
+        e["width"] = "auto"
+        w = _ancho_flotante_medir(m, h, ancho)
+        e["width"] = suyo
+        return w
     end
     # de lo más a la izquierda a lo más a la derecha (con texto centrado, el borde derecho no basta)
     antes = m.pagina.dibujos.length

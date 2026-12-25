@@ -9457,3 +9457,20 @@ Linux sin fallos nuevos; Amiga: http 12/12, js_ 15/15, red_ 2/2, texto 5/5.
   ese tiempo no es de la página.
 
 Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: estilo 24/24, documento 19/19, js_ 15/15.
+
+### 2026-12-26 — Medir el ancho de una caja sin maquetarla
+
+- Los flotantes, los elementos de flex y rejilla y los `inline-block` se maquetaban enteros una o dos veces solo para saber
+  su ancho: entre el 60 y el 70 % de los bloques de la primera maqueta. `_ancho_por_dentro` y `_ancho_flex`
+  (`lib/maqueta.dash`) lo calculan desde el texto: lo más ancho, lo más estrecho y, para un ancho de verdad, uno de los dos o
+  el sitio que hay. Con columnas, `contain: size`, flotantes o algo corrido dentro se maqueta como antes. `overflow` y
+  `overflow-wrap: break-word` no cambian esas medidas (CSS Text 3, 5.5).
+- `tabla_comprobar` mide de las dos maneras y apunta en la traza lo distinto. Las diferencias que quedan: la sombra del
+  texto y el espacio del final, que antes contaban, y `max-width` en un bloque de dentro (ahora como Chrome).
+- Bloques maquetados: dash.freemem.space, de 2152 a 716; github.com, de 3677 a 1882; amigatronics.com, de 3535 a 2214. En el
+  Amiga emulado, la primera maqueta sin red: 3035 a 2025 ms, 3651 a 2917 y 3924 a 2786. De lo que queda en la primera, casi
+  un segundo es abrir 16 tamaños de letra vectorial, a unos 57 ms cada uno.
+- Test: `test_maqueta_medir_corto`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: maqueta 59/59, documento 19/19, pintor 3/3,
+jsdom_ 71/71.

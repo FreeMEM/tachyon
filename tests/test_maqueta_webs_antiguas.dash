@@ -1,0 +1,90 @@
+# Test: lo que usan las webs antiguas del Amiga y se veía mal: el color de <body link>, una hoja media="print", una
+# tabla dentro de <p align=center> sin doctype, celdas con width que no caben (ceden en proporción, como Chrome), el
+# margen de un bloque suelto dentro de display: table, el ancho de una tabla con una línea centrada, y las direcciones
+# con espacios o acentos. Con el atajo de medir celdas (tabla_rapida) y sin él sale lo mismo.
+# expect-out: enlace: true true
+# expect-out: media: 40 90
+# expect-out: centrada: true false
+# expect-out: ceden: true true
+# expect-out: suelto: 30 130
+# expect-out: linea centrada: true
+# expect-out: atajo: true
+# expect-out: /a%20b/%C3%B1.png?x=%22 /ya%20va /%C3%B1
+
+import "../lib/documento.dash"
+
+func pagina(h: String) -> Documento
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 500)
+    return d
+end
+
+# El primer dibujo de texto con esas letras; nil si no está
+func texto_de(d: Documento, t: String) -> Dibujo
+    for b in d.pagina.dibujos
+        if b.tipo == D_TEXTO and str_trim(b.texto) == t
+            return b
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+# El primer rectángulo de ese color
+func caja_de(d: Documento, color: Int) -> Dibujo
+    for b in d.pagina.dibujos
+        if b.tipo == D_RECT and b.color == color
+            return b
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+func color_de(link: String) -> Int
+    d = pagina("<body " + link + "><a href=x>uno</a>")
+    r = texto_de(d, "uno").color
+    documento_liberar(d)
+    return r
+end
+
+# Lo que mide de alto el rojo
+func alto_de(media: String) -> Int
+    d = pagina("<!DOCTYPE html><style>#a{height:40px;background:#ff0000}</style><style media='" + media + "'>#a{height:90px}</style><div id=a></div>")
+    r = caja_de(d, 0xff0000).alto
+    documento_liberar(d)
+    return r
+end
+
+func centrada(tipo: String) -> Bool
+    d = pagina(tipo + "<body style='margin:0'><p align=center><table><tr><td>hola</table>")
+    r = texto_de(d, "hola").x > 100
+    documento_liberar(d)
+    return r
+end
+
+func anchos(rapida: Bool) -> String
+    tabla_rapida = rapida
+    d = pagina("<body style='margin:0'><table cellpadding=0 cellspacing=0><tr><td width=400 bgcolor=#ff0000>uno<td width=200 bgcolor=#00ff00>dos<td bgcolor=#0000ff>tres <b>cuatro</b> cinco</table>")
+    r = "" + caja_de(d, 0xff0000).ancho + " " + caja_de(d, 0x00ff00).ancho + " " + caja_de(d, 0x0000ff).ancho
+    documento_liberar(d)
+    tabla_rapida = true
+    return r
+end
+
+Main
+    Print "enlace: " + (color_de("link=#dd0000") == 0xdd0000) + " " + (color_de("") != 0xdd0000)
+    Print "media: " + alto_de("print") + " " + alto_de("screen")
+    Print "centrada: " + centrada("") + " " + centrada("<!DOCTYPE html>")
+    a = anchos(true)
+    p = str_split(a, " ")
+    Print "ceden: " + (Int(p[0]) + Int(p[1]) + Int(p[2]) <= 502) + " " + (Int(p[0]) > Int(p[1]) and Int(p[1]) > 100)
+    d = pagina("<!DOCTYPE html><style>body{margin:0}i{display:block;width:40px;height:100px;margin-top:30px;background:#ff0000}</style><div style='display:table'><i></i></div><div style='height:9px;background:#00ff00'></div>")
+    Print "suelto: " + caja_de(d, 0xff0000).y + " " + caja_de(d, 0x00ff00).y
+    documento_liberar(d)
+    d = pagina("<!DOCTYPE html><div style='display:table;background:#ff0000'><div style='text-align:center'>uno</div><div>otra cosa</div></div>")
+    Print "linea centrada: " + (caja_de(d, 0xff0000).ancho < 200)
+    documento_liberar(d)
+    Print "atajo: " + (a == anchos(false))
+    Print url_para_pedir("/a b/" + str_char(241) + ".png?x=\"") + " " + url_para_pedir("/ya%20va") + " " + url_para_pedir("/" + str_char(195) + str_char(177))
+end

@@ -298,6 +298,62 @@ func url_codificar(t: String) -> String
     return r
 end
 
+# La ruta y la consulta como van en la petición: los blancos, los controles, " < > y lo que no es ASCII, en %XX (una
+# imagen con espacios en su nombre daba 400 en hyperion-entertainment.com). Lo de Latin-1, en UTF-8; lo que ya es UTF-8
+# y los %XX, tal cual
+func url_para_pedir(ruta: String) -> String
+    n = ruta.length
+    i = 0
+    while i < n
+        c = str_code(ruta, i)
+        if c <= 32 or c >= 127 or c == 34 or c == 60 or c == 62
+            break
+        end
+        i = i + 1
+    end
+    if i >= n
+        return ruta
+    end
+    hex = "0123456789ABCDEF"
+    r = ruta[:i]
+    while i < n
+        c = str_code(ruta, i)
+        if c > 32 and c < 127 and c != 34 and c != 60 and c != 62
+            r = r + ruta[i:i + 1]
+        elif c < 128
+            r = r + "%" + hex[c / 16] + hex[c % 16]
+        else
+            seguidos = 0
+            if c >= 194 and c < 224
+                seguidos = 1
+            elif c >= 224 and c < 240
+                seguidos = 2
+            elif c >= 240 and c < 245
+                seguidos = 3
+            end
+            k = 1
+            while k <= seguidos and i + k < n and str_code(ruta, i + k) >= 128 and str_code(ruta, i + k) < 192
+                k = k + 1
+            end
+            if seguidos > 0 and k > seguidos
+                k = 0
+                while k <= seguidos
+                    b = str_code(ruta, i + k)
+                    r = r + "%" + hex[b / 16] + hex[b % 16]
+                    k = k + 1
+                end
+                i = i + seguidos
+            else
+                b1 = 192 + c / 64
+                b2 = 128 + c % 64
+                r = r + "%" + hex[b1 / 16] + hex[b1 % 16] + "%" + hex[b2 / 16] + hex[b2 % 16]
+            end
+        end
+        i = i + 1
+    end
+    return r
+end
+
 # La ruta del Amiga de una dirección file: (otra cosa queda igual). Como NetSurf, el primer trozo es el volumen:
 # file:///Programs/Web/a.html = Programs:Web/a.html; también file:///DH0:a.html, file://Work/a.html y
 # file://localhost/Work/a.html. Sin "/" (file:///a.html) es relativa al directorio actual. Los %XX se deshacen

@@ -84,6 +84,8 @@ typedef struct hubbub_treebuilder_context
 
 	bool frameset_ok;		/**< Whether to process a frameset */
 
+	bool quirks;			/* (Tachyon) Modo de compatibilidad (sin doctype...): <table> no cierra su <p> */
+
 	/* (Tachyon) Los <template> abiertos: el modo de antes de cada uno, para volver, y el suyo de ahora (HTML: "stack
 	 * of template insertion modes") */
 	struct {

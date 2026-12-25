@@ -9176,3 +9176,55 @@ Formato:
   | dom_nodes | 12424/13073 | 12425/13073 |
   | shadow-dom | 397/456 | 399/456 |
   | web-animations | - | 105/218 |
+
+### 2026-12-25 — Las webs del Amiga frente a Amelinium: dibujo y tiempos (encargo del usuario)
+
+- 25 webs (Aminet, foros, noticias, tiendas y sistemas) abiertas en Tachyon y en Amelinium 2.1.1 en la misma máquina
+  emulada (68040 con JIT, RTG, MUI 3.8), con una foto cada 0,5 s y Chrome de referencia para el dibujo.
+- Una celda de solo texto, enlaces e imágenes se mide con sus palabras, sin maquetarla (_celda_medir), y da a la vez lo
+  más estrecho y lo más ancho. Comparado con el cálculo de antes (tabla_comprobar) en las páginas guardadas, solo cambia
+  el blanco del final de la celda, que no debe contar. En Linux, la maqueta de Aminet pasa de 225 a 80 ms.
+- Al llegar imágenes sin tamaño se rehace solo la caja que las lleva o, si no se puede, la página con lo medido
+  guardado; y no otra vez hasta que pase el triple de lo que costó, salvo con la última.
+- El media de <link> y <style> cuenta (la hoja media="print" de aros.sourceforge.io escondía el menú).
+- <body link> da el color de los enlaces (aminet.net, whdload.de). Sin doctype, una línea de solo imágenes no lleva el
+  alto de la letra, <table> no cierra su <p>, y document.compatMode es BackCompat.
+- Las celdas con width en px ceden si la tabla no cabe, en proporción y antes que las de %, como Chrome (amiga.org).
+- Un bloque suelto en display: table ya no pone su margen dos veces (morphos-team.net), y una línea centrada no
+  ensancha la tabla que encoge (wiki.amigaos.net).
+- Las direcciones con blancos o acentos van en %XX en la petición (una imagen de hyperion-entertainment.com daba 400).
+- Aminet en el Amiga emulado: comprobado bajar un .lha (llega entero, lha -t bien). En Linux: el readme, volver atrás y
+  el buscador. A veces contesta 429 a un icono si se piden muchos seguidos y ese icono falta.
+- El preludio del JavaScript creció con la tanda 11 y en el A1200 de 8 MB de los tests ya no caben dos motores a la vez:
+  hay que mirar las webs con JavaScript en 8 MB antes de la próxima versión.
+- Quedan: los flotantes que sobresalen de su bloque (amigafuture.de), writing-mode vertical, las letras que no son
+  Latin-1 (polaco, griego, ruso: salen "?"), el menú y el carrusel de amigakit.com, y los iconos de amigaimpact.org.
+
+  | Entera, en el Amiga (ms) | Tanda 11 | Ahora |
+  |---|---|---|
+  | aminet.net | 24903 | 17537 |
+  | amigaworld.net | 35257 | 19274 |
+  | amigans.net | 30326 | 18394 |
+  | ppa.pl | 45309 | 28312 |
+  | os4depot.net | 6340 | 4303 |
+  | obligement.free.fr | 11443 | 7375 |
+  | aros.sourceforge.io | 14767 | 10455 |
+  | amiga-news.de | 4296 | 3119 |
+
+  Segundos desde que se lanza el programa hasta que la página ya no cambia (los 13 s de más que tarda Amelinium en
+  arrancar van dentro: página vacía, 10,5 y 23,5):
+
+  | | Tachyon | Amelinium |
+  |---|---|---|
+  | aminet.net | 19,9 | 29,5 |
+  | amigaworld.net | 21,9 | 38,5 |
+  | amigans.net | 20,9 | 38,5 |
+  | ppa.pl | 30,4 | 49,5 |
+  | indieretronews.com | 29,5 | 46,5 |
+  | amigakit.com | 29,5 | 44,0 |
+  | amigaimpact.org | 29,0 | 57,0 |
+  | generationamiga.com | 40,0 | 54,5 |
+  | amigafuture.de | 19,5 | 43,0 |
+
+- Linux: la batería, sin fallos nuevos; WPT css-display, css-variables y cssom, y los reftests de CSS2, iguales; Acid3
+  100/100 con los mismos restos. En el Amiga: los tests de tablas, cssom, url, imágenes y el nuevo.

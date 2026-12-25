@@ -488,14 +488,14 @@ func _estilo_firma(n: Nodo, r: String) -> String
                 suma = _estilo_suma(t.texto, suma)
             end
         end
-        return r + "s" + largo + "." + suma + ";"
+        return r + "s" + largo + "." + suma + "." + dom_atributo(n, "media") + ";"
     end
     if dom_es_sombra(n) and dom_tiene_atributo(n, ESTILO_ADOPTADAS)
         t = dom_atributo(n, ESTILO_ADOPTADAS)
         r = r + "a" + t.length + "." + _estilo_suma(t, 0) + ";"
     end
     if estilo_link_de_hoja(n)
-        r = r + "l" + dom_atributo(n, "href") + ";"
+        r = r + "l" + dom_atributo(n, "href") + "." + dom_atributo(n, "media") + ";"
     end
     if n.tipo == DOM_ELEMENTO and n.nombre == "template"
         return r
@@ -504,6 +504,20 @@ func _estilo_firma(n: Nodo, r: String) -> String
         r = _estilo_firma(hijo, r)
     end
     return r
+end
+
+# El media de un <style> o <link>, como las condiciones de un @import: sus reglas solo valen si se cumple (la hoja
+# media="print" de aros.sourceforge.io esconde el menú de la izquierda); nil si no tiene o vale siempre
+func _estilo_con_medios(n: Nodo) -> Importe
+    var nada: Importe = nil
+    media = str_lower(str_trim(dom_atributo(n, "media")))
+    if media == "" or media == "all"
+        return nada
+    end
+    var medios: [String] = [media]
+    var sin: [Ambito] = nil
+    var ninguna: CapaVista = nil
+    return Importe("", "", medios, sin, ninguna)
 end
 
 func _estilo_recoger(h: Hojas, n: Nodo, base: Url)
@@ -522,7 +536,9 @@ func _estilo_recoger(h: Hojas, n: Nodo, base: Url)
         if texto != ""
             clave = "s" + texto
         end
+        _estilo_importe = _estilo_con_medios(n)
         hoja_n = _estilo_leer(h, clave, texto)
+        _estilo_importe = nil
         _estilo_due = n.padre
         if dom_tiene_atributo(n, "data-dashweb")
             # (las que adopta el documento: la raíz de sus @scope es <html>)
@@ -534,12 +550,14 @@ func _estilo_recoger(h: Hojas, n: Nodo, base: Url)
     elif estilo_link_de_hoja(n)
         href = dom_atributo(n, "href")
         _estilo_due = n.padre
+        _estilo_importe = _estilo_con_medios(n)
         if url_es_data(href)
             _estilo_cargar(h, href, 0)
         else
             _estilo_due = n.padre
             _estilo_cargar(h, url_text(url_resolve(base, href)), 0)
         end
+        _estilo_importe = nil
     end
     for hijo in n.hijos
         _estilo_recoger(h, hijo, base)
@@ -6977,6 +6995,9 @@ func _tabla_de(n: Nodo) -> Nodo
     return nada
 end
 
+# (alguna página ha traído un <body link>: sin eso, sus <a> no lo buscan)
+var _hay_link: Bool = false
+
 func _pistas_html(n: Nodo) -> [Declaracion]
     var r: [Declaracion] = []
     if n.atributos.length == 0 and n.nombre != "td" and n.nombre != "th"
@@ -7012,6 +7033,18 @@ func _pistas_html(n: Nodo) -> [Declaracion]
     end
     if nombre == "body"
         _pista(r, "color", str_trim(dom_atributo(n, "text")))
+        if dom_atributo(n, "link") != ""
+            _hay_link = true
+        end
+    elif nombre == "a" and _hay_link and dom_tiene_atributo(n, "href")
+        # (el color de sus enlaces, <body link="#dd0000">: Aminet)
+        b = n.padre
+        while b != nil and b.tipo == DOM_ELEMENTO and b.nombre != "body"
+            b = b.padre
+        end
+        if b != nil and b.tipo == DOM_ELEMENTO
+            _pista(r, "color", str_trim(dom_atributo(b, "link")))
+        end
     end
     al = str_lower(str_trim(dom_atributo(n, "align")))
     if al != ""

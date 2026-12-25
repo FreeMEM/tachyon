@@ -223,6 +223,7 @@ hubbub_error handle_initial(hubbub_treebuilder *treebuilder,
 		if (err == HUBBUB_REPROCESS) {
 			/** \todo parse error */
 
+			treebuilder->context.quirks = true;
 			treebuilder->tree_handler->set_quirks_mode(
 					treebuilder->tree_handler->ctx,
 					HUBBUB_QUIRKS_MODE_FULL);
@@ -268,6 +269,7 @@ hubbub_error handle_initial(hubbub_treebuilder *treebuilder,
 		/* Work out whether we need quirks mode or not */
 		if (cdoc->force_quirks == true ||
 				lookup_full_quirks(treebuilder, cdoc)) {
+			treebuilder->context.quirks = true;
 			treebuilder->tree_handler->set_quirks_mode(
 					treebuilder->tree_handler->ctx,
 					HUBBUB_QUIRKS_MODE_FULL);
@@ -284,6 +286,7 @@ hubbub_error handle_initial(hubbub_treebuilder *treebuilder,
 	case HUBBUB_TOKEN_END_TAG:
 	case HUBBUB_TOKEN_EOF:
 		/** \todo parse error */
+		treebuilder->context.quirks = true;
 		treebuilder->tree_handler->set_quirks_mode(
 				treebuilder->tree_handler->ctx,
 				HUBBUB_QUIRKS_MODE_FULL);

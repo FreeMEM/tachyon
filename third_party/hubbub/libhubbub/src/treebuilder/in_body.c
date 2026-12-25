@@ -314,7 +314,11 @@ hubbub_error process_start_tag(hubbub_treebuilder *treebuilder,
 
 		err = parse_generic_rcdata(treebuilder, token, false);
 	} else if (type == TABLE) {
-		err = process_container_in_body(treebuilder, token);
+		/* (Tachyon: en modo de compatibilidad no cierra el <p>: <p align=center><table> la centra) */
+		if (treebuilder->context.quirks)
+			err = insert_element(treebuilder, &token->data.tag, true);
+		else
+			err = process_container_in_body(treebuilder, token);
 		if (err == HUBBUB_OK) {
 			treebuilder->context.frameset_ok = false;
 

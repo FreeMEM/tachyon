@@ -44,6 +44,8 @@ struct Documento
     vh: Int = 0                # el alto de la vista con que se maquetó (vh, position: fixed con top y bottom)
     zoom_texto: Int = 100      # el estilo_zoom_texto con que se calculó su estilo (issue #18)
     videos: Videos = nil       # los reproductores de sus <video> (lib/videos.dash)
+    img_maqueta_fin: Int = 0   # la última maqueta por imágenes: cuándo acabó y lo que tardó
+    img_maqueta_ms: Int = 0
     sin_maquetar: Int = 0      # imágenes llegadas que cambian la maqueta (su <img> no tenía tamaño)
     sin_pintar: Int = 0        # imágenes llegadas que aún no se han pintado
     pintada: Int = 0           # time_ms del último repintado por imágenes
@@ -2410,6 +2412,28 @@ func _documento_avisar_imagenes(d: Documento, n: Nodo, avisos: {String: String})
     end
 end
 
+# Las <img> que acaban de saber su tamaño: maqueta solo la caja que las lleva a todas, si se puede (como con lo que
+# cambia el JavaScript). Con la maqueta entera, Aminet tardaba 9 s más en el emulador por tres iconos
+func _documento_imagenes_solas(d: Documento) -> Bool
+    if d.pagina == nil or d.im.tocados == nil or d.im.tocados.length == 0 or d.im.tocados.length > 200
+        return false
+    end
+    var toques: [Toque] = []
+    for n in d.im.tocados
+        toques.push(Toque(TOQUE_ATRIBUTO, n, "width", "", ""))
+    end
+    b = _documento_limite(d, toques)
+    intentos = 0
+    while b != nil and intentos < 3
+        if maqueta_rehacer(d.pagina, d.doc, b) != nil
+            return true
+        end
+        b = maqueta_limite_de(d.pagina, b.padre)
+        intentos = intentos + 1
+    end
+    return false
+end
+
 # Las imágenes que siguen llegando (sin esperar); true si llegó alguna y se volvió a maquetar
 func documento_imagenes(d: Documento) -> Bool
     # las <img> que el JavaScript creó sin meterlas en la página (new Image()): se piden y esperan su aviso
@@ -2459,21 +2483,40 @@ func documento_imagenes(d: Documento) -> Bool
     end
     d.sin_maquetar = d.sin_maquetar + d.im.cambiados
     d.im.cambiados = 0
-    if d.sin_pintar == 0
+    if d.sin_pintar == 0 and (d.sin_maquetar == 0 or imagenes_pendientes(d.im) > 0)
         return false
     end
     # (la última que faltaba: ya)
     if imagenes_pendientes(d.im) > 0 and time_ms() - d.pintada < DOCUMENTO_REPINTAR
         return false
     end
-    if d.sin_maquetar > 0 and d.ancho > 0
+    # (si faltan más por llegar, no se rehace la maqueta hasta que pase el triple de lo que costó la última: AmigaWorld,
+    # con 29 imágenes, la hacía cinco veces, 12 de sus 35 s en el emulador; las que ya tenían su sitio se ven mientras)
+    esperar = imagenes_pendientes(d.im) > 0 and d.img_maqueta_ms > 0 and time_ms() - d.img_maqueta_fin < d.img_maqueta_ms * 3
+    if d.sin_maquetar > 0 and d.ancho > 0 and not esperar
         t0 = time_ms()
-        d.pagina = maquetar(d.doc, d.ancho)
+        solo = not d.im.letras and _documento_imagenes_solas(d)
+        if not solo
+            # (sin fuentes nuevas, lo medido en la maqueta de antes vale: el <img> ya está tocado, _imagen_tamano)
+            maqueta_conservar = not d.im.letras and d.pagina != nil
+            d.pagina = maquetar(d.doc, d.ancho)
+        end
+        d.im.letras = false
         _documento_vistas(d)
         d.remaquetada = true
         if traza_activa
-            traza("maquetada otra vez por " + d.sin_maquetar + " imágenes o fuentes en " + (time_ms() - t0) + " ms")
+            como = "maquetada otra vez"
+            if solo
+                como = "maquetada solo su caja"
+            end
+            traza(como + " por " + d.sin_maquetar + " imágenes o fuentes en " + (time_ms() - t0) + " ms (" + maqueta_bloques + " bloques, " + maqueta_guardadas + " guardadas)")
         end
+        d.sin_maquetar = 0
+        if d.im.tocados != nil
+            d.im.tocados.clear()
+        end
+        d.img_maqueta_fin = time_ms()
+        d.img_maqueta_ms = d.img_maqueta_fin - t0
     end
     # (las de un <iframe>: su página, otra vez)
     for m in dom_marcos
@@ -2483,7 +2526,9 @@ func documento_imagenes(d: Documento) -> Bool
         end
     end
     documento_marcos(d)
-    d.sin_maquetar = 0
+    if d.ancho <= 0
+        d.sin_maquetar = 0
+    end
     d.sin_pintar = 0
     d.pintada = time_ms()
     return true

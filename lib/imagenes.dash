@@ -46,6 +46,8 @@ struct Imagenes
     # una <img> con width y height se decodifica a ese tamaño y no al de sus atributos
     vistas: {String: Int} = nil
     cambiados: Int = 0          # <img> a los que una imagen llegada les ha puesto tamaño (cambia la maqueta)
+    letras: Bool = false        # (entre ellos, una fuente: lo medido ya no vale)
+    tocados: [Nodo] = nil       # esos <img>
     recien: {String: Int} = nil # los src llegados desde el último repintado (para no repintar si no se ven)
     # Como los navegadores: una <img loading=lazy> no se baja hasta que está cerca de lo que se ve, y un fondo
     # (background-image) hasta que algún elemento lo pinta (los de display: none no). posiciones: src -> la y más
@@ -389,6 +391,7 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
             # una fuente: se apunta y hay que volver a maquetar (las letras cambian de ancho)
             fuente_web_registrar(p.fuente, p.fichero)
             im.cambiados = im.cambiados + 1
+            im.letras = true
             llegadas = llegadas + 1
             im.cola.remove(i)
             continue
@@ -743,6 +746,11 @@ func _imagenes_tamano_de(im: Imagenes, n: Nodo, src: String, img: Int)
     if dom_es_imagen(n) and dom_img_src(n) == src
         if _imagen_tamano(n, img)
             im.cambiados = im.cambiados + 1
+            if im.tocados == nil
+                var l: [Nodo] = []
+                im.tocados = l
+            end
+            im.tocados.push(n)
         end
     end
     for h in n.hijos

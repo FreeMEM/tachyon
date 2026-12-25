@@ -815,6 +815,7 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     m = Maquetador(p, _fuentes_abiertas, _topaz)
     var cajas: [CajaNodo] = []
     m.cajas = cajas
+    estilo_raro = dom_atributo(doc, "modo") == "quirks"
     html = dom_buscar(doc, "html")
     if html == nil
         _anon_pagina = nil
@@ -3562,6 +3563,7 @@ func _ancho_flotante(m: Maquetador, h: Nodo, ancho: Int) -> Int
     end
     alto = _alto_definido
     v = 0
+    _celda_otra = -1
     if tabla_comprobar and _midiendo == 0
         # (las dos, con cachés nuevas cada una: más lento, para comprobar el atajo de las tablas)
         tabla_rapida = false
@@ -3584,6 +3586,13 @@ func _ancho_flotante(m: Maquetador, h: Nodo, ancho: Int) -> Int
     h.af_lista.push(ancho)
     h.af_lista.push(alto)
     h.af_lista.push(v)
+    if _celda_otra >= 0
+        # (una celda sencilla da a la vez lo más estrecho y lo más ancho: _celda_medir)
+        h.af_lista.push(FLEX_GRANDE + 1 - ancho)
+        h.af_lista.push(alto)
+        h.af_lista.push(_celda_otra)
+        _celda_otra = -1
+    end
     return v
 end
 
@@ -3836,6 +3845,101 @@ end
 var tabla_comprobar: Bool = false
 var tabla_rapida: Bool = true
 
+# Lo que puede ir dentro de una celda que se mide sin maquetarla
+const CELDA_EN_LINEA = " a b i u s font span strong em small big code tt br img strike sub sup nobr abbr cite "
+
+func _con_pc(e: {String: String}, prop: String) -> Bool
+    return e.has(prop) and str_ends(e[prop], "%")
+end
+
+# Si lo de dentro de n es solo texto, enlaces, letra e imágenes en línea, sin cajas ni nada que dependa del sitio
+func _solo_en_linea(n: Nodo) -> Bool
+    ws = _val(n.estilo, "white-space", "normal")
+    if ws != "normal" and ws != "nowrap"
+        return false
+    end
+    for h in _hijos(n)
+        if h.tipo == DOM_TEXTO
+            continue
+        end
+        if h.tipo != DOM_ELEMENTO
+            return false
+        end
+        if _oculto(h)
+            continue
+        end
+        e = h.estilo
+        if str_find(CELDA_EN_LINEA, " " + h.nombre + " ") < 0 or _val(e, "display", "inline") != "inline" or _val(e, "position", "static") != "static" or _val(e, "float", "none") != "none"
+            return false
+        end
+        if e.has("margin-left") or e.has("margin-right") or e.has("padding-left") or e.has("padding-right") or e.has("border-left-style") or e.has("border-right-style")
+            return false
+        end
+        if h.nombre == "img"
+            if not dom_es_imagen(h) or _con_pc(e, "width") or _con_pc(e, "max-width") or _con_pc(e, "height") or _con_pc(e, "max-height")
+                return false
+            end
+        elif h.nombre != "br" and not _solo_en_linea(h)
+            return false
+        end
+    end
+    return true
+end
+
+var _celda_min: Int = 0
+var _celda_max: Int = 0
+var _celda_otra: Int = -1      # la otra medida de la que se pidió (a 1 o a FLEX_GRANDE), con su caja; -1, no se sabe
+
+# Lo más estrecho y lo más ancho del contenido de una celda así, de sus palabras (_celda_min y _celda_max): la línea se
+# corta donde la cortaría _lineas, sin colocar nada. Una tabla mide cada celda dos veces, y maquetándola era lo más
+# caro de una lista larga (la portada de Aminet, 341 filas de 7 celdas)
+func _celda_medir(m: Maquetador, h: Nodo)
+    ancho_previo = m.ancho_linea
+    m.ancho_linea = FLEX_GRANDE
+    m.blanco = 0
+    var piezas: [Pieza] = []
+    for c in _hijos(h)
+        _piezas(m, c, h.estilo, piezas, "")
+    end
+    m.ancho_linea = ancho_previo
+    m.blanco = 0
+    _celda_min = 0
+    _celda_max = 0
+    linea = 0       # lo que lleva la línea entera y lo que lleva sin poderse cortar
+    trozo = 0
+    vacia = true
+    for p in piezas
+        if p.salto
+            linea = 0
+            trozo = 0
+            vacia = true
+            continue
+        end
+        hueco = p.espacio
+        if vacia
+            hueco = 0
+        end
+        fin = p.ancho
+        if str_ends(p.texto, " ")
+            fin = fin - _cuelga_en(p)
+        end
+        if vacia or not (p.pegada or _sin_corte_antes(p))
+            trozo = 0
+        else
+            trozo = trozo + hueco
+        end
+        if linea + hueco + fin > _celda_max
+            _celda_max = linea + hueco + fin
+        end
+        if trozo + fin > _celda_min
+            _celda_min = trozo + fin
+        end
+        linea = linea + hueco + p.ancho
+        trozo = trozo + p.ancho
+        vacia = false
+    end
+end
+
 func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     _si_colapsa(h)
     e = h.estilo
@@ -3868,6 +3972,27 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
             w = 300
         end
         return w + caja + extra
+    end
+    if tabla_rapida and (ancho <= 1 or ancho >= FLEX_GRANDE) and _val(e, "display", "") == "table-cell" and _val(e, "overflow", "visible") == "visible" and not e.has("text-indent") and not _partir_palabras(e) and _solo_en_linea(h)
+        _celda_medir(m, h)
+        if _celda_min < mn
+            _celda_min = mn
+        end
+        if _celda_max < mn
+            _celda_max = mn
+        end
+        # (y de paso la otra medida, que la tabla la pide a continuación: solo si nada suyo va en %)
+        if not (medir_pc or _con_pc(e, "padding-left") or _con_pc(e, "padding-right") or _con_pc(e, "margin-left") or _con_pc(e, "margin-right") or _con_pc(e, "min-width"))
+            if ancho == 1
+                _celda_otra = _celda_max + caja + extra
+            elif ancho == FLEX_GRANDE
+                _celda_otra = _celda_min + caja + extra
+            end
+        end
+        if ancho <= 1
+            return _celda_min + caja + extra
+        end
+        return _celda_max + caja + extra
     end
     # de lo más a la izquierda a lo más a la derecha (con texto centrado, el borde derecho no basta)
     antes = m.pagina.dibujos.length
@@ -6557,6 +6682,18 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             sin_texto = false
             con_strut = true
         end
+        # (en modo quirks no hay strut si la línea no lleva texto: el <td bgcolor="#000000"> con una imagen de 2 px que hace
+        # de raya en Aminet; https://quirks.spec.whatwg.org/, "line height calculation quirk")
+        if sin_texto and estilo_raro
+            for p in linea
+                if p.imagen or p.caja != nil or p.control or p.video or p.icono
+                    con_strut = true
+                end
+            end
+            if con_strut
+                sin_texto = false
+            end
+        end
         if sin_texto
             tam_b = estilo_px(_val(e, "font-size", "16px"), 0, 0)
             if tam_b > 0
@@ -6642,7 +6779,8 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     # al medir un ancho (lo que ocupa de izquierda a derecha), una línea alineada a la derecha va a la izquierda: con
     # otra a la izquierda en otro hijo mediría el ancho entero (los ojos de Acid2). Las centradas, no (con ellas, la
     # ficha de Wikipedia, una tabla flotante, salía del ancho entero)
-    if _midiendo > 0 and alinea == "right"
+    if _midiendo > 0 and (alinea == "right" or (alinea == "center" and _midiendo_max))
+        # (y las centradas, al medir lo más ancho: el título del índice de wiki.amigaos.net iba al centro de los 4000)
         alinea = "left"
     end
     if alinea == "center"
@@ -7302,6 +7440,43 @@ func _celda_base(cel: Celda) -> Int
     return cel.alto - _borde(ce, "bottom") - _px(ce, "padding-bottom", 0)
 end
 
+# Lo más estrecho del contenido de cada columna, sin mirar los width de sus celdas (la medida de una celda con width es
+# ese width: aquí, la de lo de dentro). Solo se pide si la tabla no cabe
+func _tabla_suelos(m: Maquetador, celdas: [Celda], ncols: Int, esp: Int) -> [Int]
+    var suelo: [Int] = []
+    for i in (0..ncols - 1)
+        suelo.push(0)
+    end
+    for span in (1..ncols)
+        for cel in celdas
+            if cel.cols != span
+                continue
+            end
+            ce = cel.nodo.estilo
+            mc = 0
+            if ce.has("width") and ce["width"] != "auto"
+                guardado = ce["width"]
+                ce["width"] = "auto"
+                mc = _ancho_flotante_medir(m, cel.nodo, 1)
+                _celda_otra = -1
+                ce["width"] = guardado
+            else
+                mc = _ancho_flotante(m, cel.nodo, 1)
+            end
+            tiene = esp * (span - 1)
+            for j in (cel.col..cel.col + span - 1)
+                tiene = tiene + suelo[j]
+            end
+            if mc > tiene
+                for j in (cel.col..cel.col + span - 1)
+                    suelo[j] = suelo[j] + (mc - tiene + span - 1) / span
+                end
+            end
+        end
+    end
+    return suelo
+end
+
 func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) -> Int
     ce = fh.nodo.estilo
     var antes_w: String = ""
@@ -7598,6 +7773,33 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     # Si los mínimos no caben, las columnas con width en % ceden hasta lo mínimo de su contenido (un % es lo que
     # prefieren, no un mínimo), en proporción a lo que pueden ceder: en amigaworld.net-como, una del 80 % no dejaba sitio
     # a la del 20 % con nombres de Aminet largos y la tabla se salía por la derecha (tarea 71)
+    # (antes, las de width en px, igual: es lo que prefieren; las cinco cajas de 190 px de amiga.org no cabían en la
+    # ventana y la última salía cortada)
+    if not fijo and suma_min > ancho_tabla
+        suelo = _tabla_suelos(m, celdas, ncols, esp)
+        cede = 0
+        for i in (0..ncols - 1)
+            if fija[i] and not pct[i] and minc[i] > suelo[i]
+                cede = cede + minc[i] - suelo[i]
+            end
+        end
+        if cede > 0
+            sobra = suma_min - ancho_tabla
+            if sobra > cede
+                sobra = cede
+            end
+            suma_min = 0
+            suma_max = 0
+            for i in (0..ncols - 1)
+                if fija[i] and not pct[i] and minc[i] > suelo[i]
+                    minc[i] = minc[i] - (minc[i] - suelo[i]) * sobra / cede
+                    maxc[i] = minc[i]
+                end
+                suma_min = suma_min + minc[i]
+                suma_max = suma_max + maxc[i]
+            end
+        end
+    end
     if not fijo and suma_min > ancho_tabla
         cede = 0
         for i in (0..ncols - 1)
@@ -8620,7 +8822,7 @@ func _celdas_de(fila: Nodo, celdas: [Nodo])
                 continue
             end
             if h.nombre == "td" or h.nombre == "th" or d == "table-cell"
-                _tramo_anonimo(fila, suelta, celdas)
+                _celda_anonima(fila, suelta, celdas)
                 celdas.push(h)
             else
                 suelta.push(h)
@@ -8631,7 +8833,17 @@ func _celdas_de(fila: Nodo, celdas: [Nodo])
             suelta.push(h)
         end
     end
+    _celda_anonima(fila, suelta, celdas)
+end
+
+# Lo suelto de una fila, en una celda anónima (con display: block juntaba su margen con el de su primer hijo, que tiene
+# de padre a la tabla y lo ponía otra vez: la cabecera de morphos-team.net quedaba debajo de la foto)
+func _celda_anonima(fila: Nodo, suelta: [Nodo], celdas: [Nodo])
+    antes = celdas.length
     _tramo_anonimo(fila, suelta, celdas)
+    if celdas.length > antes
+        celdas[antes].estilo["display"] = "table-cell"
+    end
 end
 
 # Si hay algo en suelta, una caja anónima de bloque (_anonima) con ello dentro (sin cambiar su padre: sigue siendo el

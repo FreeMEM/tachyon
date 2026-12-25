@@ -11,6 +11,7 @@
 import "../lib/maqueta.dash"
 import "../lib/jsdom.dash"
 import "../lib/html5.dash"
+import "../lib/documento.dash"
 
 func pagina(h: String) -> Nodo
     doc = dom_desde_html5(h)
@@ -42,12 +43,12 @@ Main
     h = h + "<span id=z style='display:table-cell'>c</span></div>"
     h = h + "<div style='position:relative'><table id=t style='position:absolute;left:1px;right:1px'><tr><td>x</td></tr></table></div></body></html>"
     c = pagina(h)
+    js_liberar(js)
     js2 = js_nuevo()
     jsdom_preparar(js2, c)
     q2 = maquetar(c, 1000)
     jsdom_vista(js2, 1000, 600, 0, q2.alto)
     js_evaluar(js2, "var r = function (id) { return document.getElementById(id).getBoundingClientRect(); }", "t.js")
     Print js_evaluar(js2, "'sin tabla: en fila ' + (r('x').top == r('y').top && r('x').right <= r('y').left) + ' | pie abajo ' + (r('f').top > r('z').top) + ' | absoluta sin estirar ' + (r('t').width < 500)", "t.js")
-    js_liberar(js)
     js_liberar(js2)
 end

@@ -20,6 +20,8 @@ Lines a test can have:
                                 the same options share one boot
     # emu-needs: x.library      skip on the emulator when $DASH_EMU_SYS has no Libs/x.library;
                                 amisslmaster.library: the system is $DASH_EMU_SYS_SSL (AmiSSL)
+    # solo-linux               only runs in tools/tests_nativo.py (here it is just compiled): the A1200 of the tests,
+                                with AmigaOS 3.1, cannot make a picture from decoded pixels
     # emu-server: script.py PORT  the test uses the network: FS-UAE gets bsdsocket.library (the PC's
                                 network) and tests/servers/script.py PORT runs on the PC meanwhile
 
@@ -179,7 +181,7 @@ def main():
         system = os.environ.get("DASH_EMU_SYS_SSL", "") if "amisslmaster.library" in directives(src, "emu-needs") else sysdir
         missing = [lib for lib in directives(src, "emu-needs")
                    if not any((Path(system) / d / lib).exists() for d in ("Libs", "AmiSSL/Libs"))]
-        if not expected or args.no_emu:
+        if not expected or args.no_emu or any(l.strip() == "# solo-linux" for l in src.read_text().splitlines()):
             results[src.stem] = (True, "compiled")
         elif missing:
             results[src.stem] = (True, f"compiled (emulator skipped: no {', '.join(missing)})")

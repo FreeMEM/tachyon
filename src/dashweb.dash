@@ -671,7 +671,7 @@ end
 # Mueve el indicador si algo está llegando (página, hojas, scripts, imágenes); si no, lo para
 func actualizar_giro(w: Ventana)
     nuevo = -1
-    if w.carga != nil or w.preparando != nil or descargas_activas() > 0 or (w.actual != nil and imagenes_pendientes(w.actual.im) > 0)
+    if w.carga != nil or w.preparando != nil or scripts_pendientes(w) or descargas_activas() > 0 or (w.actual != nil and imagenes_pendientes(w.actual.im) > 0)
         # (el tic va cada 50 ms mientras algo llega: el led cambia cada 300)
         nuevo = (time_ms() / 300) % 2
     elif w.actual != nil and w.actual.error != ""
@@ -1082,7 +1082,7 @@ func avanzar_carga(w: Ventana)
     d = w.preparando
     var ninguno: Documento = nil
     w.preparando = ninguno
-    modo_carga(w, false)
+    modo_carga(w, d.scripts_luego)
     mostrar(w, d, w.carga_dir)
 end
 
@@ -1493,6 +1493,25 @@ func descargas_tic()
     end
 end
 
+# ¿Se ve ya la página, pero faltan sus scripts? (documento_pintar_antes)
+func scripts_pendientes(w: Ventana) -> Bool
+    return w.actual != nil and w.carga == nil and w.preparando == nil and w.actual.scripts_luego
+end
+
+# Los scripts de la página que ya se ve: cuando han llegado todos, se ejecutan y se aplica lo que cambian
+func avanzar_scripts(w: Ventana)
+    if not scripts_pendientes(w) or not documento_scripts(w.actual)
+        return
+    end
+    # (la maqueta, ya vista por los observadores cuando no había JavaScript: otra vez)
+    var ninguna: Pagina = nil
+    w.io_pagina = ninguna
+    poner_titulo(w)
+    mui_set_value(w.v.progreso, 0)
+    modo_carga(w, false)
+    temporizadores(w)
+end
+
 # Para lo que esté llegando (la página o sus recursos)
 func parar_carga(w: Ventana)
     if w.carga != nil
@@ -1556,8 +1575,12 @@ func mostrar(w: Ventana, d: Documento, direccion: String)
     else
         dw_estado(w, hueco2(tr(116, "Ready: %1 bytes in %2 ms"), "" + w.actual.bytes, "" + w.actual.ms))
     end
-    mui_set_value(w.v.progreso, 0)
-    modo_carga(w, false)
+    if w.actual.scripts_luego
+        mui_set_value(w.v.progreso, 95)
+    else
+        mui_set_value(w.v.progreso, 0)
+        modo_carga(w, false)
+    end
     mui_canvas_redraw(w.v.pagina)
     temporizadores(w)
     actualizar_giro(w)
@@ -1598,7 +1621,7 @@ func programar()
                     espera = e
                 end
             end
-            trayendo = w.carga != nil or w.preparando != nil or (w.actual != nil and (imagenes_pendientes(w.actual.im) > 0 or documento_marcos_pendientes(w.actual)))
+            trayendo = w.carga != nil or w.preparando != nil or scripts_pendientes(w) or (w.actual != nil and (imagenes_pendientes(w.actual.im) > 0 or documento_marcos_pendientes(w.actual)))
             if trayendo and (espera < 0 or espera > 50)
                 espera = 50
             end
@@ -1979,6 +2002,7 @@ func tic(w: Ventana)
         js_sin_memoria(w)
     end
     avanzar_carga(w)
+    avanzar_scripts(w)
     pendientes_a_la_traza(w)
     ir_pedido(w)
     # (la pestaña descartada que volvía a su sitio: con la página ya cargada, lo más cerca que se pueda)
@@ -2000,7 +2024,7 @@ func tic(w: Ventana)
     end
     if w.actual != nil and w.carga == nil and imagenes_pendientes(w.actual.im) > 0
         dw_estado(w, hueco(tr(118, "Images: %1 left"), "" + imagenes_pendientes(w.actual.im)))
-    elif w.actual != nil and w.carga == nil and str_starts(mui_get_text(w.v.estado), str_split(tr(118, "Images: %1 left"), "%1")[0])
+    elif w.actual != nil and w.carga == nil and not scripts_pendientes(w) and str_starts(mui_get_text(w.v.estado), str_split(tr(118, "Images: %1 left"), "%1")[0])
         dw_estado(w, tr(40, "Ready"))
         # (en la salida: para medir la página entera, con sus imágenes)
         kb_js = 0
@@ -2905,7 +2929,7 @@ func ir_pedido(w: Ventana)
         ir_a(w, u, sustituir)
         return
     end
-    if w.carga == nil and w.preparando == nil and w.actual != nil and w.refresco_doc != w.actual
+    if w.carga == nil and w.preparando == nil and w.actual != nil and not w.actual.scripts_luego and w.refresco_doc != w.actual
         w.refresco_doc = w.actual
         w.refresco_url = ""
         r = documento_refresco(w.actual)
@@ -3063,7 +3087,7 @@ func pestana_traer(w: Ventana, i: Int)
     mui_set_text(w.v.url, p.url)
     poner_titulo(w)
     dw_estado(w, p.estado)
-    modo_carga(w, w.carga != nil or w.preparando != nil)
+    modo_carga(w, w.carga != nil or w.preparando != nil or scripts_pendientes(w))
     botones(w)
     indicadores(w)
     ajustar_barra(w)
@@ -3550,6 +3574,7 @@ Main
             documento_exacto = true
             estilo_vars_todas = true
         end
+        documento_pintar_antes = true
         z = Int(preferencia(FICHERO_PREFERENCIAS, "zoom_texto"))
         if z >= 30 and z <= 300
             estilo_zoom_texto = z
@@ -3906,7 +3931,10 @@ Main
                     programar()
                 end
             end
-            if ev == ID_PARAR and (w.carga != nil or w.preparando != nil)
+            if ev == ID_PARAR and (w.carga != nil or w.preparando != nil or scripts_pendientes(w))
+                if scripts_pendientes(w)
+                    documento_sin_scripts(w.actual)
+                end
                 parar_carga(w)
                 modo_carga(w, false)
                 mui_set_value(w.v.progreso, 0)

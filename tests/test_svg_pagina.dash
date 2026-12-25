@@ -5,8 +5,8 @@
 # expect-out: <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 4 2"><rect width="4" height="2" fill="red"></rect></svg>
 # expect-out: rojo: 40x20 alfa=true 255,0,0,255
 # expect-out: icono: 20x20 alfa=true 0,0,255,255
-# expect-out: imagen 40x20 T:dashweb_svg0.svg
-# expect-out: imagen 20x20 T:dashweb_svg1.svg
+# expect-out: imagen 40x20 la 0
+# expect-out: imagen 20x20 la 1
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/pintor.dash"
@@ -22,16 +22,20 @@ Main
     estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
     im = imagenes_nuevas()
     imagenes_cargar(im, doc, "prueba.html")
-    Print file_read_text("T:dashweb_svg0.svg")
+    Print file_read_text(im.ficheros[0])
     # lo que decodifica nanosvg de cada uno (en AmigaOS 3.1 no se puede pasar a la pantalla: picture.datatype V40)
-    Print "rojo: " + imagen_probar("T:dashweb_svg0.svg", 2000, 2000, 20, 10)
-    Print "icono: " + imagen_probar("T:dashweb_svg1.svg", 2000, 2000, 10, 10)
+    Print "rojo: " + imagen_probar(im.ficheros[0], 2000, 2000, 20, 10)
+    Print "icono: " + imagen_probar(im.ficheros[1], 2000, 2000, 10, 10)
     p = maquetar(doc, 280)
     n = 0
     for d in p.dibujos
         if d.tipo == D_IMAGEN
             n = n + 1
-            Print "imagen " + d.ancho + "x" + d.alto + " " + d.texto
+            cual = 0
+            while cual < im.ficheros.length - 1 and im.ficheros[cual] != d.texto
+                cual = cual + 1
+            end
+            Print "imagen " + d.ancho + "x" + d.alto + " la " + cual
         end
     end
     imagenes_liberar(im)

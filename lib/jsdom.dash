@@ -1962,6 +1962,11 @@ var _jsdom_mod_remota: Bool = true
 
 # La dirección de un import desde el módulo base: ./, ../ y / contra él; una dirección entera, tal cual. Un nombre
 # suelto ("react", de un import map) no se resuelve: ""
+# Desde el manejador de interrupciones de QuickJS (js_red, src_c/tachyon.c): las descargas de la página avanzan
+@export func jsdom_red_tic()
+    ceder_red_ya()
+end
+
 @export func jsdom_modulo_url(base: String, nombre: String) -> String
     n = str_trim(nombre)
     if str_starts(n, "./") or str_starts(n, "../") or str_starts(n, "/")

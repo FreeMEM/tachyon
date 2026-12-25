@@ -28,6 +28,7 @@ __declspec(dllimport) void __stdcall GetCurrentThreadStackLimits(ULONG_PTR *bajo
 #pragma weak dom_olvidar_toques
 #pragma weak jsdom_modulo_url
 #pragma weak jsdom_modulo_traer
+#pragma weak jsdom_red_tic
 #endif
 /* Lo que pasa a Dash como un Int (el motor de JavaScript, un lienzo y sus píxeles, un análisis de HTML): en el
    escritorio de 64 bits (Dash 3.0), en la memoria de los búferes de Dash, por debajo de 2 GB, para que quepa. En el
@@ -41,6 +42,23 @@ void dash_plat_buffer_free(void *p);
 #define _BAJO_CALLOC(n) dash_plat_buffer_alloc((unsigned long)(n))
 #define _BAJO_FREE(p) dash_plat_buffer_free(p)
 #endif
+
+/* ==== lib/temporal.dash ==== */
+/* a number of this program, for the names of its files in T: (five digits: OFS takes 30 letters) */
+#ifdef _WIN32
+__declspec(dllimport) unsigned long __stdcall GetCurrentProcessId(void);
+#elif !defined(__amigaos__)
+#include <unistd.h>
+#endif
+LONG temporal_marca(void) {
+#ifdef __amigaos__
+    return (LONG)(((ULONG)FindTask(NULL) >> 3) % 100000);
+#elif defined(_WIN32)
+    return (LONG)(GetCurrentProcessId() / 4 % 100000);
+#else
+    return (LONG)(getpid() % 100000);
+#endif
+}
 
 /* ==== lib/js.dash ==== */
 #include <quickjs.h>
@@ -191,6 +209,11 @@ static int _js_es_utf8 = 0;
    time, saw each thumbnail 300 s late (alone, 0.8 s; letting go like this, 2.3 s while busy) */
 static int _js_ceder = 0;
 static ULONG _js_cedido = 0;
+/* js_red(1): while the scripts of a page run, its downloads move on every 60 ms (jsdom_red_tic, lib/ceder.dash: nothing
+   that touches the document); on indieretronews.com they stopped for 6 s. Set by js_modulos, as the module loader */
+static void (*_js_red_tic)(void) = 0;
+static int _js_red = 0;
+static ULONG _js_red_t = 0;
 static int _js_interrumpir(JSRuntime *rt, void *o) {
     ULONG t;
     if (_js_ceder) {
@@ -198,6 +221,13 @@ static int _js_interrumpir(JSRuntime *rt, void *o) {
         if (t - _js_cedido >= 100UL) {
             Delay(1);
             _js_cedido = _js_ms();
+        }
+    }
+    if (_js_red && _js_red_tic) {
+        t = _js_ms();
+        if (t - _js_red_t >= 60UL) {
+            _js_red_tic();
+            _js_red_t = _js_ms();
         }
     }
     if (_js_tope <= 0)
@@ -1319,6 +1349,11 @@ void js_modulos(LONG js)
 {
     _JsMotor *m = (_JsMotor *)js;
     if (m && m->rt) JS_SetModuleLoaderFunc(m->rt, _js_mod_normalizar, _js_mod_cargar, NULL);
+    _js_red_tic = (void (*)(void))jsdom_red_tic;
+}
+void js_red(LONG si)
+{
+    _js_red = si != 0;
 }
 STRPTR js_error(LONG js)
 {

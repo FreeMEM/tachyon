@@ -12206,6 +12206,35 @@ func _limite_en(p: Pagina, n: Nodo) -> Limite
 end
 
 # La caja de este tipo que lleva a n (n mismo o la más cercana por fuera) en la maqueta p; nil si no hay
+# n (absoluto) se corre dx, dy sin maquetarse: su límite con él. false, sin tocar nada, si lo hay dentro de n (el suyo
+# guarda dónde estaba su contenedor); con correr a false, solo lo mira
+func maqueta_limites_correr(p: Pagina, n: Nodo, dx: Int, dy: Int, correr: Bool) -> Bool
+    if p.limites == nil
+        return true
+    end
+    if not correr
+        if n.hijos.length == 0 or (n.hijos.length == 1 and n.hijos[0].tipo == DOM_TEXTO)
+            return true
+        end
+        for l in p.limites
+            a = l.nodo.padre
+            while a != nil
+                if a == n
+                    return false
+                end
+                a = a.padre
+            end
+        end
+        return true
+    end
+    l = _limite_en(p, n)
+    if l != nil
+        l.rx = l.rx + dx
+        l.ry = l.ry + dy
+    end
+    return true
+end
+
 func maqueta_limite_de(p: Pagina, n: Nodo) -> Nodo
     x = n
     if p != nil and p.limites != nil and p.limites.length > 0

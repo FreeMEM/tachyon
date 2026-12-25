@@ -13,6 +13,7 @@ import "css.dash"
 import "http.dash"
 import "ceder.dash"
 import "mezcla.dash"
+import "temporal.dash"
 
 const ESTILO_MEDIUM = 16
 const ESTILO_ORDEN_HOJA = 100000     # orden de la primera regla de cada hoja (una hoja puede tener miles)
@@ -752,11 +753,12 @@ func _estilo_cargar(h: Hojas, direccion: String, nivel: Int)
         if coma > 0
             datos = url_deshacer(direccion[coma + 1:])
             if str_ends(str_lower(direccion[:coma]), ";base64")
-                if base64_to_file(datos, "T:dashweb_hoja") < 0
+                hoja = temporal_nuevo("hoja", "")
+                if base64_to_file(datos, hoja) < 0
                     return
                 end
-                datos = file_read_text("T:dashweb_hoja")
-                file_delete("T:dashweb_hoja")
+                datos = file_read_text(hoja)
+                file_delete(hoja)
                 if datos == nil
                     return
                 end

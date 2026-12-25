@@ -9344,3 +9344,39 @@ Formato:
   - Una celda con un icono de border=0 ya no suma a su mínimo el espacio del final.
 - tests/test_maqueta_celda_corriente.dash (celda_rapida = false: todas por el camino largo).
 - Comprobado: Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; en el Amiga de 8 MB, maqueta 55/55 y documento 16/16.
+
+### 2026-12-25 — Pintar antes de los scripts, cajas que se mueven sin maqueta, el.style y los ficheros de T:
+- lib/documento.dash, src/dashweb.dash: con las hojas ya llegadas, la página se pinta sin esperar a sus scripts
+  (documento_pintar_antes; documento_scripts los ejecuta después, y "entera en" y la barra los esperan). El botón de parar
+  los descarta (documento_sin_scripts). Las descargas avanzan también mientras corre un script: js_red, desde el manejador de
+  interrupciones de QuickJS, cada 60 ms.
+- lib/imagenes.dash: las imágenes y fuentes a la vista, delante en la cola. Un fondo repetido con una baldosa pequeña se pinta
+  con varias juntas (imagenes_mosaico); una baldosa de un solo color, como un rectángulo (imagenes_lisa).
+
+  | En el Amiga, con red real (ms) | Primera pintura, antes | Ahora | Entera, antes | Ahora |
+  |---|---|---|---|---|
+  | indieretronews.com | 12012 | 4517 | 30740 | 27592 |
+  | ppa.pl | 10004 | 7495 | 21486 | 20529 |
+  | amigafuture.de | 8643 | 5971 | 12956 | 11811 |
+
+- Un elemento absoluto que solo cambia de left y top en px (la nieve de amigans.net: 61 cada 50 ms) se corre con sus dibujos
+  y su límite, sin maqueta (_documento_corrido): de ~1900 ms por paso a ~145. No si podría cambiar algo más: sin width y
+  pegado al borde, por debajo del final de la página, con right o bottom, en un overflow o en %. Los cambios sin maqueta de
+  más de 40 ms dejan libre otro tanto antes de los siguientes.
+- lib/jsdom_preludio.js: el.style.k = v cambia el estilo ya partido del elemento en el sitio (estiloYa), con el nombre y el
+  valor canónico recordados; setAttribute de class, id, style, title, data-* y aria-* va directo a C si nadie observa.
+
+  | Por operación, en el Amiga (µs) | Antes | Ahora |
+  |---|---|---|
+  | style.left = "Npx" | 910 | 420 |
+  | style.transform = translate | 1985 | 460 |
+  | style.opacity | 1460 | 540 |
+  | style.display | 1750 | 545 |
+  | setAttribute("title") | 265 | 85 |
+
+- lib/temporal.dash: los ficheros de T: llevan un número del programa y otro seguido. Antes se numeraban por documento, y dos
+  pestañas, o dos Tachyon a la vez en el escritorio (T: es la misma carpeta), escribían en el mismo.
+- tests/run.py: directiva "# solo-linux". Tests: documento_pintar_antes, documento_corrido, pintor_mosaico, temporal.
+- Comprobado: Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; WPT cssom 3370/4386, css-variables 396/504,
+  dom/events 645/723 y custom-elements 954/1070; en el Amiga de 8 MB, documento 19/19, imágenes 8/8, pintor 2/2, JavaScript
+  86/86, svg 6/6, maqueta 55/55, estilo 21/21 y vídeo 6/6.

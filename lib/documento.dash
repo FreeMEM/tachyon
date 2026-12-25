@@ -108,7 +108,17 @@ struct Documento
     js_sin_memoria: Bool = false   # su JavaScript, soltado por falta de memoria (dashweb js_sin_memoria; tarea 64g)
     im_pronto: Bool = false        # sus <img>, ya pedidas (imagenes_pronto)
     im_hasta: Int = 0              # con el estilo hecho, hasta cuándo se espera el tamaño de las <img> (documento_avanzar)
+    # lo que costaron los últimos cambios sin maqueta y cuándo acabaron: los siguientes esperan otro tanto (una animación
+    # de JavaScript que no da abasto deja libre la mitad del tiempo)
+    lig_ms: Int = 0
+    lig_fin: Int = 0
+    scripts_luego: Bool = false    # ya se puede pintar, pero sus scripts están por ejecutar (documento_scripts)
 end
+
+# Pintar antes de los scripts: con las hojas ya llegadas, documento_avanzar deja la página lista sin esperar a los
+# scripts ni ejecutarlos (scripts_luego), y quien la enseña llama después a documento_scripts hasta que diga true; lo que
+# cambien va como cualquier cambio del JavaScript (documento_al_dia). Lo pide el navegador; sin esto, como siempre
+var documento_pintar_antes: Bool = false
 
 const DOCUMENTO_CARO = 150
 # Hasta cuánto se guarda lo que llegó de una página (YouTube: unos 300 KB de HTML); lo de más, se baja otra vez
@@ -660,6 +670,26 @@ func documento_desde_respuesta(direccion: String, r: Respuesta) -> Documento
     return documento_desde_html(d, _documento_de_tipo(r), t0)
 end
 
+# Lo que falta por llegar de la página que se carga (hojas, scripts, imágenes) avanza también mientras se calcula su
+# estilo o su maqueta (lib/ceder.dash) y mientras se ejecutan sus scripts (js_red)
+var _documento_rec: Recursos = nil
+
+func _documento_sin_recursos(d: Documento)
+    var nada: Recursos = nil
+    if _documento_rec == d.recursos
+        _documento_rec = nada
+    end
+    d.recursos = nada
+end
+
+func _documento_bajar_vivos(t: Int) -> Int
+    if _documento_rec != nil and recursos_pendientes(_documento_rec) > 0
+        recursos_avanzar(_documento_rec)
+    end
+    imagenes_bajar_vivas()
+    return 0
+end
+
 # Sin esperar: el árbol de la respuesta y los recursos (CSS, <script src>) pedidos; documento_avanzar en
 # cada vuelta hasta que dé true (entonces scripts, estilo e imágenes, y listo para maquetar)
 func documento_empezar(direccion: String, r: Respuesta) -> Documento
@@ -696,6 +726,8 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
     d.t_html = time_ms() - t0
     d.recursos = recursos_nuevos()
     imagenes_vivas(d.im)
+    _documento_rec = d.recursos
+    ceder_red_poner(_documento_bajar_vivos)
     recursos_del_documento(d.recursos, d.doc, d.direccion)
     # (y las <img>, a bajarse mientras tanto; con muchas hojas y scripts por traer, luego: documento_avanzar)
     if recursos_pendientes(d.recursos) <= IMAGENES_TRAS_RECURSOS
@@ -847,6 +879,10 @@ func documento_avanzar(d: Documento) -> Bool
     if d.recursos == nil
         return true
     end
+    if d.scripts_luego
+        # (los scripts siguen llegando mientras se esperan las imágenes)
+        recursos_avanzar(d.recursos)
+    end
     if d.im_hasta != 0
         # (con el estilo hecho: un momento, por si llegan las <img> que no dicen su tamaño)
         imagenes_bajar(d.im)
@@ -863,28 +899,28 @@ func documento_avanzar(d: Documento) -> Bool
         imagenes_pronto(d.im, d.doc, d.direccion)
         d.im_pronto = true
     end
-    if faltan > 0
+    con_js = dom_buscar(d.doc, "script") != nil
+    antes = documento_pintar_antes and con_js
+    if faltan > 0 and (not antes or recursos_faltan_hojas(d.recursos))
         return false
     end
     t0 = time_ms()
     d.t_recursos = t0 - d.t_creado
-    traza("recursos listos: scripts")
     traidos = d.recursos.traidos
-    if dom_buscar(d.doc, "script") != nil
-        d.js = js_nuevo()
-        _documento_con_js(d)
-        jsdom_preparar(d.js, d.doc)
-        if jsdom_sin_preludio
-            documento_soltar_js(d)
-        else
-            jsdom_ejecutar_scripts_con(d.js, d.doc, d.direccion, traidos, d.recursos.scripts)
+    if antes
+        d.scripts_luego = true
+        traza("hojas listas: a pintar antes de los scripts")
+    elif con_js
+        traza("recursos listos: scripts")
+        _documento_ejecutar_scripts(d)
+        if d.js != 0
             d.cambios = jsdom_cambios(d.js)
         end
+        traza("scripts hechos en " + (time_ms() - t0) + " ms: estilo")
     end
     _documento_olvidar_tocados(d)
     d.t_js = time_ms() - t0
     t1 = time_ms()
-    traza("scripts hechos en " + (time_ms() - t0) + " ms: estilo")
     d.titulo = jsdom_titulo(d.doc)
     if d.titulo == ""
         d.titulo = d.direccion
@@ -924,9 +960,59 @@ func _documento_listo(d: Documento) -> Bool
     imagenes_saber_medidas(d.im, d.doc, false)
     imagenes_avanzar(d.im, d.doc)
     d.im_hasta = 0
-    var nada: Recursos = nil
-    d.recursos = nada
+    if not d.scripts_luego
+        _documento_sin_recursos(d)
+    end
     return true
+end
+
+func _documento_ejecutar_scripts(d: Documento)
+    d.js = js_nuevo()
+    _documento_con_js(d)
+    jsdom_preparar(d.js, d.doc)
+    if jsdom_sin_preludio
+        documento_soltar_js(d)
+        return
+    end
+    if d.hojas != nil
+        _documento_hojas_al_js(d)
+    end
+    js_red(1)
+    jsdom_ejecutar_scripts_con(d.js, d.doc, d.direccion, d.recursos.traidos, d.recursos.scripts)
+    js_red(0)
+end
+
+# Los scripts de una página que se pintó antes de ellos (scripts_luego): los trae y, cuando están todos, los ejecuta y
+# dice true, una vez. Después, documento_al_dia, que ve lo que cambiaron
+func documento_scripts(d: Documento) -> Bool
+    if not d.scripts_luego
+        return false
+    end
+    recursos_avanzar(d.recursos)
+    if recursos_pendientes(d.recursos) > 0
+        return false
+    end
+    t0 = time_ms()
+    d.t_recursos = t0 - d.t_creado
+    traza("recursos listos: scripts")
+    _documento_olvidar_tocados(d)
+    d.cambios = -1
+    _documento_ejecutar_scripts(d)
+    d.scripts_luego = false
+    _documento_sin_recursos(d)
+    d.t_js = time_ms() - t0
+    d.ms = d.ms + d.t_js
+    traza("scripts hechos en " + d.t_js + " ms")
+    return true
+end
+
+# Se paró la carga: la página se queda como está, sin sus scripts
+func documento_sin_scripts(d: Documento)
+    if d.scripts_luego
+        recursos_cancelar(d.recursos)
+        _documento_sin_recursos(d)
+        d.scripts_luego = false
+    end
 end
 
 # Algún cambio puede tocar las hojas: un <style> o <link> que entra, sale o cambia (o demasiados cambios para saberlo)
@@ -1507,6 +1593,10 @@ func _documento_al_dia(d: Documento) -> Bool
         d.aplazada = d.maqueta_fin + 2 * d.maqueta_ms
         return false
     end
+    if documento_aplazar and not d.raton_toques and d.lig_ms > 40 and t0 < d.lig_fin + d.lig_ms
+        d.aplazada = d.lig_fin + d.lig_ms
+        return false
+    end
     d.aplazada = -1
     d.raton_toques = false
     if d.medida_vieja
@@ -1596,6 +1686,8 @@ func _documento_al_dia(d: Documento) -> Bool
             end
         end
         d.zona = not d.zona_entera
+        d.lig_fin = time_ms()
+        d.lig_ms = d.lig_fin - t0
         if traza_activa
             traza("el JavaScript hizo " + toques.length + " cambios que no mueven nada (" + estilo_cambios.length + " estilos): aplicados sin maqueta en " + (time_ms() - t0) + " ms")
         end
@@ -1912,9 +2004,11 @@ func _documento_sin_maqueta(d: Documento, toques: [Toque], cambios: [EstiloCambi
         if c.viejo == nil or (c.pseudo and not (_documento_pseudo_ligero(c.p_antes, n.pseudo_antes) and _documento_pseudo_ligero(c.p_despues, n.pseudo_despues)))
             return _lig_no("un estilo nuevo o de ::before/::after", n)
         end
+        # (uno absoluto que cambia de left y top: se corre)
+        corre = _documento_corrido(d, c.viejo, n)
         # (primero si cambia y luego si es de las que no mueven: 3600 cambios de visibility de html5test, 1,3 s)
         for k in n.estilo.keys()
-            if (not c.viejo.has(k) or c.viejo[k] != n.estilo[k]) and not _documento_ligera(k) and not (k == "color" and _documento_color_ligero(n, c.viejo))
+            if (not c.viejo.has(k) or c.viejo[k] != n.estilo[k]) and not _documento_ligera(k) and not (corre != nil and (k == "left" or k == "top")) and not (k == "color" and _documento_color_ligero(n, c.viejo))
                 viejo = "(nada)"
                 if c.viejo.has(k)
                     viejo = c.viejo[k]
@@ -1928,9 +2022,17 @@ func _documento_sin_maqueta(d: Documento, toques: [Toque], cambios: [EstiloCambi
             end
         end
         if not _documento_con_transform(c.viejo) and not _documento_con_transform(n.estilo)
-            dxs.push(0)
-            dys.push(0)
+            if corre != nil
+                dxs.push(corre[0])
+                dys.push(corre[1])
+            else
+                dxs.push(0)
+                dys.push(0)
+            end
             continue
+        end
+        if corre != nil
+            return _lig_no("left o top con transform", n)
         end
         a = _documento_traslacion(c.viejo, n)
         b = _documento_traslacion(n.estilo, n)
@@ -2004,6 +2106,7 @@ func _documento_sin_maqueta(d: Documento, toques: [Toque], cambios: [EstiloCambi
         n.lig_vis = _val_estilo(c.viejo, "opacity", "1") != _val_estilo(n.estilo, "opacity", "1") or _val_estilo(c.viejo, "visibility", "visible") != _val_estilo(n.estilo, "visibility", "visible")
         if dxs[i] != 0 or dys[i] != 0
             _documento_mover_cajas(d.doc, n, dxs[i], dys[i])
+            maqueta_limites_correr(d.pagina, n, dxs[i], dys[i], true)
         end
         i = i + 1
     end
@@ -2210,6 +2313,67 @@ end
 
 # (también con el prefijo de WebKit: la barra de progreso de YouTube anima -webkit-transform: scaleX() y cada paso
 # rehacía la maqueta entera; tarea 64d)
+# Un elemento absoluto que solo cambia de left y top, los dos en px y sin right ni bottom (la nieve de tantas webs, 61
+# asteriscos cada 50 ms: en amigans.net, 1,9 s de maqueta entera cada vez): cuánto se corre, [x, y]; nil si no es eso o
+# si podría cambiar algo más: su ancho (sin width, el hueco hasta el borde), el alto de la página o un recorte de fuera
+func _documento_corrido(d: Documento, v: {String: String}, n: Nodo) -> [Int]
+    var nada: [Int] = nil
+    e = n.estilo
+    if _val_estilo(v, "left", "") == _val_estilo(e, "left", "") and _val_estilo(v, "top", "") == _val_estilo(e, "top", "")
+        return nada
+    end
+    if _val_estilo(e, "position", "") != "absolute" or _val_estilo(v, "position", "") != "absolute" or n.caja_pase != d.doc.caja_pase
+        return nada
+    end
+    for k in ["left", "top"]
+        if not _documento_en_px(_val_estilo(v, k, "")) or not _documento_en_px(_val_estilo(e, k, ""))
+            return nada
+        end
+    end
+    if _val_estilo(e, "right", "auto") != "auto" or _val_estilo(e, "bottom", "auto") != "auto"
+        return nada
+    end
+    x0 = estilo_px(v["left"], 16, 0)
+    x1 = estilo_px(e["left"], 16, 0)
+    dy = estilo_px(e["top"], 16, 0) - estilo_px(v["top"], 16, 0)
+    # (el contenedor: el de arriba con posición, o la página)
+    ancho = d.ancho
+    a = n.padre
+    while a != nil and a.tipo == DOM_ELEMENTO
+        if a.nombre != "html" and a.nombre != "body"
+            for k in ["overflow", "overflow-x", "overflow-y"]
+                if _val_estilo(a.estilo, k, "visible") != "visible"
+                    return nada
+                end
+            end
+        end
+        if ancho == d.ancho and _val_estilo(a.estilo, "position", "static") != "static"
+            ancho = a.caja_w
+        end
+        a = a.padre
+    end
+    if not _documento_en_px(_val_estilo(e, "width", "auto"))
+        if x0 + n.caja_w + 8 > ancho or x1 + n.caja_w + 8 > ancho
+            return nada
+        end
+    end
+    y = n.caja_y + n.caja_h
+    if y >= d.pagina.alto_flujo or y + dy >= d.pagina.alto_flujo
+        return nada
+    end
+    if not maqueta_limites_correr(d.pagina, n, 0, 0, false)
+        return nada
+    end
+    return [x1 - x0, dy]
+end
+
+func _documento_en_px(v: String) -> Bool
+    if v == "0"
+        return true
+    end
+    return v.length > 2 and str_ends(v, "px") and str_find(v, "(") < 0
+end
+
 func _documento_ligera(k: String) -> Bool
     return k == "view-transition-name" or k == "view-transition-class" or k == "transform" or k == "translate" or k == "opacity" or k == "visibility" or k == "will-change" or str_starts(k, "transition") or k == "pointer-events" or k == "cursor" or k == "-webkit-transform" or str_starts(k, "-webkit-transition")
 end
@@ -2607,6 +2771,7 @@ end
 func documento_liberar(d: Documento)
     if d.recursos != nil
         recursos_cancelar(d.recursos)
+        _documento_sin_recursos(d)
     end
     imagenes_liberar(d.im)
     if d.videos != nil

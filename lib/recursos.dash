@@ -56,6 +56,16 @@ func recursos_pendientes(r: Recursos) -> Int
     return r.cola.length
 end
 
+# ¿Falta alguna hoja? (con ellas ya se puede pintar: los scripts pueden llegar después)
+func recursos_faltan_hojas(r: Recursos) -> Bool
+    for p in r.cola
+        if p.es_css
+            return true
+        end
+    end
+    return false
+end
+
 # Pide una dirección (si no está ya traída o pedida); las de disco se leen ya
 func recursos_pedir(r: Recursos, direccion: String, es_css: Bool, nivel: Int)
     if r.traidos.has(direccion)

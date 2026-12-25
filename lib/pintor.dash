@@ -844,6 +844,38 @@ func _fondo_pintar(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1
             ay = ay + (cy0 - ay) / sh * sh
         end
     end
+    # (muchas baldosas pequeñas: de varias en varias)
+    if rep != "no-repeat" and sw > 0 and sh > 0
+        nx = 1
+        ny = 1
+        if (rep == "repeat" or rep == "repeat-x") and sw < MOSAICO_LADO / 2
+            nx = MOSAICO_LADO / sw
+        end
+        if (rep == "repeat" or rep == "repeat-y") and sh < MOSAICO_LADO / 2
+            ny = MOSAICO_LADO / sh
+        end
+        faltan = ((cx1 - ax) / sw + 1) * ((cy1 - ay) / sh + 1)
+        if rep == "repeat-x"
+            faltan = (cx1 - ax) / sw + 1
+        elif rep == "repeat-y"
+            faltan = (cy1 - ay) / sh + 1
+        end
+        if rep == "repeat" and faltan > 4 and sw * sh <= 4096
+            liso = imagenes_lisa(im, d.texto, sw, sh)
+            if liso >= 0
+                _mezcla_recortada(cx0, cy0, cx1 - cx0 + 1, cy1 - cy0 + 1, cx0, cy0, cx1, cy1, liso, im.lisas["alfa " + d.texto])
+                return
+            end
+        end
+        if nx * ny > 1 and faltan > 16 and nx * sw * ny * sh <= MOSAICO_PUNTOS
+            junta = imagenes_mosaico(im, d.texto, sw, sh, nx, ny)
+            if junta != 0
+                escalada = junta
+                sw = sw * nx
+                sh = sh * ny
+            end
+        end
+    end
     cuantos = 0
     ty = ay
     while ty <= cy1 and cuantos < 4000

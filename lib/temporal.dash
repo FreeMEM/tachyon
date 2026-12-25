@@ -1,0 +1,17 @@
+# Nombres para los ficheros de T: que no choquen: ni entre los documentos de este programa (pestañas, marcos, la página
+# que se va y la que llega), ni con otro Tachyon abierto a la vez (en el escritorio, T: es la misma carpeta para todos).
+#
+#   f = temporal_nuevo("img", "")         # "T:dashweb_img48213_0"
+#   f = temporal_nuevo("svg", ".svg")     # "T:dashweb_svg48213_1.svg"
+
+@link "../build/pegamento-lib/libpegamento.a"
+
+@extern("temporal") func temporal_marca() -> Int
+
+var _temporal_n: Int = 0
+
+func temporal_nuevo(que: String, fin: String) -> String
+    f = "T:dashweb_" + que + temporal_marca() + "_" + _temporal_n + fin
+    _temporal_n = _temporal_n + 1
+    return f
+end

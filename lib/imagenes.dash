@@ -21,6 +21,7 @@ import "imagen_dec.dash"
 import "estilo.dash"
 import "colores.dash"
 import "fuente_web.dash"
+import "temporal.dash"
 
 # Una imagen de un fichero: decodificada aquí (lib/imagen_dec.dash, reducida a lo que cabe en una
 # pantalla grande) y, si no se puede (otro formato, AmigaOS 3.1), con los datatypes
@@ -72,6 +73,7 @@ struct Imagenes
     sin_poner: {String: Int} = nil   # src -> tamaño de las llegadas en esta vuelta, por poner en sus <img>
     # las pedidas nada más leer el HTML (imagenes_pronto), que aún no saben a qué tamaño se ven
     prontas: {String: Pedida} = nil
+    lisas: {String: Int} = nil  # src -> el color de una baldosa de un solo color (-1, no lo es); "alfa " + src, su alfa
 end
 
 # Apunta el aviso de una imagen (img 0: no se pudo) para el JavaScript
@@ -210,7 +212,7 @@ func _imagenes_pedir_de_estilo(im: Imagenes, n: Nodo, base: Url, src: String)
     u = url_parse(src)
     if u.esquema == "http" or u.esquema == "https" or url_es_data(src)
         im.por_src[src] = 0
-        fichero = "T:dashweb_img" + im.ficheros.length
+        fichero = temporal_nuevo("img", "")
         im.ficheros.push(fichero)
         var sin: Carga = nil
         pedida = Pedida(src, src, fichero, sin)
@@ -256,7 +258,7 @@ func _imagenes_pedir_mascara(im: Imagenes, n: Nodo, base: Url)
     pu = url_parse(completa)
     if pu.esquema == "http" or pu.esquema == "https" or url_es_data(completa)
         im.por_src[clave] = 0
-        fichero = "T:dashweb_img" + im.ficheros.length
+        fichero = temporal_nuevo("img", "")
         im.ficheros.push(fichero)
         var sin: Carga = nil
         pedida = Pedida(clave, completa, fichero, sin)
@@ -299,7 +301,7 @@ func _imagenes_pedir_cartel(im: Imagenes, n: Nodo, base: Url)
     u = url_parse(src)
     if u.esquema == "http" or u.esquema == "https" or url_es_data(src)
         im.por_src[src] = 0
-        fichero = "T:dashweb_img" + im.ficheros.length
+        fichero = temporal_nuevo("img", "")
         im.ficheros.push(fichero)
         var sin: Carga = nil
         pedida = Pedida(src, src, fichero, sin)
@@ -370,7 +372,7 @@ func _imagenes_pronto_en(im: Imagenes, n: Nodo, base: Url, luego: [Pedida])
             return
         end
         im.por_src[src] = 0
-        fichero = "T:dashweb_img" + im.ficheros.length
+        fichero = temporal_nuevo("img", "")
         im.ficheros.push(fichero)
         var sin: Carga = nil
         p = Pedida(src, url_text(u), fichero, sin)
@@ -430,6 +432,10 @@ var _imagenes_vivas: Imagenes = nil
 func imagenes_vivas(im: Imagenes)
     _imagenes_vivas = im
     ceder_red_poner(_imagenes_bajar_vivas)
+end
+
+func imagenes_bajar_vivas()
+    _imagenes_bajar_vivas(0)
 end
 
 func _imagenes_bajar_vivas(t: Int) -> Int
@@ -590,7 +596,7 @@ func _imagenes_pedir_en(im: Imagenes, n: Nodo, base: Url)
             data = url_es_data(src)
             if u.esquema == "http" or u.esquema == "https" or data
                 im.por_src[src] = 0
-                fichero = "T:dashweb_img" + im.ficheros.length
+                fichero = temporal_nuevo("img", "")
                 im.ficheros.push(fichero)
                 var sin: Carga = nil
                 direccion = src
@@ -959,7 +965,7 @@ func imagenes_pedir_fuentes(im: Imagenes, caras: [CaraFuente])
             continue
         end
         im.por_src[src] = 0
-        fichero = "T:dashweb_fuente" + im.ficheros.length
+        fichero = temporal_nuevo("fuente", "")
         im.ficheros.push(fichero)
         var sin: Carga = nil
         pedida = Pedida(src, src, fichero, sin)
@@ -1018,6 +1024,44 @@ end
 # Hasta dónde de la página se bajan las imágenes perezosas (lo que se ve y dos pantallas más, como Chrome)
 func imagenes_hasta(im: Imagenes, desde: Int, alto: Int)
     im.hasta = desde + alto * 3
+    _imagenes_a_la_vista(im, desde, desde + alto)
+end
+
+# Las fuentes y las imágenes que se ven, delante en la cola (y cada grupo, en su orden): se bajan y se decodifican antes
+# que las de más abajo, con las que compiten por la red y la CPU
+func _imagenes_a_la_vista(im: Imagenes, y0: Int, y1: Int)
+    if im.cola.length < 2 or im.posiciones == nil
+        return
+    end
+    var delante: [Pedida] = []
+    var detras: [Pedida] = []
+    cambia = false
+    for p in im.cola
+        se_ve = p.fuente != ""
+        if not se_ve and im.posiciones.has(p.src)
+            y = im.posiciones[p.src]
+            # (solo se sabe dónde empieza: una alta que empieza algo más arriba también se ve)
+            se_ve = y <= y1 and y >= y0 - (y1 - y0)
+        end
+        if se_ve
+            delante.push(p)
+            if detras.length > 0
+                cambia = true
+            end
+        else
+            detras.push(p)
+        end
+    end
+    if not cambia
+        return
+    end
+    im.cola.clear()
+    for p in delante
+        im.cola.push(p)
+    end
+    for p in detras
+        im.cola.push(p)
+    end
 end
 
 # Dónde se dibuja cada imagen en la maqueta nueva (empezar: antes de la primera)
@@ -1074,7 +1118,7 @@ func _imagen_traer(im: Imagenes, base: Url, src: String) -> Int
     u = url_resolve(base, src)
     direccion = url_text(u)
     if u.esquema == "http" or u.esquema == "https"
-        fichero = "T:dashweb_img" + im.ficheros.length
+        fichero = temporal_nuevo("img", "")
         r = http_a_fichero(direccion, fichero, 15000)
         if r.bytes > 0 or r.estado != 0
             im.ficheros.push(fichero)
@@ -1085,7 +1129,7 @@ func _imagen_traer(im: Imagenes, base: Url, src: String) -> Int
         return imagen_cargar(fichero)
     end
     if url_es_data(src)
-        fichero = "T:dashweb_img" + im.ficheros.length
+        fichero = temporal_nuevo("img", "")
         im.ficheros.push(fichero)
         if not imagen_data_a_fichero(src, fichero)
             return 0
@@ -1207,6 +1251,126 @@ func imagenes_a_tamano(im: Imagenes, src: String, ancho: Int, alto: Int) -> Int
     return im.escaladas[clave]
 end
 
+# Un fondo que se repite con una baldosa pequeña (en indieretronews.com, 20x20 y translúcida: 2000 por pantalla, 0,42 s
+# en cada repintado; y las de 1 píxel de ancho de tantas webs): una copia con nx x ny juntas, hecha una vez y guardada
+# con las escaladas. 0 si no se puede (no es de un fichero que se decodifique aquí, o va escalada o teñida)
+const MOSAICO_LADO = 160
+const MOSAICO_PUNTOS = 65536
+var mosaicos_juntos: Bool = true       # (los tests lo apagan para comparar)
+
+func imagenes_mosaico(im: Imagenes, src: String, ancho: Int, alto: Int, nx: Int, ny: Int) -> Int
+    clave = src + " mosaico " + nx + " " + ny
+    if im.dormida or not mosaicos_juntos
+        return 0
+    end
+    if im.escaladas.has(clave)
+        return im.escaladas[clave]
+    end
+    fichero = _mosaico_fichero(im, src)
+    if fichero == ""
+        return 0
+    end
+    img = 0
+    if fichero != "" and image_width(im.por_src[src]) == ancho and image_height(im.por_src[src]) == alto
+        d = image_decode(fichero, -1280, -1024)
+        if d != 0
+            if image_decoded_width(d) == ancho and image_decoded_height(d) == alto
+                img = _mosaico_de(d, ancho, alto, nx, ny)
+            end
+            image_decoded_free(d)
+        end
+    end
+    im.escaladas[clave] = img
+    return img
+end
+
+func _mosaico_fichero(im: Imagenes, src: String) -> String
+    if im.hechas == nil or im.dormida
+        return ""
+    end
+    for p in im.hechas
+        if p.src == src and p.tinte < 0
+            return p.fichero
+        end
+    end
+    return ""
+end
+
+# Una baldosa pequeña de un solo color, entera (la translúcida de indieretronews.com: mezclar un rectángulo cuesta la
+# tercera parte que dibujar la imagen): su color, y su alfa en im.lisas["alfa " + src]; -1 si no lo es o no se sabe
+func imagenes_lisa(im: Imagenes, src: String, ancho: Int, alto: Int) -> Int
+    if im.lisas == nil
+        var nuevas: {String: Int} = {}
+        im.lisas = nuevas
+    end
+    if im.dormida or ancho * alto > 4096 or not mosaicos_juntos
+        return -1
+    end
+    if im.lisas.has(src)
+        return im.lisas[src]
+    end
+    r = -1
+    fichero = _mosaico_fichero(im, src)
+    if fichero != ""
+        d = image_decode(fichero, -1280, -1024)
+        if d != 0
+            r = _lisa_de(d)
+            if r >= 0 and image_decoded_alpha(d)
+                im.lisas["alfa " + src] = buffer_get_byte(image_decoded_pixels(d), 3)
+            elif r >= 0
+                im.lisas["alfa " + src] = 255
+            end
+            image_decoded_free(d)
+        end
+    end
+    im.lisas[src] = r
+    return r
+end
+
+func _lisa_de(d: Int) -> Int
+    k = 3
+    if image_decoded_alpha(d)
+        k = 4
+    end
+    p = image_decoded_pixels(d)
+    n = image_decoded_width(d) * image_decoded_height(d) * k
+    i = k
+    while i < n
+        if buffer_get_byte(p, i) != buffer_get_byte(p, i - k)
+            return -1
+        end
+        i = i + 1
+    end
+    return buffer_get_byte(p, 0) * 65536 + buffer_get_byte(p, 1) * 256 + buffer_get_byte(p, 2)
+end
+
+func _mosaico_de(d: Int, ancho: Int, alto: Int, nx: Int, ny: Int) -> Int
+    k = 3
+    if image_decoded_alpha(d)
+        k = 4
+    end
+    fila = ancho * k
+    larga = fila * nx
+    b = buffer_alloc(larga * alto * ny)
+    if b == 0
+        return 0
+    end
+    p = image_decoded_pixels(d)
+    for y in (0..alto - 1)
+        for i in (0..nx - 1)
+            buffer_copy(b, y * larga + i * fila, p, y * fila, fila)
+        end
+    end
+    for i in (1..ny)
+        if i < ny
+            buffer_copy(b, i * alto * larga, b, 0, alto * larga)
+        end
+    end
+    img = image_from_rgb(b, ancho * nx, alto * ny, k == 4)
+    buffer_free(b)
+    return img
+end
+
 func imagenes_liberar(im: Imagenes)
     if _imagenes_vivas == im
         var nadie: Imagenes = nil
@@ -1278,7 +1442,7 @@ func _imagenes_svg(im: Imagenes, n: Nodo)
         _poner_atributo(n, "data-dashweb-svg", igual)
         return
     end
-    fichero = "T:dashweb_svg" + im.ficheros.length + ".svg"
+    fichero = temporal_nuevo("svg", ".svg")
     if not file_write_text(fichero, texto)
         return
     end
@@ -1300,7 +1464,7 @@ func imagenes_svg_rehacer(im: Imagenes, n: Nodo) -> Bool
     end
     # (uno compartido con otros <svg> iguales: antes, el suyo, para no cambiar la imagen de los demás)
     if im.svg_usos != nil and im.svg_usos.has(fichero) and im.svg_usos[fichero] > 1
-        suyo = "T:dashweb_svg" + im.ficheros.length + ".svg"
+        suyo = temporal_nuevo("svg", ".svg")
         if not file_copy(fichero, suyo)
             return false
         end

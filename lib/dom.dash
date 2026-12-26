@@ -84,6 +84,7 @@ struct Nodo
     med_reloj: Int = 0
     sub_cambio: Int = 0       # el dom_reloj del último cambio en él o dentro (dom_tocar)
     raton: Bool = false       # el ratón está encima (él o uno de dentro): :hover (lib/documento.dash, tarea 37f3)
+    foco: Int = 0             # 1: tiene el foco (:focus), 2: él o uno de dentro (:focus-within), 4: y se ve (:focus-visible)
     orden: Int = 0            # lib/maqueta.dash: su orden en el árbol en la última maqueta (para pintar lo posicionado)
     cl: [Int] = nil           # márgenes, bordes y rellenos en px con el contenedor cl_cont en la maqueta cl_pase
     cl_pase: Int = 0
@@ -112,6 +113,7 @@ struct Nodo
     pal_anchos: [Int] = nil
     pal_palabras: [String] = nil
     pal_blancos: [Int] = nil  # (1: había blanco delante de esa palabra)
+    pal_fuentes: [Int] = nil  # (la fuente de esa palabra si lleva letras de fuera de Latin-1, lib/letras.dash; 0: la suya)
     pal_final: Bool = false   # (acaba en blanco)
     med_pase: Int = 0
     # la caja (borde incluido) en la última maqueta del documento, en coordenadas de la página (lib/maqueta.dash;
@@ -135,6 +137,10 @@ struct Nodo
     pg_y0: Int = 0
     pg_top: Int = 0
     pg_fin: Int = 0
+    nat_w: Int = 0           # una imagen sin width o height: su tamaño real al llegar (lib/imagenes.dash; antes se
+    nat_h: Int = 0           # escribía en sus atributos y la página lo veía en getAttribute y outerHTML)
+    nat_modo: Int = 0        # (de un SVG: 1, con proporción y sin ancho propio, ocupa el que haya; 2, sin proporción)
+    svg_fichero: String = "" # un <svg> de la página: el fichero con su dibujo (lib/imagenes.dash, _imagenes_svg)
     est_pase: Int = 0        # lib/maqueta.dash: donde iría en el flujo (posición estática) un absoluto sin top ni
     est_y: Int = 0           # bottom, en la maqueta est_pase
     est_x: Int = 0           # (y el borde derecho del contenido de su padre: el sitio estático en RTL)
@@ -149,7 +155,12 @@ struct Nodo
     k_disp: Int = 0
     k_bloque: Bool = false
     k_pos: Int = 0
+    k_caja: Bool = false     # es la caja de sus fixed (transform, filter, will-change...; lib/maqueta.dash)
     k_flota: Int = 0
+    k_opaca: Int = 1000      # opacity, en milésimas
+    k_deco: Int = 0          # text-decoration: 1, subrayado; 2, tachado; 4, no deja pasar el de sus antepasados
+    pz_idx: Int = 0           # lib/maqueta.dash: las piezas de una celda sencilla, ya hechas al medirla (_celda_medir):
+    pz_pase: Int = 0          # _guardadas[pz_idx - 1], en la maqueta pz_pase
     lim_pag: Int = 0          # lib/maqueta.dash: su caja que se maqueta sola, en la página lim_pag, limites[lim_idx]
     lim_idx: Int = 0
     lig_color: Int = 0        # (la vuelta de _documento_sin_maqueta en que cambió su color)
@@ -161,11 +172,13 @@ struct Nodo
     # atributo) y si está marcado (checked de input, selected de option; 0: lo que diga el atributo, 1 sí, 2 no). El
     # atributo es el de partida (defaultValue, defaultChecked, defaultSelected), como en un navegador
     valor: String = nil
+    valor_u: String = nil    # (valor en UTF-8, si tiene algo que no cabe en Latin-1: formulario_valor_unicode)
     marcado: Int = 0
     # un texto (o un comentario) de la página con algo que no cabe en Latin-1 ("→", "’"...): tal como llegó, en UTF-8 (texto lo lleva
     # cambiado por lib/texto.dash latin1_de). El JavaScript lo ve así (lib/jsdom.dash jsdom_texto_unicode): React
     # comparaba el suyo con el cambiado y daba el error #418 y rehacía la página entera (tarea 68). Vale mientras
-    # texto siga siendo lo que sale de él
+    # texto siga siendo lo que sale de él. En un elemento, sus atributos con algo así: "nombre", el 1, el valor en
+    # UTF-8 y el 2, uno tras otro (dom_atr_unicode; WPT tanda 8)
     unicode: String = nil
     # (tarea 76a) toq_sub: igual a toq_gen de su documento si él o algo de dentro tiene un cambio del JavaScript sin
     # maquetar; en el documento, la generación de su lista de toques y cuántos se han marcado ya (lib/documento.dash)
@@ -221,6 +234,10 @@ end
 
 # El anfitrión de la sombra en que está n (nil si no está en una)
 func dom_anfitrion(n: Nodo) -> Nodo
+    # (la raíz misma: le cambian sus hojas adoptadas)
+    if dom_es_sombra(n)
+        return n.padre
+    end
     p = n.padre
     while p != nil
         if p.tipo == DOM_FRAGMENTO
@@ -263,6 +280,29 @@ func _dom_slot(s: Nodo, r: [Nodo])
             r.push(h)
         end
     end
+end
+
+# Dentro de quién se pinta n: su padre; de la raíz de una sombra, su anfitrión; y lo que va en un <slot>, donde esté el
+# <slot> (que no tiene caja)
+func dom_padre_pintado(n: Nodo) -> Nodo
+    p = n.padre
+    if not dom_hay_sombras or p == nil
+        return p
+    end
+    if dom_es_sombra(p)
+        return p.padre
+    end
+    if p.sombra != nil and p.sombra != n
+        nombre = ""
+        if n.tipo == DOM_ELEMENTO
+            nombre = dom_atributo(n, "slot")
+        end
+        s = _dom_primer_slot(p.sombra, nombre)
+        if s != nil
+            return dom_padre_pintado(s)
+        end
+    end
+    return p
 end
 
 # ¿n, hijo de un anfitrión, va en un <slot> de su sombra? (el de su atributo slot; sin él, el <slot> sin name)
@@ -413,8 +453,29 @@ end
     end
 end
 
+func dom_quitar_foco(n: Nodo)
+    n.foco = 0
+    for h in n.hijos
+        if h.foco != 0
+            dom_quitar_foco(h)
+        end
+    end
+end
+
 # El elemento hijo sale de padre: un TOQUE_SALE en padre que lo recuerda
 func dom_apuntar_salida(padre: Nodo, hijo: Nodo)
+    if hijo.foco != 0
+        # (el que tenía el foco se va: nadie lo tiene, ni él ni los de arriba)
+        dom_quitar_foco(hijo)
+        a = padre
+        while a != nil and a.tipo != DOM_DOCUMENTO
+            if a.foco != 0
+                a.foco = 0
+                dom_apuntar(a, TOQUE_ATRIBUTO, ":focus", "", "")
+            end
+            a = a.padre
+        end
+    end
     dom_apuntar(padre, TOQUE_SALE, "", "", "")
     doc = padre
     while doc.padre != nil
@@ -493,6 +554,46 @@ func dom_clases(n: Nodo) -> [String]
     return n.clases_cache
 end
 
+# El href del primer <base> de la cabecera, tal como está escrito, o "": contra él se resuelven las direcciones de la
+# página (HTML 4.2.3). El JavaScript ya lo miraba (document.baseURI); los estilos, imágenes y enlaces, no
+func dom_base_href(doc: Nodo) -> String
+    # (en su <head>, donde lo ponen las páginas: buscarlo por todo el árbol se notaría)
+    var html: Nodo = _dom_hijo_llamado(doc, "html")
+    var cabeza: Nodo = _dom_hijo_llamado(html, "head")
+    if cabeza == nil
+        # (sin escribir <html> o <head>, el analizador ligero cuelga lo suyo de más arriba)
+        cabeza = html
+        if cabeza == nil
+            cabeza = doc
+        end
+        if cabeza == nil
+            return ""
+        end
+    end
+    var hijos: [Nodo] = cabeza.hijos
+    for h in hijos
+        if h.nombre == "base" and dom_tiene_atributo(h, "href")
+            return str_trim(dom_atributo(h, "href"))
+        end
+    end
+    return ""
+end
+
+func _dom_hijo_llamado(n: Nodo, nombre: String) -> Nodo
+    var nada: Nodo = nil
+    if n == nil
+        return nada
+    end
+    var hijos: [Nodo] = n.hijos
+    for h in hijos
+        # (el <!DOCTYPE html> también se llama html)
+        if h.tipo == DOM_ELEMENTO and h.nombre == nombre
+            return h
+        end
+    end
+    return nada
+end
+
 func dom_id(n: Nodo) -> String
     if n.id_cache == nil
         n.id_cache = dom_atributo(n, "id")
@@ -535,6 +636,56 @@ func dom_atributo(n: Nodo, nombre: String) -> String
         end
     end
     return ""
+end
+
+# El valor de un atributo tal como llegó, en UTF-8, si tenía algo que no cabe en Latin-1 (Nodo.unicode); "" si no: vale
+# dom_atributo
+func dom_atr_unicode(n: Nodo, nombre: String) -> String
+    if n.unicode == nil or n.tipo != DOM_ELEMENTO
+        return ""
+    end
+    for t in str_split(n.unicode, str_char(2))
+        k = str_find(t, str_char(1))
+        if k >= 0 and t[0:k] == nombre
+            return t[k + 1:]
+        end
+    end
+    return ""
+end
+
+# Lo apunta (u: "" para quitarlo, que es lo que toca con cada valor nuevo del atributo)
+func dom_atr_unicode_poner(n: Nodo, nombre: String, u: String)
+    if n.unicode == nil and u == ""
+        return
+    end
+    r = ""
+    if n.unicode != nil
+        for t in str_split(n.unicode, str_char(2))
+            k = str_find(t, str_char(1))
+            if k >= 0 and t[0:k] != nombre
+                r = r + t + str_char(2)
+            end
+        end
+    end
+    if u != ""
+        r = r + nombre + str_char(1) + u + str_char(2)
+        dom_hay_unicode = true
+    end
+    var nada: String = nil
+    if r == ""
+        n.unicode = nada
+    else
+        n.unicode = r
+    end
+end
+
+# Para el valor de un atributo con algo que no cabe en Latin-1: lo que se guarda en Atributo. En una dirección, eso va
+# como %XX (es lo que se pide a la red: con "?" en su lugar, el enlace a /wiki/日本 no llevaba a ningún sitio)
+func dom_valor_latin1(nombre: String, utf8: String) -> String
+    if nombre == "href" or nombre == "src" or nombre == "action" or nombre == "formaction" or nombre == "poster" or nombre == "srcset" or nombre == "data"
+        return utf8_a_latin1(utf8_fuera_a_porciento(utf8))
+    end
+    return utf8_a_latin1(utf8)
 end
 
 func dom_tiene_atributo(n: Nodo, nombre: String) -> Bool
@@ -818,6 +969,10 @@ func _dom_por_id_andar(n: Nodo, id: String) -> Nodo
     if n.tipo == DOM_ELEMENTO and dom_id(n) == id
         return n
     end
+    if n.nombre == "template" and n.padre != nil
+        var fuera: Nodo = nil
+        return fuera
+    end
     for h in n.hijos
         if h.tipo == DOM_ELEMENTO
             r = _dom_por_id_andar(h, id)
@@ -859,6 +1014,10 @@ func _dom_ids_hacer_en(doc: Nodo, n: Nodo)
             doc.ids[id] = n
         end
     end
+    # (lo de dentro de un <template>, no: está en su content, aparte del documento)
+    if n.nombre == "template"
+        return
+    end
     for h in n.hijos
         if h.tipo == DOM_ELEMENTO
             _dom_ids_hacer_en(doc, h)
@@ -869,10 +1028,21 @@ end
 # Un elemento (con lo suyo) que entra bajo padre: sus ids, al índice de su documento (si lo tiene hecho)
 func dom_ids_entra(padre: Nodo, n: Nodo)
     r = _dom_raiz(padre)
-    if r.tipo != DOM_DOCUMENTO or r.ids == nil or r.ids_sucio
+    if r.tipo != DOM_DOCUMENTO or r.ids == nil or r.ids_sucio or _dom_en_plantilla(padre)
         return
     end
     _dom_ids_meter(r, n)
+end
+
+func _dom_en_plantilla(n: Nodo) -> Bool
+    r = n
+    while r != nil
+        if r.nombre == "template"
+            return true
+        end
+        r = r.padre
+    end
+    return false
 end
 
 func _dom_ids_meter(r: Nodo, n: Nodo)
@@ -886,6 +1056,9 @@ func _dom_ids_meter(r: Nodo, n: Nodo)
             r.ids_sucio = true
             return
         end
+    end
+    if n.nombre == "template"
+        return
     end
     for h in n.hijos
         if h.tipo == DOM_ELEMENTO
@@ -929,7 +1102,7 @@ end
 # El id de n cambia de viejo a nuevo (n ya con el nuevo)
 func dom_ids_cambia(n: Nodo, viejo: String, nuevo: String)
     r = _dom_raiz(n)
-    if r.tipo != DOM_DOCUMENTO or r.ids == nil or r.ids_sucio
+    if r.tipo != DOM_DOCUMENTO or r.ids == nil or r.ids_sucio or _dom_en_plantilla(n)
         return
     end
     if viejo != "" and r.ids[viejo] == n
@@ -950,6 +1123,23 @@ func dom_ids_cambia(n: Nodo, viejo: String, nuevo: String)
 end
 
 # Todo el texto de dentro, seguido
+# Lo mismo en UTF-8, con las letras de fuera de Latin-1 como llegaron
+func dom_texto_unicode(n: Nodo) -> String
+    if n.tipo == DOM_TEXTO
+        if n.unicode != nil
+            return n.unicode
+        end
+        return latin1_a_utf8(n.texto)
+    end
+    r = ""
+    for h in n.hijos
+        if h.tipo == DOM_TEXTO or h.tipo == DOM_ELEMENTO
+            r = r + dom_texto_unicode(h)
+        end
+    end
+    return r
+end
+
 func dom_texto(n: Nodo) -> String
     if n.tipo == DOM_TEXTO
         return n.texto
@@ -1029,9 +1219,14 @@ func dom_objeto_imagen(n: Nodo) -> Bool
     return str_ends(d, ".png") or str_ends(d, ".jpg") or str_ends(d, ".jpeg") or str_ends(d, ".gif") or str_ends(d, ".webp")
 end
 
-# Un <img> o un <object> que es una imagen
+# Un <img>, un <object> que es una imagen o un <input type="image">, el botón de enviar con una imagen (salía como un
+# campo de texto: el "Donate" de PayPal, la lupa de tantos buscadores)
 func dom_es_imagen(n: Nodo) -> Bool
-    return n.tipo == DOM_ELEMENTO and (n.nombre == "img" or (n.nombre == "object" and dom_objeto_imagen(n)))
+    return n.tipo == DOM_ELEMENTO and (n.nombre == "img" or (n.nombre == "object" and dom_objeto_imagen(n)) or dom_input_imagen(n))
+end
+
+func dom_input_imagen(n: Nodo) -> Bool
+    return n.nombre == "input" and str_lower(dom_atributo(n, "type")) == "image"
 end
 
 func dom_img_src(n: Nodo) -> String

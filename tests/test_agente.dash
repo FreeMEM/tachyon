@@ -1,9 +1,9 @@
-# Test: el nombre con el que se presenta Tachyon (lib/agente.dash; lo pidió el usuario): la versión sin "-alfa", el
+# Test: el nombre con el que se presenta Tachyon (lib/agente.dash; lo pidió el usuario): la versión sin "-beta", el
 # sistema y el procesador de verdad; y navigator dice lo mismo que la cabecera User-Agent.
 # solo-amiga
 # memcheck
-# expect-out: agente: Tachyon/0.13.15 (AmigaOS 3.x; 68k)
-# expect-out: sin alfa: Tachyon/1.0 (AmigaOS 3.x; 68k)
+# expect-out: agente: Tachyon/0.14.0 (AmigaOS 3.x; 68k)
+# expect-out: sin beta: Tachyon/1.0 (AmigaOS 3.x; 68k)
 # expect-out: navigator: true | 5.0 (AmigaOS 3.x; 68k) | AmigaOS
 # expect-out: linux: Linux x86_64
 # expect-out: windows: Win32
@@ -23,9 +23,9 @@ func plataforma(agente: String) -> String
 end
 
 Main
-    Print "agente: " + agente_texto("0.13.15-alfa")
-    Print "sin alfa: " + agente_texto("1.0")
-    http_agente = agente_texto("0.13.15-alfa")
+    Print "agente: " + agente_texto("0.14.0-beta")
+    Print "sin beta: " + agente_texto("1.0")
+    http_agente = agente_texto("0.14.0-beta")
     js = js_nuevo()
     jsdom_preparar(js, dom_desde_html5("<p>a</p>"))
     Print "navigator: " + js_evaluar(js, "(navigator.userAgent == '" + http_agente + "') + ' | ' + navigator.appVersion + ' | ' + navigator.platform", "t.js")

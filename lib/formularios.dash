@@ -49,6 +49,9 @@ end
 
 func _form_poner(n: Nodo, nombre: String, valor: String)
     dom_olvidar_atributos(n)
+    if n.unicode != nil
+        dom_atr_unicode_poner(n, nombre, "")
+    end
     for a in n.atributos
         if a.nombre == nombre
             a.valor = valor
@@ -187,6 +190,85 @@ func formulario_valor(n: Nodo) -> String
     return dom_valor_campo(n)
 end
 
+# El valor en UTF-8 si algo de él no cabe en Latin-1 ("" si no: vale formulario_valor)
+func formulario_valor_unicode(n: Nodo) -> String
+    if not dom_hay_unicode
+        return ""
+    end
+    if n.nombre == "textarea"
+        return _form_unicode_de(dom_texto_unicode(n))
+    end
+    if n.nombre == "select"
+        o = formulario_opcion(n)
+        if o == nil
+            return ""
+        end
+        return _form_opcion_unicode(o)
+    end
+    if n.valor != nil
+        if n.valor_u != nil
+            return n.valor_u
+        end
+        return ""
+    end
+    return dom_atr_unicode(n, "value")
+end
+
+func _form_opcion_unicode(o: Nodo) -> String
+    if dom_tiene_atributo(o, "value")
+        return dom_atr_unicode(o, "value")
+    end
+    return _form_unicode_de(str_trim(dom_texto_unicode(o)))
+end
+
+# u, o "" si cabe en Latin-1 (en UTF-8, todo por debajo de 0xC4)
+func _form_unicode_de(u: String) -> String
+    i = 0
+    while i < u.length
+        if (str_code(u, i) & 255) >= 196
+            return u
+        end
+        i = i + 1
+    end
+    return ""
+end
+
+# formulario_poner_valor con un texto en UTF-8
+func formulario_poner_valor_unicode(n: Nodo, u: String)
+    if n.nombre == "select"
+        # (se elige la opción por su valor entero: dos que solo cambian en esas letras son distintas)
+        for o in n.hijos
+            if o.tipo == DOM_ELEMENTO and o.nombre == "option"
+                formulario_marcar(o, _form_opcion_unicode(o) == u)
+            end
+        end
+        return
+    end
+    formulario_poner_valor(n, utf8_a_latin1(u))
+    if _form_unicode_de(u) == ""
+        return
+    end
+    dom_hay_unicode = true
+    if n.nombre == "textarea"
+        if n.hijos.length == 1
+            n.hijos[0].unicode = u
+        end
+    elif dom_campo_modo_valor(n)
+        n.valor_u = u
+    else
+        dom_atr_unicode_poner(n, "value", u)
+    end
+end
+
+# El valor de un campo para enviarlo
+func _form_codificado(n: Nodo, latin1: String) -> String
+    u = formulario_valor_unicode(n)
+    if u != ""
+        return url_codificar_utf8(u)
+    end
+    return url_codificar(latin1)
+end
+
 func formulario_poner_valor(n: Nodo, v: String)
     if n.nombre == "textarea"
         var nadie: Nodo = nil
@@ -218,9 +300,24 @@ func formulario_poner_valor(n: Nodo, v: String)
     end
     if dom_campo_modo_valor(n)
         n.valor = v
+        var sin_u: String = nil
+        n.valor_u = sin_u
         dom_tocar(n)
     else
         _form_poner(n, "value", v)
+        if n.unicode != nil
+            dom_atr_unicode_poner(n, "value", "")
+        end
+    end
+end
+
+# Lo escrito o pegado (Latin-1) detrás de lo que ya tiene el campo, sin perder sus letras de fuera de Latin-1
+func _form_anadir(campo: Nodo, valor: String, t: String)
+    u = formulario_valor_unicode(campo)
+    if u != ""
+        formulario_poner_valor_unicode(campo, u + latin1_a_utf8(t))
+    else
+        formulario_poner_valor(campo, valor + t)
     end
 end
 
@@ -230,7 +327,7 @@ func formulario_tecla(campo: Nodo, caracter: String, raw: Int) -> Int
     valor = formulario_valor(campo)
     if raw == 0x44 or raw == 0x43
         if campo.nombre == "textarea"
-            formulario_poner_valor(campo, valor + "\n")
+            _form_anadir(campo, valor, "\n")
             return FORM_CAMBIO
         end
         return FORM_ENVIAR
@@ -238,6 +335,16 @@ func formulario_tecla(campo: Nodo, caracter: String, raw: Int) -> Int
     if raw == 0x41
         if valor == ""
             return FORM_NADA
+        end
+        u = formulario_valor_unicode(campo)
+        if u != ""
+            # (la última letra entera)
+            fin = u.length - 1
+            while fin > 0 and (str_code(u, fin) & 192) == 128
+                fin = fin - 1
+            end
+            formulario_poner_valor_unicode(campo, u[:fin])
+            return FORM_CAMBIO
         end
         formulario_poner_valor(campo, valor[:valor.length - 1])
         return FORM_CAMBIO
@@ -247,7 +354,7 @@ func formulario_tecla(campo: Nodo, caracter: String, raw: Int) -> Int
         if maximo > 0 and valor.length >= maximo
             return FORM_NADA
         end
-        formulario_poner_valor(campo, valor + caracter)
+        _form_anadir(campo, valor, caracter)
         return FORM_CAMBIO
     end
     return FORM_NADA
@@ -277,7 +384,7 @@ func formulario_pegar(campo: Nodo, texto: String) -> Int
     if t == ""
         return FORM_NADA
     end
-    formulario_poner_valor(campo, valor + t)
+    _form_anadir(campo, valor, t)
     return FORM_CAMBIO
 end
 
@@ -310,6 +417,15 @@ func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
         return
     end
     nombre = dom_atributo(n, "name")
+    if n == enviado_por and dom_input_imagen(n) and not dom_tiene_atributo(n, "disabled")
+        # (un botón con imagen manda dónde se ha pulsado, no su value; aquí, siempre su esquina)
+        pre = ""
+        if nombre != ""
+            pre = url_codificar(nombre) + "."
+        end
+        partes.push(pre + "x=0")
+        partes.push(pre + "y=0")
+    end
     if nombre != "" and not dom_tiene_atributo(n, "disabled")
         t = str_lower(dom_atributo(n, "type"))
         if n.nombre == "input"
@@ -321,16 +437,19 @@ func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
                     end
                     partes.push(url_codificar(nombre) + "=" + url_codificar(v))
                 end
-            elif t == "submit" or t == "image" or t == "button" or t == "reset"
+            elif t == "image"
+                # (ya está)
+                nombre = ""
+            elif t == "submit" or t == "button" or t == "reset"
                 if n == enviado_por
                     partes.push(url_codificar(nombre) + "=" + url_codificar(formulario_etiqueta(n)))
                 end
             else
-                partes.push(url_codificar(nombre) + "=" + url_codificar(dom_valor_campo(n)))
+                partes.push(url_codificar(nombre) + "=" + _form_codificado(n, dom_valor_campo(n)))
             end
         elif n.nombre == "button"
             if n == enviado_por
-                partes.push(url_codificar(nombre) + "=" + url_codificar(dom_atributo(n, "value")))
+                partes.push(url_codificar(nombre) + "=" + _form_codificado(n, dom_atributo(n, "value")))
             end
         elif n.nombre == "select"
             o = formulario_opcion(n)
@@ -339,10 +458,10 @@ func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
                 if dom_tiene_atributo(o, "value")
                     v = dom_atributo(o, "value")
                 end
-                partes.push(url_codificar(nombre) + "=" + url_codificar(v))
+                partes.push(url_codificar(nombre) + "=" + _form_codificado(n, v))
             end
         elif n.nombre == "textarea"
-            partes.push(url_codificar(nombre) + "=" + url_codificar(dom_texto(n)))
+            partes.push(url_codificar(nombre) + "=" + _form_codificado(n, dom_texto(n)))
         end
     end
     if n.nombre == "select"
@@ -363,7 +482,7 @@ func formulario_destino(desde: Nodo, base: String) -> String
     accion = str_trim(dom_atributo(form, "action"))
     u = url_parse(base)
     if accion != ""
-        u = url_resolve(u, accion)
+        u = url_resolve(_formulario_base(form, u), accion)
     end
     destino = url_text(u)
     p = str_find(destino, "#")
@@ -388,6 +507,19 @@ struct Envio
     cuerpo: String       # con POST, los datos (application/x-www-form-urlencoded)
 end
 
+# Contra qué se resuelve su action: la página o su <base href> (sin action va a la página, sin mirar el <base>)
+func _formulario_base(form: Nodo, pagina: Url) -> Url
+    r = form
+    while r.padre != nil
+        r = r.padre
+    end
+    b = dom_base_href(r)
+    if b == ""
+        return pagina
+    end
+    return url_resolve(pagina, b)
+end
+
 # El envío del formulario de desde según su method; direccion "" si desde no está en un <form>
 func formulario_envio(desde: Nodo, base: String) -> Envio
     form = formulario_de(desde)
@@ -400,7 +532,7 @@ func formulario_envio(desde: Nodo, base: String) -> Envio
     accion = str_trim(dom_atributo(form, "action"))
     u = url_parse(base)
     if accion != ""
-        u = url_resolve(u, accion)
+        u = url_resolve(_formulario_base(form, u), accion)
     end
     destino = url_text(u)
     p = str_find(destino, "#")

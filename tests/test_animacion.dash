@@ -15,6 +15,7 @@
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/animacion.dash"
+import "../lib/mezcla.dash"
 
 Main
     c = "@keyframes x { 0% { opacity: 0; transform: translateX(-20px) } 50% { opacity: .5 } 100% { opacity: 1; transform: translateX(0px) } }"
@@ -67,11 +68,12 @@ Main
     animar(p2, anims2, 500)
     r2 = "anims " + anims2.length
     for d in p2.dibujos
-        if d.nodo != nil and dom_atributo(d.nodo, "id") == "s" and d.tipo == D_RECT
+        if d.nodo != nil and dom_atributo(d.nodo, "id") == "s" and d.tipo == D_RECT and not d.sombra
             r2 = r2 + " | s " + d.x + "," + d.y + " " + d.ancho + "x" + d.alto
         elif d.nodo != nil and dom_atributo(d.nodo, "id") == "k" and d.tipo == D_TEXTO
             r2 = r2 + " | k " + str_from_int(d.color, 16)
-        elif d.sombra
+        elif d.sombra and d.nodo != nil and dom_atributo(d.nodo, "id") == "l" and d.borde == -1
+            # (las demás son las veladas, por si los fotogramas traen sombra)
             r2 = r2 + " | l " + d.x + "," + d.y + " " + d.ancho + "x" + d.alto + " a" + d.espaciado + " " + d.velado
         end
     end
@@ -79,9 +81,9 @@ Main
     animar(p2, anims2, 2000)
     r3 = "fin"
     for d in p2.dibujos
-        if d.nodo != nil and dom_atributo(d.nodo, "id") == "s" and d.tipo == D_RECT
+        if d.nodo != nil and dom_atributo(d.nodo, "id") == "s" and d.tipo == D_RECT and not d.sombra
             r3 = r3 + " | s " + d.x + "," + d.y + " " + d.ancho + "x" + d.alto
-        elif d.sombra
+        elif d.sombra and d.nodo != nil and dom_atributo(d.nodo, "id") == "l" and d.borde == -1
             r3 = r3 + " | l " + d.ancho + "x" + d.alto
         end
     end

@@ -23,7 +23,7 @@ static void table_clear_stack(hubbub_treebuilder *treebuilder)
 {
 	element_type cur_node = current_node(treebuilder);
 
-	while (cur_node != TR && cur_node != HTML) {
+	while (cur_node != TR && cur_node != HTML && cur_node != TEMPLATE) {
 		hubbub_ns ns;
 		element_type type;
 		void *node;
@@ -57,7 +57,8 @@ static hubbub_error act_as_if_end_tag_tr(hubbub_treebuilder *treebuilder)
 
 	table_clear_stack(treebuilder);
 
-	if (current_node(treebuilder) != HTML) {
+	if (current_node(treebuilder) != HTML &&
+			current_node(treebuilder) != TEMPLATE) {
 		element_stack_pop(treebuilder, &ns, &otype, &node);
 
 		treebuilder->tree_handler->unref_node(

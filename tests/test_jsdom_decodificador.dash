@@ -1,0 +1,29 @@
+# Test: TextDecoder por trozos (WPT tanda 8): un byte que no puede seguir a la secuencia da U+FFFD en su trozo, sin esperar
+# al siguiente; el BOM partido en dos trozos se quita. DOMParser con un tipo que no es de los suyos da TypeError, y sin
+# doctype el documento queda en modo de compatibilidad.
+# memcheck
+# expect-out: trozos: true true | entera true
+# expect-out: BOM: [@]
+# expect-out: DOMParser: TypeError BackCompat CSS1Compat
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    doc = dom_desde_html5("<html><body></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    c = ""
+    c = c + "function b() { return new Uint8Array([].slice.call(arguments)); }\n"
+    c = c + "var d = new TextDecoder(), s = {stream: true};\n"
+    c = c + "'trozos: ' + (d.decode(b(0xE0, 0x80), s) == '\\ufffd\\ufffd') + ' ' + (d.decode(b(0x80)) == '\\ufffd') + ' | entera ' + (d.decode(b(0xE2, 0x86), s) + d.decode(b(0x92)) == '\\u2192')\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "'BOM: [' + d.decode(b(0xEF, 0xBB), s) + d.decode(b(0xBF, 0x40)) + ']'\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "var q = new DOMParser(), e = ''; try { q.parseFromString('', 'text/nada'); } catch (x) { e = x.name; } 'DOMParser: ' + e + ' ' + q.parseFromString('<p>', 'text/html').compatMode + ' ' + q.parseFromString('<!-- a --><!DOCTYPE html><p>', 'text/html').compatMode\n"
+    Print js_evaluar(js, c, "t.js")
+    js_liberar(js)
+end

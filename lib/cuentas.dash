@@ -1,0 +1,577 @@
+# Las cuentas de CSS que no son sumas y productos de longitudes (CSS Values 4, 10): round(), mod(), rem(), sin(), cos(),
+# tan(), asin(), acos(), atan(), atan2(), pow(), sqrt(), hypot(), log(), exp(), abs(), sign(), pi, e, infinity y NaN, los
+# cocientes de dos longitudes (100vw / 1px) y la división por cero. En Double y con cualquier unidad. Las de siempre (calc(),
+# min(), max() y clamp()) van en enteros, más deprisa: lib/estilo.dash _calc_suma, que llama aquí cuando no le bastan.
+#
+#   cuentas_medidas(em, rem, cien, vw, vh)       # en px; cien, lo que mide el 100 %
+#   c = cuenta("round(2.4em, 5px)")              # c.v, el valor; c.l == 1 si es una longitud en px
+
+struct Cuenta
+    v: Double
+    l: Int = 0            # cuántas veces lleva una longitud (px x px: 2; 1 / px: -1)
+    a: Int = 0            # y un ángulo (en grados), un tiempo...
+    nada: Bool = false    # NaN
+end
+
+const CUENTA_INF = 1.0e30        # de aquí para arriba, infinito
+
+var _cta_t: String = ""
+var _cta_i: Int = 0
+var _cta_em: Double = 16.0
+var _cta_rem: Double = 16.0
+var _cta_cien: Double = 0.0
+var _cta_vw: Double = 0.0
+var _cta_vh: Double = 0.0
+# La última cuenta no se entendió entera
+var cuenta_mal: Bool = false
+
+func cuentas_medidas(em: Int, rem: Int, cien: Int, vw: Int, vh: Int)
+    _cta_em = Double(em)
+    _cta_rem = Double(rem)
+    _cta_cien = Double(cien)
+    _cta_vw = Double(vw)
+    _cta_vh = Double(vh)
+end
+
+func cuenta(t: String) -> Cuenta
+    _cta_t = t
+    _cta_i = 0
+    cuenta_mal = false
+    r = _cta_suma()
+    _cta_blancos()
+    if _cta_i < _cta_t.length
+        cuenta_mal = true
+    end
+    return r
+end
+
+func _cta_n(v: Double) -> Cuenta
+    if v > CUENTA_INF
+        return Cuenta(CUENTA_INF * 10.0)
+    elif v < 0.0 - CUENTA_INF
+        return Cuenta(0.0 - CUENTA_INF * 10.0)
+    end
+    return Cuenta(v)
+end
+
+func _cta_infinito(v: Double) -> Bool
+    return v > CUENTA_INF or v < 0.0 - CUENTA_INF
+end
+
+func _cta_blancos()
+    while _cta_i < _cta_t.length and str_code(_cta_t, _cta_i) <= 32
+        _cta_i = _cta_i + 1
+    end
+end
+
+func _cta_c() -> Int
+    _cta_blancos()
+    if _cta_i < _cta_t.length
+        return str_code(_cta_t, _cta_i)
+    end
+    return 0
+end
+
+func _cta_suma() -> Cuenta
+    a = _cta_producto()
+    c = _cta_c()
+    while c == 43 or c == 45
+        _cta_i = _cta_i + 1
+        b = _cta_producto()
+        v = b.v
+        if c == 45
+            v = 0.0 - v
+        end
+        nada = a.nada or b.nada or _cta_infinito(a.v) and _cta_infinito(v) and (a.v > 0.0) != (v > 0.0)
+        if a.l != b.l or a.a != b.a
+            cuenta_mal = true
+        end
+        l = a.l
+        g = a.a
+        a = _cta_n(a.v + v)
+        a.l = l
+        a.a = g
+        a.nada = nada
+        c = _cta_c()
+    end
+    return a
+end
+
+func _cta_producto() -> Cuenta
+    a = _cta_uno()
+    c = _cta_c()
+    while c == 42 or c == 47
+        _cta_i = _cta_i + 1
+        b = _cta_uno()
+        nada = a.nada or b.nada
+        var v: Double = Double(0.0)
+        l = a.l - b.l
+        g = a.a - b.a
+        if c == 42
+            if _cta_infinito(a.v) and b.v == 0.0 or _cta_infinito(b.v) and a.v == 0.0
+                nada = true
+            else
+                v = a.v * b.v
+            end
+            l = a.l + b.l
+            g = a.a + b.a
+        else
+            if b.v == 0.0
+                if a.v == 0.0
+                    nada = true
+                elif a.v > 0.0
+                    v = CUENTA_INF * 10.0
+                else
+                    v = 0.0 - CUENTA_INF * 10.0
+                end
+            elif _cta_infinito(b.v)
+                nada = nada or _cta_infinito(a.v)
+            else
+                v = a.v / b.v
+            end
+        end
+        a = _cta_n(v)
+        a.l = l
+        a.a = g
+        a.nada = nada
+        c = _cta_c()
+    end
+    return a
+end
+
+func _cta_letra(c: Int) -> Bool
+    return (c >= 97 and c <= 122) or (c >= 65 and c <= 90)
+end
+
+func _cta_cifra(c: Int) -> Bool
+    return c >= 48 and c <= 57
+end
+
+func _cta_nada() -> Cuenta
+    r = Cuenta(0.0)
+    r.nada = true
+    return r
+end
+
+func _cta_uno() -> Cuenta
+    c = _cta_c()
+    t = _cta_t
+    var signo: Double = Double(1.0)
+    if c == 40
+        _cta_i = _cta_i + 1
+        r = _cta_suma()
+        _cta_cierra()
+        return r
+    end
+    if c == 43 or c == 45
+        if c == 45
+            signo = -1.0
+        end
+        _cta_i = _cta_i + 1
+        c = 0
+        if _cta_i < t.length
+            c = str_code(t, _cta_i)
+        end
+        if c == 45 or str_starts(str_lower(t[_cta_i:]), "webkit-calc(")
+            # (-webkit-calc)
+            signo = Double(1.0)
+        end
+    end
+    if _cta_letra(c)
+        ini = _cta_i
+        while _cta_i < t.length and (_cta_letra(str_code(t, _cta_i)) or _cta_cifra(str_code(t, _cta_i)) or str_code(t, _cta_i) == 45)
+            _cta_i = _cta_i + 1
+        end
+        nombre = str_lower(t[ini:_cta_i])
+        if _cta_i < t.length and str_code(t, _cta_i) == 40
+            _cta_i = _cta_i + 1
+            return _cta_funcion(nombre)
+        end
+        if nombre == "pi"
+            return Cuenta(signo * 3.14159265358979)
+        elif nombre == "e"
+            return Cuenta(signo * 2.71828182845905)
+        elif nombre == "infinity"
+            return Cuenta(signo * CUENTA_INF * 10.0)
+        elif nombre != "nan"
+            cuenta_mal = true
+        end
+        return _cta_nada()
+    end
+    # un número con su unidad
+    var v: Double = Double(0.0)
+    hay = false
+    while _cta_i < t.length and _cta_cifra(str_code(t, _cta_i))
+        v = v * 10.0 + Double(str_code(t, _cta_i) - 48)
+        _cta_i = _cta_i + 1
+        hay = true
+    end
+    if _cta_i < t.length and str_code(t, _cta_i) == 46
+        _cta_i = _cta_i + 1
+        var k: Double = Double(0.1)
+        while _cta_i < t.length and _cta_cifra(str_code(t, _cta_i))
+            v = v + k * Double(str_code(t, _cta_i) - 48)
+            k = k / 10.0
+            _cta_i = _cta_i + 1
+            hay = true
+        end
+    end
+    if not hay
+        cuenta_mal = true
+        _cta_i = t.length
+        return _cta_nada()
+    end
+    # (1e3, 1.5e-2; pero no 1em)
+    i = _cta_i
+    if i < t.length and (str_code(t, i) == 101 or str_code(t, i) == 69)
+        i = i + 1
+        menos = false
+        if i < t.length and (str_code(t, i) == 45 or str_code(t, i) == 43)
+            menos = str_code(t, i) == 45
+            i = i + 1
+        end
+        if i < t.length and _cta_cifra(str_code(t, i))
+            x = 0
+            while i < t.length and _cta_cifra(str_code(t, i))
+                if x < 40
+                    x = x * 10 + str_code(t, i) - 48
+                end
+                i = i + 1
+            end
+            _cta_i = i
+            while x > 0
+                if menos
+                    v = v / 10.0
+                else
+                    v = v * 10.0
+                end
+                x = x - 1
+            end
+        end
+    end
+    ini = _cta_i
+    if _cta_i < t.length and str_code(t, _cta_i) == 37
+        _cta_i = _cta_i + 1
+    else
+        while _cta_i < t.length and _cta_letra(str_code(t, _cta_i))
+            _cta_i = _cta_i + 1
+        end
+    end
+    return _cta_unidad(signo * v, str_lower(t[ini:_cta_i]))
+end
+
+func _cta_unidad(v: Double, u: String) -> Cuenta
+    if u == ""
+        return _cta_n(v)
+    end
+    k = cuenta_px_de(u)
+    if k < 0.0
+        # un ángulo en grados, un tiempo en segundos
+        if u == "deg" or u == "s"
+            k = 1.0
+        elif u == "rad"
+            k = 57.2957795130823
+        elif u == "grad"
+            k = 0.9
+        elif u == "turn"
+            k = 360.0
+        elif u == "ms"
+            k = 0.001
+        else
+            cuenta_mal = true
+            k = 0.0
+        end
+        r = _cta_n(v * k)
+        r.a = 1
+        return r
+    end
+    r = _cta_n(v * k)
+    r.l = 1
+    return r
+end
+
+# Lo que mide una unidad en px (% de cien); -1 si no es de longitud
+func cuenta_px_de(u: String) -> Double
+    if u == "px"
+        return 1.0
+    elif u == "%"
+        return _cta_cien / 100.0
+    elif u == "em" or u == "ic"
+        return _cta_em
+    elif u == "rem" or u == "ric"
+        return _cta_rem
+    elif u == "ch" or u == "ex"
+        return _cta_em / 2.0
+    elif u == "rch" or u == "rex"
+        return _cta_rem / 2.0
+    elif u == "cap"
+        return _cta_em * 0.7
+    elif u == "rcap"
+        return _cta_rem * 0.7
+    elif u == "lh"
+        return _cta_em * 1.2
+    elif u == "rlh"
+        return _cta_rem * 1.2
+    elif u == "pt"
+        return 4.0 / 3.0
+    elif u == "pc"
+        return 16.0
+    elif u == "in"
+        return 96.0
+    elif u == "cm"
+        return 96.0 / 2.54
+    elif u == "mm"
+        return 96.0 / 25.4
+    elif u == "q"
+        return 96.0 / 101.6
+    end
+    # las de la ventana: vw, svw, lvw, dvw, vi, vb, vmin... y las de un contenedor (cqw), como si fuera la ventana
+    f = u
+    if u.length > 2 and (str_starts(u, "sv") or str_starts(u, "lv") or str_starts(u, "dv"))
+        f = u[1:]
+    elif str_starts(u, "cq")
+        f = "v" + u[2:]
+    end
+    if f == "vw" or f == "vi"
+        return _cta_vw / 100.0
+    elif f == "vh" or f == "vb"
+        return _cta_vh / 100.0
+    elif f == "vmin" or f == "vmax"
+        if (_cta_vw < _cta_vh) == (f == "vmin")
+            return _cta_vw / 100.0
+        end
+        return _cta_vh / 100.0
+    end
+    return -1.0
+end
+
+func _cta_cierra()
+    if _cta_c() == 41
+        _cta_i = _cta_i + 1
+    elif _cta_i < _cta_t.length
+        cuenta_mal = true
+    end
+end
+
+func _cta_seno(x: Cuenta) -> Double
+    if x.a == 0
+        return x.v
+    end
+    return x.v / 57.2957795130823
+end
+
+func _cta_abs(v: Double) -> Double
+    if v < 0.0
+        return 0.0 - v
+    end
+    return v
+end
+
+func _cta_funcion(f: String) -> Cuenta
+    var h: [Cuenta] = []
+    modo = "nearest"
+    sin_min = false
+    sin_max = false
+    if f == "round"
+        _cta_blancos()
+        for m in ["nearest", "up", "down", "to-zero"]
+            if _cta_i + m.length < _cta_t.length and str_lower(_cta_t[_cta_i:_cta_i + m.length]) == m
+                modo = m
+                _cta_i = _cta_i + m.length
+                if _cta_c() == 44
+                    _cta_i = _cta_i + 1
+                end
+                break
+            end
+        end
+    end
+    while true
+        if f == "clamp" and _cta_c() == 110 and _cta_i + 4 <= _cta_t.length and _cta_t[_cta_i:_cta_i + 4] == "none"
+            _cta_i = _cta_i + 4
+            if h.length == 0
+                sin_min = true
+            else
+                sin_max = true
+            end
+            h.push(Cuenta(0.0))
+        else
+            h.push(_cta_suma())
+        end
+        if _cta_c() != 44
+            break
+        end
+        _cta_i = _cta_i + 1
+    end
+    _cta_cierra()
+    a = h[0]
+    b = a
+    if h.length > 1
+        b = h[1]
+    end
+    nada = false
+    for x in h
+        nada = nada or x.nada
+    end
+    r = a
+    if f == "calc" or f == "webkit-calc"
+        return a
+    elif f == "min" or f == "max"
+        for x in h
+            if (x.v < r.v) == (f == "min") and x.v != r.v
+                r = x
+            end
+        end
+    elif f == "clamp" and h.length == 3
+        r = b
+        if not sin_max and r.v > h[2].v
+            r = h[2]
+        end
+        if not sin_min and r.v < a.v
+            r = a
+        end
+    elif f == "round" or f == "mod" or f == "rem"
+        w = b.v
+        if h.length < 2
+            w = 1.0
+        end
+        v = a.v
+        if w == 0.0 or _cta_infinito(v)
+            nada = nada or w == 0.0 or _cta_infinito(w) or f != "round"
+        elif _cta_infinito(w)
+            if f == "round"
+                if not (modo == "up" and v > 0.0 or modo == "down" and v < 0.0)
+                    v = Double(0.0)
+                else
+                    v = v * CUENTA_INF * CUENTA_INF
+                end
+            elif f == "mod" and v != 0.0 and (v < 0.0) != (w < 0.0)
+                nada = true
+            end
+        elif f == "rem"
+            v = fmod(v, w)
+        elif f == "mod"
+            v = v - w * floor(v / w)
+        else
+            w = _cta_abs(w)
+            abajo = floor(v / w) * w
+            if abajo != v
+                arriba = abajo + w
+                if modo == "up" or modo == "to-zero" and v < 0.0 or modo == "nearest" and v - abajo >= arriba - v
+                    v = arriba
+                else
+                    v = abajo
+                end
+            end
+        end
+        r = _cta_n(v)
+        r.l = a.l
+        r.a = a.a
+    elif f == "abs"
+        r = _cta_n(_cta_abs(a.v))
+        r.l = a.l
+        r.a = a.a
+    elif f == "sign"
+        if a.v > 0.0
+            r = Cuenta(1.0)
+        elif a.v < 0.0
+            r = Cuenta(-1.0)
+        else
+            r = Cuenta(0.0)
+        end
+    elif f == "hypot"
+        var s: Double = Double(0.0)
+        for x in h
+            s = s + x.v * x.v
+        end
+        r = _cta_n(sqrt(s))
+        r.l = a.l
+        r.a = a.a
+    elif f == "sin" or f == "cos" or f == "tan"
+        if _cta_infinito(a.v)
+            return _cta_nada()
+        elif f == "sin"
+            r = Cuenta(sin(_cta_seno(a)))
+        elif f == "cos"
+            r = Cuenta(cos(_cta_seno(a)))
+        else
+            r = Cuenta(tan(_cta_seno(a)))
+        end
+    elif f == "asin" or f == "acos"
+        if a.v > 1.0 or a.v < -1.0
+            return _cta_nada()
+        elif f == "asin"
+            r = Cuenta(asin(a.v) * 57.2957795130823)
+        else
+            r = Cuenta(acos(a.v) * 57.2957795130823)
+        end
+        r.a = 1
+    elif f == "atan" or f == "atan2"
+        if f == "atan"
+            r = Cuenta(atan(a.v) * 57.2957795130823)
+        else
+            r = Cuenta(atan2(a.v, b.v) * 57.2957795130823)
+        end
+        r.a = 1
+    elif f == "pow"
+        if a.v == 0.0 and b.v < 0.0
+            r = Cuenta(CUENTA_INF * 10.0)
+        elif a.v < 0.0 and floor(b.v) != b.v
+            return _cta_nada()
+        elif _cta_infinito(a.v) or _cta_infinito(b.v)
+            return _cta_nada()
+        else
+            r = _cta_n(pow(a.v, b.v))
+        end
+    elif f == "sqrt"
+        if a.v < 0.0
+            return _cta_nada()
+        end
+        r = _cta_n(sqrt(a.v))
+    elif f == "exp"
+        if a.v > 60.0
+            r = Cuenta(CUENTA_INF * 10.0)
+        else
+            r = Cuenta(exp(a.v))
+        end
+    elif f == "log"
+        if a.v < 0.0
+            return _cta_nada()
+        elif a.v == 0.0
+            r = Cuenta(0.0 - CUENTA_INF * 10.0)
+        elif h.length > 1
+            if b.v <= 0.0 or b.v == 1.0
+                return _cta_nada()
+            end
+            r = Cuenta(log(a.v) / log(b.v))
+        else
+            r = Cuenta(log(a.v))
+        end
+    else
+        cuenta_mal = true
+    end
+    if nada
+        x = _cta_nada()
+        x.l = r.l
+        x.a = r.a
+        return x
+    end
+    return r
+end
+
+# En la escala que se pida (100, centésimas), sin pasar de lo que cabe: un infinito, 2.000.000; un NaN, 0
+func cuenta_entera(c: Cuenta, escala: Int) -> Int
+    if c.nada
+        return 0
+    end
+    var tope: Double = Double(2000000.0)
+    if escala > 1000
+        tope = 200000.0
+    end
+    v = c.v
+    if v > tope
+        v = tope
+    elif v < 0.0 - tope
+        v = 0.0 - tope
+    end
+    return Int(floor(v * Double(escala) + 0.5))
+end

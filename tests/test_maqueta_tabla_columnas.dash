@@ -1,0 +1,36 @@
+# Test: columnas y filas de una tabla: <col>, colspan que se junta, visibility: collapse, table-layout: fixed estrecha y
+# el cierre de una etiqueta desconocida
+# expect-out: col: 200 | 200 0
+# expect-out: juntas: 140
+# expect-out: fila oculta: 20 0
+# expect-out: columna oculta: 60
+# expect-out: fija: 50
+# expect-out: grupo: 100x50 en 10
+# expect-out: cierre: 2
+import "../lib/documento.dash"
+import "../lib/html5.dash"
+
+func caja(d: Documento, id: String) -> Nodo
+    return dom_por_id(d.doc, id)
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0} table{border-spacing:0} td{padding:0;height:20px} i{display:inline-block;width:50px;height:20px;vertical-align:top}</style>"
+    h = h + "<table id=a><col style='width:200px'><col style='width:0'><tr><td id=a1><td id=a2></table>"
+    h = h + "<table id=b style='border-spacing:20px'><tr><td colspan=9><i></i><td><i style='width:30px'></i></table>"
+    h = h + "<table id=c><tr id=c1 style='visibility:collapse'><td><i></i><tr><td><i></i></table>"
+    h = h + "<table id=e><col style='visibility:collapse'><tr><td><i></i><td><i style='width:60px'></i></table>"
+    h = h + "<div style='width:0'><table id=f style='table-layout:fixed;width:10px'><tr><td style='width:50px'><i style='width:90px'></i></table></div>"
+    h = h + "<table id=g style='border-spacing:10px'><tbody id=g1><tr><td style='width:100px'><tr><td></table>"
+    d = documento_html("prueba.html", h)
+    documento_maquetar(d, 600)
+    Print("col: " + caja(d, "a").caja_w + " | " + caja(d, "a1").caja_w + " " + caja(d, "a2").caja_w)
+    Print("juntas: " + caja(d, "b").caja_w)
+    Print("fila oculta: " + caja(d, "c").caja_h + " " + caja(d, "c1").caja_h)
+    Print("columna oculta: " + caja(d, "e").caja_w)
+    Print("fija: " + caja(d, "f").caja_w)
+    g = caja(d, "g1")
+    Print("grupo: " + g.caja_w + "x" + g.caja_h + " en " + g.caja_x)
+    r = dom_desde_html5("<!DOCTYPE html><body><div id=p><x-a><x-b></x-a><x-c>z</x-c></div>")
+    Print("cierre: " + dom_por_id(r, "p").hijos.length)
+end

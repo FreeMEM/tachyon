@@ -1,0 +1,47 @@
+# Test: las letras que no están en Latin-1 salen como otras parecidas y no como "?" (polaco, checo, griego, ruso), en
+# el texto de la página y en el que pone el JavaScript, que sigue viendo el original; y los bytes sueltos de
+# windows-1252 en una página que dice ser UTF-8 (amigaworld.net) son sus letras.
+# expect-out: Zolc Cesky Ellinika Russkij Timis
+# expect-out: Zolc Cesky Ellinika Russkij Timis
+# expect-out: 33
+# expect-out: 187 39 65
+# expect-out: Zloc Zloc Kot | utf-8 igual
+
+import "../lib/documento.dash"
+
+const LETRAS = "\\u017b\\u00f3\\u0142\\u0107 \\u010cesk\\u00fd \\u0395\\u03bb\\u03bb\\u03b7\\u03bd\\u03b9\\u03ba\\u03ac \\u0420\\u0443\\u0441\\u0441\\u043a\\u0438\\u0439 Timi\\u0219"
+
+# (sin acentos, para que la salida del test sea ASCII)
+func llano(s: String) -> String
+    return str_replace(str_replace(s, str_char(243), "o"), str_char(253), "y")
+end
+
+func u(a: Int, b: Int) -> String
+    return str_char(a) + str_char(b)
+end
+
+func if_igual(b: Bool) -> String
+    if b
+        return "igual"
+    end
+    return "distinto"
+end
+
+Main
+    pl = u(197, 187) + u(195, 179) + u(197, 130) + u(196, 135) + " " + u(196, 140) + "esk" + u(195, 189)
+    gr = u(206, 149) + u(206, 187) + u(206, 187) + u(206, 183) + u(206, 189) + u(206, 185) + u(206, 186) + u(206, 172)
+    ru = u(208, 160) + u(209, 131) + u(209, 129) + u(209, 129) + u(208, 186) + u(208, 184) + u(208, 185)
+    Print llano(utf8_a_latin1(pl + " " + gr + " " + ru + " Timi" + u(200, 153)))
+    doc = dom_desde_html5_utf8("<p id=a>" + str_char(187) + str_char(146) + "A</p>")
+    var t: Nodo = dom_por_id(doc, "a").hijos[0]
+    js = js_nuevo()
+    pag = dom_desde_html5("<p id=b>x</p>")
+    jsdom_preparar(js, pag)
+    js_evaluar(js, "var p = document.getElementById('b'); p.textContent = '" + LETRAS + "'", "p")
+    Print llano(dom_texto(dom_por_id(pag, "b")))
+    Print js_evaluar(js, "p.textContent.length", "p")
+    Print "" + str_code(t.texto, 0) + " " + str_code(t.texto, 1) + " " + str_code(t.texto, 2)
+    # (ISO-8859-2, windows-1250 y windows-1251)
+    Print texto_decodificar(str_char(175) + str_char(179) + "oc", "ISO-8859-2") + " " + texto_decodificar(str_char(175) + str_char(179) + "oc", "windows-1250") + " " + texto_decodificar(str_char(202) + str_char(238) + str_char(242), "windows-1251") + " | utf-8 " + if_igual(texto_a_utf8(str_char(175), "utf-8") == str_char(175))
+    js_liberar(js)
+end

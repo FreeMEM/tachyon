@@ -1,0 +1,53 @@
+# Test: un <svg> o una <img> en una línea con vertical-align y márgenes, la línea base de un inline-block que solo lleva
+# un icono, el atajo mask repartido y las imágenes de ::before y ::after, que también se piden.
+# expect-out: caja con icono centrado: alto 30, a la altura de los demás: true
+# expect-out: em: true | text-bottom: true | margen: 12
+# expect-out: mask: center / contain / no-repeat | 0% 0% / 20px 10px / repeat
+# expect-out: pedidas: fondo true, mascara true
+# expect-out: letras: latin true, symbols false, latin-ext false
+
+import "../lib/documento.dash"
+
+func icono_de(d: Documento, id: String) -> Dibujo
+    n = dom_por_id(d.doc, id)
+    for x in d.pagina.dibujos
+        if x.nodo == n and x.tipo == D_IMAGEN
+            return x
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+Main
+    s = "<svg width=30 height=30 style='vertical-align:middle' id="
+    h = "<!DOCTYPE html><style>body{margin:0;font:16px/24px sans-serif}a{display:inline-block}.i{width:16px;height:16px}"
+    h = h + "#m{-webkit-mask:url(http://x/a.png) center / contain no-repeat}#n{mask:url(http://x/a.png) 0% 0%/20px 10px}"
+    h = h + "#q::before{content:'';background:url(http://x/f.png)}#q::after{content:'';background-color:#f00;mask:url(http://x/g.png)}</style>"
+    h = h + "<div id=l><a id=c>" + s + "s1></svg></a>" + s + "s2></svg>x</div>"
+    h = h + "<div>uno<svg class=i id=e0></svg><svg class=i id=e1 style='vertical-align:-0.25em'></svg><svg class=i id=e2 style='vertical-align:text-bottom;margin-left:12px'></svg></div>"
+    h = h + "<p id=m>m</p><p id=n>n</p><p id=q>q</p>"
+    d = documento_html("http://x/", h)
+    imagenes_pedir(d.im, d.doc, d.direccion)
+    documento_maquetar(d, 600)
+    a = icono_de(d, "s1")
+    b = icono_de(d, "s2")
+    Print "caja con icono centrado: alto " + dom_por_id(d.doc, "l").caja_h + ", a la altura de los demás: " + (a.y == b.y)
+    e0 = icono_de(d, "e0")
+    e1 = icono_de(d, "e1")
+    e2 = icono_de(d, "e2")
+    Print "em: " + (e1.y == e0.y + 4) + " | text-bottom: " + (e2.y == e0.y + 3) + " | margen: " + (e2.x - e1.x - e1.ancho)
+    m = dom_por_id(d.doc, "m").estilo
+    n = dom_por_id(d.doc, "n").estilo
+    Print "mask: " + m["-webkit-mask-position"] + " / " + m["-webkit-mask-size"] + " / " + m["-webkit-mask-repeat"] + " | " + n["mask-position"] + " / " + n["mask-size"] + " / " + n["mask-repeat"]
+    f = false
+    g = false
+    for p in d.im.cola
+        f = f or p.direccion == "http://x/f.png"
+        g = g or p.direccion == "http://x/g.png"
+    end
+    Print "pedidas: fondo " + f + ", mascara " + g
+    # (el trozo de símbolos de Google Fonts no lleva las letras: no se baja)
+    Print "letras: latin " + css_rango_latin1("U+0000-00FF, U+0131") + ", symbols " + css_rango_latin1("U+0001-000C, U+007F-009F, U+2190") + ", latin-ext " + css_rango_latin1("U+0100-02BA, U+1E00-1E9F")
+    documento_liberar(d)
+end

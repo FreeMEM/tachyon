@@ -1,0 +1,24 @@
+# Test: un font-size en vw, vh o clamp() con ellas se hace otra vez al cambiar la ventana (lib/documento.dash
+# documento_maquetar, Hojas.letra_vw); sin ellas, no se repite el estilo
+# memcheck
+# expect-out: 1000: 50px 60px 16px, con ventana true
+# expect-out: 600: 30px 40px 16px
+# expect-out: sin vw: false
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func letra(d: Documento, id: String) -> String
+    return dom_por_id(d.doc, id).estilo["font-size"]
+end
+
+Main
+    d = documento_html("http://x/a.html", "<!DOCTYPE html><style>#a{font-size:5vw} #b{font-size:clamp(40px,6vw,80px)}</style><body><p id=a>a</p><p id=b>b</p><p id=c>c</p></body>")
+    documento_maquetar(d, 1000)
+    Print "1000: " + letra(d, "a") + " " + letra(d, "b") + " " + letra(d, "c") + ", con ventana " + (d.hojas.letra_vw == 1000)
+    documento_maquetar(d, 600)
+    Print "600: " + letra(d, "a") + " " + letra(d, "b") + " " + letra(d, "c")
+    d = documento_html("http://x/a.html", "<!DOCTYPE html><style>#a{font-size:2em;width:50vw}</style><body><p id=a>a</p></body>")
+    documento_maquetar(d, 600)
+    Print "sin vw: " + (d.hojas.letra_vw != 0)
+end

@@ -1,0 +1,93 @@
+# Test: clip-path y mask de un <svg> de la página: el fichero va en capas, cada una con sus recortes (lib/imagenes.dash
+# _svg_partir); los degradados con números sueltos, en %; el transform de su style no va dentro. Y las cuentas de los recortes
+# (src_c/capas.c)
+# expect-out: sin recortes: capas 0
+# expect-out: pelota: capas 1 recortes 1 luces 0
+# expect-out: en medio: capas 3 recortes 1 luces 0
+# expect-out: uno en otro: capas 3 recortes 4 luces 0
+# expect-out: mascara: capas 1 recortes 0 luces 1
+# expect-out: no existe: capas 0
+# expect-out: degradado: cx="35.0%" r="80.0%" x1="10"
+# expect-out: transform: fuera true color true
+# expect-out: recortar: 255 127 0 | luz 0 255
+# expect-out: juntar: 10,20,30,255 127,0,128,255 0,0,255,255
+import "../lib/imagenes.dash"
+
+func texto(h: String) -> String
+    doc = dom_desde_html("<!DOCTYPE html><body>" + h + "</body>")
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    im = imagenes_nuevas()
+    imagenes_cargar(im, doc, "prueba.html")
+    return file_read_text(im.ficheros[0])
+end
+
+func veces(t: String, que: String) -> Int
+    return str_split(t, que).length - 1
+end
+
+func capas(cual: String, h: String)
+    t = texto("<svg width=20 height=20 viewBox='0 0 20 20'>" + h + "</svg>")
+    if veces(t, SVG_CAPA) == 0
+        Print(cual + ": capas 0")
+        return
+    end
+    Print(cual + ": capas " + veces(t, SVG_CAPA) + " recortes " + veces(t, SVG_RECORTE) + " luces " + veces(t, SVG_LUZ))
+end
+
+func atributo(t: String, a: String) -> String
+    p = str_find(t, " " + a + "=\"")
+    t = t[p + 1:]
+    return t[:str_find(t[a.length + 2:], "\"") + a.length + 3]
+end
+
+func pon(b: Int, i: Int, r: Int, g: Int, z: Int, a: Int)
+    buffer_set_byte(b, i * 4, r)
+    buffer_set_byte(b, i * 4 + 1, g)
+    buffer_set_byte(b, i * 4 + 2, z)
+    buffer_set_byte(b, i * 4 + 3, a)
+end
+
+func punto(b: Int, i: Int) -> String
+    return "" + buffer_get_byte(b, i * 4) + "," + buffer_get_byte(b, i * 4 + 1) + "," + buffer_get_byte(b, i * 4 + 2) + "," + buffer_get_byte(b, i * 4 + 3)
+end
+
+Main
+    c = "<clipPath id=c><circle cx=10 cy=10 r=5 /></clipPath><clipPath id=d><rect width=9 height=9 /></clipPath>"
+    capas("sin recortes", "<rect width=9 height=9 />")
+    capas("pelota", "<defs>" + c + "</defs><g clip-path='url(#c)' transform='rotate(-18 16 16)'><rect width=9 height=9 /></g>")
+    capas("en medio", c + "<rect width=1 height=1 /><g clip-path='url(#c)'><rect width=9 height=9 /></g><rect width=2 height=2 />")
+    capas("uno en otro", c + "<g clip-path='url(#c)'><rect width=9 height=9 /><rect width=8 height=8 style='clip-path:url(#d)'/><rect width=7 height=7 /></g>")
+    capas("mascara", "<mask id=m><rect width=9 height=9 fill=white /></mask><rect width=9 height=9 mask='url(#m)'/>")
+    capas("no existe", "<rect width=9 height=9 clip-path='url(#nada)'/>")
+    t = texto("<svg width=20 height=20><radialGradient id=a cx='.35' r=.8><stop offset=0 stop-color=red /></radialGradient><rect width=9 height=9 fill='url(#a)'/></svg>")
+    u = texto("<svg width=20 height=20><linearGradient id=a gradientUnits=userSpaceOnUse x1=10><stop offset=0 stop-color=red /></linearGradient><rect width=9 height=9 fill='url(#a)'/></svg>")
+    Print("degradado: " + atributo(t, "cx") + " " + atributo(t, "r") + " " + atributo(u, "x1"))
+    t = texto("<svg width=20 height=20 style='color:red;transform:rotate(90deg);transform-origin:0 0'><rect width=9 height=9 /></svg>")
+    Print("transform: fuera " + (str_find(t, "transform") < 0) + " color " + (str_find(t, "color:red") >= 0))
+    a = buffer_alloc(12)
+    b = buffer_alloc(12)
+    for i in (0..2)
+        pon(a, i, 10, 20, 30, 255)
+    end
+    pon(b, 0, 255, 255, 255, 255)
+    pon(b, 1, 255, 255, 255, 127)
+    pon(b, 2, 255, 255, 255, 0)
+    capa_recortar(a, b, 3, 0)
+    r = "recortar: " + buffer_get_byte(a, 3) + " " + buffer_get_byte(a, 7) + " " + buffer_get_byte(a, 11)
+    pon(a, 0, 1, 1, 1, 255)
+    pon(a, 1, 1, 1, 1, 255)
+    pon(b, 0, 0, 0, 0, 255)
+    pon(b, 1, 255, 255, 255, 255)
+    capa_recortar(a, b, 2, 1)
+    Print(r + " | luz " + buffer_get_byte(a, 3) + " " + buffer_get_byte(a, 7))
+    pon(a, 0, 10, 20, 30, 255)
+    pon(a, 1, 0, 0, 255, 255)
+    pon(a, 2, 1, 1, 1, 0)
+    pon(b, 0, 99, 99, 99, 0)
+    pon(b, 1, 255, 0, 0, 127)
+    pon(b, 2, 0, 0, 255, 255)
+    capa_juntar(a, b, 3)
+    Print("juntar: " + punto(a, 0) + " " + punto(a, 1) + " " + punto(a, 2))
+    buffer_free(a)
+    buffer_free(b)
+end

@@ -10,8 +10,8 @@ interfaz **MUI** (3.8 o 5): XHTML, CSS, JavaScript moderno y HTTPS.
 Es también el banco de pruebas de Dash: un programa grande y exigente que obliga a hacer crecer el
 lenguaje, sus librerías y su rendimiento.
 
-**Descarga:** versión de prueba
-[v0.11.1-alfa](https://github.com/FreeMEM/tachyon/releases/tag/v0.11.1-alfa) (`tachyon.lha`). Es una alfa:
+**Descarga:** versión beta
+[v0.14.0-beta](https://github.com/FreeMEM/tachyon/releases/tag/v0.14.0-beta) (`tachyon.lha`). Está en beta:
 puede pararse en algunas páginas. Si algo va mal, *Proyecto → Enviar informe de depuración...* manda lo que
 Tachyon ha apuntado (lo ves entero antes) y te da un código para ponerlo en la
 [incidencia](https://github.com/FreeMEM/tachyon/issues).

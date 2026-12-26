@@ -1,0 +1,59 @@
+# Test: clip-path y mask-image: los puntos de la forma, el rectángulo que la encierra (también para los textos) y lo que se
+# compone en memoria; las imágenes de tamaño 0 y max-height en %
+# expect-out: polígono: 0,0 1600,0 1392,800 0,800 | rectángulo 0,0 99,49
+# expect-out: compuestos: 1, con 1 dibujo
+# expect-out: inset: 20,10 79,39 | compuestos 0
+# expect-out: nada: 0
+# expect-out: círculo: 64 puntos, 25,0 74,49
+# expect-out: degradado de máscara: true
+# expect-out: canvas: 0x0 | 80x40
+import "../lib/documento.dash"
+
+func hacer(css: String) -> Documento
+    d = documento_html("http://a/", "<!DOCTYPE html><style>body{margin:0;background:#fff}canvas{display:block}</style><div id=a style='width:100px;height:50px;background:#00f;" + css + "'>uno</div>")
+    documento_maquetar(d, 400)
+    return d
+end
+
+func compuestos(d: Documento) -> [Dibujo]
+    var r: [Dibujo] = []
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_GIRADO
+            r.push(dib)
+        end
+    end
+    return r
+end
+
+func recorte(d: Documento) -> String
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_TEXTO
+            return "" + dib.rx0 + "," + dib.ry0 + " " + dib.rx1 + "," + dib.ry1
+        end
+    end
+    return ""
+end
+
+Main
+    d = hacer("clip-path:polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%)")
+    c = compuestos(d)
+    s = ""
+    for k in (0..c[0].giro.puntos.length / 2 - 1)
+        s = s + c[0].giro.puntos[k * 2] + "," + c[0].giro.puntos[k * 2 + 1] + " "
+    end
+    Print "polígono: " + s + "| rectángulo " + recorte(d)
+    Print "compuestos: " + c.length + ", con " + c[0].giro.dibujos.length + " dibujo"
+    d = hacer("clip-path:inset(10px 20px)")
+    Print "inset: " + recorte(d) + " | compuestos " + compuestos(d).length
+    d = hacer("clip-path:none")
+    Print "nada: " + compuestos(d).length
+    d = hacer("clip-path:circle()")
+    Print "círculo: " + compuestos(d)[0].giro.puntos.length / 2 + " puntos, " + recorte(d)
+    d = hacer("mask-image:linear-gradient(to right, transparent, #000)")
+    Print "degradado de máscara: " + (compuestos(d)[0].giro.mascara.tipo == D_DEGRADADO)
+    d = documento_html("http://a/", "<!DOCTYPE html><style>canvas{display:block}</style><canvas id=x style='width:0;height:0'></canvas><div style='height:80px'><canvas id=y width=200 height=100 style='max-height:50%'></canvas></div>")
+    documento_maquetar(d, 400)
+    x = dom_por_id(d.doc, "x")
+    y = dom_por_id(d.doc, "y")
+    Print "canvas: " + x.caja_w + "x" + x.caja_h + " | " + y.caja_w + "x" + y.caja_h
+end

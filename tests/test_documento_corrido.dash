@@ -1,0 +1,79 @@
+# Test: un elemento absoluto que solo cambia de left y top en px (la nieve de JavaScript de tantas webs) se corre con sus
+# dibujos y su caja, sin rehacer la maqueta (lib/documento.dash _documento_corrido), y queda donde lo pondría ella. No
+# si podría cambiar algo más: pegado al borde derecho sin width (se estrecharía), por debajo del final de la página
+# (la alarga), con right, dentro de un overflow o con left en %.
+# memcheck
+# expect-out: copo: sin maqueta true, 40,30 igual que entera true
+# expect-out: con decimales: sin maqueta true, igual que entera true
+# expect-out: con width y algo absoluto dentro: sin maqueta false, igual que entera true
+# expect-out: con width: sin maqueta true, igual que entera true; y su texto, true
+# expect-out: al borde: false | abajo: false | con right: false | recortado: false | en %: false
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func dibujos(d: Documento) -> String
+    r = ""
+    for q in d.pagina.dibujos
+        if q.nodo != nil
+            r = r + q.tipo + ":" + q.x + "," + q.y + "," + q.ancho + "," + q.alto + " "
+        end
+    end
+    return r
+end
+
+func cajas(d: Documento) -> String
+    r = ""
+    for id in ["a", "b", "c", "dd", "e", "f"]
+        n = dom_por_id(d.doc, id)
+        r = r + n.caja_x + "," + n.caja_y + "," + n.caja_w + " "
+    end
+    return r
+end
+
+# ¿Se hizo sin maqueta?
+func cambia(d: Documento, js: String) -> Bool
+    p = d.pagina
+    js_evaluar(d.js, js, "t.js")
+    documento_al_dia(d)
+    return d.pagina == p
+end
+
+# ¿Está como si se maquetara entera?
+func igual(d: Documento) -> Bool
+    a = dibujos(d)
+    b = cajas(d)
+    documento_maquetar(d, 300)
+    return a == dibujos(d) and b == cajas(d)
+end
+
+Main
+    h = "<!DOCTYPE html><body style='margin:0'><div style='height:200px'>x</div><style>#a, #b, #c, #dd { position: absolute; left: 10px; top: 10px }</style>"
+    h = h + "<span id=a>*</span><div id=b style='width:60px;background:red'>hola<i style='position:absolute;left:3px;top:3px;width:9px;height:9px'>y</i></div><div id=c style='width:50px;height:20px;background:blue'>c</div>"
+    h = h + "<div id=r style='overflow:hidden;position:relative;height:50px'><span id=dd>d</span></div><p id=e>e</p><p id=f>f</p><script>function g(i) { return document.getElementById(i).style; }</script></body>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 300)
+    cambia(d, "g('a').left = '11px'")
+    cambia(d, "g('a').left = '12px'; g('a').top = '12px'; g('b').left = '12px'; g('b').top = '12px'; g('c').left = '12px'; g('c').top = '12px'; g('dd').left = '12px'; g('dd').top = '12px'")
+    x = cambia(d, "g('a').left = '40px'; g('a').top = '30px'")
+    a = dom_por_id(d.doc, "a")
+    Print "copo: sin maqueta " + x + ", " + a.caja_x + "," + a.caja_y + " igual que entera " + igual(d)
+    x = cambia(d, "g('a').left = '43.7182px'; g('a').top = '-7.25px'")
+    Print "con decimales: sin maqueta " + x + ", igual que entera " + igual(d)
+    x = cambia(d, "g('b').left = '70px'; g('b').top = '20px'")
+    Print "con width y algo absoluto dentro: sin maqueta " + x + ", igual que entera " + igual(d)
+    x = cambia(d, "g('c').left = '270px'; g('c').top = '100px'")
+    y = igual(d)
+    cambia(d, "g('c').left = '30px'")
+    cambia(d, "document.getElementById('c').firstChild.data = 'cc'")
+    Print "con width: sin maqueta " + x + ", igual que entera " + y + "; y su texto, " + igual(d)
+    x1 = cambia(d, "g('a').left = '290px'")
+    x2 = cambia(d, "g('a').left = '20px'; g('a').top = '900px'")
+    cambia(d, "g('a').top = '20px'; g('a').right = '5px'")
+    x3 = cambia(d, "g('a').left = '30px'")
+    x4 = cambia(d, "g('dd').left = '30px'")
+    cambia(d, "g('a').right = ''")
+    x5 = cambia(d, "g('a').left = '30%'")
+    Print "al borde: " + x1 + " | abajo: " + x2 + " | con right: " + x3 + " | recortado: " + x4 + " | en %: " + x5
+    documento_liberar(d)
+end

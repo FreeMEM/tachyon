@@ -1,0 +1,43 @@
+# Test: una caja fuera de la vista (left: -11111px) que el JavaScript mete, cambia, mide y quita, como la de pruebas de
+# jQuery, se maqueta aparte: la página no se rehace y las medidas salen bien. Si pasa a verse, la página la enseña.
+# expect-out: aparte: 60 36 12 true
+# expect-out: maquetas: 0
+# expect-out: quitada: 0 true
+# expect-out: a la vista: 1 50 true
+
+import "../lib/documento.dash"
+
+func texto_en(d: Documento, t: String) -> Dibujo
+    for b in d.pagina.dibujos
+        if b.tipo == D_TEXTO and str_trim(b.texto) == t
+            return b
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0}</style><p id=p>parrafo</p><script>window.f1 = function () {"
+    h = h + "var c = document.createElement('div'), d = document.createElement('div'); c.id = 'c'; d.id = 'd'; c.style.cssText = 'position:absolute;left:-11111px;width:60px;margin-top:1px;padding:0;border:0';"
+    h = h + "d.style.cssText = 'position:relative;display:block;box-sizing:border-box;overflow:scroll;margin:auto;border:1px;padding:1px;width:60%;top:1%'; document.documentElement.appendChild(c).appendChild(d);"
+    h = h + "var s = getComputedStyle(d); s.top; var r = c.offsetWidth + ' ' + d.offsetWidth; d.style.right = '60%'; d.style.position = 'absolute'; r += ' ' + Math.round(d.offsetWidth / 3); p.title = r; };"
+    h = h + "window.f2 = function () { var c = document.getElementById('c'); c.parentNode.removeChild(c); };"
+    h = h + "window.f3 = function () { var c = document.createElement('div'); c.id = 'v'; c.style.cssText = 'position:absolute;left:-9999px;top:0;width:50px'; c.textContent = 'nuevo'; document.body.appendChild(c); c.offsetWidth; c.style.left = '50px'; };</script>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    documento_al_dia(d)
+    n = d.n_maquetas
+    js_evaluar(d.js, "f1()", "prueba")
+    documento_al_dia(d)
+    Print "aparte: " + dom_atributo(dom_por_id(d.doc, "p"), "title") + " " + (texto_en(d, "parrafo") != nil)
+    Print "maquetas: " + (d.n_maquetas - n)
+    js_evaluar(d.js, "f2()", "prueba")
+    documento_al_dia(d)
+    Print "quitada: " + (d.n_maquetas - n) + " " + (texto_en(d, "parrafo") != nil)
+    js_evaluar(d.js, "f3()", "prueba")
+    documento_al_dia(d)
+    v = texto_en(d, "nuevo")
+    Print "a la vista: " + (d.n_maquetas - n) + " " + v.x + " " + (texto_en(d, "parrafo") != nil)
+    documento_liberar(d)
+end

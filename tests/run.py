@@ -20,6 +20,8 @@ Lines a test can have:
                                 the same options share one boot
     # emu-needs: x.library      skip on the emulator when $DASH_EMU_SYS has no Libs/x.library;
                                 amisslmaster.library: the system is $DASH_EMU_SYS_SSL (AmiSSL)
+    # solo-linux               only runs in tools/tests_nativo.py (here it is just compiled): the A1200 of the tests,
+                                with AmigaOS 3.1, cannot make a picture from decoded pixels
     # emu-server: script.py PORT  the test uses the network: FS-UAE gets bsdsocket.library (the PC's
                                 network) and tests/servers/script.py PORT runs on the PC meanwhile
 
@@ -105,7 +107,8 @@ def build_pegamento_lib() -> bool:
     src_c/tachyon.c) when it is missing or older than its C, the .dash files whose structs it sees, or dashc"""
     lib = ROOT / "build" / "pegamento-lib" / "libpegamento.a"
     sources = list((ROOT / "src_c").glob("*.c")) + list((ROOT / "lib").glob("*.dash")) + \
-        list((ROOT / "src").glob("*.dash")) + [ROOT / "tools" / "build_pegamento.sh", DASH / "dashc" / "dashc"]
+        list((ROOT / "src").glob("*.dash")) + [ROOT / "lib" / "jsdom_preludio.js"] + \
+        list((ROOT / "tools").glob("preludio*")) + [ROOT / "tools" / "build_pegamento.sh", DASH / "dashc" / "dashc"]
     hecha = lib.parent / "linea"
     if lib.exists() and hecha.exists() and hecha.read_text().strip() == LINEA and \
             lib.stat().st_mtime >= max(f.stat().st_mtime for f in sources if f.exists()):
@@ -141,9 +144,6 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
-    # lib/jsdom_preludio.dash sale de lib/jsdom_preludio.js (tools/preludio.py)
-    if subprocess.run([sys.executable, str(ROOT / "tools" / "preludio.py"), "--check"]).returncode != 0:
-        return 2
     if not (DASH / "dash").exists():
         print(f"Dash not found in {DASH} (set $DASH; see docs/DASHWEB_LOOP.md, rule 3)", file=sys.stderr)
         return 2
@@ -181,7 +181,7 @@ def main():
         system = os.environ.get("DASH_EMU_SYS_SSL", "") if "amisslmaster.library" in directives(src, "emu-needs") else sysdir
         missing = [lib for lib in directives(src, "emu-needs")
                    if not any((Path(system) / d / lib).exists() for d in ("Libs", "AmiSSL/Libs"))]
-        if not expected or args.no_emu:
+        if not expected or args.no_emu or any(l.strip() == "# solo-linux" for l in src.read_text().splitlines()):
             results[src.stem] = (True, "compiled")
         elif missing:
             results[src.stem] = (True, f"compiled (emulator skipped: no {', '.join(missing)})")
@@ -193,6 +193,10 @@ def main():
             # el programa tenga lo de un A1200 de verdad y no la mitad; con el preludio compilándose, los de JavaScript
             # se quedaban sin memoria según la suerte; tarea 61)
             if (args.memcheck or any(l.strip() == "# memcheck" for l in src.read_text().splitlines())) and "zorro_iii_memory" not in cfg:
+                cfg += "zorro_iii_memory = 4096\n"
+            # (y a los que llevan el navegador casi entero, más de 5 MB de programa: en los 8 del A1200 cabían o no según lo
+            # que dejara partido el test de antes, y acababan con RC=10 sin escribir nada)
+            elif "zorro_iii_memory" not in cfg and exe.stat().st_size > 5000000:
                 cfg += "zorro_iii_memory = 4096\n"
             # (la Zorro III solo la ve un 68020 entero: el del A1200 de FS-UAE es un 68EC020, de 24 bits, y sin esto no
             # había memoria de más, tampoco en los que pedían 64 MB)

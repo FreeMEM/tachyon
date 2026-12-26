@@ -1,0 +1,29 @@
+# Test: los márgenes de unos bloques vacíos, uno dentro de otro, se juntan todos en uno y en una sola pasada: antes
+# cada nivel doblaba el trabajo y con 60 no acababa (lib/maqueta.dash _juntar_vacio)
+# expect-out: hondo 30
+# expect-out: con hermanos 25
+# expect-out: con borde 47
+
+import "../lib/documento.dash"
+
+func ver(que: String, html: String)
+    doc = documento_html("http://x/", "<!DOCTYPE html><head><style>body,p{margin:0}</style></head><body><p id=a>a</p>" + html + "<p id=z>z</p></body>")
+    documento_maquetar(doc, 300)
+    a = dom_por_id(doc.doc, "a")
+    z = dom_por_id(doc.doc, "z")
+    hueco = z.caja_y - a.caja_y - a.caja_h
+    Print que + " " + hueco
+    documento_liberar(doc)
+end
+
+Main
+    h = ""
+    f = ""
+    for i in (0..59)
+        h = h + "<div>"
+        f = f + "</div>"
+    end
+    ver("hondo", h + "<div style='margin:12px 0 30px'></div>" + f)
+    ver("con hermanos", "<div style='margin:5px 0'><div style='margin:10px 0'></div><div><div style='margin:25px 0 3px'></div></div></div>")
+    ver("con borde", "<div style='margin:20px 0'><div style='border-top:2px solid;margin:10px 0 25px'></div></div>")
+end

@@ -1,0 +1,34 @@
+# Test: <base href>: contra ella se resuelven los enlaces, el refresco y el action de los formularios; sin action, la página
+# expect-out: base: https://otro.example/dir/
+# expect-out: enlace: https://otro.example/dir/a.html
+# expect-out: raíz: https://otro.example/b.html
+# expect-out: get: https://otro.example/buscar.cgi?q=x
+# expect-out: post: https://ejemplo.example/pag/uno.html
+# expect-out: sin base: https://ejemplo.example/pag/a.html
+# expect-out: relativa: https://ejemplo.example/img/a.html
+
+import "../lib/documento.dash"
+import "../lib/formularios.dash"
+
+func doc(base: String) -> Documento
+    h = "<!DOCTYPE html><html><head><title>t</title>" + base + "</head><body><a href=\"a.html\">a</a><b><a href=\"/b.html\">b</a></b>"
+    h = h + "<form action=\"../buscar.cgi\"><input name=q value=x></form><form method=post><textarea name=t></textarea></form></body></html>"
+    d = documento_html("https://ejemplo.example/pag/uno.html", h)
+    return d
+end
+
+Main
+    d = doc("<base target=x><base href=\"//otro.example/dir/\">")
+    Print "base: " + documento_base(d)
+    Print "enlace: " + documento_enlace(d, dom_buscar(d.doc, "a"))
+    b = dom_buscar(d.doc, "b")
+    Print "raíz: " + documento_enlace(d, b.hijos[0])
+    e = formulario_envio(dom_buscar(d.doc, "input"), d.direccion)
+    Print "get: " + e.direccion
+    f = formulario_envio(dom_buscar(d.doc, "textarea"), d.direccion)
+    Print "post: " + f.direccion
+    s = doc("")
+    Print "sin base: " + documento_enlace(s, dom_buscar(s.doc, "a"))
+    r = doc("<base href=\"../img/\">")
+    Print "relativa: " + documento_enlace(r, dom_buscar(r.doc, "a"))
+end

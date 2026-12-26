@@ -9,7 +9,8 @@
 # - fillRect sin giro va por filas (opaco: copiando; translúcido: una mezcla por canal con enteros).
 # - Las líneas de hasta 1,5 px son de un píxel (DDA con mezcla); las más gruesas, un polígono.
 # - Los rellenos, por líneas horizontales (par-impar) sobre los tramos ya en coordenadas del búfer.
-# - Lo transparente se aproxima con el color de detrás del lienzo (fondo): clearRect lo pone.
+# - Lo del todo transparente no se pinta (lienzo_tramos); lo translúcido va mezclado con el color de detrás del lienzo
+#   (fondo), el que pone clearRect.
 # - Cada lienzo sabe qué zona suya cambió (sucio): se repinta solo esa parte de la página.
 
 const LZ_GRANDE = 90000
@@ -26,6 +27,12 @@ const LZ_GRANDE = 90000
 @extern("lienzo") func lienzo_bw(l: Int) -> Int
 
 @extern("lienzo") func lienzo_bh(l: Int) -> Int
+
+# Lo que no es transparente entre dos filas del búfer, en tramos: cuántos (-1: demasiados, se pinta entero), y x, y,
+# ancho y alto (que: 0 a 3) del tramo i
+@extern("lienzo") func lienzo_tramos(l: Int, y0: Int, y1: Int) -> Int
+
+@extern("lienzo") func lienzo_tramo(i: Int, que: Int) -> Int
 
 # Si cambió desde la última vez (y lo olvida): el pintor repinta su zona
 @extern("lienzo") func lienzo_sucio(l: Int) -> Bool

@@ -1,0 +1,52 @@
+# Test: un linear-gradient inclinado guarda su ángulo de 1 a 179 (con las paradas al revés si iba hacia la izquierda) o la
+# esquina; las letras con background-clip: text llevan su degradado; lo de dentro de una caja redonda con overflow:
+# hidden, sus esquinas.
+# expect-out: a: 135 ff0000 ff | b: 45 ffffff 0 | c: baja ff0000 ff | d: baja ff ff0000
+# expect-out: e: 20 ff0000 ff | f: 144 ff0000 ff | g: h ff0000 ff | h: 135 ff ff0000 | i: v ff ff0000
+# expect-out: letras: true 0,0 200x20 | en linea: true
+# expect-out: esquinas: 9,9,9,9 en 2,2,99,49 | de fuera 0
+
+import "../lib/documento.dash"
+
+func de(d: Documento, id: String, tipo: Int) -> Dibujo
+    n = dom_por_id(d.doc, id)
+    for x in d.pagina.dibujos
+        m = x.nodo
+        if m != nil and m.tipo != DOM_ELEMENTO
+            m = m.padre
+        end
+        if m == n and x.tipo == tipo
+            return x
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0}i{display:block;width:90px;height:50px}.t{background:linear-gradient(135deg,red,blue);-webkit-background-clip:text;-webkit-text-fill-color:transparent}</style>"
+    ids = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
+    modos = ["135deg,red,blue", "45deg,#fff,#000", "to bottom right,red,blue", "to top left,red,blue", "20deg,red,blue", "0.4turn,red,blue", "90deg,red,blue", "315deg,red,blue", "0deg,red,blue"]
+    h = h + "<div id=t class=t style='width:200px;height:20px;line-height:20px'>Hola</div><p>a <span id=s class=t>b</span></p>"
+    h = h + "<div style='position:relative;overflow:hidden;width:98px;height:48px;border:2px solid red;border-radius:11px;position:absolute;left:0;top:0'><b id=q style='display:block;background:#080;height:48px'></b></div>"
+    for k in (0..8)
+        h = h + "<i id=" + ids[k] + " style='background:linear-gradient(" + modos[k] + ")'></i>"
+    end
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    r = ""
+    for k in (0..8)
+        x = de(d, ids[k], D_DEGRADADO)
+        r = r + ids[k] + ": " + x.texto + " " + str_from_int(x.color, 16) + " " + str_from_int(x.fuente, 16)
+        if k == 3 or k == 8
+            Print r
+            r = ""
+        else
+            r = r + " | "
+        end
+    end
+    t = de(d, "t", D_TEXTO)
+    Print "letras: " + (t.relleno != nil) + " " + t.cw + "," + t.relleno.x + " " + t.relleno.ancho + "x" + t.relleno.alto + " | en linea: " + (de(d, "s", D_TEXTO).relleno != nil)
+    q = de(d, "q", D_RECT)
+    Print "esquinas: " + maqueta_radio_de(q.redondeo, 0) + "," + maqueta_radio_de(q.redondeo, 1) + "," + maqueta_radio_de(q.redondeo, 2) + "," + maqueta_radio_de(q.redondeo, 3) + " en " + q.rx0 + "," + q.ry0 + "," + q.rx1 + "," + q.ry1 + " | de fuera " + t.redondeo
+end

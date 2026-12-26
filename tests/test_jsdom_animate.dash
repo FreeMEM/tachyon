@@ -1,0 +1,41 @@
+# Test: animaciones hechas en JavaScript (Web Animations: Element.animate, finished, onfinish, pause, currentTime,
+# getAnimations) y document.fonts (ready, check, FontFace, add, delete).
+# expect-out: nueva: running 1 true x 40
+# expect-out: pausa: paused 0.5 idle
+# expect-out: fin: finished onfinish 0.5
+# expect-out: fotogramas: 0,0.5,1 linear
+# expect-out: fuentes: loaded true 1 loaded|unloaded 0
+# expect-out: ready: true
+
+import "../lib/documento.dash"
+import "../lib/jsdom.dash"
+
+func ev(d: Documento, codigo: String) -> String
+    r = js_evaluar(d.js, codigo, "t.js")
+    if js_error(d.js) != ""
+        Print "JS: " + js_error(d.js)
+    end
+    return r
+end
+
+Main
+    h = "<!DOCTYPE html><html><body><div id=x>x</div><div id=y>y</div><script>var z = 1;</script></body></html>"
+    d = documento_html("http://x.com/", h)
+    documento_maquetar(d, 300)
+    ev(d, "var l = [], x = document.getElementById('x'), y = document.getElementById('y'), a = x.animate([{opacity: 0}, {opacity: 0.5}], {duration: 40, fill: 'forwards', id: 'x'})")
+    ev(d, "a.onfinish = function () { l.push('onfinish'); }; a.finished.then(function (b) { if (b === a) l.unshift('finished'); })")
+    Print "nueva: " + ev(d, "a.playState + ' ' + x.getAnimations().length + ' ' + (a instanceof Animation) + ' ' + a.id + ' ' + a.effect.getComputedTiming().duration")
+    Print "pausa: " + ev(d, "var b = y.animate({opacity: [0, 1]}, 1000); b.pause(); b.currentTime = 500; var r = b.playState + ' ' + b.effect.getComputedTiming().progress; b.cancel(); r + ' ' + b.playState")
+    t0 = time_ms()
+    while time_ms() - t0 < 1500 and ev(d, "l.length < 2 ? '' : 'ya'") == ""
+        jsdom_temporizadores(d.js)
+        time_delay(5)
+    end
+    Print "fin: " + ev(d, "l.join(' ') + ' ' + x.style.opacity")
+    Print "fotogramas: " + ev(d, "var k = new KeyframeEffect(x, [{left: 0}, {left: '5px'}, {left: '9px'}], 10).getKeyframes(); k.map(function (q) { return q.computedOffset; }).join() + ' ' + k[0].easing")
+    Print "fuentes: " + ev(d, "var f = new FontFace('Una', 'url(u.ttf)'), s = document.fonts; s.add(f); var r = [s.has(f), s.size, s.status + '|' + f.status].join(' '); s.delete(f); 'loaded ' + r + ' ' + s.size")
+    ev(d, "var listo = ''; document.fonts.ready.then(function (q) { listo = String(q === document.fonts); })")
+    jsdom_temporizadores(d.js)
+    Print "ready: " + ev(d, "listo")
+    documento_liberar(d)
+end

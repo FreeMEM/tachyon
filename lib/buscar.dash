@@ -1,0 +1,247 @@
+# Buscar en la página (Amiga-F): dónde sale un texto en lo que se ve, sin mirar mayúsculas ni acentos ("musica"
+# encuentra "Música"). Va sobre los dibujos de texto de la maqueta (Pagina.dibujos): lo escondido no cuenta, y una frase
+# partida en dos líneas o con una parte en negrita sale entera. No busca dentro de los <iframe> ni en lo escrito en los
+# formularios.
+#
+#   b = busqueda_nueva("amiga 1200")
+#   busqueda_al_dia(b, d.pagina)          # true si la página era otra y se ha buscado de nuevo
+#   b.hallados.length, b.actual           # cuántas veces sale y cuál está elegida (-1, ninguna)
+#   y = busqueda_ir(b, desde, 1)          # la siguiente: su altura en la página (-1 si no hay o no se mueve con ella)
+#   busqueda_marcar(b, desde, x, y, ancho, alto)    # encima de la página ya pintada
+
+import "maqueta.dash"
+import "colores.dash"
+
+# Una vez que sale: del dibujo primero, desde su letra a, al dibujo ultimo, hasta su letra b (sin ella)
+struct Hallado
+    primero: Int
+    ultimo: Int
+    a: Int
+    b: Int
+end
+
+struct Busqueda
+    texto: String                 # lo buscado, ya en minúsculas y sin acentos
+    pagina: Pagina = nil          # dónde se buscó, y cuántos dibujos tenía entonces
+    cuantos: Int = -1
+    dibujos: [Dibujo] = nil       # los suyos con texto
+    hallados: [Hallado] = nil
+    actual: Int = -1
+end
+
+# Las letras con acento de Latin-1 (en minúsculas) y la suya sin él
+const BUSCAR_ACENTOS = "aaaaaa.ceeeeiiii.nooooo.ouuuuy.y"
+
+func buscar_plano(t: String) -> String
+    t = str_replace(str_lower(t), str_char(160), " ")
+    for i in (0..31)
+        letra = BUSCAR_ACENTOS[i:i + 1]
+        if letra != "."
+            t = str_replace(t, str_char(224 + i), letra)
+        end
+    end
+    return t
+end
+
+func busqueda_nueva(texto: String) -> Busqueda
+    t = str_trim(buscar_plano(texto))
+    while str_find(t, "  ") >= 0
+        t = str_replace(t, "  ", " ")
+    end
+    b = Busqueda(t)
+    var ninguno: [Dibujo] = []
+    var nada: [Hallado] = []
+    b.dibujos = ninguno
+    b.hallados = nada
+    return b
+end
+
+# Si entre dos dibujos seguidos no hay blanco: en la misma línea y uno pegado al otro ("foo<b>bar</b>")
+func _buscar_pegados(a: Dibujo, d: Dibujo) -> Bool
+    hueco = d.x - a.x - a.ancho
+    return d.y < a.y + a.alto and a.y < d.y + d.alto and hueco <= 1 and hueco >= -2
+end
+
+# El dibujo donde cae la posición p del texto entero (inicios: dónde empieza cada uno, de menor a mayor)
+func _buscar_dibujo(inicios: [Int], p: Int) -> Int
+    a = 0
+    b = inicios.length - 1
+    while a < b
+        m = (a + b + 1) / 2
+        if inicios[m] <= p
+            a = m
+        else
+            b = m - 1
+        end
+    end
+    return a
+end
+
+func _buscar_todo(b: Busqueda, p: Pagina)
+    var trozos: [String] = []
+    var inicios: [Int] = []
+    var dibujos: [Dibujo] = []
+    var hallados: [Hallado] = []
+    largo = 0
+    blanco = true
+    var antes: Dibujo = nil
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and not d.velado and d.texto != ""
+            t = d.texto
+            if not blanco and not str_starts(t, " ") and not _buscar_pegados(antes, d)
+                trozos.push(" ")
+                largo = largo + 1
+            end
+            dibujos.push(d)
+            inicios.push(largo)
+            trozos.push(t)
+            largo = largo + t.length
+            blanco = str_ends(t, " ")
+            antes = d
+        end
+    end
+    if dibujos.length > 0 and b.texto != ""
+        todo = buscar_plano(str_join(trozos, ""))
+        q = str_find_from(todo, b.texto, 0)
+        while q >= 0
+            fin = q + b.texto.length - 1
+            i = _buscar_dibujo(inicios, q)
+            j = _buscar_dibujo(inicios, fin)
+            hallados.push(Hallado(i, j, q - inicios[i], fin + 1 - inicios[j]))
+            q = str_find_from(todo, b.texto, fin + 1)
+        end
+    end
+    b.dibujos = dibujos
+    b.hallados = hallados
+end
+
+# Busca otra vez si la página ya no es la misma. La elegida sigue siendo la del mismo número, si la hay
+func busqueda_al_dia(b: Busqueda, p: Pagina) -> Bool
+    if p == nil or (b.pagina == p and b.cuantos == p.dibujos.length)
+        return false
+    end
+    b.pagina = p
+    b.cuantos = p.dibujos.length
+    _buscar_todo(b, p)
+    if b.actual >= b.hallados.length
+        b.actual = b.hallados.length - 1
+    end
+    return true
+end
+
+# Suelta la página donde se buscó (al cargar otra: no se queda en memoria por esto)
+func busqueda_soltar(b: Busqueda)
+    var sin_pagina: Pagina = nil
+    var ninguno: [Dibujo] = []
+    var nada: [Hallado] = []
+    b.pagina = sin_pagina
+    b.cuantos = -1
+    b.dibujos = ninguno
+    b.hallados = nada
+    b.actual = -1
+end
+
+# Elige la siguiente (paso 1) o la de antes (-1), dando la vuelta; sin ninguna elegida, la primera desde lo que se ve.
+# Da su altura en la página, o -1 si no hay o si está en algo fijo en la ventana
+func busqueda_ir(b: Busqueda, desde: Int, paso: Int) -> Int
+    n = b.hallados.length
+    if n == 0
+        b.actual = -1
+        return -1
+    end
+    if b.actual < 0
+        b.actual = 0
+        for i in (0..n - 1)
+            d = b.dibujos[b.hallados[i].primero]
+            if d.fijo or d.y >= desde
+                b.actual = i
+                break
+            end
+        end
+    else
+        b.actual = (b.actual + paso + n) % n
+    end
+    d = b.dibujos[b.hallados[b.actual].primero]
+    if d.fijo
+        return -1
+    end
+    return d.y
+end
+
+# Lo que ocupan las n primeras letras de un dibujo (con su letra ya puesta)
+func _buscar_ancho(d: Dibujo, n: Int) -> Int
+    if n <= 0
+        return 0
+    end
+    if d.espaciado == 0
+        return font_text_width(d.texto[:n])
+    end
+    a = 0
+    for i in (0..n - 1)
+        a = a + font_text_width(d.texto[i:i + 1]) + d.espaciado
+    end
+    return a
+end
+
+# Un trozo de un dibujo: su fondo de color y sus letras encima, en negro
+func _buscar_trozo(p: Pagina, d: Dibujo, a: Int, b: Int, elegido: Bool, desde: Int, x: Int, y: Int, ancho: Int, alto: Int)
+    dy = desde
+    if d.fijo
+        dy = 0
+    elif d.pega != nil
+        dy = desde - maqueta_pega_dy(d.pega, desde)
+    end
+    y0 = d.y - dy
+    y1 = y0 + d.alto - 1
+    if y1 < 0 or y0 >= alto
+        return
+    end
+    font_use(d.fuente)
+    font_style(d.estilo)
+    x0 = d.x + _buscar_ancho(d, a)
+    x1 = d.x + _buscar_ancho(d, b) - 1
+    # (lo que tapa otra cosa, como una cabecera fija, o recorta su caja no se marca)
+    if x0 < 0 or x1 >= ancho or y0 < 0 or y1 >= alto or maqueta_nodo_en_vista(p, (x0 + x1) / 2, (y0 + y1) / 2, desde) != d.nodo
+        return
+    end
+    if elegido
+        gfx_pen(color_pen(255, 150, 50))
+    else
+        gfx_pen(color_pen(255, 235, 90))
+    end
+    gfx_rect(x + x0, y + y0, x + x1, y + y1)
+    gfx_pen(color_pen(0, 0, 0))
+    base = y + y0 + font_baseline()
+    if d.espaciado == 0
+        gfx_text_at(x + x0, base, d.texto[a:b])
+        return
+    end
+    for i in (a..b - 1)
+        gfx_text_at(x + d.x + _buscar_ancho(d, i), base, d.texto[i:i + 1])
+    end
+end
+
+# Marca todas las que se ven, encima de la página ya pintada en x, y (la elegida, de otro color)
+func busqueda_marcar(b: Busqueda, desde: Int, x: Int, y: Int, ancho: Int, alto: Int)
+    if b.pagina == nil or b.hallados.length == 0
+        return
+    end
+    for k in (0..b.hallados.length - 1)
+        h = b.hallados[k]
+        for i in (h.primero..h.ultimo)
+            d = b.dibujos[i]
+            a = 0
+            hasta = d.texto.length
+            if i == h.primero
+                a = h.a
+            end
+            if i == h.ultimo
+                hasta = h.b
+            end
+            if a < hasta
+                _buscar_trozo(b.pagina, d, a, hasta, k == b.actual, desde, x, y, ancho, alto)
+            end
+        end
+    end
+    font_style(0)
+end

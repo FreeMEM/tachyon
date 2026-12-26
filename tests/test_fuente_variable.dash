@@ -1,0 +1,60 @@
+# Test: una fuente variable (@font-face con font-weight: 100 900) da a cada texto la letra de su peso, sin engordarla
+# (src_c/fuente_var.c y lib/fuente_web.dash); fuera de lo que abarca, la del extremo. Los anchos, los de Chrome (± 5)
+# emu-server: http.py 40861
+# expect-out: caras 1: 300 a 700
+# expect-out: 400: estilo 0, ancho bien true | 700: estilo 0, ancho bien true | 900: estilo 0, ancho bien true
+# expect-out: la raya, con su forma true
+# expect-out: tope 700: como la de 700 true
+
+import "../lib/documento.dash"
+import "../lib/http.dash"
+
+func texto(d: Documento, t: String) -> Dibujo
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_TEXTO and dib.texto == t
+            return dib
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+func ancho(d: Dibujo) -> Int
+    font_use(d.fuente)
+    return font_text_width("HamburgÁñ")
+end
+
+func ver(d: Dibujo, bueno: Int) -> String
+    a = ancho(d)
+    return "estilo " + d.estilo + ", ancho bien " + (a >= bueno - 5 and a <= bueno + 5)
+end
+
+func doc(f: String) -> Documento
+    d = documento_html("http://x/a.html", "<!DOCTYPE html><body style='font:100px " + f + "'><p>uno</p><p style='font-weight:700'>dos</p><p style='font-weight:900'>tres</p></body>")
+    documento_maquetar(d, 900)
+    return d
+end
+
+Main
+    hoja = css_leer("@font-face{font-family:Fira;font-weight:300 700;src:url(a.woff2) format('woff2')}", 0)
+    Print "caras " + hoja.caras.length + ": " + hoja.caras[0].peso + " a " + hoja.caras[0].peso_max
+    http_a_fichero("http://127.0.0.1:40861/pages/InterVar.woff2", "T:nInter.woff2", 10000)
+    fuente_web_registrar("letra|100|normal|900", "T:nInter.woff2")
+    fuente_web_registrar("corta|100|normal|700", "T:nInter.woff2")
+    d = doc("letra")
+    Print "400: " + ver(texto(d, "uno"), 564) + " | 700: " + ver(texto(d, "dos"), 588) + " | 900: " + ver(texto(d, "tres"), 608)
+    d = doc("corta")
+    igual = ancho(texto(d, "tres")) == ancho(texto(d, "dos"))
+    e = documento_html("http://x/b.html", "<!DOCTYPE html><meta charset=utf-8><body style='font:20px letra'><p>—</p></body>")
+    documento_maquetar(e, 900)
+    raya = false
+    for dib in e.pagina.dibujos
+        if dib.tipo == D_TEXTO and letras_es_variante(dib.fuente)
+            raya = true
+        end
+    end
+    # (en el Amiga, como siempre: un guion)
+    Print "la raya, con su forma " + (raya == (os_name() != "AmigaOS"))
+    letras_fuente_borrar("T:nInter.woff2")
+    Print "tope 700: como la de 700 " + igual
+end

@@ -1,0 +1,93 @@
+# Test: adornos de las webs antiguas (lib/maqueta.dash y lib/estilo.dash): bordes con su estilo, degradados de más de dos
+# colores, <hr>, bordercolor, frame y rules de las tablas, el subrayado de enlaces seguidos (el blanco de entre dos no se
+# subraya) y una celda alineada a la derecha con una tabla dentro (la cabecera de aminet.net)
+# memcheck
+# expect-out: guiones: BORDE 1
+# expect-out: relieve: BORDE 3
+# expect-out: liso: RECT
+# expect-out: degradado: 4 paradas
+# expect-out: hr: inset 1px, ancho 102, margen auto
+# expect-out: hr noshade: solid
+# expect-out: rules rows: izquierda none, abajo solid
+# expect-out: frame hsides: arriba si, izquierda no
+# expect-out: rayas: 4 de 32 72 32 24
+# expect-out: juntas: 1
+# expect-out: celda del logotipo: 290x66
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func doc(cuerpo: String) -> Documento
+    d = documento_html("http://x/a.html", "<html><body style='margin:0'>" + cuerpo + "</body></html>")
+    documento_maquetar(d, 600)
+    return d
+end
+
+# el primer dibujo del borde de un div
+func borde_de(css: String) -> String
+    d = doc("<div style='width:50px;height:20px;border:" + css + "'></div>")
+    for i in d.pagina.dibujos
+        if i.borde != 0
+            return "BORDE " + i.borde % 8
+        end
+    end
+    return "RECT"
+end
+
+func est(d: Documento, id: String, k: String) -> String
+    e = dom_por_id(d.doc, id).estilo
+    if e.has(k)
+        return e[k]
+    end
+    return "none"
+end
+
+func si_no(t: String) -> String
+    if t == "none" or t == "hidden"
+        return "no"
+    end
+    return "si"
+end
+
+func rayas(cuerpo: String) -> [Int]
+    d = doc(cuerpo)
+    var l: [Int] = []
+    for i in d.pagina.dibujos
+        if i.tipo == D_LINEA and i.estilo == 7
+            l.push(i.ancho)
+        end
+    end
+    return l
+end
+
+Main
+    Print "guiones: " + borde_de("2px dashed red")
+    Print "relieve: " + borde_de("4px inset gray")
+    Print "liso: " + borde_de("2px solid red")
+    d = doc("<div style='height:20px;background:linear-gradient(to right, red, yellow 30%, green 60%, blue)'></div>")
+    for i in d.pagina.dibujos
+        if i.tipo == D_DEGRADADO
+            Print "degradado: " + i.paradas.length / 4 + " paradas"
+        end
+    end
+    d = doc("<hr id=a width=100><hr id=b noshade><table border=1 rules=rows><tr><td id=c>x</td></tr><tr><td id=e>y</td></tr></table><table id=f border=1 frame=hsides><tr><td>x</td></tr></table>")
+    Print "hr: " + est(d, "a", "border-top-style") + " " + est(d, "a", "border-top-width") + ", ancho " + dom_por_id(d.doc, "a").caja_w + ", margen " + est(d, "a", "margin-left")
+    Print "hr noshade: " + est(d, "b", "border-top-style")
+    Print "rules rows: izquierda " + est(d, "e", "border-left-style") + ", abajo " + est(d, "e", "border-bottom-style")
+    Print "frame hsides: arriba " + si_no(est(d, "f", "border-top-style")) + ", izquierda " + si_no(est(d, "f", "border-left-style"))
+    l = rayas("[<a href=1>nada</a>]\n<a href=2>[Install]</a>\n<a href=3>abcd</a>\n<a href=4>xyz</a>\n")
+    t = ""
+    for w in l
+        t = t + " " + w
+    end
+    Print "rayas: " + l.length + " de" + t
+    l = rayas("<a href=1>uno dos <b>tres</b></a>")
+    Print "juntas: " + l.length
+    d = doc("<table width='100%' cellspacing=0 cellpadding=1><tr><td id=a><img src=x.png width=64 height=64><img src=y.png width=224 height=64></td><td align=right><table><tr><td>Search</td></tr></table>paquetes</td></tr></table>")
+    n = dom_por_id(d.doc, "a")
+    if n.caja_w >= 290
+        Print "celda del logotipo: 290x" + n.caja_h
+    else
+        Print "celda del logotipo: " + n.caja_w + "x" + n.caja_h
+    end
+end

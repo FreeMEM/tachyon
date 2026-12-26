@@ -1,0 +1,43 @@
+# Test: las reglas con [atributo] dentro de :is() o :where() se buscan por el nombre del atributo (las de WordPress,
+# :where([style^=border-color])); y un <svg> de la página no se rasteriza hasta que se pinta.
+# expect-out: estilo: 1px 0
+# expect-out: dato: 0 2px 3px
+# expect-out: mezcla: 4px 4px 0
+# expect-out: enlace: 5px
+# expect-out: todos: 6px 6px
+# expect-out: puesto luego: 0 2px
+# expect-out: svg: sin hacer true, tras pintarlo false
+
+import "../lib/documento.dash"
+
+func v(d: Documento, id: String, prop: String) -> String
+    e = dom_por_id(d.doc, id).estilo
+    if e.has(prop)
+        return e[prop]
+    end
+    return "0"
+end
+
+Main
+    h = "<!DOCTYPE html><style>* {margin-bottom:6px} html :where([style^=color],[style*=';color']){padding-left:1px} :is([data-k]){padding-right:2px}"
+    h = h + " :where([DATA-K=x],.no){padding-top:3px} :is(b,.q,[title]){margin-left:4px} :where([href]){margin-top:5px}</style>"
+    h = h + "<p id=a style='color:red'>a</p><p id=b data-k=x>b</p><b id=c>c</b><i id=e title=t>e</i><u id=f>f</u><a id=g href=/>g</a>"
+    h = h + "<svg id=s width=12 height=12 viewBox='0 0 12 12'><path d='M0 0h12v12H0z'/></svg>"
+    d = documento_html("http://x/", h)
+    Print "estilo: " + v(d, "a", "padding-left") + " " + v(d, "b", "padding-left")
+    Print "dato: " + v(d, "a", "padding-right") + " " + v(d, "b", "padding-right") + " " + v(d, "b", "padding-top")
+    Print "mezcla: " + v(d, "c", "margin-left") + " " + v(d, "e", "margin-left") + " " + v(d, "f", "margin-left")
+    Print "enlace: " + v(d, "g", "margin-top")
+    Print "todos: " + v(d, "a", "margin-bottom") + " " + v(d, "f", "margin-bottom")
+    antes = v(d, "f", "padding-right")
+    dom_por_id(d.doc, "f").atributos.push(Atributo("data-k", "y"))
+    estilo_aplicar(d.doc, d.hojas)
+    Print "puesto luego: " + antes + " " + v(d, "f", "padding-right")
+    imagenes_pedir(d.im, d.doc, d.direccion)
+    src = dom_por_id(d.doc, "s").svg_fichero
+    sin = d.im.svg_luego != nil and d.im.svg_luego.has(src)
+    # (el Amiga de los tests, con AmigaOS 3.1, no hace la imagen: solo si se ha intentado)
+    imagenes_cargada(d.im, src)
+    Print "svg: sin hacer " + sin + ", tras pintarlo " + d.im.svg_luego.has(src)
+    documento_liberar(d)
+end

@@ -1,0 +1,59 @@
+# Test: dos lados de un borde de distinto color se cortan en diagonal (CSS 2.1 8.5): una caja de 0x0 con un lado de color y
+# los de al lado transparentes es una flecha; con todos iguales, o con un solo lado, rectángulos. La opacity del elemento
+# cuenta en su borde. Y las letras de un ::before salen de su atributo como llegaron
+# memcheck
+# expect-out: flecha: 9x14 bisel 15 15
+# expect-out: iguales: 4 0
+# expect-out: colores: 4 4
+# expect-out: opaca: 127
+# expect-out: atributo: c5 9b
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+func hace(h: String) -> Pagina
+    d = dom_desde_html5("<!DOCTYPE html><style>body{margin:0}</style>" + h)
+    estilo_aplicar(d, estilo_hojas(d, "http://x/"))
+    return maquetar(d, 300)
+end
+
+func rectos(p: Pagina) -> [Dibujo]
+    var r: [Dibujo] = []
+    for d in p.dibujos
+        if d.tipo == D_RECT
+            r.push(d)
+        end
+    end
+    return r
+end
+
+func picos(r: [Dibujo]) -> Int
+    n = 0
+    for d in r
+        if d.borde % BORDE_VERTICAL == BORDE_BISEL
+            n = n + 1
+        end
+    end
+    return n
+end
+
+Main
+    a = rectos(hace("<div style='width:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:9px solid red'></div>"))
+    Print "flecha: " + a[0].ancho + "x" + a[0].alto + " bisel " + a[0].cw + " " + a[0].ch
+    b = rectos(hace("<div style='height:9px;border:5px solid red'></div>"))
+    Print "iguales: " + b.length + " " + picos(b)
+    c = rectos(hace("<div style='height:9px;border:5px solid;border-color:red blue'></div>"))
+    Print "colores: " + c.length + " " + picos(c)
+    o = rectos(hace("<div style='height:9px;opacity:.5;border-top:5px solid red'></div>"))
+    Print "opaca: " + o[0].espaciado
+    s = dom_desde_html5_utf8("<!DOCTYPE html><style>p::before{content:attr(data-x)}</style><p id=i data-x='" + utf8_char(347) + "'>a")
+    estilo_aplicar(s, estilo_hojas(s, "http://x/"))
+    n = dom_por_id(s, "i")
+    u = n.pseudo_antes.hijos[0].unicode
+    d = "0123456789abcdef"
+    r = ""
+    for i in (0..u.length - 1)
+        k = str_code(u, i)
+        r = r + " " + d[k / 16:k / 16 + 1] + d[k % 16:k % 16 + 1]
+    end
+    Print "atributo:" + r
+end

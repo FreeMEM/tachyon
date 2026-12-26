@@ -1,0 +1,40 @@
+# Test: la zona que se repinta crece hasta que ningún texto quede a medias, también por los textos a los que llega al
+# crecer, y no por los demás (lib/pintor.dash pintor_zona_crecer; amigans.net con nieve salía en negrita)
+# expect-out: suelta: igual
+# expect-out: un texto: entero true | el de al lado false
+# expect-out: dos juntos: true true
+
+import "../lib/pintor.dash"
+
+func dentro(p: Pagina, t: String) -> Bool
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and str_find(d.texto, t) >= 0
+            return d.x >= pintor_zx0 and d.y >= pintor_zy0 and d.x + d.ancho <= pintor_zx1 and d.y + d.alto <= pintor_zy1
+        end
+    end
+    return false
+end
+
+func zona(p: Pagina, x0: Int, y0: Int, x1: Int, y1: Int)
+    pintor_zx0 = x0
+    pintor_zy0 = y0
+    pintor_zx1 = x1
+    pintor_zy1 = y1
+    pintor_zona_crecer(p, 0, 0, 0)
+end
+
+Main
+    h = "<!DOCTYPE html><style>body { margin: 0 } div { position: absolute; white-space: nowrap }</style><body><div style='left: 20px; top: 20px'>primero</div><div style='left: 300px; top: 20px'>segundo</div>"
+    h = h + "<div style='left: 20px; top: 100px'>tercero_largo</div><div style='left: 60px; top: 109px'>cuarto</div></body>"
+    doc = dom_desde_html(h)
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    p = maquetar(doc, 600)
+    zona(p, 200, 200, 210, 210)
+    if pintor_zx0 == 200 and pintor_zy0 == 200 and pintor_zx1 == 210 and pintor_zy1 == 210
+        Print "suelta: igual"
+    end
+    zona(p, 30, 22, 34, 24)
+    Print "un texto: entero " + dentro(p, "primero") + " | el de al lado " + dentro(p, "segundo")
+    zona(p, 22, 101, 24, 103)
+    Print "dos juntos: " + dentro(p, "tercero_largo") + " " + dentro(p, "cuarto")
+end

@@ -87,9 +87,11 @@ sys.path.insert(0, str(ROOT / "tools"))
 from emu_run import run_programs          # noqa: E402
 from medir_visor import MAQUINAS          # noqa: E402
 
+# (el emulador es lento, 5 veces el tiempo de espera, como hace wptrunner con las plataformas lentas; en Linux, 2: con
+# varios trozos a la vez)
 # (el informe: cada subprueba y el total del fichero, en __dashweb_wpt; sin la tabla de resultados en la página)
 INFORME = r"""
-setup({output: false, timeout_multiplier: 5});  // (el emulador es lento: como hace wptrunner con las plataformas lentas)
+setup({output: false, timeout_multiplier: MULTIPLICADOR});
 // (la ruta al cargar: las de pushstate cambian location antes de acabar)
 var __wpt_ruta = String(location.pathname).replace(/^\//, '') + String(location.search);
 add_completion_callback(function (tests, status) {
@@ -109,6 +111,56 @@ add_completion_callback(function (tests, status) {
            (status.status ? ' ' + una(status.message) : ''));
     window.__dashweb_wpt = l.join('\n');
 });
+"""
+
+
+# (resources/testdriver-vendor.js, vacío en WPT: cada navegador pone el suyo. El ratón, por el mismo camino que el de
+# verdad: __dashweb_raton y __dashweb_despachar; lo que no está, falla al momento en vez de esperar a una persona)
+NATIVO = False       # (lo pone main con --nativo)
+VENDOR = r"""
+(function () {
+    var T = window.test_driver_internal, debajo = null, px = 0, py = 0;
+    T.in_automation = true;
+    function espera() { return new Promise(function (r) { setTimeout(r, 0); }); }
+    function mover(x, y) {
+        var n = document.elementFromPoint(x, y);
+        __dashweb_raton(n, debajo, x, y);
+        debajo = n; px = x; py = y;
+        return n;
+    }
+    T.click = function (el, c) {
+        return espera().then(function () {
+            mover(Math.floor(c.x), Math.floor(c.y));
+            __dashweb_despachar(el, 'click');
+        }).then(espera);
+    };
+    T.action_sequence = function (fuentes) {
+        var n = 0, abajo = null, p = Promise.resolve();
+        fuentes.forEach(function (f) { n = Math.max(n, f.actions.length); });
+        function una(f, a) {
+            if (a.type == 'pause') return a.duration ? new Promise(function (r) { setTimeout(r, a.duration); }) : undefined;
+            if (f.type != 'pointer') throw new Error('action_sequence: ' + f.type + ' no implementado');
+            if (a.type == 'pointerMove') {
+                var x = a.x, y = a.y, o = a.origin;
+                if (o == 'pointer') { x += px; y += py; } else if (o && o.getBoundingClientRect) {
+                    var r = o.getBoundingClientRect();
+                    x += r.left + r.width / 2; y += r.top + r.height / 2;
+                }
+                mover(Math.floor(x), Math.floor(y));
+            } else if (a.type == 'pointerDown') {
+                if (a.button) throw new Error('action_sequence: botón ' + a.button + ' no implementado');
+                abajo = debajo;
+            } else if (a.type == 'pointerUp') {
+                if (abajo && abajo === debajo) __dashweb_despachar(abajo, 'click');
+                abajo = null;
+            }
+        }
+        for (var i = 0; i < n; i++) (function (i) {
+            p = p.then(function () { return Promise.all(fuentes.map(function (f) { return f.actions[i] && una(f, f.actions[i]); })); }).then(espera);
+        })(i);
+        return p;
+    };
+})();
 """
 
 
@@ -304,6 +356,14 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
     respuesta = types.SimpleNamespace(headers=Respuesta(), status=200, content=[], add_required_headers=True)
     respuesta.writer = Escritor(respuesta)
     respuesta.write_status_headers = lambda: None
+
+    def poner_galleta(nombre, valor, path="/", domain=None, max_age=None, expires=None, secure=False, httponly=False, **_):
+        s = f"{t(nombre)}={t(valor)}; Path={t(path)}"
+        for k, v in (("Domain", domain), ("Max-Age", max_age), ("Expires", expires)):
+            s += f"; {k}={t(v) if isinstance(v, bytes) else v}" if v is not None else ""
+        respuesta.headers.append(("Set-Cookie", s + ("; Secure" if secure else "") + ("; HttpOnly" if httponly else "")))
+    respuesta.set_cookie = poner_galleta
+    respuesta.delete_cookie = lambda nombre, path="/", domain=None: poner_galleta(nombre, "", path, domain, 0)
     salida["escrito"] = respuesta.writer
     espacio = {"__name__": "wpt_manejador", "__file__": str(f)}
     try:
@@ -326,6 +386,9 @@ def _manejador(camino, metodo="GET", cabeceras=None, cuerpo=b""):
         # (el manejador escribe la respuesta HTTP entera con writer, línea de estado incluida: tal cual)
         return None, [], b"".join(respuesta.writer.partes), None
     if r is None:
+        # (lo que escribe con writer va sin Content-Length, como en wptserve: se acaba al cerrar)
+        if respuesta.content in (None, []) and respuesta.writer.partes:
+            respuesta.headers.append(("Connection", "close"))
         r = respuesta.content if respuesta.content not in (None, []) else b"".join(respuesta.writer.partes)
     if isinstance(r, list):
         r = b"".join(b(x) for x in r)
@@ -402,6 +465,7 @@ def main():
     ap.add_argument("--guardar", action="store_true")
     ap.add_argument("--salida", action="store_true", help="también lo demás que escribe el emulador (para ver un cuelgue)")
     ap.add_argument("--maquina", default="rtg", choices=sorted(MAQUINAS))
+    ap.add_argument("--fallos", help="el total, los ficheros y las subpruebas que fallan, a este fichero (con --solo también)")
     ap.add_argument("--nativo", action="store_true", help="en Linux x86-64 (Dash 3), sin emulador")
     ap.add_argument("--exe", help="con --nativo: el corredor ya compilado")
     ap.add_argument("--solo", help="solo las pruebas cuyo nombre contiene este texto")
@@ -413,6 +477,8 @@ def main():
         todas = [p for p in todas if a.solo in Path(p).name]
     lote = todas[a.desde:a.desde + a.maximo]
     print(f"{len(todas)} pruebas de testharness en {a.carpeta}; estas: {len(lote)}", flush=True)
+    global NATIVO
+    NATIVO = a.nativo
     # (en nativo, la carpeta en --trozos listas que corren a la vez, cada una con su corredor)
     trozos = max(1, min(a.trozos, len(lote))) if a.nativo else 1
     listas = []
@@ -451,7 +517,9 @@ def main():
             self.send_response(estado, razon)
             for k, v in cabeceras:
                 self.send_header(k, v)
-            if not any(k.lower() in ("content-length", "transfer-encoding") for k, _ in cabeceras):
+            if ("Connection", "close") in cabeceras:
+                self.close_connection = True
+            elif not any(k.lower() in ("content-length", "transfer-encoding") for k, _ in cabeceras):
                 self.send_header("Content-Length", str(len(salida)))
             self.end_headers()
             if metodo != "HEAD":
@@ -479,8 +547,12 @@ def main():
             self._metodo("HEAD")
 
         def do_GET(self):
-            if self.path.split("?")[0] == "/resources/testharnessreport.js":
-                cuerpo = INFORME.encode()
+            # (wptserve sirve el analizador de WebIDL de idlharness con este otro nombre)
+            if self.path == "/resources/WebIDLParser.js":
+                self.path = "/resources/webidl2/lib/webidl2.js"
+            propio = {"/resources/testharnessreport.js": INFORME.replace("MULTIPLICADOR", "2" if NATIVO else "5"), "/resources/testdriver-vendor.js": VENDOR}
+            if self.path.split("?")[0] in propio:
+                cuerpo = propio[self.path.split("?")[0]].encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/javascript")
                 self.send_header("Content-Length", str(len(cuerpo)))
@@ -497,7 +569,9 @@ def main():
                 self.send_response(estado, razon)
                 for k, v in cabeceras:
                     self.send_header(k, v)
-                if not any(k.lower() in ("content-length", "transfer-encoding") for k, _ in cabeceras):
+                if ("Connection", "close") in cabeceras:
+                    self.close_connection = True
+                elif not any(k.lower() in ("content-length", "transfer-encoding") for k, _ in cabeceras):
                     self.send_header("Content-Length", str(len(cuerpo)))
                 self.end_headers()
                 self.wfile.write(cuerpo)
@@ -610,10 +684,12 @@ def main():
     print(resumen)
     if not any(l == "WPT FIN" for l in lineas):
         print("aviso: no acabó (timeout del emulador o se colgó)" + ("\n" + salida[-1500:] if a.nativo else ""))
+    fallan = [l for l in lineas if l.startswith("WPT SUB ") and not l.startswith("WPT SUB PASS ")]
+    if a.fallos:
+        Path(a.fallos).write_text(resumen + "\n\n" + "\n".join(ficheros) + "\n\n" + "\n".join(fallan) + "\n")
     if a.guardar:
         dest = ROOT / "docs" / "wpt" / ("linux" if a.nativo else "") / ("js_" + a.carpeta.replace("/", "_") + ".txt")
         dest.parent.mkdir(parents=True, exist_ok=True)
-        fallan = [l for l in lineas if l.startswith("WPT SUB ") and not l.startswith("WPT SUB PASS ")]
         dest.write_text(resumen + "\n\n" + "\n".join(ficheros) + "\n\n" + "\n".join(fallan) + "\n")
         print("guardado en", dest)
 

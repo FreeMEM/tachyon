@@ -43,15 +43,9 @@
 # compilarlos
 @extern("js") func js_cache_leidos() -> Int
 
-# Lo mismo para un código que se ejecuta igual en cada motor (el preludio de lib/jsdom_preludio.js, 110 KB): se compila
-# una vez y su bytecode se guarda, en memoria y (si sobra memoria) en T:tachyon_preludio.bc; los demás motores, y los
-# programas que vengan después, lo leen sin analizarlo otra vez (en el 68020 de las pruebas, analizar el preludio era
-# casi todo lo que tardaba en crearse un documento con JavaScript; tarea 38). Si el código cambia, se compila otra vez. (Un
-# bytecode hecho en el PC no lo lee bien el 68k: QuickJS abortaba.)
-@extern("js") func js_evaluar_guardado(js: Int, codigo: String, nombre: String) -> String
-# La llamada que sigue a js_evaluar_guardado solo deja listo lo compilado, sin ejecutarlo; luego, con codigo "", se
-# ejecuta eso (así el texto se suelta antes: lib/jsdom.dash, jsdom_preparar)
-@extern("js") func js_guardado_solo_compilar(si: Bool)
+# El preludio de lib/jsdom_preludio.js en ese motor: va en el programa ya compilado (tools/preludio.py, en el PC); su
+# error, en js_error
+@extern("js") func js_preludio(js: Int)
 # los import de los módulos de JavaScript (lo pone jsdom_preparar: necesita lib/jsdom.dash)
 @extern("js") func js_modulos(js: Int)
 
@@ -79,6 +73,7 @@ end
 # Con 1, el JavaScript suelta la CPU un tic cada 100 ms (mientras se decodifican imágenes en otro proceso, que si
 # no apenas avanzan: lib/imagenes.dash)
 @extern("js") func js_ceder(si: Int)
+@extern("js") func js_red(si: Int)
 
 # Bytes que usa ahora el JavaScript de este motor (lo que ha pedido a malloc)
 @extern("js") func js_memoria(js: Int) -> Int

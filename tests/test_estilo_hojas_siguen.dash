@@ -1,0 +1,49 @@
+# Test: cuando el JavaScript mete una hoja, las que no cambian son las mismas de antes (no se leen otra vez), también
+# un <style> vacío, dos con el mismo texto y las de data:. Si alguna parece otra, el estilo de la página se rehace entero.
+# expect-out: 6 hojas; con otra al final, 7: siguen 6 en su sitio
+# expect-out: con otra al principio, 8: siguen 7, en orden true
+# expect-out: a red b blue
+
+import "../lib/estilo.dash"
+
+func siguen(antes: Hojas, ahora: Hojas) -> Int
+    i = 0
+    for hoja in ahora.lista
+        if i < antes.lista.length and hoja == antes.lista[i]
+            i = i + 1
+        end
+    end
+    return i
+end
+
+func meter(donde: Nodo, texto: String, delante: Bool)
+    n = dom_buscar(dom_desde_html("<head><style>" + texto + "</style></head>"), "style")
+    n.padre = donde
+    if delante
+        donde.hijos.insert(0, n)
+    else
+        donde.hijos.push(n)
+    end
+end
+
+Main
+    h = "<head><style></style><style>p { margin: 0 }</style><style>p { margin: 0 }</style><style></style>"
+    h = h + "<link rel=stylesheet href='data:text/css,.a{color:red}'></head><body><p class=a id=a>a</p><p class=b id=b>b</p></body>"
+    doc = dom_desde_html(h)
+    una = estilo_hojas(doc, "file:///x.html")
+    cabeza = dom_buscar(doc, "head")
+    meter(cabeza, ".b { color: blue }", false)
+    dos = estilo_hojas_otra_vez(doc, "file:///x.html", una)
+    Print una.lista.length + " hojas; con otra al final, " + dos.lista.length + ": siguen " + siguen(una, dos) + " en su sitio"
+    meter(cabeza, ".a { color: green }", true)
+    tres = estilo_hojas_otra_vez(doc, "file:///x.html", dos)
+    orden = true
+    for i in (1..tres.lista.length - 1)
+        if tres.lista[i].orden0 <= tres.lista[i - 1].orden0
+            orden = false
+        end
+    end
+    Print "con otra al principio, " + tres.lista.length + ": siguen " + siguen(dos, tres) + ", en orden " + orden
+    estilo_aplicar(doc, tres)
+    Print "a " + dom_por_id(doc, "a").estilo["color"] + " b " + dom_por_id(doc, "b").estilo["color"]
+end

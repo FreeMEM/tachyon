@@ -1,0 +1,33 @@
+# Test: zoom de CSS (lib/estilo.dash): escala los px y la letra, no los % ni los em; se hereda como factor y un hijo
+# multiplica el suyo; los bordes no se quedan sin su px; y getComputedStyle lo da sin escalar
+# expect-out: caja: 1000px / 20.4px / 1px / 50% / 850
+# expect-out: letra: 11px 34px 21px
+# expect-out: doble: 34px / 1700 / 17px
+# expect-out: normal: 20px / 20px / 1000
+# expect-out: sin zoom: 24px 40px
+
+import "../lib/estilo.dash"
+
+func el(d: Nodo, id: String) -> {String: String}
+    n = dom_buscar(d, id)
+    return n.estilo
+end
+
+Main
+    h = "<style>.z{zoom:.85;width:1000px;padding-left:24px;border:1px solid red;margin-left:50%}div.z{width:1176.47px}"
+    h = h + "p{font-size:13px}b{font-size:40px}i{font-size:1.5em}u{zoom:2;width:20px;padding-left:10px}s{zoom:1;width:20px;font-size:20px}</style>"
+    h = h + "<body><div class=z><p>a</p><b>b</b><i>c</i><u>d</u></div><s>n</s></body>"
+    d = dom_desde_html(h)
+    estilo_aplicar(d, estilo_hojas(d, "prueba.html"))
+    e = el(d, "div")
+    Print "caja: " + e["width"] + " / " + e["padding-left"] + " / " + e["border-top-width"] + " / " + e["margin-left"] + " / " + e["-zoom"]
+    p = el(d, "p")
+    b = el(d, "b")
+    c = el(d, "i")
+    Print "letra: " + p["font-size"] + " " + b["font-size"] + " " + c["font-size"]
+    f = el(d, "u")
+    Print "doble: " + f["width"] + " / " + f["-zoom"] + " / " + f["padding-left"]
+    g = el(d, "s")
+    Print "normal: " + g["width"] + " / " + g["font-size"] + " / " + estilo_zoom_de(g)
+    Print "sin zoom: " + estilo_sin_zoom(e, "padding-left") + " " + estilo_sin_zoom(b, "font-size")
+end

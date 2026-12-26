@@ -1,0 +1,74 @@
+# El texto de los controles de la ventana. Por dentro Tachyon va en Latin-1, como los campos de MUI en el Amiga; en el
+# escritorio los controles van en UTF-8. Sin esto se perdían los acentos de los títulos y de lo que se escribe.
+#
+#   mui_set_text(boton, texto_de_control(titulo))
+#   texto = control_a_texto(mui_get_text(campo))
+
+func control_en_utf8() -> Bool
+    return os_name() != "AmigaOS"
+end
+
+# Un texto de dentro (Latin-1) para un control
+func texto_de_control(t: String) -> String
+    if control_en_utf8()
+        return latin1_to_utf8(t)
+    end
+    return t
+end
+
+# Lo escrito en un control, en Latin-1
+func control_a_texto(t: String) -> String
+    if control_en_utf8()
+        return utf8_to_latin1(t)
+    end
+    return t
+end
+
+# Una dirección para su campo: las hay en Latin-1 (de un enlace) y en UTF-8 (escritas en el escritorio)
+func direccion_de_control(t: String) -> String
+    if control_en_utf8() and not texto_utf8_valido(t)
+        return latin1_to_utf8(t)
+    end
+    return t
+end
+
+# ¿Son todas sus letras UTF-8 bien formado? (también si es ASCII)
+func texto_utf8_valido(t: String) -> Bool
+    n = t.length
+    i = 0
+    while i < n
+        c = str_code(t, i) & 255
+        siguen = 0
+        if c >= 0xF0 and c < 0xF5
+            siguen = 3
+        elif c >= 0xE0 and c < 0xF0
+            siguen = 2
+        elif c >= 0xC2 and c < 0xE0
+            siguen = 1
+        elif c >= 128
+            return false
+        end
+        if i + siguen >= n
+            return false
+        end
+        while siguen > 0
+            i = i + 1
+            if (str_code(t, i) & 0xC0) != 0x80
+                return false
+            end
+            siguen = siguen - 1
+        end
+        i = i + 1
+    end
+    return true
+end
+
+# El byte donde empieza la letra n (de 0 en adelante) de un texto en UTF-8; su largo, si no tiene tantas
+func utf8_byte_de(t: String, n: Int) -> Int
+    b = 0
+    while n > 0 and b < t.length
+        b = utf8_next(t, b)
+        n = n - 1
+    end
+    return b
+end

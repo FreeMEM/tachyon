@@ -26,7 +26,7 @@ static inline void clear_stack_table_context(hubbub_treebuilder *treebuilder)
 	element_type type = current_node(treebuilder);
 	void *node;
 
-	while (type != TABLE && type != HTML) {
+	while (type != TABLE && type != HTML && type != TEMPLATE) {
 		element_stack_pop(treebuilder, &ns, &type, &node);
 
 		treebuilder->tree_handler->unref_node(

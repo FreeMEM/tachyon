@@ -1,0 +1,491 @@
+# Las letras que no caben en Latin-1, pintadas con su forma. El texto del DOM va en Latin-1 (lib/texto.dash cambia "ś" por
+# "s"), pero el nodo guarda también lo que llegó, en UTF-8 (Nodo.unicode). Aquí cada palabra de esas pasa a la primera
+# página de códigos que la tiene entera (las de Windows: occidental, centroeuropea, cirílica, griega, turca, báltica; y una
+# de signos) y se pinta con una copia de la Liberation cuya tabla de letras (cmap) es esa página: para medir y pintar es
+# una fuente más, de 224 letras. Con las Liberation del paquete de escritorio y las fuentes de la página (si tienen esas
+# letras); en el Amiga queda como estaba
+#
+#   if letras_palabra(u, "")              # u: una palabra en UTF-8
+#       g = letras_fuente(f, letras_pagina)   # la fuente f con esa página; 0 si f no es una Liberation
+#       ... letras_bytes ...              # la palabra, en los bytes de esa página
+
+import "fuente_web.dash"
+import "texto.dash"
+import "temporal.dash"
+
+# De cada página, los códigos de Unicode de sus bytes 128 a 255, en hexadecimal (0000: ninguno); las demás, en lib/texto.dash
+const _LETRAS_OCCIDENTAL = "20AC0000201A0192201E20262020202102C620300160203901520000017D0000000020182019201C201D20222013201402DC21220161203A01530000017E017800A000A100A200A300A400A500A600A700A800A900AA00AB00AC00AD00AE00AF00B000B100B200B300B400B500B600B700B800B900BA00BB00BC00BD00BE00BF00C000C100C200C300C400C500C600C700C800C900CA00CB00CC00CD00CE00CF00D000D100D200D300D400D500D600D700D800D900DA00DB00DC00DD00DE00DF00E000E100E200E300E400E500E600E700E800E900EA00EB00EC00ED00EE00EF00F000F100F200F300F400F500F600F700F800F900FA00FB00FC00FD00FE00FF"
+const _LETRAS_BALTICA = "20AC0000201A0000201E2026202020210000203000002039000000A802C700B8000020182019201C201D202220132014000021220000203A000000AF02DB000000A0000000A200A300A4000000A600A700D800A9015600AB00AC00AD00AE00C600B000B100B200B300B400B500B600B700F800B9015700BB00BC00BD00BE00E60104012E0100010600C400C501180112010C00C90179011601220136012A013B01600143014500D3014C00D500D600D701720141015A016A00DC017B017D00DF0105012F0101010700E400E501190113010D00E9017A011701230137012B013C01610144014600F3014D00F500F600F701730142015B016B00FC017C017E02D9"
+const _LETRAS_SIGNOS = "201C201D20182019201E20132014202620222020202120302039203A20AC212221902191219221932194219525A025A125AA25AB25AC25B225BA25BC25C425CA00A025CB25CF25D825D925E6263A263B263C2640264200AB266026632665266600B0266A266B25002502250C251000B725142518251C00BB2524252C2534253C2550255122642265226022482261221E221A2211220F2202222B220603A922122215221920332032203C207F21132116215B215C215D215E2153215425BB266226612664266725E60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+var _letras_paginas: [String] = nil
+const LETRAS_CIRILICA = 2
+const LETRAS_GRIEGA = 3
+const LETRAS_SIGNOS = 6
+
+# Lo que dejó letras_palabra
+var letras_pagina: Int = 0
+var letras_bytes: String = ""
+# Hay alguna Liberation abierta
+var letras_hay: Bool = false
+
+var _letras_de: [{Int: Int}] = nil          # de cada página, código -> byte (128 a 255)
+var _letras_base: {Int: String} = nil       # fuente -> "fichero|tamaño|lleva"
+var _letras_hechas: {String: Int} = nil     # "fichero|tamaño|página" -> la fuente
+var _letras_ficheros: {String: String} = nil    # "fichero|página" -> la copia con esa cmap ("" si no se pudo)
+var _letras_ficheros_sin: {String: String} = nil    # de esas copias, los bytes (128 a 255) que su fuente no tiene
+var _letras_faltan: String = ""
+var _letras_sin: {Int: String} = nil        # fuente de una página -> los que no tiene
+var _letras_variantes: {Int: Int} = nil     # fuente de una página -> su página + 1
+
+func _letras_abrir()
+    if _letras_de != nil
+        return
+    end
+    var todas: [{Int: Int}] = []
+    var ps: [String] = [_LETRAS_OCCIDENTAL, texto_letras_de("cp1250"), texto_letras_de("cp1251"), texto_letras_de("cp1253"), texto_letras_de("cp1254"), _LETRAS_BALTICA, _LETRAS_SIGNOS]
+    _letras_paginas = ps
+    for p in ps
+        var t: {Int: Int} = {}
+        i = 0
+        while i < 128
+            c = str_to_int(p[i * 4:i * 4 + 4], 16)
+            if c >= 160 and c != 65533 and not t.has(c)
+                t[c] = 128 + i
+            end
+            i = i + 1
+        end
+        todas.push(t)
+    end
+    _letras_de = todas
+    var b: {Int: String} = {}
+    _letras_base = b
+    var h: {String: Int} = {}
+    _letras_hechas = h
+    var f: {String: String} = {}
+    _letras_ficheros = f
+    var fs: {String: String} = {}
+    _letras_ficheros_sin = fs
+    var si: {Int: String} = {}
+    _letras_sin = si
+    var v: {Int: Int} = {}
+    _letras_variantes = v
+end
+
+# La fuente f es la del fichero (una Liberation) a tam px; lleva: 1 si es negrita, 2 si es cursiva
+func letras_anotar(f: Int, fichero: String, tam: Int, lleva: Int)
+    _letras_abrir()
+    letras_hay = true
+    _letras_base[f] = letras_base(fichero, tam, lleva)
+end
+
+func letras_base(fichero: String, tam: Int, lleva: Int) -> String
+    return fichero + "|" + tam + "|" + lleva
+end
+
+# La fuente f es de la página, la del fichero
+func letras_anotar_web(f: Int, fichero: String, tam: Int, lleva: Int)
+    _letras_abrir()
+    if not _letras_base.has(f)
+        letras_hay = true
+        _letras_base[f] = letras_base(fichero, tam, lleva) + "|web"
+    end
+end
+
+# La fuente es de una de estas páginas: sus letras altas no son las de Latin-1
+func letras_es_variante(f: Int) -> Bool
+    return _letras_variantes != nil and _letras_variantes.has(f)
+end
+
+# Los signos que no tienen las Liberation, con el que más se les parece
+func _letras_parecido(c: Int) -> Int
+    if c < 9646 or c > 11044
+        return c
+    elif c == 9654 or c == 9656
+        return 9658
+    elif c == 9664 or c == 9666
+        return 9668
+    elif c == 9655 or c == 9657
+        return 9659
+    elif c == 9670
+        return 9830
+    elif c == 9671
+        return 9826
+    elif c == 9672
+        return 9674
+    elif c == 10095 or c == 10093
+        return 8250
+    elif c == 10094 or c == 10092
+        return 8249
+    elif c == 9724 or c == 9726
+        return 9632
+    elif c == 11044
+        return 9679
+    end
+    return c
+end
+
+func _letras_mayuscula(c: Int) -> Int
+    if (c >= 97 and c <= 122) or (c >= 224 and c <= 254 and c != 247) or (c >= 1072 and c <= 1103) or (c >= 945 and c <= 971 and c != 962)
+        return c - 32
+    elif c >= 1104 and c <= 1119
+        return c - 80
+    elif c == 962
+        return 931
+    elif c == 940
+        return 902
+    elif c >= 941 and c <= 943
+        return c - 37
+    elif c == 972
+        return 908
+    elif c == 973 or c == 974
+        return c - 63
+    elif c == 1169
+        return 1168
+    elif c == 255
+        return 376
+    elif c == 305
+        return 73
+    elif (c >= 256 and c < 312) or (c >= 330 and c < 376)
+        return c - c % 2
+    elif (c >= 313 and c < 329) or (c >= 377 and c < 383)
+        return c - (c + 1) % 2
+    end
+    return c
+end
+
+func _letras_minuscula(c: Int) -> Int
+    if (c >= 65 and c <= 90) or (c >= 192 and c <= 222 and c != 215) or (c >= 1040 and c <= 1071) or (c >= 913 and c <= 939)
+        return c + 32
+    elif c >= 1024 and c <= 1039
+        return c + 80
+    elif c == 902
+        return 940
+    elif c >= 904 and c <= 906
+        return c + 37
+    elif c == 908
+        return 972
+    elif c == 910 or c == 911
+        return c + 63
+    elif c == 1168
+        return 1169
+    elif c == 376
+        return 255
+    elif c == 304
+        return 105
+    elif (c >= 256 and c < 312) or (c >= 330 and c < 376)
+        return c + 1 - c % 2
+    elif (c >= 313 and c < 329) or (c >= 377 and c < 383)
+        return c + c % 2
+    end
+    return c
+end
+
+# La palabra u (UTF-8) en la primera página que la tiene entera: letras_pagina y letras_bytes. false si ninguna, o si es
+# Latin-1. transformar: text-transform
+func letras_palabra(u: String, transformar: String) -> Bool
+    _letras_abrir()
+    var cs: [Int] = []
+    fuera = false
+    n = u.length
+    i = 0
+    while i < n
+        c = str_code(u, i)
+        if c >= 128
+            c = utf8_code(u, i)
+            i = utf8_next(u, i)
+        else
+            i = i + 1
+        end
+        # (el guion que no corta, el que sí se puede partir y los que no se ven)
+        if c == 8208 or c == 8209
+            c = 45
+        end
+        # (la Ș y la Ț del rumano, con coma: en las páginas de códigos van con cedilla)
+        if c >= 536 and c <= 539
+            c = c - 536 + 350
+            if c >= 352
+                c = c - 352 + 354
+            end
+        end
+        c = _letras_parecido(c)
+        if c != 173 and c != 65279 and not (c >= 8203 and c <= 8207)
+            if transformar == "uppercase" or (transformar == "capitalize" and cs.length == 0)
+                c = _letras_mayuscula(c)
+            elif transformar == "lowercase"
+                c = _letras_minuscula(c)
+            end
+            if c > 255
+                fuera = true
+            end
+            cs.push(c)
+        end
+    end
+    if not fuera
+        return false
+    end
+    p = 0
+    while p < _letras_de.length
+        t = _letras_de[p]
+        r = ""
+        vale = true
+        for c in cs
+            if c < 128
+                r = r + str_char(c)
+            elif t.has(c)
+                r = r + str_char(t[c])
+            else
+                vale = false
+                break
+            end
+        end
+        if vale
+            letras_pagina = p
+            letras_bytes = r
+            return true
+        end
+        p = p + 1
+    end
+    return false
+end
+
+# La fuente f con las letras de esa página; 0 si f no es una Liberation ni de la página web, si no tiene alguna de las de
+# letras_bytes o si no se puede
+func letras_fuente(f: Int, pagina: Int) -> Int
+    if _letras_base == nil or not _letras_base.has(f)
+        return 0
+    end
+    r = letras_fuente_de(_letras_base[f], pagina)
+    if _letras_le_falta(r, letras_bytes)
+        return 0
+    end
+    return r
+end
+
+# Lo mismo sin tener la fuente abierta: base, lo que da letras_base
+func letras_fuente_de(base: String, pagina: Int) -> Int
+    _letras_abrir()
+    clave = base + "|" + pagina
+    if _letras_hechas.has(clave)
+        return _letras_hechas[clave]
+    end
+    tr = str_split(base, "|")
+    r = 0
+    suyo = tr[0]
+    if tr.length > 3
+        suyo = fuente_web_ttf(suyo)
+    end
+    fichero = ""
+    if suyo != ""
+        fichero = _letras_fichero(suyo, pagina)
+    end
+    if fichero != ""
+        r = font_from_ttf(fichero, Int(tr[1]), 100)
+        if r != 0
+            fuente_web_lleva_poner(r, Int(tr[2]))
+            _letras_variantes[r] = pagina + 1
+            if _letras_faltan != "" and tr.length > 3
+                _letras_sin[r] = _letras_faltan
+            end
+        end
+    end
+    _letras_hechas[clave] = r
+    return r
+end
+
+# ¿A la fuente r, de una página, le falta alguna letra de t?
+func _letras_le_falta(r: Int, t: String) -> Bool
+    if r == 0 or not _letras_sin.has(r)
+        return false
+    end
+    sin = _letras_sin[r]
+    i = 0
+    while i < t.length
+        if str_code(t, i) >= 128 and str_find(sin, t[i:i + 1]) >= 0
+            return true
+        end
+        i = i + 1
+    end
+    return false
+end
+
+# Lo sacado de una fuente de la página (lib/imagenes.dash, cuando se va)
+func letras_fuente_borrar(fichero: String)
+    if _letras_ficheros != nil
+        suyos = fuente_web_sacados(fichero)
+        suyos.push(fichero)
+        for s in suyos
+            p = 0
+            while p < _letras_de.length
+                k = s + "|" + p
+                if _letras_ficheros.has(k)
+                    if _letras_ficheros[k] != ""
+                        font_ttf_forget(_letras_ficheros[k])
+                        file_delete(_letras_ficheros[k])
+                    end
+                    _letras_ficheros.remove(k)
+                end
+                p = p + 1
+            end
+        end
+    end
+    fuente_web_pesos_borrar(fichero)
+end
+
+# Las copias, fuera (al acabar)
+func letras_cerrar()
+    if _letras_ficheros == nil
+        return
+    end
+    for k in _letras_ficheros.keys()
+        if _letras_ficheros[k] != ""
+            font_ttf_forget(_letras_ficheros[k])
+            file_delete(_letras_ficheros[k])
+        end
+    end
+    var f: {String: String} = {}
+    _letras_ficheros = f
+end
+
+# La copia del fichero con la cmap de esa página
+func _letras_fichero(fichero: String, pagina: Int) -> String
+    clave = fichero + "|" + pagina
+    if not _letras_ficheros.has(clave)
+        _letras_faltan = ""
+        _letras_ficheros[clave] = _letras_copiar(fichero, pagina)
+        _letras_ficheros_sin[clave] = _letras_faltan
+    end
+    _letras_faltan = _letras_ficheros_sin[clave]
+    return _letras_ficheros[clave]
+end
+
+func _letras_copiar(fichero: String, pagina: Int) -> String
+    largo = file_size(fichero)
+    if largo < 1024 or largo > 4000000
+        return ""
+    end
+    f = file_open(fichero, 1005)
+    if f == 0
+        return ""
+    end
+    # (la cmap nueva, detrás de todo: cabecera, una subtabla (3, 1) y su formato 6, de la letra 32 a la 255)
+    donde = (largo + 3) / 4 * 4
+    nueva = 12 + 10 + 224 * 2
+    b = buffer_alloc(donde + nueva + 2)
+    if b == 0
+        file_close(f)
+        return ""
+    end
+    leido = file_read(f, b, largo)
+    file_close(f)
+    entrada = -1
+    if leido == largo
+        i = 0
+        while i < buffer_get_word(b, 4) and 28 + i * 16 <= largo
+            if str_from_buffer(b, 12 + i * 16, 4) == "cmap"
+                entrada = 12 + i * 16
+            end
+            i = i + 1
+        end
+    end
+    sub = 0
+    if entrada >= 0
+        sub = _letras_sub4(b, largo, buffer_get_long(b, entrada + 8))
+    end
+    salida = ""
+    if sub > 0
+        buffer_set_long(b, entrada + 8, donde)
+        buffer_set_long(b, entrada + 12, nueva)
+        buffer_set_word(b, donde, 0)
+        buffer_set_word(b, donde + 2, 1)
+        buffer_set_word(b, donde + 4, 3)
+        buffer_set_word(b, donde + 6, 1)
+        buffer_set_long(b, donde + 8, 12)
+        s = donde + 12
+        buffer_set_word(b, s, 6)
+        buffer_set_word(b, s + 2, 10 + 224 * 2)
+        buffer_set_word(b, s + 4, 0)
+        buffer_set_word(b, s + 6, 32)
+        buffer_set_word(b, s + 8, 224)
+        hexa = _letras_paginas[pagina]
+        i = 0
+        while i < 224
+            c = 32 + i
+            if c >= 128
+                c = str_to_int(hexa[(c - 128) * 4:(c - 128) * 4 + 4], 16)
+            end
+            g = _letras_glifo(b, largo, sub, c)
+            if g == 0 and i >= 96
+                _letras_faltan = _letras_faltan + str_char(32 + i)
+            end
+            buffer_set_word(b, s + 10 + i * 2, g)
+            i = i + 1
+        end
+        salida = temporal_nuevo("letras", ".ttf")
+        h = file_open(salida, 1006)
+        if h == 0
+            salida = ""
+        else
+            escrito = file_write(h, b, donde + nueva)
+            file_close(h)
+            if escrito != donde + nueva
+                file_delete(salida)
+                salida = ""
+            end
+        end
+    end
+    buffer_free(b)
+    return salida
+end
+
+# Dónde está la subtabla de formato 4 de Unicode de la cmap que empieza en c; 0 si no hay
+func _letras_sub4(b: Int, largo: Int, c: Int) -> Int
+    if c < 12 or c + 4 > largo
+        return 0
+    end
+    n = buffer_get_word(b, c + 2)
+    i = 0
+    while i < n and c + 12 + i * 8 <= largo
+        if (buffer_get_word(b, c + 4 + i * 8) == 3 and buffer_get_word(b, c + 6 + i * 8) == 1) or buffer_get_word(b, c + 4 + i * 8) == 0
+            s = c + buffer_get_long(b, c + 8 + i * 8)
+            if s > 0 and s + 16 <= largo and buffer_get_word(b, s) == 4 and s + 16 + buffer_get_word(b, s + 6) * 4 <= largo
+                return s
+            end
+        end
+        i = i + 1
+    end
+    return 0
+end
+
+# El glifo de un código en la subtabla de formato 4 que empieza en s (0: no lo tiene)
+func _letras_glifo(b: Int, largo: Int, s: Int, codigo: Int) -> Int
+    if codigo <= 0
+        return 0
+    end
+    x2 = buffer_get_word(b, s + 6)
+    i = 0
+    while i < x2
+        if buffer_get_word(b, s + 14 + i) >= codigo
+            desde = buffer_get_word(b, s + 16 + x2 + i)
+            if desde > codigo
+                return 0
+            end
+            suma = buffer_get_word(b, s + 16 + x2 * 2 + i)
+            en = s + 16 + x2 * 3 + i
+            salto = buffer_get_word(b, en)
+            if salto == 0
+                return (codigo + suma) % 65536
+            end
+            en = en + salto + (codigo - desde) * 2
+            if en + 2 > largo
+                return 0
+            end
+            g = buffer_get_word(b, en)
+            if g == 0
+                return 0
+            end
+            return (g + suma) % 65536
+        end
+        i = i + 2
+    end
+    return 0
+end

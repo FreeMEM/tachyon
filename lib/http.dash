@@ -62,7 +62,7 @@ struct Respuesta
     escapada: Bool = false
 end
 
-func _respuesta_vacia(url: String) -> Respuesta
+func respuesta_vacia(url: String) -> Respuesta
     var c: {String: String} = {}
     return Respuesta(0, "", c, "", url, "", "", "", 0)
 end
@@ -90,13 +90,13 @@ func _http_get(direccion: String, espera_ms: Int, fichero: String) -> Respuesta
         end
         actual = url_resolve(actual, r.cabeceras["location"])
     end
-    r = _respuesta_vacia(url_text(actual))
+    r = respuesta_vacia(url_text(actual))
     r.error = tr(400, "too many redirects")
     return r
 end
 
 func _http_una(u: Url, espera_ms: Int, fichero: String) -> Respuesta
-    r = _respuesta_vacia(url_text(u))
+    r = respuesta_vacia(url_text(u))
     c = _http_conectar(u, espera_ms, r, fichero == "")
     if c == nil
         return r
@@ -235,6 +235,7 @@ func _http_peticion_con(u: Url, metodo: String, cuerpo: String, largo: Int, tipo
     if u.tiene_consulta
         ruta = ruta + "?" + u.consulta
     end
+    ruta = url_para_pedir(ruta)
     host = u.host
     if u.puerto >= 0
         host = host + ":" + u.puerto
@@ -659,6 +660,58 @@ func _leer_chunked(c: Conexion, r: Respuesta, f: Int, b: Bytes)
     r.error = tr(405, "cut body")
 end
 
+# Un servidor que contesta 429 (demasiadas peticiones) a algo de una página (generationamiga.com a 8 de sus 9 scripts,
+# aminet.net a algún icono), o 503 diciendo cuándo volver: a qué time_ms pedirlo otra vez, o 0 si ya no. Lo que diga
+# Retry-After o 1, 2 y 4 s, y los del mismo servidor separados entre sí, para no volver a pasarse. veces: las que ya se
+# ha esperado por él. (Solo para lo de dentro de una página: la página misma con 429 se enseña, que puede pedir algo.)
+var _http_frenos: {String: Int} = nil
+const HTTP_FRENO_TOPE = 15000
+const HTTP_FRENO_HUECO = 250
+
+func http_frenada(r: Respuesta, direccion: String, veces: Int) -> Int
+    if r.error != "" or (r.estado != 429 and r.estado != 503) or veces >= 3
+        return 0
+    end
+    espera = 1000
+    if veces == 1
+        espera = 2000
+    elif veces == 2
+        espera = 4000
+    end
+    if r.cabeceras.has("retry-after")
+        v = r.cabeceras["retry-after"]
+        if v == "" or v.length > 6 or str_code(v, 0) < 48 or str_code(v, 0) > 57
+            return 0
+        end
+        if Int(v) * 1000 > espera
+            espera = Int(v) * 1000
+        end
+    elif r.estado == 503
+        return 0
+    end
+    if espera > HTTP_FRENO_TOPE
+        return 0
+    end
+    if _http_frenos == nil
+        var h: {String: Int} = {}
+        _http_frenos = h
+    end
+    ahora = time_ms()
+    cuando = ahora + espera
+    host = url_parse(direccion).host
+    if _http_frenos.has(host) and _http_frenos[host] + HTTP_FRENO_HUECO > cuando
+        cuando = _http_frenos[host] + HTTP_FRENO_HUECO
+    end
+    if cuando - ahora > HTTP_FRENO_TOPE + 5000
+        return 0
+    end
+    _http_frenos[host] = cuando
+    if traza_activa
+        traza("" + r.estado + ": otra vez en " + (cuando - ahora) + " ms: " + direccion)
+    end
+    return cuando
+end
+
 # El cuerpo en Latin-1, según su juego de caracteres (sin él: UTF-8)
 func http_texto(r: Respuesta) -> String
     http_juego_html(r)
@@ -873,7 +926,7 @@ end
 
 func http_empezar(direccion: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.t0 = c.ultimo
     if traza_activa
         traza("pide " + direccion)
@@ -885,7 +938,7 @@ end
 # Lo mismo que http_a_fichero, sin esperar
 func http_empezar_a_fichero(direccion: String, fichero: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.t0 = c.ultimo
     c.fichero = fichero
     if traza_activa
@@ -899,7 +952,7 @@ end
 # lo que se quedó a medias (una libre que el wifi o el router dejó muerta sin cerrarla; tarea 68)
 func http_empezar_nueva(direccion: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.t0 = c.ultimo
     c.nueva = true
     if traza_activa
@@ -912,7 +965,7 @@ end
 # POST sin esperar: el cuerpo (application/x-www-form-urlencoded si tipo es "")
 func http_empezar_post(direccion: String, cuerpo: String, tipo: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.metodo = "POST"
     c.cuerpo = cuerpo
     c.tipo = tipo
@@ -927,7 +980,7 @@ end
 # tarea 37e2), sin esperar
 func http_empezar_metodo(direccion: String, metodo: String, cuerpo: String, tipo: String, extra: String, espera_ms: Int) -> Carga
     var sin: Conexion = nil
-    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, _respuesta_vacia(direccion), -1, time_ms())
+    c = Carga(url_parse(direccion), sin, espera_ms, 0, false, respuesta_vacia(direccion), -1, time_ms())
     c.t0 = c.ultimo
     c.metodo = metodo
     c.cuerpo = cuerpo
@@ -988,7 +1041,7 @@ end
 
 # Empieza a abrir la conexión sin esperar (http_avanzar manda la petición cuando está abierta)
 func _carga_conectar(c: Carga)
-    c.respuesta = _respuesta_vacia(url_text(c.actual))
+    c.respuesta = respuesta_vacia(url_text(c.actual))
     c.total = -1
     c.cabecera = -1
     c.ultimo = time_ms()
@@ -1037,7 +1090,16 @@ func http_avanzar(c: Carga) -> Bool
     end
     if c.conexion.fase != 0
         if red_sin_sitio(c.conexion)
-            http_cerrar_libres()      # (la tabla de conexiones llena: primero sobran las que nadie usa)
+            # (sin sitio para otra conexión: una libre de ese servidor, si ya la hay; si no, sobra la libre más antigua)
+            u = c.actual
+            libre = _http_libre(u.host, url_port(u), u.esquema == "https")
+            if libre != nil
+                red_cerrar(c.conexion)
+                c.conexion = libre
+                c.reusada = true
+                return false
+            end
+            _http_cerrar_una_libre()
         end
         abierta = red_abrir_avanzar(c.conexion)
         if abierta == 0
@@ -1056,6 +1118,9 @@ func http_avanzar(c: Carga) -> Bool
         end
         if abierta < 0
             _http_error_de(c.respuesta, c.conexion, url_text(c.actual))
+            if traza_activa
+                traza("no se abre (" + c.conexion.error + ") a los " + (time_ms() - c.t0) + " ms: " + url_text(c.actual))
+            end
             red_cerrar(c.conexion)
             c.hecha = true
             return true
@@ -1104,12 +1169,15 @@ func http_avanzar(c: Carga) -> Bool
         end
         n = red_recibir_ya(c.conexion)
     end
-    if n < 0 and c.reusada and red_pendientes(c.conexion) == 0
+    # (volcando no: red_pendientes es 0 porque lo que llegó ya se volcó; pedirla otra vez ponía sus cabeceras y su
+    # principio detrás de lo que había, y el vídeo o el fichero quedaba estropeado. Acaba con "cut body"; de
+    # DeltaSoft-Amiga)
+    if n < 0 and c.reusada and not c.volcando and red_pendientes(c.conexion) == 0
         # el servidor había cerrado la conexión libre: otra vez, con una nueva
         _carga_otra_conexion(c)
         return false
     end
-    if n < 0 and not c.otra and c.metodo == "GET" and red_pendientes(c.conexion) == 0
+    if n < 0 and not c.otra and not c.volcando and c.metodo == "GET" and red_pendientes(c.conexion) == 0
         # una nueva que cerró sin responder nada: la red la abre en cuanto se pide y la petición puede salir muchos
         # segundos después (el programa maquetaba), cuando el servidor ya se cansó de esperarla; una vez más
         c.otra = true
@@ -1301,7 +1369,7 @@ func http_cabeceras_ya(c: Carga) -> Respuesta
         return nada
     end
     texto = str_from_buffer(c.conexion.buf, c.conexion.ini, c.cabecera)
-    r = _respuesta_vacia(url_text(c.actual))
+    r = respuesta_vacia(url_text(c.actual))
     primera = true
     for linea in str_split(texto, "\r\n")
         if primera
@@ -1542,6 +1610,53 @@ func _http_libre(host: String, puerto: Int, con_tls: Bool) -> Conexion
     return nada
 end
 
+# Abrir una conexión cifrada le cuesta al 68k alrededor de un segundo de procesador. Lo que no hace falta para ver la
+# página (imágenes, letras, scripts) espera a que esté pintada, salvo que haya una conexión libre de su servidor.
+# http_aplazar lo activa (dashweb, en el Amiga); http_frenar lo pide mientras la página se prepara y http_soltar_freno
+# lo quita al pintarla. Caduca solo, por si no llega a pintarse
+var http_aplazar: Bool = false
+var _http_freno_hasta: Int = 0
+const HTTP_FRENO_MS = 20000
+
+func http_frenar()
+    if http_aplazar
+        _http_freno_hasta = time_ms() + HTTP_FRENO_MS
+    end
+end
+
+func http_soltar_freno()
+    _http_freno_hasta = 0
+end
+
+# ¿Se está preparando la página? (las imágenes y las letras, ni por una conexión abierta: descifrarlas también cuesta)
+func http_frenado() -> Bool
+    return _http_freno_hasta != 0 and time_ms() < _http_freno_hasta
+end
+
+# ¿Tiene que esperar esa dirección? (habría que abrir una conexión cifrada, y ahora no toca)
+func http_aplazada(direccion: String) -> Bool
+    if _http_freno_hasta == 0
+        return false
+    end
+    if time_ms() >= _http_freno_hasta
+        _http_freno_hasta = 0
+        return false
+    end
+    if not str_starts(direccion, "https:")
+        return false
+    end
+    if _http_libres == nil
+        return true
+    end
+    u = url_parse(direccion)
+    for x in _http_libres
+        if x.host == u.host and x.con_tls and x.puerto == url_port(u) and time_ms() - x.empezada <= HTTP_LIBRE_MS
+            return false
+        end
+    end
+    return true
+end
+
 # La conexión reusada resultó cerrada: una nueva para la misma petición
 func _carga_otra_conexion(c: Carga)
     red_cerrar(c.conexion)
@@ -1553,6 +1668,13 @@ func _carga_otra_conexion(c: Carga)
     if c.conexion.cerrada
         _http_error_de(c.respuesta, c.conexion, url_text(u))
         c.hecha = true
+    end
+end
+
+func _http_cerrar_una_libre()
+    if _http_libres != nil and _http_libres.length > 0
+        red_cerrar(_http_libres[0])
+        _http_libres.remove(0)
     end
 end
 

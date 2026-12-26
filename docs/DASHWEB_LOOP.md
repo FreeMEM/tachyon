@@ -17,8 +17,11 @@ Amelinium de ~/.cache/video-comparativa/datos.json. Metas (la mitad de su tiempo
 7,0; Tachyon 0.9.8, 12,4), GitHub 14,9 (él 29,7; Tachyon 16,2), JavaScript total 3,8 (él 7,6; Tachyon 8,4), arranque
 0,95 (él 1,9; Tachyon 2,0). El bucle lo lleva desde hoy otra sesión, que para al 20 % de su uso semanal.
 
-**Encargo anterior (usuario, 2026-11-17): "ahora tenemos que conseguir que Tachyon sea absurdamente más rápido que
-Amelinium, y que funcione el html5test".** Manda sobre todo lo de abajo: la tarea 76 (cada punto que perdió en la
+**Linux primero (desde el 2026-12-25).** Manda sobre las reglas de abajo que piden
+confirmar cada tanda en el Amiga o medir en la máquina RTG: se hace y se prueba en Linux nativo (WPT, tools/tests_nativo.py
+y Acid3), se apunta lo que queda sin probar en el Amiga, y su optimización va después.
+
+**Encargo anterior (2026-11-17): velocidad y html5test.** Manda sobre todo lo de abajo: la tarea 76 (cada punto que perdió en la
 comparativa en vídeo, y medir contra los tiempos de Amelinium de ~/.cache/video-comparativa/datos.json) y html5test.co
 dando su puntuación (copia guardada y servida desde el PC, como en la 62). WPT, después.
 
@@ -711,6 +714,16 @@ tarea, con el estilo de Dash.
       PROGDIR:Tachyon (Dash 2.20: mui_app_iconify, mui_app_iconified, mui_app_icon); (a) Navegar > Texto más grande,
       más pequeño y normal (Amiga +, - y 0), del 50 al 300 % con los pasos de Firefox, guardado en Tachyon.prefs
       (zoom_texto). La fuente por omisión queda para más adelante.
+- [~] 82. **Funciones del programa para la 1.0** (rama `funciones`; menús, ventanas y ajustes, no el pintado). En este
+      orden; lo que pide algo de Dash o del motor va al final:
+      a. [x] buscar en la página; b. [x] recuperar las pestañas al arrancar y reabrir la última cerrada; c. [ ]
+      sugerencias y atajos de búsqueda en la dirección; d. [ ] instalar desde Aminet (bajar, descomprimir y abrir el
+      cajón); e. [ ] copiar texto, enlace e imagen, y guardar imagen, con el botón derecho (la imagen al portapapeles
+      necesita Dash); f. [ ] ventana de preferencias; g. [ ] marcadores con carpetas, importar y exportar; h. [ ]
+      favicon (la 74); i. [ ] pestaña privada y borrar datos; j. [ ] más ARexx y scripts en el menú; k. [ ] lector de
+      RSS; l. [ ] JavaScript, imágenes y rastreadores por web (toca el motor); m. [ ] capturar la página entera
+      (necesita Dash: dibujar fuera de la pantalla y leer los píxeles); n. [ ] imprimir (la 63 f; printer.device en
+      Dash); ñ. [ ] traducir; o. [ ] contraseñas cifradas (la 63 g; AES, derivar la clave y un azar seguro en Dash).
 - [ ] 81. **Avisos de Ferrán García en el grupo Dash Amiga (los pasó freememlang-46 el 2026-12-01).** Van con su
       nombre (regla de reconocimiento). (a) 2026-11-28: https://ko-fi.com/post/Sculptor-for-Amiga-W8B12BF4YC no carga
       entera: se ve el principio y el final, falta lo de en medio, y "se queda pillado descargando 7 imágenes que
@@ -8978,3 +8991,1028 @@ Formato:
   que antes. Acid3 100/100 en RTG y en Linux, con el mismo dibujo. Actualización de la 0.13.14 publicada a esta, con
   MUI 3.8. amigaworld.net, Wikipedia y Hacker News en el Amiga RTG con MUI 3.8; Wikipedia en Linux x86-64, en Windows
   (Wine) y en un Debian 13 arm64 completo. WPT no se ha pasado, ni nada en un Amiga de verdad.
+
+### 2026-12-24 — La 0.13.15-alfa en Aminet, y el paquete con README en inglés (lo pidió el usuario)
+- Aminet: la 0.13.15-alfa, subida a comm/www a las 23:08 con el visto bueno del usuario (antes estaba la 0.10.0). El
+  .readme cuenta lo nuevo desde la 0.10.0. La siguiente, no antes del 2026-12-31.
+- tools/aminet.py: fuera la lista de librerías (remite al cajón Licencias) y dentro la frase de los scripts de rastreo.
+- paquete/LEEME puesto al día: decía que no había pestañas, ni guardar la página, ni fetch. Ahora lleva las teclas, el
+  puerto ARexx, los certificados y el informe de depuración. paquete/README, nuevo: lo mismo, en inglés, con su icono.
+- Los dos, a 74 columnas: con 78 o más, MultiView los cortaba por la derecha en una pantalla de 640.
+- Probado: el LHA con los textos y los iconos nuevos se comprueba bien, y los dos se abren con MultiView en AmigaOS 3.1
+  emulado. No se ha compilado Tachyon: su código no cambia. Irán en la próxima versión. El instalador sigue en español.
+
+### 2026-12-25 — Limpieza de ramas y WPT, tanda 8 (encargo del usuario)
+- Limpieza ("unifica todo, branches, worktrees, PRs no fusionadas y haz limpieza"): de 17 worktrees quedan 2 y se borran
+  11 ramas locales que ya estaban en dev. La lista con sus sha y una copia, en ~/recuperar/limpieza-tachyon-2026-12-25.
+- Un fallo de verdad, no solo de WPT: un documento que acababa a menos de 64 letras de llenar el búfer de Hubbub (8192,
+  16384... bytes) perdía el final, o un <script> de ese tamaño salía con "</scrip" dentro y no corría. Lo ya convertido
+  que no cabía se quedaba en el filtro de libparserutils (parserutils__filter_pending). Test: test_html5_fin_buffer.
+- Los elementos con id son variables globales de la página (una clase exótica en C detrás de window; lo de la página y lo
+  del navegador ganan). Test: test_jsdom_ids_globales.
+- MutationObserver rehecho: orden de creación, un aviso por observador con el valor de antes si alguno lo pide, los
+  observadores de paso de lo recién quitado, y replaceChildren con un solo aviso. Test: test_jsdom_mutaciones_wpt.
+- Los atributos y el innerHTML con letras fuera de Latin-1 los ve el JavaScript como llegaron; en href, src y compañía
+  van en %XX. Lo pintado sigue en Latin-1. Test: test_jsdom_atributos_unicode.
+- focus() y blur() dan sus avisos (focus, blur, focusin, focusout, con relatedTarget), y solo los coge lo que puede
+  tener el foco. Test: test_jsdom_foco.
+- XMLHttpRequest: progress, load y loadend con los bytes y el total; en LOADING, el texto que ha llegado; TypeError con
+  cabeceras fuera de Latin-1. TextDecoder por trozos y con el BOM partido; DOMParser con tipo malo, TypeError; adoptNode,
+  createHTMLDocument y otros sueltos. Tests: test_jsdom_xhr_progreso y test_jsdom_decodificador.
+- El corredor sirve WebIDLParser.js, las carpetas interfaces y fetch/api/resources, set_cookie, y lo que un manejador
+  escribe con writer va sin Content-Length. Con eso idlharness ya se ejecuta (antes, 0 de 1 en cada uno): son 2261
+  subpruebas más, de las que pasan 1234. Lo que falla ahí es casi todo forma (nombres y largos de función, enumerable) y
+  arreglarlo costaría arranque en cada página: se deja.
+- Dos que parecen peores y no lo son: canvas-paint-order y localstorage-share-data-unrelated-origins usan un id como
+  variable; antes su script daba error y no llegaban a la prueba.
+- Los reftests, a solas: con otras carpetas a la vez se agota el tiempo de las imágenes y fallan unas 40.
+- Memoria en el Amiga: el preludio ya no cabía en el A1200 de 10 MB de los tests (test_inspeccionar,
+  test_documento_quitar). Con menos de 12 MB libres se compila sin las líneas de sus errores (177 KB menos en el motor),
+  la reserva del sistema baja de 640 a 160 KB solo mientras compila, y su bytecode no se queda en memoria si está en disco.
+- Velocidad en Linux frente a antes: arranque, atributos, innerHTML y crear elementos, igual; con un MutationObserver, un
+  20 % más; preguntar por una variable global que no existe, algo más del doble (35 ns más por consulta).
+- Linux: los mismos fallos que con el código de antes. Acid3 100/100 en Linux y en el Amiga RTG con MUI 3.8.
+- Amiga emulado con JIT: 194/194 sin red (con Acid2) y 49/50 con red (test_js_websocket, como siempre; esta parte, con el
+  C de antes del ahorro de memoria).
+- Desde aquí, las tandas se hacen y se prueban solo en
+  Linux. Queda por debajo de esta la regla de confirmar cada tanda en el Amiga.
+
+  | | Linux antes | Linux ahora |
+  |---|---|---|
+  | CSS2 normal-flow | 474/493 | 473/493 |
+  | dom | 116/142 | 1197/2071 |
+  | dom_abort | 35/37 | 36/37 |
+  | dom_events | 573/678 | 575/680 |
+  | dom_nodes | 12331/13045 | 12401/13068 |
+  | dom_ranges | 44476/44525 | 44477/44525 |
+  | dom_traversal | 1590/1608 | 1595/1608 |
+  | domparsing | 1021/1090 | 1023/1111 |
+  | encoding | 11742/12007 | 11772/12063 |
+  | url | 8421/8708 | 8527/8784 |
+  | xhr | 1061/1183 | 1168/1378 |
+
+### 2026-12-25 — WPT, tanda 9, solo en Linux: Flexbox, CSS anidado, selectores y el modelo de estilos (encargo del usuario)
+- **Sin probar en el Amiga**: ni los tests, ni la memoria, ni la velocidad. El preludio crece y el.style trabaja más.
+- Flexbox: línea base, márgenes auto en el eje cruzado, wrap-reverse, mínimo automático, border-box, porcentajes de alto y
+  columnas con min-height. Lo que falta es casi todo escritura vertical. Test: test_maqueta_flex_mas.
+- CSS anidado, con @media, @supports y @layer dentro. Antes, una regla con otra dentro se perdía entera. Test:
+  test_css_anidado.
+- Selectores que se conocían y no se cumplían nunca: :focus, :focus-within, :focus-visible, :valid, :invalid, :required,
+  :read-only, :in-range, :default, :indeterminate, :open, :dir() y :heading. Si el que tiene el foco sale de la página,
+  activeElement vuelve a <body>. Test: test_jsdom_foco_estilo.
+- getComputedStyle da valores calculados como los navegadores (px, rgb(), matrix(), porcentajes ya resueltos,
+  abreviadas, --x y ::before); antes daba el texto de la hoja. Test: test_jsdom_calculado.
+- el.style y rule.style no aceptan lo que no vale; CSS.supports contesta de verdad (antes, siempre que no); las reglas,
+  MediaList y CSSStyleSheet son objetos con su clase. elementFromPoint mira las cajas (antes, siempre <body>). Test:
+  test_jsdom_cssom.
+- Dos fallos de verdad, no solo de WPT: las hojas de una sombra creada por el JavaScript con la página ya hecha no se
+  aplicaban, y un border-radius en px en una caja no cuadrada podía salir como una elipse (el botón del idioma del aviso
+  de cookies de YouTube). Test: test_maqueta_pildora.
+- Una hoja "alternate stylesheet" ya no se aplica. Las palabras clave en mayúsculas (display: FLEX) valen. El tamaño
+  natural de una imagen ya no se escribe en sus atributos width y height. La opacidad se redondea (0.5 es 128, no 127).
+- Tests con otro resultado esperado, porque ahora sale lo de los navegadores: acid2, colores4, maqueta_css, maqueta_flex,
+  documento_estilo_js, jsdom_interfaces y los tres de imagenes.
+- El corredor maqueta la página (800x600), trae su testdriver y con --fallos guarda los mensajes.
+- Velocidad en Linux, binario de la tanda 8 y este: 2000 getComputedStyle, 98 y 19 ms; 8000 el.style.left, 17 y 25 ms;
+  3000 con tres propiedades, 28 y 55 ms; 3000 cssText, 4 y 63 ms. Este último habrá que mirarlo en el Amiga.
+- Webs comparadas con el binario de antes: github.com, es.wikipedia.org, youtube.com y xataka.com. Google, sin mirar.
+- Acid3 100/100 en Linux, con el dibujo idéntico al de la tanda 8.
+- Linux: 207 de 230 tests, con los mismos fallos de siempre, y 19 que se saltan. Reftests de CSS2, a solas: ninguno perdido.
+
+  | | Linux antes | Linux ahora |
+  |---|---|---|
+  | css-flexbox | 541 | 1231/1721 |
+  | cssom | 1915/4366 | 3192/4382 |
+  | selectors | 258/942 | 605/890 |
+  | css-cascade | 38/606 | 177/606 |
+  | css-variables | 162/504 | 263/504 |
+  | css-position | 65/256 | 114/256 |
+  | css-display | 11/43 | 16/43 |
+  | dom_events | 575/680 | 583/680 |
+  | xhr | 1168/1378 | 1170/1380 |
+  | custom-elements (sin tocar) | 267/1064 | 267/1064 |
+  | shadow-dom (sin tocar) | 118/456 | 118/456 |
+
+### 2026-12-25 — Las descargas que el servidor corta (arreglo de DeltaSoft-Amiga, issue 54)
+- Si el servidor cerraba a mitad de una descarga que se iba guardando, Tachyon la pedía otra vez y pegaba la respuesta
+  nueva, con sus cabeceras, detrás de lo que ya tenía. Con su test: 120157 bytes en vez de 60000. Ahora se queda en lo
+  que llegó y dice "cut body". Test: test_http_volcar_corta (también suyo).
+- Del parche solo entra esto. Lo de YouTube y el arreglo de compilación, para después.
+- Probado en Linux; en el Amiga, no.
+- Ramas: fuera tres locales viejas y cuatro de GitHub ya unidas. Sus sha y una copia de las locales, en
+  ~/recuperar/limpieza-tachyon-2026-12-25-ramas (.txt y .bundle).
+
+### 2026-12-25 — WPT, tanda 10: componentes web (encargo del usuario; solo Linux)
+- Elementos propios (customElements) completos: is= con las clases de HTML (class extends HTMLButtonElement), new,
+  adoptedCallback, el orden de las reacciones como dice el DOM, las comprobaciones de define, getName, y un registro por
+  ventana (cada <iframe>, el suyo). ElementInternals: ARIA, validación, estados. Test: test_jsdom_elementos_propios.
+- <slot>: assignedNodes, assignedElements, assignedSlot, assign() y slotchange, que se manda tras los MutationObserver.
+  Si nadie escucha slotchange, las sombras tocadas solo se apuntan. Test: test_jsdom_slots.
+- Los eventos pasan por los <slot> y las sombras como dice el DOM, y composedPath no enseña lo de una sombra cerrada.
+  Con la página sin sombras, el camino de siempre. Test: test_jsdom_sombra_eventos.
+- Sombras escritas en el HTML (<template shadowrootmode>), setHTMLUnsafe, getHTML y Document.parseHTMLUnsafe.
+- Lo de dentro de un <template> ya no sale en querySelector ni en getElementById, su documento es otro, sin ventana, y
+  sus elementos propios no se mejoran hasta que salen de ahí.
+- Fallos de verdad, no solo de WPT:
+  - el offsetLeft y offsetTop de <body> eran su margen (son 0): quien suma por offsetParent lo contaba dos veces;
+  - form="id" en un campo que está fuera de su formulario: campo.form y form.elements;
+  - document.write en un marco se ve al escribir, no al cerrar;
+  - la caja de un elemento en línea no contaba lo de dentro de su sombra; elementFromPoint, también desde una sombra.
+- isConnected vale en cualquier documento. Lo que solo toca a la página (ejecutar <script>, cargar marcos, el foco) mira
+  enPagina: con isConnected corrían los <script> de un documento aparte.
+- YouTube y GitHub cambian HTMLElement por la suya, que llama a la de verdad: se guarda la de verdad (HTML_BASE). Y ShadyDOM
+  pone host y mode a fragmentos que no son sombras: esSombra. WPT no veía ninguno de los dos; salieron al abrir YouTube.
+- Quedan: 68 pruebas de roles de accesibilidad, que piden testdriver, y que cada clase tenga su prototipo (hoy lo
+  comparten: Node.prototype tiene attachShadow).
+- Acid3 100/100 en Linux, con el dibujo idéntico al de la tanda 9.
+- Linux: 210 de 233 tests, los mismos fallos de siempre, y 19 que se saltan. Reftests de CSS2, a solas: los mismos.
+  Velocidad, igual que la tanda 9. Webs miradas: YouTube (portada y un vídeo), Xataka y Wikipedia, sin errores nuevos.
+- github.com se queda en blanco, también con la tanda 9: le falta Element.animate y React rehace la portada sin parar.
+  Es lo primero de la tanda 11.
+
+  | | Linux antes | Linux ahora |
+  |---|---|---|
+  | custom-elements | 267/1064 | 954/1070 |
+  | shadow-dom | 118/456 | 397/456 |
+  | css-cascade | 177/606 | 475/906 |
+  | cssom | 3192/4382 | 3198/4382 |
+  | dom | 1197/2071 | 1202/2071 |
+  | dom_events | 583/680 | 627/723 |
+  | dom_nodes | 12402/13068 | 12424/13073 |
+  | dom_ranges | 44477/44525 | 44495/44525 |
+  | domparsing | 1023/1111 | 1027/1111 |
+
+### 2026-12-25 — WPT, tanda 11: cascada, variables, posición y animaciones (solo Linux)
+- Cascada: @layer con nombres, en @import y en !important (al revés); @import con layer(), supports() y scope(); @scope con
+  raíz, límite y cercanía; revert, revert-layer y revert-rule, también si salen de un var(). Las reglas anidadas tienen su
+  objeto en el CSSOM (CSSScopeRule, CSSNestedDeclarations, CSSPositionTryRule). Test: test_cascada_ambitos.
+- Variables: @property (sintaxis, herencia y valor inicial); un var() sin valor ni respaldo deja la declaración como unset;
+  los ciclos; y lo sustituido no se pega a lo de al lado (var(--n)px no es 20px). Test: test_css_var_registradas.
+- <template> en Hubbub, que no lo tenía: un <div> sin cerrar dentro de una plantilla se tragaba el resto de la página, y
+  las filas sueltas se perdían. Hay que recompilar libimg.a (en el Amiga también). Test: test_html_plantillas.
+- Absolutos y fixed (test_maqueta_absolutos):
+  - inset: 0 con margin: auto no centraba; tampoco había justify-self ni align-self;
+  - height: fit-content, min-content y max-content medían 0;
+  - un height en calc() con % no contaba como alto conocido;
+  - un fixed dentro de una caja con transform, filter o will-change es de esa caja, no de la ventana.
+- Animaciones: animationstart, animationend, transitionend... no se mandaban nunca, y quien los espera para quitar una capa
+  se quedaba esperando. Solo se vigilan los elementos de quien escucha, cada 100 ms y si algo cambió. Test:
+  test_jsdom_animaciones_css. Una animación en pausa se queda donde dice su retardo.
+- lib/mezcla.dash: lo de animacion.dash que no necesita la maqueta, para que lo use también lib/estilo.dash.
+- Element.animate y el resto de Web Animations, y document.fonts. Test: test_jsdom_animate. Con esto github.com deja de
+  rehacer la portada sin parar y se ve.
+- Los <script> y los <style> metidos con append(), before() o replaceChildren() no se ejecutaban ni avisaban con load.
+- getComputedStyle de lo de un <iframe> usa el tamaño que tiene ahora el marco.
+- Una --x en blanco ("--nada: ;") es una variable vacía; antes se tiraba. Y "var(--nada) revert-layer" se entiende.
+- Un campo de texto o un botón con height en % mide lo que dice si el alto de su contenedor es fijo.
+- Quedan: height en % en un campo dentro de una columna flex, en un textarea y en un select (con calc(140px + 100%),
+  flex-item-compressible-002 acertaba de casualidad y ahora no: 5 pruebas menos), ::first-letter y ::first-line,
+  @counter-style, @container dentro de @scope, y revert con transiciones.
+- Acid3 da 100/100, pero el dibujo no es el de referencia: queda un texto rojo arriba a la izquierda (#linktest, quizá por
+  :visited; sin mirar), dos marcas rojas a la derecha y un cuadrito gris. Sale igual en la 0.13.15 y en la web de verdad. Pendiente.
+- Linux: los mismos fallos de siempre en los tests y uno menos (maqueta_portada_google). Reftests de CSS2, a solas: los
+  mismos (491/524 y 297/306). Velocidad, igual que la tanda 10. Webs miradas: github.com (22 s), YouTube, Wikipedia y
+  Xataka, sin errores de JavaScript. En el Amiga, sin probar.
+
+  | | Tanda 10 | Tanda 11 |
+  |---|---|---|
+  | css-cascade | 475/906 | 828/906 |
+  | css-display | 16/43 | 45/48 |
+  | css-flexbox | 1231/1721 | 1253/1787 |
+  | css-position | 114/256 | 188/256 |
+  | css-variables | 263/504 | 393/504 |
+  | cssom | 3198/4382 | 3235/4386 |
+  | dom_events | 627/723 | 645/723 |
+  | dom_nodes | 12424/13073 | 12425/13073 |
+  | shadow-dom | 397/456 | 399/456 |
+  | web-animations | - | 105/218 |
+
+### 2026-12-25 — Las webs del Amiga frente a Amelinium: dibujo y tiempos (encargo del usuario)
+
+- 25 webs (Aminet, foros, noticias, tiendas y sistemas) abiertas en Tachyon y en Amelinium 2.1.1 en la misma máquina
+  emulada (68040 con JIT, RTG, MUI 3.8), con una foto cada 0,5 s y Chrome de referencia para el dibujo.
+- Una celda de solo texto, enlaces e imágenes se mide con sus palabras, sin maquetarla (_celda_medir), y da a la vez lo
+  más estrecho y lo más ancho. Comparado con el cálculo de antes (tabla_comprobar) en las páginas guardadas, solo cambia
+  el blanco del final de la celda, que no debe contar. En Linux, la maqueta de Aminet pasa de 225 a 80 ms.
+- Al llegar imágenes sin tamaño se rehace solo la caja que las lleva o, si no se puede, la página con lo medido
+  guardado; y no otra vez hasta que pase el triple de lo que costó, salvo con la última.
+- El media de <link> y <style> cuenta (la hoja media="print" de aros.sourceforge.io escondía el menú).
+- <body link> da el color de los enlaces (aminet.net, whdload.de). Sin doctype, una línea de solo imágenes no lleva el
+  alto de la letra, <table> no cierra su <p>, y document.compatMode es BackCompat.
+- Las celdas con width en px ceden si la tabla no cabe, en proporción y antes que las de %, como Chrome (amiga.org).
+- Un bloque suelto en display: table ya no pone su margen dos veces (morphos-team.net), y una línea centrada no
+  ensancha la tabla que encoge (wiki.amigaos.net).
+- Las direcciones con blancos o acentos van en %XX en la petición (una imagen de hyperion-entertainment.com daba 400).
+- Aminet en el Amiga emulado: comprobado bajar un .lha (llega entero, lha -t bien). En Linux: el readme, volver atrás y
+  el buscador. A veces contesta 429 a un icono si se piden muchos seguidos y ese icono falta.
+- El preludio del JavaScript creció con la tanda 11 y en el A1200 de 8 MB de los tests ya no caben dos motores a la vez:
+  hay que mirar las webs con JavaScript en 8 MB antes de la próxima versión.
+- Quedan: writing-mode vertical, el menú de amigakit.com y los iconos de amigaimpact.org.
+
+  | Entera, en el Amiga (ms) | Tanda 11 | Ahora |
+  |---|---|---|
+  | aminet.net | 24903 | 17537 |
+  | amigaworld.net | 35257 | 19274 |
+  | amigans.net | 30326 | 18394 |
+  | ppa.pl | 45309 | 28312 |
+  | os4depot.net | 6340 | 4303 |
+  | obligement.free.fr | 11443 | 7375 |
+  | aros.sourceforge.io | 14767 | 10455 |
+  | amiga-news.de | 4296 | 3119 |
+
+  Segundos desde que se lanza el programa hasta que la página ya no cambia (los 13 s de más que tarda Amelinium en
+  arrancar van dentro: página vacía, 10,5 y 23,5):
+
+  | | Tachyon | Amelinium |
+  |---|---|---|
+  | aminet.net | 19,9 | 29,5 |
+  | amigaworld.net | 21,9 | 38,5 |
+  | amigans.net | 20,9 | 38,5 |
+  | ppa.pl | 30,4 | 49,5 |
+  | indieretronews.com | 29,5 | 46,5 |
+  | amigafuture.de | 19,5 | 43,0 |
+
+  (Corregido el 2026-12-26: los tiempos de Amelinium de esta tabla llevan dentro unos 23 s de bajar sus letras en el primer
+  arranque; no valen para comparar.)
+
+  Sin tiempo válido: amigakit.com, amigaimpact.org y generationamiga.com no habían terminado a los 50 s. En amigaimpact.org,
+  ejecutar recaptcha__fr.js (885 KB) para la página unos 20 s; en las otras dos quedaban 83 y 38 imágenes por bajar.
+
+- Linux: la batería, sin fallos nuevos; WPT css-display, css-variables y cssom, y los reftests de CSS2, iguales; Acid3
+  100/100 con los mismos restos. En el Amiga: los tests de tablas, cssom, url, imágenes y el nuevo.
+
+### 2026-12-25 — Las webs del Amiga, segunda parte: listas, flotantes, letras y colores
+
+- Un bloque ya no crece para abarcar sus flotantes (CSS 2.1 10.6.3): lo que sobresale pasa al bloque de fuera, que lo
+  rodea (amigafuture.de, amigakit.com). Los tests test_maqueta_cajas, _rodea y test_documento_quitar llevan ahora las
+  cifras de Chrome.
+- Letras que no son Latin-1: las latinas salen sin acento y el griego y el cirílico, con letras latinas. Se leen
+  ISO-8859-2, -5, -7 y -9, windows-1250, -1251, -1253 y -1254, y KOI8-R (ppa.pl, aros.sourceforge.io).
+- Un 429, o un 503 con Retry-After, a un recurso de la página se pide otra vez: a 1, 2 y 4 s o cuando diga el
+  servidor (15 s como mucho), tres veces y de uno en uno. La página misma no se repite. generationamiga.com contestaba
+  429 a casi todos sus scripts y se quedaba vacía.
+- font: con un peso como 850 lo tomaba por un tamaño de 850 px; y con calc() o clamp() con espacios, y "/" dentro de
+  paréntesis, también se lee bien.
+- Rejillas: una fila fr sin alto fijo mide lo que pide su contenido (css-grid 12.7.1). minmax(0, 1fr) se quedaba en 0.
+- Listas: list-style-image, disc y circle redondos, letras y romanos, start, value y type; las listas de dentro, sin
+  margen.
+- Un <th> va centrado solo si nada de fuera dice otra cosa (<tr align="left">). text-align vale start por defecto.
+- Fondos con imagen en los elementos en línea (el menú de hyperion-entertainment.com).
+- Las filas de una tabla tienen caja para el JavaScript (getBoundingClientRect daba 0).
+- Una imagen que flota o es un bloque, con width en %, lo aplicaba dos veces, y contaba dos veces su relleno y su
+  margen (ppa.pl). hspace y vspace cuentan.
+- Modo casi estándar (doctype Transitional con dirección): una línea de solo imágenes no lleva el alto de la letra
+  (las rayas de 1 px de amiga-news.de).
+- em y rem con cuatro decimales: 0.8125em son 13 px y no 12. Un campo con width en % mide ese tanto de su línea.
+- Colores claros: color_pen da por bueno un lápiz que se aleje hasta 16 por componente y #efefef salía blanco. Al
+  rellenar, la primera vez que sale un color se mira el píxel; si el lápiz no es exacto y la pantalla sí puede, se pinta
+  el color tal cual (lib/pintor.dash, _llenar).
+- Quedan: los degradados de más de dos colores (las pestañas de wiki.amigaos.net), el subrayado que sigue por el blanco
+  entre dos enlaces (whdload.de), los botones de amigakit.com, height en % en una imagen que flota, la
+  letra de 13 px de los campos, writing-mode vertical, y el peso de recaptcha__fr.js en amigaimpact.org.
+- El DOM llamaba a documento_en_punto y documento_desborde con referencias weak, que el enlazador del Amiga no tiene:
+  desde la tanda 9 de WPT no enlazaba allí ningún test que use lib/jsdom.dash sin lib/documento.dash (el navegador, sí).
+  Ahora las pone _documento_enganchar, como las otras.
+- <center> y align=center (o right) colocan las cajas de dentro, pero una tabla no los pasa a sus celdas, como en Chrome:
+  text-align vale -webkit-center y la tabla lo resuelve a start (los nombres de los ficheros de whdload.de).
+- <br clear=all> (y clear en un <br>): lo que sigue va debajo de los flotantes. No hacía nada.
+- Campos: su ancho de siempre cuenta el relleno y el borde de la página; los márgenes a los lados; al 100 % dentro de un
+  flex toman el ancho del flex; y una caja que encoge con un flex que crece dentro mide lo suyo y no toda la línea
+  (CSS 2.1 10.3.5).
+- getBoundingClientRect de un elemento en línea, una imagen o un campo ya no cuenta sus márgenes.
+- Escritorio de 64 bits: WebSocket.send() cerraba el programa (la dirección de los bytes, recortada a 32 bits).
+- Tests: test_js_eventsource y test_js_websocket esperaban siempre hasta su tope (comparaban 1 con "true"): de 327 y 167 s
+  a pocos segundos en el Amiga; en Linux pasaban por fallos conocidos y uno de ellos tapaba lo del WebSocket. Los
+  demás de esa lista hay que mirarlos.
+- En el A1200 de 8 MB, test_jsdom_animate, test_jsdom_animaciones_css, test_documento_quitar y
+  test_maqueta_absolutos no tienen memoria para el preludio (810 KB; en la 0.13.15, 619; los demás tests
+  de JavaScript llevan 4 MB más, por el memcheck). Arreglado en la entrada siguiente.
+- Comprobado. Linux: la batería, sin fallos nuevos; reftests 492/524 (uno más) y 297/306; WPT cssom 3370/4386, css-flexbox
+  1253/1787, css-variables 396/504, css-position 189/256 y domparsing 1027/1111; Acid3 100/100 con los mismos restos. En
+  el Amiga: los de maqueta, estilo, documento, pintor, html5, JavaScript y red; con más memoria pasan los cuatro que no
+  caben en 8 MB, menos test_jsdom_animaciones_css, que pierde un animationiteration (una vuelta de 60 ms).
+
+  | Segundos hasta que la página no cambia, en el Amiga | Antes | Ahora |
+  |---|---|---|
+  | ppa.pl | 30,4 | 27,5 |
+  | indieretronews.com | 29,5 | 25,5 |
+  | hyperion-entertainment.com | 13,5 | 12,5 |
+
+### 2026-12-25 — El preludio, ya compilado en el PC; estilo compartido con atributos antiguos; las imágenes, antes
+- El preludio de JavaScript va en el programa como bytecode de QuickJS (src_c/preludio.c, tools/preludio.py,
+  tools/preludio_bc.c), y no como texto que el Amiga compilaba. El bytecode de QuickJS es siempre little-endian; solo el de
+  las expresiones regulares va en el orden del procesador, y por eso uno hecho en el PC abortaba en el 68k: libregexp.c se
+  compila con tools/preludio_be.h y sale byte a byte el mismo que hacía el Amiga (663709 bytes; sin líneas de depuración,
+  505806, el que se usa allí). Fuera lib/jsdom_preludio.dash, js_evaluar_guardado, PROGDIR:Tachyon.bc (se borra si está)
+  y T:tachyon_preludio.bc.
+  - El ejecutable, de 7463688 a 6195932 bytes: el texto iba tres veces (dashc copia una constante String en cada uso).
+  - En el A1200 de 8 MB caben otra vez test_jsdom_animate, test_jsdom_animaciones_css, test_documento_quitar y
+    test_maqueta_absolutos. Con 16 MB, ppa.pl llega a estar entera (la 0.13.15 se quedaba en blanco).
+  - Preparar el JavaScript en la primera página: de 4,2 s a 0,5 s en el Amiga emulado.
+- lib/estilo.dash: los elementos con atributos de presentación (bgcolor, align, <font size>) o style comparten su estilo
+  por clave (_clave_propia), como los que solo tienen reglas. aminet.net, 7400 elementos: el estilo, de 4,7 s a 1,5 s.
+- lib/imagenes.dash: las <img> se piden nada más leer el HTML (imagenes_pronto) y su tamaño sale de la cabecera del
+  fichero antes de la primera maqueta (imagenes_saber_medidas), con una espera de como mucho la mitad de lo que tardó el
+  estilo. aminet.net ya no se maqueta dos veces.
+
+  | Hasta estar entera, en el Amiga (ms) | Antes | Ahora |
+  |---|---|---|
+  | aminet.net | 16555 | 10134 |
+- test_jsdom_animaciones_css: vueltas de 300 ms (con 60, entre dos fotogramas del emulador acababa la animación y la norma
+  solo pide animationend).
+- Comprobado: la batería de Linux sin fallos nuevos; reftests 492/524 y 297/306; WPT css-display 45/48, cssom 3370/4386 y
+  domparsing 1027/1111, igual; en el Amiga de 8 MB, 122 de 122 (estilo, documento, maqueta, JavaScript y pintor).
+
+### 2026-12-25 — Las descargas avanzan mientras se maqueta, y los iconos se decodifican en el sitio
+- lib/ceder.dash: una función que ceder() llama cada 60 ms durante el estilo y la maqueta (ceder_red_poner). La de las
+  imágenes (imagenes_vivas) avanza las descargas empezadas y pide las que esperan, sin tocar el documento. Antes, una maqueta
+  de 3 s paraba 3 s la red. IMAGENES_A_LA_VEZ, de 4 a 6. _celda_medir también cede.
+- lib/imagenes.dash: un fichero de menos de 6000 bytes y 10000 píxeles se decodifica sin otro proceso, hasta 40 ms por
+  vuelta (los 50 iconos de amigans.net tardaban ~150 ms cada uno, casi todo esperando turno). El tamaño de las que llegan se
+  pone en sus <img> con una pasada por vuelta, no una por imagen. Al maquetar otra vez se cuentan también las bajadas y sin
+  decodificar.
+- Medido en el Amiga, una pasada por web y con la red de verdad (la variación entre pasadas llega a 2-4 s; en
+  amigaworld.net, una hoja tardó 4 s más en una de ellas): ppa.pl, de 21,6 a 19,8-20,3 s hasta estar entera; amigans.net, 13,2 →
+  13,7; amigafuture.de, 13,5 → 12,7-13,3; amigaworld.net, 14,6 → 12,8 y 16,4. Falta medirlo sin red para saber cuánto es de
+  cada cosa.
+- Comprobado: Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100 con los mismos restos; en el Amiga de
+  8 MB, documento 16/16, maqueta 54/54, estilo 18/18 e imágenes 4/4.
+- Quedan: colocar otra vez solo las cajas que cambian cuando una imagen sin tamaño llega tarde (reutilizar los dibujos de las
+  demás); aminet.net, 5,3 s en la primera maqueta.
+
+### 2026-12-25 — El camino corto de las celdas de una tabla, y <img border> y <img align>
+- lib/maqueta.dash, tablas:
+  - _celda_guardar: las piezas de una celda sencilla, ya hechas al medir su columna, se usan al colocarla (hasta 12000).
+  - _letra_de: letra, color y subrayado de un texto, recordados por estilo dentro de la maqueta.
+  - _celda_rapida: una celda corriente (texto e iconos seguidos y solo las propiedades de CELDA_CORRIENTE) se coloca sin pasar por
+    _flex_maquetar ni _bloque_en. _celda_estirar: al alto de su fila, sin maquetarla otra vez.
+  - Las casillas ocupadas por rowspan, un número por columna y no un texto "fila,columna" por casilla.
+- aminet.net (3700 celdas y bloques), primera maqueta en el Amiga emulado, página guardada y sin red: de 4104 a 2256 ms.
+  amigans.net (1615), igual: sus tablas son otras. ppa.pl, de 1369 a 1309, y os4depot.net, de 476 a 398, sin el último paso.
+- Comparación de dibujos y cajas de antes y de ahora en 70 páginas guardadas a 780 y 1200 px, sin red: iguales, salvo lo que
+  cambia a propósito:
+  - Una celda no tiene márgenes al medir su columna (CSS 2.1 17.5).
+  - <img border="N"> pinta su borde y <img align> (top, middle, absmiddle, absbottom) alinea; las miniaturas de os4depot.net
+    llevan su marco, como en Chrome. La caja de una <img> en la línea, para el JavaScript, cuenta su borde y su relleno.
+  - Una celda con un icono de border=0 ya no suma a su mínimo el espacio del final.
+- tests/test_maqueta_celda_corriente.dash (celda_rapida = false: todas por el camino largo).
+- Comprobado: Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; en el Amiga de 8 MB, maqueta 55/55 y documento 16/16.
+
+### 2026-12-25 — Pintar antes de los scripts, cajas que se mueven sin maqueta, el.style y los ficheros de T:
+- lib/documento.dash, src/dashweb.dash: con las hojas ya llegadas, la página se pinta sin esperar a sus scripts
+  (documento_pintar_antes; documento_scripts los ejecuta después, y "entera en" y la barra los esperan). El botón de parar
+  los descarta (documento_sin_scripts). Las descargas avanzan también mientras corre un script: js_red, desde el manejador de
+  interrupciones de QuickJS, cada 60 ms.
+- lib/imagenes.dash: las imágenes y fuentes a la vista, delante en la cola. Un fondo repetido con una baldosa pequeña se pinta
+  con varias juntas (imagenes_mosaico); una baldosa de un solo color, como un rectángulo (imagenes_lisa).
+
+  | En el Amiga, con red real (ms) | Primera pintura, antes | Ahora | Entera, antes | Ahora |
+  |---|---|---|---|---|
+  | indieretronews.com | 12012 | 4517 | 30740 | 27592 |
+  | ppa.pl | 10004 | 7495 | 21486 | 20529 |
+  | amigafuture.de | 8643 | 5971 | 12956 | 11811 |
+
+- Un elemento absoluto que solo cambia de left y top en px (la nieve de amigans.net: 61 cada 50 ms) se corre con sus dibujos
+  y su límite, sin maqueta (_documento_corrido): de ~1900 ms por paso a ~145. No si podría cambiar algo más: sin width y
+  pegado al borde, por debajo del final de la página, con right o bottom, en un overflow o en %. Los cambios sin maqueta de
+  más de 40 ms dejan libre otro tanto antes de los siguientes.
+- lib/jsdom_preludio.js: el.style.k = v cambia el estilo ya partido del elemento en el sitio (estiloYa), con el nombre y el
+  valor canónico recordados; setAttribute de class, id, style, title, data-* y aria-* va directo a C si nadie observa.
+
+  | Por operación, en el Amiga (µs) | Antes | Ahora |
+  |---|---|---|
+  | style.left = "Npx" | 910 | 420 |
+  | style.transform = translate | 1985 | 460 |
+  | style.opacity | 1460 | 540 |
+  | style.display | 1750 | 545 |
+  | setAttribute("title") | 265 | 85 |
+
+- lib/temporal.dash: los ficheros de T: llevan un número del programa y otro seguido. Antes se numeraban por documento, y dos
+  pestañas, o dos Tachyon a la vez en el escritorio (T: es la misma carpeta), escribían en el mismo.
+- tests/run.py: directiva "# solo-linux". Tests: documento_pintar_antes, documento_corrido, pintor_mosaico, temporal.
+- Comprobado: Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; WPT cssom 3370/4386, css-variables 396/504,
+  dom/events 645/723 y custom-elements 954/1070; en el Amiga de 8 MB, documento 19/19, imágenes 8/8, pintor 2/2, JavaScript
+  86/86, svg 6/6, maqueta 55/55, estilo 21/21 y vídeo 6/6.
+
+### 2026-12-25 — Dibujo de las webs antiguas: bordes, degradados, alto de línea, controles y subrayado
+- lib/maqueta.dash, lib/pintor.dash:
+  - Bordes dashed, dotted, double, inset, outset, groove y ridge, con las esquinas en diagonal (_borde_marco, _borde_bisel,
+    _borde_lado; el pintor, _borde_pintar). Entre celdas con border-collapse, inset va como ridge y outset como groove
+    (CSS 2.1 17.6.3).
+  - Degradados con más de dos colores y posiciones en % o px (Dibujo.paradas). En diagonal, aún como vertical u horizontal;
+    los radiales, no.
+  - line-height: normal con las medidas de Arial, Times y Courier (_lh_de): el mismo alto de línea que Chrome en los tamaños
+    probados. Con la topaz, el de antes.
+  - El subrayado es del elemento que lo pone (sub_de): no sigue por el blanco de fuera (sub_menos), tampoco el tachado.
+  - Al medir lo más ancho de una celda, lo alineado por align=right o center va a la izquierda (_mitades): una tabla junto a
+    un texto medía el ancho entero y la cabecera de aminet.net partía su logotipo en dos líneas.
+  - Los controles, con el tamaño de los navegadores: letra de 13,33 px que no se hereda, ancho por letra media (_ancho_campo),
+    casillas de 13 px y botones de 21.
+- lib/estilo.dash: bordercolor, frame y rules de <table>; align, size, noshade y color de <hr>. El borde de una tabla con
+  border=N usa el color del texto.
+- Tests: maqueta_adornos y pintor_bordes (este, solo en Linux).
+- Queda distinto de Chrome: <fieldset> y <legend>, el borde de <iframe>, <select> de varias líneas, writing-mode, y los
+  caracteres que no caben en Latin-1 (• € “ ” — ▾ ✓).
+- Comprobado: Linux sin fallos nuevos (js_fetch y jsdom_load_peticion fallaron con otras pruebas a la vez; solos, 3 de 3);
+  reftests 492/524 y 297/306; Acid3 igual; en el Amiga de 8 MB, maqueta 56/56, estilo 21/21, documento 19/19, pintor 3/3,
+  imágenes 8/8 y JavaScript 71/71. En el Amiga con RTG y las webs de verdad no se ha mirado aún.
+
+### 2026-12-26 — Webs del Amiga: lienzos transparentes, modo antiguo, letra en vw, negrita de la página y opacidad
+
+Webs nuevas en la lista: amigatronics.com y las de freemem.space. Medido contra Chrome a 1168 px.
+
+- **`<canvas>`**: lo transparente ya no se pinta (`lienzo_tramos`, por filas; con más de 1500 tramos, entero): la portada de
+  forja.freemem.space salía en blanco. Con `display: block` va en su línea; absoluto y sin width, a su tamaño; con su
+  `background-color`. Lo translúcido sigue mezclado con el color liso de detrás.
+- **Sin DOCTYPE**: los márgenes de la hoja del navegador no cuentan al principio de `td`, `th` y `body`, ni el de abajo de
+  un `<p>` al final de una celda (`_mt`, `_mb`; esos márgenes van en la hoja con un cero de más, "1.0em", y así se
+  distinguen de los de la página). `input` y `textarea`, con `border-box`; `form`, con `margin-bottom: 1em`.
+- Un `<p>` con solo un `<span>` en blanco está vacío: sus márgenes se juntan (Hyperion).
+- Campos con fondo o borde de la página: su caja la pinta la página, y el desplegable lleva una flecha.
+- **`font-size` en vw, vh o `clamp()`**: se calculaba con el ancho de antes de abrirse la ventana. `Hojas.letra_vw` apunta
+  con cuál se hizo, y `documento_maquetar` repite el estilo si es otro. Solo en las páginas que lo usan.
+- **Negrita y cursiva de `@font-face`**: se bajaban y no se usaban (se engordaba la normal). `_cara_de` pide el peso y el
+  estilo; `_estilo_con` quita lo que el fichero ya lleva. Una fuente variable se apunta con su peso menor.
+- **`opacity` en el texto**: mezclado con el fondo liso de detrás (`maqueta_opacar`); con una imagen o un degradado detrás,
+  como estaba.
+- Degradados con `border-radius`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; Amiga: maqueta 58/58, estilo 22/22, documento 19/19,
+lienzo 2/2, pintor 3/3, fuente 2/2, imagen 8/8. Pendiente: caracteres fuera de Latin-1, sombras difusas de color, texto con
+degradado, columna fija y botón de Amigatronics.
+
+### 2026-12-26 — Conexiones TLS que esperan sitio y signos fuera de Latin-1
+
+- El runtime de Dash admite 16 conexiones TLS a la vez (`_DASH_TLS_MAX`); la siguiente daba error y lo que la pedía se
+  perdía sin decirlo. En amigatronics.com faltaban entre 23 y 29 descargas de unas 80: el fondo, el logotipo, fuentes y
+  scripts. Ahora `lib/red.dash` las cuenta y espera (fase 3); quedan dos guardadas para un `XMLHttpRequest` síncrono
+  (`red_prisa`), que si no se bloqueaba. Esperando sitio se toma una conexión libre del mismo servidor y, si no la hay, se
+  cierra solo la libre más antigua (antes, todas). La traza dice "no se abre (...)" cuando una conexión falla.
+- Flechas, viñetas, estrellas, marcas, rayas de cuadros y emojis: algo parecido en Latin-1, o nada los emojis, en vez de "?"
+  (`_simbolo_parecido` en `lib/texto.dash` y `_js_parecido` en `src_c/tachyon.c`, las dos con la misma lista).
+
+Linux sin fallos nuevos; Amiga: http 12/12, js_ 15/15, red_ 2/2, texto 5/5.
+
+### 2026-12-26 — Hojas que siguen siendo las mismas y ":has()" de <body>
+
+- Cuando el JavaScript mete una hoja, un `<style>` vacío, dos con el mismo texto y las de `data:` se leían otra vez y contaban
+  como cambiadas; con una al principio, todas las de detrás parecían movidas y se rehacía el estilo entero. Ahora siguen
+  siendo las de antes (`test_estilo_hojas_siguen`).
+- `body:has(.x)` y `html:has(.x)`: se guarda si lo cumplía (`HasAncla.valor`) y la página se rehace solo cuando eso cambia;
+  en el estilo entero se mira una vez por pasada (`test_estilo_has_body`).
+- amigatronics.com en el Amiga emulado: rehacer el estilo tras los scripts, de 11,4 a 8,3 s; la comprobación de los `:has()`,
+  de 6536 a 24 ms. Lo que más pesa ahora: la primera maqueta (5,1 s, 3530 bloques) y las que pide el JavaScript al medir
+  (2 a 3 s cada una).
+- Al medir otros navegadores en el emulador, con sus letras ya instaladas: Amelinium las baja la primera vez (unos 23 s) y
+  ese tiempo no es de la página.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: estilo 24/24, documento 19/19, js_ 15/15.
+
+### 2026-12-26 — Medir el ancho de una caja sin maquetarla
+
+- Los flotantes, los elementos de flex y rejilla y los `inline-block` se maquetaban enteros una o dos veces solo para saber
+  su ancho: entre el 60 y el 70 % de los bloques de la primera maqueta. `_ancho_por_dentro` y `_ancho_flex`
+  (`lib/maqueta.dash`) lo calculan desde el texto: lo más ancho, lo más estrecho y, para un ancho de verdad, uno de los dos o
+  el sitio que hay. Con columnas, `contain: size`, flotantes o algo corrido dentro se maqueta como antes. `overflow` y
+  `overflow-wrap: break-word` no cambian esas medidas (CSS Text 3, 5.5).
+- `tabla_comprobar` mide de las dos maneras y apunta en la traza lo distinto. Las diferencias que quedan: la sombra del
+  texto y el espacio del final, que antes contaban, y `max-width` en un bloque de dentro (ahora como Chrome).
+- Bloques maquetados: dash.freemem.space, de 2152 a 716; github.com, de 3677 a 1882; amigatronics.com, de 3535 a 2214. En el
+  Amiga emulado, la primera maqueta sin red: 3035 a 2025 ms, 3651 a 2917 y 3924 a 2786. De lo que queda en la primera, casi
+  un segundo es abrir 16 tamaños de letra vectorial, a unos 57 ms cada uno.
+- Test: `test_maqueta_medir_corto`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: maqueta 59/59, documento 19/19, pintor 3/3,
+jsdom_ 71/71.
+
+### 2026-12-26 — Conexiones cifradas tras pintar, hojas antes que scripts y reglas con ":is()" repartidas
+
+- Abrir una conexión TLS cuesta en el Amiga emulado (68040 con JIT) alrededor de un segundo de procesador. Con la página a
+  medio hacer se abrían hasta diez, para imágenes, letras y scripts, y el estilo y la maqueta tardaban casi el doble que
+  sin red. Ahora, hasta que la página se pinta, eso solo sale por conexiones ya abiertas (`http_frenar`,
+  `http_aplazada`, `http_soltar_freno` en `lib/http.dash`; solo en AmigaOS, y caduca a los 20 s).
+- Las hojas se piden antes que los scripts (`recursos_avanzar`).
+- Las reglas sin clase, id ni etiqueta pero con `:is()` o `:where()` se probaban en cada elemento: 488 en amigatronics.com y
+  261 en github.com. Van al índice por las claves de sus alternativas (`_claves_dentro`). Las de `:hover` se descartan sin
+  probar el selector y las que son solo su clave se dan por cumplidas.
+- Primera pintada con red en el Amiga emulado: amigatronics.com, de 21,4 a 16,9 s; dash.freemem.space, de 9,9 a 7,8.
+- `run.py` lanzado varias veces a la vez con `libpegamento.a` por hacer la compila en todas y alguna falla: antes, compilarla.
+- Tests: `test_http_aplazada`, `test_estilo_indice_is`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: http 13/13, estilo 25/25, recursos 2/2.
+
+### 2026-12-26 — Cajas fuera de la vista, maquetadas aparte
+
+- jQuery, al primer `.css()`, mete en `<html>` una caja absoluta a `left: -11111px`, le cambia el estilo, la mide y la quita;
+  Web Font Loader mide así las letras. Cada medida rehacía la página entera. Ahora, si todos los cambios son de una caja
+  absoluta hija de `<html>` o `<body>` que empieza a -4000 px o más a la izquierda, se maqueta sola para saber sus medidas
+  (`_documento_solo_aparte`, `maqueta_aparte`) y sus dibujos no van a la página. Si asoma o pasa a verse, la maqueta entera.
+  No se usa con `documento_exacto` (Linux y Windows).
+- amigatronics.com en el Amiga emulado: los dos pasos de esa prueba, de unos 4200 ms cada uno a 30 y 9.
+- Lo que más pesa ahora tras pintar: 596 cambios de los scripts de amigatronics.com (estilo, 5 s; maqueta, 5 s) y los scripts
+  de dash.freemem.space (14 s).
+- Test: `test_documento_aparte`.
+
+Linux sin fallos nuevos; Amiga: documento 20/20, jsdom_ 71/71, js_ 15/15.
+
+### 2026-12-26 — Las imágenes de lo que se ve, antes que los scripts; UTF-8 en C
+
+- `TextEncoder.encode` y `TextDecoder.decode` (UTF-8 entero y válido) se hacen en C (`__dashweb_utf8`,
+  `__dashweb_de_utf8`); lo partido o mal escrito sigue en el preludio, que sabe dónde falla. En dash.freemem.space
+  (Next.js) los scripts pasan de 13,9 s a 4,8 s en el Amiga emulado.
+- Las descargas también avanzan mientras corren los temporizadores (`js_red`).
+- Solo en el Amiga (`documento_imagenes_antes_ms`, `imagenes_a_la_vez`, `fuentes_a_la_vez`): tres imágenes y una fuente a
+  la vez; con la página ya pintada, los scripts esperan hasta 6 s a las imágenes de lo que se ve, que se bajan y se
+  decodifican solas (`Imagenes.solo_vistas`: las de más abajo, las que no salen en la página y las fuentes, después) y se
+  pintan antes de empezar. Las fuentes de la página se aplican en una sola maqueta (`letras_tope`, 15 s como mucho).
+- Mientras se prepara la página no se empieza a bajar ninguna imagen ni fuente, tampoco por una conexión ya abierta
+  (`http_frenado`).
+- Medido (Amiga emulado con JIT, RTG, con red): el logotipo y el fondo de amigatronics.com se ven a los 23 s (antes, pasados los 43);
+  el logotipo de indieretronews.com, a los 8 (antes, 13,7); ppa.pl, con sus imágenes, a los 9 (antes, 15,8).
+- Tests: `test_js_utf8_nativo`, `test_imagenes_vistas`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; Amiga: js_ 16/16, jsdom_ 71/71, documento 20/20,
+imagenes 6/6, http 13/13, recursos 2/2.
+
+### 2026-12-26 — Reglas por atributo dentro de :where(), y los <svg> al pintarlos
+
+- Las reglas con `[atributo]` dentro de `:is()` o `:where()` van al índice por el nombre del atributo (`_claves_dentro`):
+  WordPress trae decenas de `:where([style^=border-color], ...)` que se probaban en cada elemento. En amigatronics.com, de
+  200 000 selectores probados, 137 000 eran de reglas sin clave. Además `:host` ya solo se mira en el anfitrión y `*` se da
+  por cumplido sin probarlo. No van al índice `[href]` ni `[lang]`, que también valen con prefijo (`xlink:href`).
+- Los `<svg>` de la página se rasterizan la primera vez que se pintan (`_svg_al_verlo`), no antes de maquetar: en
+  amigatronics.com son 32 y casi todos están en cajas cerradas (0,84 s).
+- Primera pintada de amigatronics.com en el Amiga emulado, con red: de 15,0 a 13,6 s; con logotipo y fondo, a los 20,4.
+- Test: `test_estilo_indice_atributo`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; diez páginas guardadas, sin un píxel distinto; Amiga:
+estilo 26/26, svg 6/6, documento 20/20, imagenes 6/6, pintor 3/3, sombra 2/2.
+
+### 2026-12-26 — Iconos en línea: vertical-align, márgenes, mask y las imágenes de ::before y ::after
+
+- Un `<svg>` en una línea no hacía caso de `vertical-align` ni de sus márgenes a los lados, y una `<img>` solo de `middle`:
+  ahora también longitudes (`-0.125em`), `text-bottom` y `text-top` (`_base_de_imagen`).
+- La línea base de un `inline-block` cuya última línea solo lleva una imagen es la de esa línea, no el borde de la caja.
+- El atajo `mask` se reparte en `mask-position`, `mask-size` y `mask-repeat` (`_mascara_atajo`).
+- Las imágenes de fondo y las máscaras de `::before` y `::after` no se pedían nunca: solo salían si otro elemento usaba la misma.
+- `unicode-range`: el trozo "symbols" de Google Fonts nombra U+007F-009F y se tomaba por uno con letras; mientras no
+  llegaba el "latin", las comas y las tildes salían en blanco. Además son hasta cuatro descargas menos.
+- Se ve en amigatronics.com (icono de Telegram, lupa, fechas) y en github.com (iconos de "About" separados del texto).
+- Queda: el círculo de Telegram, un píxel corto por la derecha (la caja mide 24,8 px y aquí 24).
+- Test: `test_maqueta_icono_linea`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; ocho de diez páginas guardadas, sin un píxel distinto;
+Amiga: maqueta 60/60, estilo 26/26, css 12/12, fuente 2/2, documento 20/20.
+
+### 2026-12-26 — Tablas, clearfix, botones con imagen y márgenes de body
+
+- `::before` y `::after` con `content: ""`: solo existían si se veían o tenían tamaño. Ahora también si llevan `clear`,
+  `display: table`, un fondo con imagen, una sombra o hueco a los lados, y si son un elemento de una caja flex o grid
+  (`_vacio_influye`). Sin eso el clearfix más corriente no abarcaba sus flotantes (amigafuture.de, amigaimpact.org).
+- Una celda con `width` en px crece hasta lo más estrecho de su contenido (`_celda_suelo`, guardado con las demás medidas);
+  se medía su propio `width`. Las que ceden se reparten sin acumular redondeos (apollo-computer.com: 980 px justos).
+- Al medir una tabla sin `width` con una columna en `%`, vale lo que pide ese `%`: el `.input-group` de Bootstrap 3 (una
+  celda de `width: 1%`) se quedaba en 58 px y el campo no se veía.
+- En modo antiguo, el `height` de una celda incluye su relleno y sus bordes.
+- `<body>`: `topmargin`, `leftmargin`, `marginwidth` y `marginheight`.
+- `<input type="image">` es una imagen que envía el formulario, con `nombre.x` y `nombre.y` (siempre 0); salía como un
+  campo de texto.
+- Los botones dibujados por el sistema llevan el relleno de la página.
+- `writing-mode: vertical-*` con `text-orientation: upright`: una letra por línea. El resto de la escritura en vertical
+  sigue sin hacerse.
+- Quedan: `getBoundingClientRect` de un `<a>` en línea con bloques dentro da 0x0; en amigafuture.de, un script con
+  "unexpected token" y la flecha de las páginas girada.
+- Test: `test_maqueta_tabla_minimos`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; Amiga: maqueta 61/61, estilo 26/26, documento 20/20,
+imagenes 6/6, formularios 5/5, pintor 3/3 (fondo_fijo, aparte: comparte puerto con imagenes), jsdom 71/71.
+
+### 2026-12-26 — Los campos y botones que no van en la línea, y los degradados con tamaño
+
+- Un `<input>`, `<select>`, `<textarea>` o `<button>` con `display: block` o `inline-block`, `float` o `position: absolute`
+  se maquetaba como una caja vacía: alto 0, sin marco y, si era un botón, sin texto. Ahora `_control_en_bloque`
+  (lib/maqueta.dash) usa la misma medida y el mismo dibujo que en la línea (`_control`, `_control_dibujar`). El control sin
+  marco (estilo 1) desaparece.
+- Medidas de los controles, las de Chrome: 2 px de relleno a los lados y 2 de borde en un campo si la página no dice otros
+  (`_lados_control`, `_altos_campo`), `max-width`, `min-width` y `min-height`, `height` también en `<select>`, `<textarea>` y
+  `<button>`.
+- Un botón al que la página le cambia el fondo, el borde o `appearance`, o que lleva elementos dentro, toma lo que falte de
+  los navegadores: borde de 2 px en relieve, relleno de 1 y 6 px y gris (`_boton_de_fabrica`, lib/estilo.dash). Lo de dentro,
+  en medio de su alto. `input type=radio`, redondo.
+- `background: ... center / 16px`, con la barra suelta: el tamaño se tomaba por la posición.
+- Un `linear-gradient` con `background-size` se repite y se coloca como una imagen (`_degradado_mosaico`, lib/pintor.dash):
+  las líneas de las pestañas y del menú de las MediaWiki.
+- `calc()` lleva los números sin unidad con cuatro decimales (`1em * 0.875` daba 13 px y no 14) y `ch` mide el 0 de la letra.
+- Un absoluto con `left`, `right` y `max-width` reparte lo que sobra entre sus márgenes `auto`.
+- Un `text-indent` muy negativo esconde el texto de un botón.
+- Test: `test_maqueta_controles_caja`; `test_maqueta_campo`, al día. Reftests, 492/524 y 297/306; Acid3, igual.
+
+Linux sin fallos nuevos; Amiga: maqueta 62/62, estilo 26/26, documento 20/20, formularios 5/5, pintor 3/3, jsdom 72/72; los
+mismos tiempos de maqueta.
+
+### 2026-12-26 — Sombras de caja, bordes redondos translúcidos e imágenes redondeadas
+
+- `lib/sombra.dash` (nuevo): el desenfoque gaussiano de un rectángulo redondeado (sigma = difuminado / 2), con las
+  esquinas en una imagen con alfa y los lados en bandas; se guardan hasta 40 ya hechas. En pantallas de paleta y en las
+  sombras que cambian en cada fotograma sigue el dibujo sencillo. En el Amiga emulado (040 con JIT), unos 40 ms por
+  sombra distinta la primera vez.
+- `box-shadow`: todas las de la lista (la primera, encima), con extensión y radio, en bloques, imágenes y controles; las
+  `inset`, a bandas o con degradados en cada lado. `Dibujo.borde` de una sombra dice cuál de la lista es. Las de los
+  fotogramas de una animación ya se ven aunque el elemento no tenga ninguna de partida.
+- Un borde redondo con color translúcido se mezcla (salía con el color del texto).
+- Imágenes: `border-radius` recorta la imagen, y los márgenes de arriba y abajo de una imagen en línea cuentan en la línea.
+- `<svg>` de la página: conserva su proporción y se centra (`preserveAspectRatio`), y los colores con nombre que nanosvg
+  no conoce van en hexadecimal.
+- Test nuevo: `test_maqueta_sombras`. Reftests 492/524 y 297/306; Acid3 igual.
+- Quedan: esquinas redondas del contenido con `overflow: hidden`, `background-clip: text`, `filter: drop-shadow`, el
+  difuminado de las sombras animadas y los laterales de una `inset` sin difuminar en las esquinas redondas.
+
+### 2026-12-26 — Degradados inclinados, letras con degradado, recorte redondo y negrita de verdad
+
+- Un `linear-gradient` con cualquier ángulo, o hacia una esquina, se pinta inclinado (iba al más cercano de los cuatro
+  lados): cada fila es uno horizontal más largo, corrido. `Dibujo.texto` guarda los grados (1 a 179), "baja" o "sube".
+- `background-clip: text`: cada letra toma el color del degradado donde cae (`Dibujo.relleno`); en un elemento en línea,
+  sobre lo que ocupan sus letras.
+- `overflow: hidden` con `border-radius`: lo de dentro se recorta también a las esquinas (`Dibujo.redondeo`, los radios del
+  recorte; el pintor lo pinta por franjas de filas, solo si toca una esquina). Lo mismo las imágenes de fondo.
+- Los círculos se pintan fila a fila, justo a su medida: los de medida par salían 1 px más pequeños y corridos, y no se
+  recortaban.
+- Escritorio: las Liberation van también en negrita, cursiva y las dos; antes la normal repintada. También en botones y
+  campos.
+- `screen.width` y `screen.height` dan la pantalla de verdad (eran 640x480 fijos).
+- `tests/run.py`: los tests de más de 5 MB llevan 4 MB más de memoria; en los 8 del A1200 cabían según el test de antes.
+- Amiga emulado (040 con JIT): GitHub se pinta en 591 ms (504 antes de las sombras y los degradados inclinados); 460 son sus
+  35 iconos SVG.
+- Test nuevo: `test_maqueta_degradados`. Reftests 492/524 y 297/306; Acid3, 100/100 con la negrita buena.
+- Quedan: degradados radiales, `filter: drop-shadow` y el kerning.
+
+### 2026-12-26 — Flotantes en medio de una línea, line-height en % y tamaños de letra
+
+- Un flotante tras un texto cortaba la línea en dos. Ahora se coloca a la altura de la última línea si cabe en lo que le
+  queda, o debajo, y lo que sigue continúa en ella (`_ultima_y`, `_ultima_libre`). También el que va dentro de un elemento
+  en línea. bigbookofamigahardware.com; en Acid3, el párrafo queda como en la referencia y se va el cuadrado rojo.
+- `line-height` en % o em: se hereda ya en px (`_linea_en_px`). hyperion-entertainment.com.
+- `x-small`, `small`, `large`... y `<font size>`: los de los navegadores (9, 10, 13, 16, 18, 24, 32 y 48 px). Salían hasta
+  un 20 % grandes en Aminet, amiga-news.de y amigaworld.net.
+- Controles: los márgenes de arriba y de abajo cuentan en la línea (`Pieza.mar_a`, `mar_b`); casillas, 3 px.
+- Subrayado y tachado pasan a los bloques y celdas de dentro, no a flotantes, absolutos ni inline-block (`_deco_de`).
+- Fondos: `background-position` de 1 a 4 partes ("center left" no se entendía), `em` con la letra del elemento, y no vale
+  un degradado con prefijo ajeno o con el lado a la antigua sin `-webkit-` (morphos-team.net).
+- Tras "/" no se corta una palabra, como en Chrome.
+- Test nuevo: `test_maqueta_flotante_en_linea`. Reftests 492/524 y 297/306. En el Amiga, los mismos tiempos.
+- Quedan: letra por omisión (con serifa en los navegadores), `small-caps` y pesos finos de una fuente variable.
+
+### 2026-12-26 — Letras de fuera de Latin-1 en el escritorio, flechas hechas con bordes y un logotipo encogido
+
+- `lib/letras.dash`: el DOM sigue en Latin-1, pero al pintar, cada palabra con otras letras (Nodo.unicode) va a la primera
+  página de códigos de Windows que la tiene entera (1252, 1250, 1251, 1253, 1254, 1257 y una de signos) y sale con una
+  copia de la Liberation, en T:, cuya cmap es esa página. Para la maqueta y el pintor es una fuente más. ppa.pl, aros.org
+  y las comillas y rayas de cualquier web. Con text-transform, en su alfabeto. En el Amiga no hay Liberation: igual que
+  antes, con letras parecidas.
+- El escritorio de Dash toma por UTF-8 dos bytes que lo parezcan: esas palabras van en dos trozos pegados (`_dudosa`).
+- Los ficheros del disco y las páginas en Windows-1252 o ISO-8859-15 conservan también esas letras (solo con
+  `documento_exacto`); y el `content` de `::before` y `::after`, también con `attr()`.
+- Con una fuente de la web: el cirílico y el griego, con la Liberation; lo demás, con letras parecidas. Quedan los
+  controles de formulario, el título de la ventana y los alfabetos que la Liberation no tiene.
+- Bordes de distinto color: esquinas en diagonal, suavizadas (`_borde_pico`): las flechas de los menús eran rectángulos.
+  Y la `opacity` del elemento cuenta en su borde.
+- Una imagen cuya medida llegaba entre la maqueta y `_documento_vistas` se reducía al hueco provisional
+  (`Dibujo.espera`): el logotipo de aros.org, algunas veces.
+- Tests: `test_letras`, `test_maqueta_borde_pico`. Reftests, Acid3 y los tiempos del Amiga, igual.
+
+### 2026-12-26 — `<base href>`, el ancho que ven los guiones, `zoom` y el atajo `font`
+
+- `<base href>` solo lo miraba el JavaScript: hojas de estilo, imágenes, guiones, enlaces, refresco y formularios se
+  resolvían contra la página. `documento_base` y `dom_base_href`; un formulario sin action sigue yendo a la página.
+- Los guiones que corren antes de la primera maqueta veían un innerWidth de 640x480 en cualquier página
+  (`_documento_vista_primera`). En el escritorio, además, el primer dibujo llega con 1x1 y la zona mide 500x100 hasta que
+  se abre la ventana: no se maqueta así, y la primera página supone 1000x700.
+- `zoom` de CSS: `-zoom` (milésimas, heredado) y `_zoom_aplicar` al calcular el estilo; imágenes a su tamaño natural por el
+  factor; getComputedStyle, sin él. Falta en el relleno de fábrica de los botones. Portada de amigatronics.com.
+- `font: ...` pone en normal el grosor, la inclinación y el line-height que no dice (títulos de indieretronews.com).
+- Un flotante detrás de un inline-block va a la altura de su línea (`_lineas_ensayo`), y en `writing-mode: vertical` con
+  letras derechas el height en % sin contenedor es del alto de la ventana y text-align lo centra (amigafuture.de).
+- Sin hacer: el texto girado 90 grados (`fa-rotate-270`), que sale derecho.
+- Tests: `test_dom_base`, `test_estilo_zoom_css`, `test_estilo_font_atajo`, `test_maqueta_flotante_con_caja`. Reftests, Acid3
+  y los tiempos del Amiga, igual.
+
+### 2026-12-26 — Contextos de apilado, texto escalado, capas de fondo y títulos equilibrados
+
+- `_apilar` (lib/maqueta.dash): los contextos de apilado anidados se ordenan dentro (caja, capas negativas, lo suyo y las
+  positivas; CSS 2.1 apéndice E) y hacia fuera cuentan como uno. `isolation: isolate` en un posicionado vale como
+  `z-index: 0`. Una página con contextos reordenados (`Pagina.apilada`) no maqueta a trozos lo que está dentro de ellos.
+- `transform: scale()`: el texto se pinta con la letra de su tamaño escalado (`_letra_escalar`), con los transform de en
+  medio. Las letras de otro alfabeto y los controles siguen sin escalar.
+- `_fondo_capas`: cada capa, en su `background-position` (de uno a cuatro valores, palabras, px y %) y con alto en %. El
+  sitio en vertical se pone al saber el alto de la caja (`_capas_colocar`).
+- `text-wrap: balance` (`_equilibrar`): de dos a seis líneas, el ancho menor que no añade ninguna. Sin flotantes al lado.
+- `li::marker { color }` (`_con_marca`, en una copia del estilo), y las marcas con el tamaño y el sitio de los navegadores.
+- La línea base de `inline-flex` e `inline-grid` es la de su primer elemento (`_base_de_flex`).
+- `estilo_alto_linea` redondea al px más cercano en vez de truncar (1.6 con 16 px: 26, no 25).
+- `width: min(15rem, 60%)` en una imagen de bloque aplicaba el % dos veces.
+- Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual; Amiga estilo 28/28, pintor 3/3, documento
+  20/20, maqueta 69/69; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y la línea `--gcc`.
+
+### 2026-12-26 — Versalitas, anchos puestos en lo absoluto y SVG de bordes nítidos
+
+- `font-variant: small-caps` (heredado y en el atajo `font`): `_versalitas` parte la palabra en trozos y las minúsculas van en
+  mayúsculas con una letra de 7 décimas, pegadas; `Pieza.chica` guarda la base y el alto de la letra entera, que son los que
+  cuentan para la línea. Sin hacer: `all-small-caps`, `font-variant-caps` y `white-space: pre`.
+- Una caja absoluta o fija con `width` puesto ya no se encoge a su contenedor (CSS 2.1 10.3.7): la franja fija de Big Book,
+  `width: 100%` más su relleno. Cambia lo que esperaba `test_maqueta_inset`.
+- `shape-rendering: crispEdges`: los `<rect>` de un `<svg>` de la página se escriben ya en el px donde caen
+  (`_svg_nitido_poner`, lib/imagenes.dash); nanosvg los suavizaba y quedaban rayas entre ellos. Con transform, `<use>` o
+  `preserveAspectRatio` puesto, como antes.
+- Pendiente: las fuentes variables (`font-weight: 300 700` en `@font-face`) salen siempre con su peso de fábrica, y la negrita
+  se hace repintando; hace falta aplicar `gvar` al sacar cada peso.
+- Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual; Amiga svg 7/7, estilo 28/28, pintor 3/3, maqueta
+  70/70; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y la línea `--gcc`.
+
+### 2026-12-26 — Fuentes variables, y las rayas, comillas y signos de las fuentes de la página
+
+- `src_c/fuente_var.c` (dentro de `libpegamento.a`): `_fuente_peso` saca de una fuente variable un TrueType de un solo peso
+  (`fvar`, `avar` y `gvar`, con los puntos sin delta interpolados, compuestos y avances). Solo hace los glifos que se pueden
+  pintar; los otros ejes, en su valor de fábrica. Lee TTF y WOFF2 (con el Brotli de `libimg`); un WOFF 1 variable se queda
+  como estaba. Probado con 228.000 ficheros estropeados al azar y ASan/UBSan, sin errores.
+- `CaraFuente.peso_max` (`font-weight: 300 700`) o el mismo fichero en varios `@font-face`: la clave de `fuentes_web` pasa a
+  "familia|menor|estilo|mayor" y `fuente_web_para_ancha` pide el peso exacto (`_cara_de` lo lleva en las decenas de millar).
+  En el Amiga solo se saca si se aparta 200 o más del de fábrica. Los ficheros se borran con la página.
+- `lib/letras.dash` vale también con las fuentes de la página: rayas, comillas y puntos con su forma, si la fuente los tiene
+  (`_letras_le_falta`). Los signos sueltos (flechas, triángulos, rombos) que no tiene, con Liberation; los que tampoco están
+  ahí, con el más parecido (`_letras_parecido`). En el Amiga, como antes.
+- `texto_css`: un signo de fuera de Latin-1 dentro de un `content` llega como escape de CSS y se pinta con su forma.
+- Sin hacer: ligaduras (el "->" de Fira Code), signos mezclados con letras en una palabra, emoji, y los controles.
+- Tests: `test_fuente_variable`, `test_letras_css`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual;
+  Amiga fuente 3/3 y letra 4/4; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y la línea `--gcc`.
+
+### 2026-12-26 — WPT: ejes de flex en vertical, topes por contenido y scrollWidth
+
+- `_flex_ejes` (lib/maqueta.dash) traduce `flex-direction`, `flex-wrap`, `direction` y `writing-mode` (vertical y sideways) a los
+  ejes de la pantalla; antes un flex en vertical se colocaba como uno horizontal. Falta la línea base en vertical.
+- `min-width` y `max-width` con `min-content`, `max-content` y `fit-content` (`_tope_contenido`). Se guarda con los otros anchos
+  del nodo (`af_lista`, clave negativa): sin guardarlo, gh_local tardaba un 3 % más en el Amiga. En `min-height` y
+  `max-height`, sin hacer.
+- En una columna, un elemento con `width` o `min-width` mayor que el contenedor desborda y cuenta entero para su línea.
+- `scrollWidth` y `scrollHeight` (`documento_desborde`) se miden desde el lado por el que empieza a desplazarse la caja (filas al
+  revés, wrap-reverse, RTL, vertical) y llevan el margen y el relleno del final si la caja recorta.
+- Una caja absoluta vacía mide 0 de ancho y no 1.
+- WPT en Linux: css-flexbox 1253 -> 1587 de 1787, cssom 3235 -> 3552 de 4386, css-position 188 -> 192 de 256. Lo que más falta en
+  flexbox: topes de alto por contenido, `<canvas>` en % dentro de un elemento, campos con % en el eje principal, y líneas base
+  en vertical. `tools/wpt_js.py` solo pasa 40 ficheros si no se le dice cuántos: para `--guardar`, con 400.
+- Test: `test_maqueta_flex_ejes`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual, páginas guardadas
+  sin un píxel de diferencia; Amiga maqueta 71/71; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — WPT: CSSOM, espacios de nombres en los selectores y bloques vacíos anidados
+
+- `_juntar_vacio` (lib/maqueta.dash): los dos márgenes de un bloque vacío se recogen en una pasada. Pedir los de arriba y luego
+  los de abajo doblaba el trabajo en cada nivel: 20 `<div>` vacíos, uno dentro de otro, 900 ms de maqueta; con 90 no acababa (lo
+  que colgaba css-cascade/scope-deep). Test: `test_maqueta_vacios_anidados`.
+- `@namespace` y los selectores `svg|a`, `*|a`, `|a` y `[xlink|href]` (`SelSimple.espacio`; `estilo_espacio_de` dice el de un
+  elemento por sus antepasados: svg, math o XHTML). `@namespace` solo cuenta antes de la primera regla.
+- CSSOM (lib/jsdom_preludio.js): `all`; `CSSStyleDeclaration`, `CSSStyleProperties` y `CSSPageDescriptors` con sus accesos en el
+  prototipo, sus nombres y sus errores; `CSS.escape`; `cssText` junta las sueltas de una abreviada (`margin: 1px; margin-left:
+  2px` es `margin: 1px 1px 1px 2px`); el selector de `@page` se comprueba; las propiedades que no valen en `@page`,
+  `@position-try` o un fotograma se quitan antes de que un `all` se lleve otras.
+- Leer `CSSStyleSheet.prototype.cssRules` dejaba su lista en el prototipo y la heredaban todas las hojas: ahora es un TypeError.
+- `getComputedStyle`: `overflow-x` y `overflow-y` cuando la página pone `overflow` (decían `visible`), `min-width: auto` en
+  elementos de flex y grid, y los % de una caja pegajosa contra la caja que se desplaza.
+- WPT en Linux: cssom 3552 -> 4106 de 4386, css-cascade 1115 de 1213 (con scope-deep y all-prop-revert-layer, que antes no
+  acababan), dom/nodes 12425 -> 12444 de 13073, css-variables 395 de 504. selectors baja de 606 a 601 de 890: las pruebas de
+  `.foo-*` (propuesta) y una de `:is(:host)` con espacio por defecto pasaban porque el selector no se entendía.
+- Lo que más falta en cssom: `inset` de cajas fijas y absolutas en vertical y RTL, pseudoelementos en `getComputedStyle`,
+  `caretPositionFromPoint`, `@font-feature-values` y hojas construidas entre documentos.
+- Test: `test_jsdom_cssom_espacios`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual, páginas
+  guardadas sin un píxel de diferencia; Amiga css 7/7, estilo 25/25, cssom 2/2; tiempos de gh_local iguales. Sin probar:
+  Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — Tamaño de las imágenes, campos en Unicode y pseudo-elementos desconocidos
+
+- Imágenes SVG sin medidas propias (`_imagen_svg`, lib/imagenes.dash): se guarda una copia con las que les dan los navegadores
+  (300 de ancho y la proporción del viewBox, o 300x150), y `Nodo.nat_modo` dice si ocupan el ancho que haya (1) o no tienen
+  proporción (2). Antes salían a las unidades del viewBox (un logotipo a 24x24) y sin viewBox no se leían. Un SVG que se ve mayor
+  que su tamaño natural se rasteriza otra vez, no se estira.
+- Imágenes con `position: absolute` (`_absoluto_imagen`, `_img_medida`): márgenes, borde, relleno, márgenes auto, `justify-self` y
+  `align-self`, y `min-*` y `max-*` con la tabla de CSS 2.1 10.4. Con `top` y `bottom` y sin `height` no se estiran.
+- Campos de formulario: el valor con letras de fuera de Latin-1 se guarda también en UTF-8 (`Nodo.valor_u`,
+  `formulario_valor_unicode`): lo lee así el JavaScript y así se envía. Antes, "Мир" se enviaba como "Mir" y "日本" como "??". Lo
+  que se pinta en el campo sigue en Latin-1.
+- `getComputedStyle`, `clientWidth` y `clientLeft` de un control sin tocar dan su relleno y su borde de fábrica
+  (`_jsdom_de_fabrica`, `_documento_borde`); antes, 0. `<input type=search>` es `border-box`.
+- Una regla con un selector que no vale en su lista se descarta entera, y un pseudo-elemento desconocido no vale salvo los
+  `::-webkit-*` (Selectors 4). En 38 hojas de estilo de webs reales solo caen las de `::-moz-*` y `::-ms-*`, como en Chrome.
+- `:dir()` con `dir=auto` en campos y texto en Unicode; `dir=auto` cambia `direction`. `var()` sin nombre no vale.
+- No se hace: `:first-child` en `<html>` (Acid3 pide lo contrario) ni `:host` dentro de `:is()` y `:not()`.
+- WPT en Linux: css-position 192 -> 229 de 256, css-variables 395 -> 407 de 504, selectors 601 -> 634 de 890. En flexbox bajan
+  dos: `flex-shorthand-calc` (desde la tanda anterior) y `flex-aspect-ratio-img-column-017` (un SVG sin proporción en una columna).
+- Tests: `test_jsdom_controles_unicode` y `test_maqueta_imagen_medidas`; `test_maqueta_absoluto_img` daba por buena una imagen
+  estirada con `top` y `bottom`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y
+  297/306, Acid3 igual, páginas guardadas iguales salvo un icono SVG más nítido; Amiga maqueta, estilo, css, imagen, svg y
+  formularios sin fallos y tiempos de gh_local iguales. Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — calc() completo y texto que se movía debajo de otra cosa
+
+- `calc()` y las demás funciones matemáticas de CSS Values 4 (`round`, `mod`, `rem`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
+  `atan2`, `pow`, `sqrt`, `hypot`, `log`, `exp`, `abs`, `sign`, `progress`, `pi`, `e`, `infinity`, `NaN`):
+  - En la maqueta, `lib/cuentas.dash`, en Double. Las cuentas corrientes (sumas, productos, `min`, `max`, `clamp`) siguen en
+    enteros (`_calc_suma`), y solo se pasa a la otra si no bastan (`_calc_raro`).
+  - En el CSSOM, un árbol que se simplifica y se escribe como dice la norma (`ctaLeer`, `ctaTipo`, `ctaSimple`, `ctaTexto` en
+    lib/jsdom_preludio.js), con comprobación de tipos: `calc(1px + 2)` ya no vale. Sustituye a `hacerCuenta`.
+- Un ancho de `calc()` que da 0 es 0; antes se tomaba por `auto` y ocupaba toda la línea.
+- Unidades nuevas: `svi`, `lvb`, `dvmin` y compañía, `cap`, `ic`, `rlh`, `rex`, `rch`. `vw` y `vh` dentro de un marco son las del
+  marco. En `@media` valen `width:` y `height:` a secas y cualquier cuenta.
+- Repintado por zonas en el escritorio: Dash no recorta a la parte pedida (`_dash_mui_canvas_update_area` pinta sin recorte; en el
+  Amiga sí hay región), y el texto suave pintado encima de sí mismo se veía en negrita bajo la nieve de amigans.net.
+  `pintor_zona_crecer` agranda la zona hasta que ningún texto queda a medias. Solo en el escritorio.
+- No se hace: una caja más ancha que la ventana sigue en lo que cabe, así que `width: calc(infinity * 1px)` no da el ancho enorme
+  que piden las pruebas.
+- WPT en Linux: css-values, nueva, 4157 de 5565 (antes de empezar, 346 de 1856 en los primeros 90 ficheros); cssom 4106 -> 4110.
+- Tests: `test_cuentas_css`, `test_pintor_zona_textos`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3
+  igual; Amiga: cuentas, zona, `calc` y css sin fallos. Sin probar: Windows, ARM64, `--gcc` y los tiempos en el Amiga.
+
+### 2026-12-26 — lo que tiene tamaño propio y los tamaños por contenido
+
+- `<img>`, `<svg>`, `<canvas>` y `<video>` se miden por un solo camino (`_es_media`, `_media_natural`, `_media_medida` en
+  lib/maqueta.dash), en línea, en bloque, flotando, absolutos y en flex. Antes canvas y vídeo no miraban su borde, su relleno,
+  `min-`/`max-`, `aspect-ratio` ni los % de alto.
+- En bloque ocupan su medida y no toda la línea, y se centran con márgenes `auto`.
+- Los atributos `width` y `height` de `<img>`, `<video>`, `<svg>` e `<input type=image>` entran en la cascada como CSS
+  (`_pistas_html`). Por eso `<img width=40 height=20 style="width:100%">` conserva los 20 px de alto; con `height: auto` guarda la
+  proporción.
+- `stretch` (y `-webkit-fill-available`, `-moz-available`), `min-content`, `max-content` y `fit-content` en anchos, altos y topes.
+  El relleno en % de una caja `fit-content` se cuenta sobre su contenedor.
+- El blanco que sigue a un canvas o un vídeo ya no ensancha la caja que lo lleva.
+- El fichero de un `<svg>` rasterizado va en un campo del nodo (`svg_fichero`), no en un atributo que la página podía leer.
+- No se hace: un vídeo sin medidas guarda la proporción 2:1 hasta que carga; un `<iframe>` en línea no ocupa sitio.
+- WPT en Linux: css-sizing, nueva, 243 -> 528 de 658; flexbox 1587 -> 1610; css-tables 223/384, css-grid 154/186 y css-color
+  81/226, nuevas.
+- Tests: `test_maqueta_medida_propia`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual; Amiga:
+  maqueta, svg, estilo e imagen sin fallos, y gh_local en 2738 ms de maqueta (2675 antes). Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — cajas giradas, recortes de los SVG y sombras con overflow
+
+- `transform: rotate` (y `matrix()` cuando es un giro) gira de verdad lo que son cajas, bordes, óvalos e imágenes: se compone en
+  memoria y se gira de una vez (`D_GIRADO`, `_girar_grupo` en lib/maqueta.dash, `_giro_preparar` en lib/pintor.dash,
+  `src_c/capas.c`). Lo ya girado se guarda (24 como mucho). Se queda derecho lo que lleva textos, controles, `object-fit` o una
+  animación; la sombra tampoco gira. Sin `picture.datatype` V43 (AmigaOS 3.1) o mientras no llega la imagen, se pinta derecho.
+- `<img>`, `<svg>`, `<canvas>` y `<video>` en una línea o absolutos ya miran su `transform`; antes ni el
+  `translate(-50%, -50%)` de centrarlos.
+- `clip-path` y `mask` dentro de un `<svg>` de la página: nanosvg no los hace, así que el dibujo va en capas, cada una con sus
+  recortes, y se junta en memoria (`_svg_partir`, `_svg_de_capas` en lib/imagenes.dash). Sin hacer: `clipPathUnits` y
+  `maskContentUnits` en `objectBoundingBox`, y los ficheros `.svg` de una `<img>`.
+- Degradados de SVG con números sueltos (`cx=".35"`): son partes de la caja, no px. Los colores con nombre valen en `stop-color`.
+- El `transform` del `style` de un `<svg>` se aplicaba también dentro del dibujo, y los iconos girados desaparecían.
+- Una caja con `overflow: hidden` conserva su `box-shadow`: se recortaba con lo de dentro.
+- Tests: `test_svg_recortes`, `test_maqueta_girado`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3
+  igual, WPT de sizing, position y flexbox igual; Amiga: maqueta 75, svg 8, pintor 4 e imagen 10, y una web real en el emulador
+  RTG. Sin probar: Windows, ARM64, `--gcc` y los tiempos en el Amiga.
+
+### 2026-12-26 — tablas: columnas, filas ocultas y anchos; recortes también en los ficheros SVG
+
+- `<col>` y `<colgroup>` con `width` cuentan en una tabla normal (antes, solo con `table-layout: fixed`). Una columna donde no
+  empieza ninguna celda no ocupa ni ancho ni hueco (`_juntar_columnas`): un `colspan=10` ya no deja diez huecos.
+- `visibility: collapse` en filas, grupos y columnas las quita, con su hueco; al ponerlo o quitarlo desde JavaScript se rehace
+  la maqueta (`_documento_ligera_de`).
+- La caja de una tabla crece hasta donde llegan sus columnas, también la absoluta con `right`. El `width` en % de una celda es
+  de su caja entera, con relleno. `table-layout: fixed` vale con todo `width` menos `auto` y `max-content`.
+- El título de una tabla ya no la ensancha con su texto entero: solo con lo más largo que no se puede partir.
+- Una fila con `vertical-align: baseline` y cajas en línea alineadas arriba salía casi el doble de alta: la línea base es ahora
+  la del primer renglón (`_primera_base`).
+- Los grupos de filas, las columnas y sus grupos tienen caja para el JavaScript. `border-collapse`, `border-spacing`,
+  `caption-side` y `empty-cells` se heredan.
+- Hubbub: `</x-a>` cerraba la primera etiqueta desconocida abierta, fuera cual fuera; ahora, la de su nombre
+  (`cierra_desconocida`, con la suma del nombre en la pila).
+- Los recortes, máscaras y degradados sueltos de los SVG valen también en los ficheros de una `<img>`. Un recorte que tapa
+  todo el dibujo no abre capa.
+- Test: `test_maqueta_tabla_columnas`. WPT css-tables 223 → 345 de 384; css-position 229 → 232. Reftests 493/524 y 297/306;
+  Acid3 igual; Linux sin fallos nuevos; Amiga: maqueta 76, html 9, estilo 26 y svg 8. Sin probar: Windows, ARM64, `--gcc`
+  y los tiempos en el Amiga.
+- Sin hacer: tablas en vertical, bordes de `<col>` con `border-collapse`, `frame` y `rules` con su gris.
+
+### 2026-12-26 — Tarea 82a: buscar en la página
+
+- Navegar > Buscar en la página (Amiga-F) abre una barra encima de la de estado; busca con cada letra. Amiga-G, Return o ">", la
+  siguiente; "<" o Mayúsculas-Return, la de antes; Esc sobre la página o la "x", cerrarla.
+- lib/buscar.dash trabaja sobre los dibujos de texto de la maqueta, sin tocar el motor: sin mirar mayúsculas ni acentos, y con las
+  frases partidas en dos líneas o por una etiqueta. Se busca otra vez cuando la página se maqueta de nuevo. Lo marcado se pinta
+  encima de la página; lo que tapa otra cosa (una cabecera fija) no se marca.
+- No busca dentro de los `<iframe>` ni en lo escrito en los formularios.
+- En Linux, Mayúsculas-Return va hacia delante: `input_qualifiers()` de Dash no ve la tecla al llegar el Return de un campo.
+- Fuera del catálogo los textos 535 a 537 (YouTube de escritorio), que el programa ya no usa.
+- Tests: `test_buscar`. Comprobado en Linux, con teclado y ratón de verdad en una pantalla virtual; la batería, sin fallos nuevos.
+  Sin probar: el Amiga (MUI 5 y 3.8), Windows y ARM64.
+
+### 2026-12-26 — Seleccionar, copiar y pegar en la barra de direcciones (Linux)
+
+- El campo de texto del escritorio es el del kit de DashOS: no seleccionaba, el clic no movía el cursor y Ctrl+C no llegaba al
+  portapapeles. Arreglado allí (rama `campo-seleccion`, dashos#219) y, en Dash, 27 líneas de `kit_ventanas.c` para el portapapeles
+  de SDL (rama `portapapeles-campos` de Dash, 623f1d94). Tachyon no cambia: lo coge al compilar cuando los dos estén en sus `main`.
+- Comprobado en Linux con las dos piezas juntas, copiando a un programa GTK y pegando de él. Sin probar: Windows.
+- En el Amiga, el campo es el String de MUI: con MUI 5 selecciona él; con MUI 3.8 no hay selección, solo Ctrl con C, X y V sobre
+  el campo entero.
+
+### 2026-12-26 — Tarea 82b: recuperar las pestañas y reabrir la cerrada
+
+- Proyecto > Reabrir pestaña cerrada (Amiga-Z): la última que se cerró, hasta 20 atrás. Si en esta sesión no se ha cerrado
+  ninguna, trae las de la última vez que se usó Tachyon, con sus ventanas.
+- Herramientas > Abrir al arrancar las pestañas de la última vez: apagado de serie. Al reiniciar tras instalar una versión
+  vuelven solas, esté como esté.
+- Se guardan en PROGDIR:Tachyon.sesion (lib/sesion.dash) a los 3 s de cambiar y al salir, solo si cambia algo. Cada pestaña se
+  carga al ir a ella, como las descartadas por falta de memoria, y vuelve a la altura donde estaba.
+- Si Tachyon no se cerró bien no se abren solas, aunque se haya pedido: una de ellas pudo ser la culpable. La barra de estado dice
+  que Amiga-Z las recupera. Abrir y cerrar sin salir de la página de inicio no borra las guardadas.
+- Varias ventanas cerradas en menos de 2 s cuentan como un solo cierre (al apagar el escritorio llegan de una en una).
+- Arreglado de paso, en el escritorio: los títulos con acentos perdían esas letras en las pestañas y en la ventana (iban en Latin-1
+  y el kit los quiere en UTF-8).
+- No se guarda: el historial de atrás y adelante de cada pestaña, ni lo escrito en los formularios.
+- Tests: `test_sesion`. Comprobado en Linux con teclado y ratón de verdad en una pantalla virtual. Batería: 273 de 294 y 19
+  saltados, con los mismos fallos que antes. (Tras traer ed5e393 hay que rehacer las librerías con tools/build_anfitrion.sh, y para
+  el Amiga tools/build_img.sh: cambia third_party/hubbub. Sin ello falla `test_maqueta_tabla_columnas`.)
+  Sin probar: el Amiga (MUI 5 y 3.8), Windows, ARM64 y el reinicio tras instalar una versión de verdad.
+
+### 2026-12-26 — currentColor de fondo, SVG de fondo sin medidas y bordes colapsados una sola vez
+
+- `background-color: currentColor` no se pintaba: ahora es el color del texto ya al calcular el estilo (`_calcular`), también
+  con `mask-image` (los corazones de los votos de ppa.pl), y cambia si cambia el color heredado.
+- Un SVG de fondo o de máscara sin ancho ni alto, con `background-size: auto`, se ajusta a su caja
+  (`imagenes_tamano_fondo`; CSS Images 3, 4.3). Antes iba a 300 px y se veía solo su esquina.
+- `border-collapse`, `border-spacing`, `caption-side` y `empty-cells` ya no se copian de estilo en estilo: las busca hacia
+  arriba quien las lee (`estilo_de_tabla`), y `getComputedStyle` igual.
+- El README de GitHub (un `<table>` con `display: block`) colapsa sus bordes como Chrome desde la tanda anterior, pero la
+  tabla anónima se rehacía en cada medida: 6 veces por maqueta. Ahora, una (`_bc_hechas_fila`). gh_local.html en el Amiga
+  emulado: 2750 ms antes de colapsarlos, 3000 al hacerlo y 2880 ahora.
+- La caja de una celda sin fondo bajaba con su texto al alinearlo en vertical (`_celda_sin_ref`): getBoundingClientRect
+  decía 12 px de más.
+- Comparadas con Chrome y casi iguales: aminet.net, apollo-computer.com, aros.org, whdload.de, amiga-news.de,
+  wiki.amigaos.net, morphos-team.net y ppa.pl.
+- Test: `test_estilo_fondo_currentcolor`. WPT css-tables 345 y css-cascade 1115, sin bajar; reftests 493/524 y 297/306;
+  Acid3 igual; Linux sin fallos nuevos; Amiga: maqueta 76, estilo 27 y svg 8. Sin probar: Windows, ARM64 y `--gcc`.
+- Sin hacer: una máscara no recorta el texto de dentro, solo el fondo.
+
+### 2026-12-26 — Los acentos en los campos del escritorio
+
+- La selección en la barra de direcciones ya está en los `main`: DashOS #219 (0e8a643c) y Dash #313 (399d6ce7). Tachyon,
+  compilado con ellos, la trae; comprobado otra vez en Linux.
+- En el escritorio los controles van en UTF-8 y Tachyon por dentro en Latin-1. Buscar "canción" en la barra se mandaba mal
+  codificado, "música" no se encontraba en la página, y Pegar del menú perdía los acentos. Las conversiones, en lib/control.dash.
+- Las búsquedas de la barra valen con cualquier alfabeto en el escritorio (`buscar_url_utf8`).
+- Pegar del menú pone el texto en el cursor pero no quita lo seleccionado; Ctrl+V sí.
+- Tests: `test_control`. Batería: 275 de 296 y 19 saltados, con los mismos fallos que antes. Sin probar: el Amiga (allí no cambia
+  nada), Windows y ARM64.
+
+### 2026-12-26 — Colores translúcidos, anchos por contenido y `img.decode()`
+
+- Un `color` con opacidad se mezcla con lo que tiene detrás (`_alfa_letras`): capas translúcidas, color medio de un
+  degradado; sobre una foto, opaco. Con menos de la mitad de opacidad salía negro. Lo mismo en iconos, campos y botones.
+- El fondo translúcido de un campo, de un botón o de un trozo en línea se pinta mezclado; el trozo en línea lleva además
+  sus esquinas redondas (solo las de su principio y su final si se parte en dos líneas: `_radios_lados`).
+- Un flotante más ancho que su contenedor mide lo suyo y desborda (CSS 2.1 9.5.1), si cabe en la ventana. `width: 0` es un
+  ancho al medir por contenido.
+- `<svg>`: `width` y `height` son su tamaño natural también con `height: auto` en el CSS; con uno solo, el otro sale del
+  `viewBox` (`_svg_atributo_px`).
+- `HTMLImageElement.decode()`.
+- Comparadas con Chrome: Indie Retro News, Amiga Impact (el buscador se leía mal) y Generation Amiga.
+- Test: `test_maqueta_translucido`. WPT css-sizing 528 → 571; css-tables, css-color, css-position, cssom, shadow-dom y
+  flexbox, sin bajar; reftests 493/524 y 297/306; Acid3 igual; Linux sin fallos nuevos; Amiga: maqueta 77, estilo 27,
+  jsdom 74 y svg 8; gh_local.html se maqueta en 2907 ms (2880 antes). Sin probar: Windows, ARM64 y `--gcc`.
+- Sin hacer: `mask-image` sobre un `<img>` (el logotipo de Generation Amiga sale con su cuadro blanco) y `clip-path:
+  polygon()` en HTML.
+
+### 2026-12-26 — `clip-path`, `mask-image` y los altos en % de las imágenes
+
+- `clip-path`: `polygon()` (con `evenodd`), `circle()`, `ellipse()`, `inset()` (con `round`) y `rect()`. `mask-image` con una
+  imagen o un `linear-gradient`, con su tamaño, su sitio y su repetición (`_dar_forma`, lib/maqueta.dash).
+- Por dentro, es una caja girada de 0 grados: las cajas, los fondos, los degradados y las imágenes seguidos se componen en
+  memoria (`_giro_preparar`) y `capa_poligono` o `capa_recortar` les pone la forma. Los textos y los controles solo se
+  recortan al rectángulo que encierra la forma. Hasta un millón de píxeles; si no cabe, sin recortar.
+- De paso, una caja con `rotate` gira también con fondos, degradados y `object-fit`.
+- Imágenes y lienzos: `max-height` y `min-height` en % o `stretch` cuentan si el contenedor tiene alto fijo, y una medida de 0
+  es 0 (antes, 1).
+- Generation Amiga: el logotipo ya no lleva cuadro blanco y la cinta de "Top stories" acaba en diagonal, como en Chrome.
+- Test: `test_maqueta_forma`. WPT css-sizing 571 → 588 y css-flexbox 1610 → 1611; css-tables y css-position, sin bajar.
+
+### 2026-12-26 — Las funciones nuevas, probadas en los tres sistemas
+
+- Con dev en 36f9375, Dash 399d6ce7 y DashOS 0e8a643c. Linux x64 y Windows x64 (Wine), con los paquetes de
+  tools/paquete_escritorio.sh: seleccionar, copiar y pegar en la barra con otro programa, buscar en la página, reabrir y recuperar
+  pestañas, acentos. Amiga emulado (68040, RTG, 3.2.3) con MUI 5 y MUI 3.8: buscar, el aviso tras un cierre malo, Amiga-Z, cerrar,
+  reabrir y las pestañas al arrancar con dos ventanas. Todo bien.
+- Arreglado: la cuenta de "buscar en la página" se quedaba con la de antes al reabrir una pestaña quieta (nadie pedía el reloj que
+  la pone al día).
+- Con MUI 3.8, el campo donde está el cursor se queda Amiga-Q (no sale); también en la barra de direcciones. Pulsando antes en la
+  página, sí. Con MUI 5 sale siempre.
+- Sin probar: Linux ARM64, un Windows y un Amiga de verdad, seleccionar con el ratón en el campo de MUI 5 y las pestañas tras
+  instalar una versión desde Tachyon.
+
+### 2026-12-26 — Pruebas de la 0.14.0-beta
+
+- Batería entera del Amiga con JIT, sobre e4fcd8e: 317 de 319. test_jquery esperaba "red" donde getComputedStyle da ya
+  "rgb(255, 0, 0)", como Chrome: puesto al día. test_js_cache falla dentro de la tanda y pasa a solas (sin 4 MB libres
+  seguidos, lo compilado no se guarda; se supone que es eso, no se ha medido).
+- Paquetes hechos de d6cb3ac. Wikipedia, con el de Linux ARM64 en un Debian 13 completo; con los de Linux x64 y Windows
+  (Wine), hechos justo antes, sin las cuatro líneas de d6cb3ac.
+- La actualización desde la 0.13.15-alfa publicada, en el emulador con MUI 3.8 y un GitHub de mentira: el programa instalado
+  es el mismo, byte a byte. Falta ver que las pestañas vuelvan tras el reinicio: la 0.13.15 no las guarda.
+- Amiga RTG con MUI 3.8: Generation Amiga y Amiga Impact, con sus recortes y máscaras. En Amiga Impact, los iconos de su
+  fuente salen como cuadrados en el Amiga; en Linux, bien.
+- Amiga Future esconde su calendario en pantallas de 800 puntos o menos: el Chrome sin ventana dice tener esa, de ahí la
+  diferencia. Su flecha de "saltar a página" es una letra girada: las cajas giradas con texto siguen pendientes.

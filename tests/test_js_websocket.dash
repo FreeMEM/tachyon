@@ -7,7 +7,6 @@
 # emu-server: ws.py 40873
 # memcheck
 # expect-out: errores: SyntaxError SyntaxError SyntaxError InvalidAccessError SyntaxError | 0 1 2 3 | true
-# expect-out: WebSocket connection to 'ws://127.0.0.1:1/' failed: conexión rechazada
 # expect-out: abierto: chat 1 ws://127.0.0.1:40873/
 # expect-out: mensajes: hola mundo | eco:hola ~n | 3,2,1 | origen:http://127.0.0.1:40862 | pong:latido
 # expect-out: cierre del servidor: 4000 adios true 3
@@ -39,11 +38,11 @@ Main
     c = "var e = []; function prueba(f) { try { f(); e.push('sin error'); } catch (x) { e.push(x.name); } }"
     c = c + "prueba(function () { new WebSocket('ftp://127.0.0.1/'); }); prueba(function () { new WebSocket('ws://127.0.0.1/#a'); });"
     c = c + "prueba(function () { new WebSocket('ws://127.0.0.1:1/', ['a', 'a']); });"
-    c = c + "var w0 = new WebSocket('ws://127.0.0.1:1/'); w0.onerror = function () {}; prueba(function () { w0.close(1001); }); prueba(function () { w0.close(1000, new Array(125).join('x')); }); w0.close();"
+    c = c + "var w0 = new WebSocket('ws://127.0.0.1:40873/'); w0.onerror = function () {}; prueba(function () { w0.close(1001); }); prueba(function () { w0.close(1000, new Array(125).join('x')); }); w0.close();"
     c = c + "'errores: ' + e.join(' ') + ' | ' + [WebSocket.CONNECTING, WebSocket.OPEN, WebSocket.CLOSING, WebSocket.CLOSED].join(' ') + ' | ' + ('binaryType' in WebSocket.prototype)"
     Print js_evaluar(js, c, "t.js")
     c = "var r = {}, msgs = [], w = new WebSocket('ws://127.0.0.1:40873/', ['chat', 'otro']); w.binaryType = 'arraybuffer';"
-    c = c + "w.onopen = function () { r.abierto = 'abierto: ' + w.protocol + ' ' + w.readyState + ' ' + w.url; w.send('hola ñ'); w.send(new Uint8Array([1, 2, 3])); w.send('origen'); };"
+    c = c + "w.onopen = function () { r.abierto = 'abierto: ' + w.protocol + ' ' + w.readyState + ' ' + w.url; w.send('hola \\u00f1'); w.send(new Uint8Array([1, 2, 3])); w.send('origen'); };"
     c = c + "w.onmessage = function (ev) { msgs.push(typeof ev.data == 'string' ? ev.data.replace('\\u00f1', '~n') : Array.from(new Uint8Array(ev.data)).join(',')); if (msgs.length == 5) w.send('cierra'); };"
     c = c + "w.onclose = function (ev) { r.cierre = 'cierre del servidor: ' + ev.code + ' ' + ev.reason + ' ' + ev.wasClean + ' ' + w.readyState; };"
     js_evaluar(js, c, "t.js")
@@ -60,7 +59,7 @@ Main
     c = c + "seguir(new WebSocket('ws://127.0.0.1:40873/mal'), 'mal'); seguir(new WebSocket('ws://127.0.0.1:1/'), 'nadie');"
     c = c + "var a = new WebSocket('ws://127.0.0.1:40873/'); seguir(a, 'abriendo'); a.close(); r.abriendo = a.readyState + ' ';"
     js_evaluar(js, c, "t.js")
-    esperar(js, "r.malok && r.nadieok && r.abriendook")
+    esperar(js, "!!(r.malok && r.nadieok && r.abriendook)")
     Print js_evaluar(js, "'mal: ' + r.mal + ' | nadie: ' + r.nadie + ' | abriendo: ' + r.abriendo", "t.js")
     c = "var vio = [], orig = __dashweb_ws; __dashweb_ws = function (id, t, b, x) { if (id >= 900) vio.push(t + ':' + x + ':' + b.byteLength); else orig.apply(this, arguments); };"
     c = c + "__dashweb_ws_abrir(901, 'ws://127.0.0.1:40873/nows', '', 'k'); __dashweb_ws_abrir(902, 'ws://127.0.0.1:40873/', 'a\\r\\nX-Otra: y', 'k');"

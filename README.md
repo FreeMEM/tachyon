@@ -10,8 +10,8 @@ Web browser for the **Commodore Amiga**, written in [Dash](https://github.com/Fr
 It is also Dash's testbed: a large, demanding program that forces the language, its libraries and its
 performance to grow.
 
-**Download:** test release
-[v0.11.1-alfa](https://github.com/FreeMEM/tachyon/releases/tag/v0.11.1-alfa) (`tachyon.lha`). It is an alpha:
+**Download:** beta release
+[v0.14.0-beta](https://github.com/FreeMEM/tachyon/releases/tag/v0.14.0-beta) (`tachyon.lha`). It is in beta:
 it may freeze on some pages. If something goes wrong, *Project → Send debug report...* sends what Tachyon
 noted down (you see it all first) and gives you a code to put in the
 [issue](https://github.com/FreeMEM/tachyon/issues).

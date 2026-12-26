@@ -1,0 +1,39 @@
+# Test: @scope (raíz, límite, y gana la más cercana), revert, revert-layer y revert-rule, y las capas con !important
+# (al revés). Lo de dentro de un <template> no se aplica.
+# expect-out: ambito: 5 1 auto auto
+# expect-out: cercano: 2 1
+# expect-out: capas: 1 1
+# expect-out: revert: true 7
+
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+func ev(d: Documento, codigo: String) -> String
+    r = js_evaluar(d.js, codigo, "t.js")
+    if js_error(d.js) != ""
+        Print "JS: " + js_error(d.js)
+    end
+    return r
+end
+
+Main
+    c = ""
+    c = c + "@scope (.t) to (.no) { p { z-index: 1 } :scope { z-index: 5 } } "
+    c = c + "@scope (.cl) { i { z-index: 1 } } @scope (.os) { i { z-index: 2 } } "
+    c = c + "@layer a, b; @layer a { #r1 { z-index: 1 } #im { z-index: 1 !important } } @layer b { #r1 { z-index: 2; z-index: revert-layer } #im { z-index: 2 !important } } "
+    c = c + "#im { z-index: 3 !important } h1 { margin-top: 0 } #h { margin-top: revert } .u { z-index: 7 } #u { z-index: revert-rule } "
+    h = "<!DOCTYPE html><html><head><style>" + c + "</style></head><body>"
+    h = h + "<div class=t id=raiz><p id=p1>a</p><div class=no><p id=p2>b</p></div></div><p id=p3>c</p>"
+    h = h + "<div class=cl><b class=os><i id=i1>x</i></b></div><div class=os><b class=cl><i id=i2>x</i></b></div>"
+    h = h + "<p id=r1>r</p><p id=im>r</p><h1 id=h>h</h1><p id=u class=u>u</p><template><style>#u { z-index: 99 !important }</style></template>"
+    d = documento_html("http://x.com/", h + "<script>var z = 1;</script></body></html>")
+    documento_maquetar(d, 800)
+    ev(d, "var v = function (id, k, p) { return getComputedStyle(document.getElementById(id), p).getPropertyValue(k); }")
+    Print "ambito: " + ev(d, "['raiz','p1','p2','p3'].map(function (i) { return v(i, 'z-index'); }).join(' ')")
+    Print "cercano: " + ev(d, "['i1','i2'].map(function (i) { return v(i, 'z-index'); }).join(' ')")
+    Print "capas: " + ev(d, "['r1','im'].map(function (i) { return v(i, 'z-index'); }).join(' ')")
+    Print "revert: " + ev(d, "(parseFloat(v('h', 'margin-top')) > 10) + ' ' + v('u', 'z-index')")
+    documento_liberar(d)
+end

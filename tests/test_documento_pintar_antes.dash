@@ -1,0 +1,70 @@
+# Test: con documento_pintar_antes, la página se puede pintar en cuanto están sus hojas, sin esperar a los scripts
+# (lib/documento.dash, scripts_luego): la primera maqueta sale sin lo que ellos ponen, y al ejecutarlos con
+# documento_scripts, documento_al_dia aplica lo que cambiaron (un elemento nuevo, una clase, el título). También el
+# orden de los avisos y que parar la carga la deja sin scripts.
+# emu-server: http.py 40872
+# memcheck
+# expect-out: lista: true, scripts por ejecutar: true, js 0, titulo: Antes
+# expect-out: caja a 20, sin nuevo
+# expect-out: scripts: true, luego otra vez: false
+# expect-out: al dia: true, titulo: Despues, caja a 60, con nuevo a 90
+# expect-out: estado: loading,DOMContentLoaded
+# expect-out: parada: false, scripts por ejecutar: false, recursos: false
+# expect-out: como antes: false, titulo: Despues
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func pagina() -> String
+    h = "<!DOCTYPE html><html><head><title>Antes</title><style>body { margin: 0 } #a { height: 20px } .alta #a { height: 60px }</style></head>"
+    h = h + "<body><div id=a></div><div id=b style='height: 30px'></div><script>var pasos = [document.readyState];"
+    h = h + "document.addEventListener('DOMContentLoaded', function () { pasos.push('DOMContentLoaded'); document.body.setAttribute('pasos', pasos.join()); });"
+    return h + "document.body.className = 'alta'; document.title = 'Despues'; var n = document.createElement('p'); n.id = 'n'; n.style.margin = 0; n.textContent = 'x'; document.body.appendChild(n);</script></body></html>"
+end
+
+func carga() -> Documento
+    r = respuesta_vacia("http://127.0.0.1:40872/x.html")
+    r.url = "http://127.0.0.1:40872/x.html"
+    r.estado = 200
+    r.tipo = "text/html"
+    r.cuerpo = pagina()
+    d = documento_empezar(r.url, r)
+    k = 0
+    while not documento_avanzar(d) and k < 200
+        k = k + 1
+        time_delay(1)
+    end
+    return d
+end
+
+func y_de(d: Documento, id: String) -> Int
+    return documento_y_de(d, id)
+end
+
+Main
+    css_vista(300, 200)
+    documento_pintar_antes = true
+    d = carga()
+    Print "lista: " + (d.hojas != nil) + ", scripts por ejecutar: " + d.scripts_luego + ", js " + d.js + ", titulo: " + d.titulo
+    documento_maquetar(d, 300)
+    nuevo = "sin nuevo"
+    if dom_por_id(d.doc, "n") != nil
+        nuevo = "con nuevo"
+    end
+    Print "caja a " + y_de(d, "b") + ", " + nuevo
+    a = documento_scripts(d)
+    b = documento_scripts(d)
+    Print "scripts: " + a + ", luego otra vez: " + b
+    x = documento_al_dia(d)
+    Print "al dia: " + x + ", titulo: " + d.titulo + ", caja a " + y_de(d, "b") + ", con nuevo a " + y_de(d, "n")
+    Print "estado: " + dom_atributo(dom_buscar(d.doc, "body"), "pasos")
+    documento_liberar(d)
+    d = carga()
+    documento_sin_scripts(d)
+    Print "parada: " + documento_scripts(d) + ", scripts por ejecutar: " + d.scripts_luego + ", recursos: " + (d.recursos != nil)
+    documento_liberar(d)
+    documento_pintar_antes = false
+    d = carga()
+    Print "como antes: " + d.scripts_luego + ", titulo: " + d.titulo
+    documento_liberar(d)
+end

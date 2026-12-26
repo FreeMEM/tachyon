@@ -1,0 +1,53 @@
+# Test: los contextos de apilado anidados se pintan en su orden (la caja, lo negativo, el texto y lo positivo), también
+# con isolation: isolate; un ancho con min() y % no se aplica dos veces; el texto de una caja escalada lleva su letra
+# expect-out: z-index: gris azul texto rojo
+# expect-out: isolate: gris azul texto rojo
+# expect-out: positivos: gris azul rojo
+# expect-out: imagen: 120x60
+# expect-out: escalado: true
+
+import "../lib/maqueta.dash"
+
+func pagina(h: String) -> Pagina
+    d = dom_desde_html("<!DOCTYPE html><style>body{margin:0}.p{position:relative;height:50px;background:#dddddd}.a,.b{position:absolute;width:60px;height:30px;left:10px;top:5px;background:#ff0000}.b{background:#0000ff}</style><body>" + h + "</body>")
+    estilo_aplicar(d, estilo_hojas(d, "prueba.html"))
+    p = maquetar(d, 300)
+    return p
+end
+
+func orden(p: Pagina) -> String
+    r = ""
+    for d in p.dibujos
+        if d.tipo == D_TEXTO
+            r = r + " texto"
+        elif d.color == css_color("#dddddd")
+            r = r + " gris"
+        elif d.color == css_color("#ff0000")
+            r = r + " rojo"
+        elif d.color == css_color("#0000ff")
+            r = r + " azul"
+        end
+    end
+    return r
+end
+
+Main
+    dentro = "texto<div class=a style='z-index:1'></div><div class=b style='z-index:-1'></div></div>"
+    Print "z-index:" + orden(pagina("<div class=p style='z-index:0'>" + dentro))
+    Print "isolate:" + orden(pagina("<div class=p style='isolation:isolate'>" + dentro))
+    Print "positivos:" + orden(pagina("<div class=p style='z-index:1'><div class=a style='z-index:3'></div><div class=b style='z-index:2'></div></div>"))
+    p = pagina("<div style='width:200px'><img src=x.png width=400 height=200 style='display:block;height:auto;width:min(150px,60%)'></div>")
+    for d in p.dibujos
+        if d.tipo == D_IMAGEN
+            Print "imagen: " + d.ancho + "x" + d.alto
+        end
+    end
+    p = pagina("<div style='font:20px x'>hola</div><div style='font:20px x;transform:scale(.5);transform-origin:0 0'>hola</div>")
+    var anchos: [Int] = []
+    for d in p.dibujos
+        if d.tipo == D_TEXTO
+            anchos.push(d.ancho)
+        end
+    end
+    Print "escalado: " + (anchos.length == 2 and anchos[1] == anchos[0] / 2)
+end

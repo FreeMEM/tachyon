@@ -1,8 +1,8 @@
-WPT TOTAL domparsing: 1021/1090 subpruebas en 49 de 49 ficheros
+WPT TOTAL domparsing: 1027/1111 subpruebas en 49 de 49 ficheros
 
 WPT FILE domparsing/Comment-serialization-double-hyphen.html 3/3 OK
 WPT FILE domparsing/DOMParser-parseFromString-encoding.html 0/0 ERROR Error: assert_equals: the meta charset must be in effect, making the main document windows-1252 expected "windows-1252" but got "UTF-8"
-WPT FILE domparsing/DOMParser-parseFromString-html.html 7/10 OK
+WPT FILE domparsing/DOMParser-parseFromString-html.html 9/10 OK
 WPT FILE domparsing/DOMParser-parseFromString-stylesheets.html 6/6 OK
 WPT FILE domparsing/DOMParser-parseFromString-url-base-about.window.html 2/2 OK
 WPT FILE domparsing/DOMParser-parseFromString-url-base-pushstate.html 45/45 OK
@@ -22,7 +22,7 @@ WPT FILE domparsing/XMLSerializer-serializeToString.html 31/33 OK
 WPT FILE domparsing/createContextualFragment-external-scripts-async.html 0/1 OK
 WPT FILE domparsing/createContextualFragment.html 35/35 OK
 WPT FILE domparsing/domparser-spurious-attributes.html 2/2 OK
-WPT FILE domparsing/html-insertion-methods-html-element.html 24/26 OK
+WPT FILE domparsing/html-insertion-methods-html-element.html 25/26 OK
 WPT FILE domparsing/html-unsafe-external-scripts-async.html 0/15 OK
 WPT FILE domparsing/innerhtml-04.html 1/1 OK
 WPT FILE domparsing/innerhtml-06.html 1/1 OK
@@ -36,22 +36,20 @@ WPT FILE domparsing/insert_adjacent_html.html 31/31 OK
 WPT FILE domparsing/outerhtml-01.html 1/1 OK
 WPT FILE domparsing/outerhtml-02.html 5/5 OK
 WPT FILE domparsing/outerhtml-03.html 3/4 OK
-WPT FILE domparsing/parsed-document-origin.window.html 3/7 OK
-WPT FILE domparsing/positional-html-into-script-safe.html 90/91 OK
+WPT FILE domparsing/parsed-document-origin.window.html 4/7 OK
+WPT FILE domparsing/positional-html-into-script-safe.html 91/91 OK
 WPT FILE domparsing/positional-methods-with-parser-options.html 0/0 TIMEOUT 
 WPT FILE domparsing/positional-methods-with-trusted-types-no-createParserOptions.html 0/0 TIMEOUT 
 WPT FILE domparsing/positional-methods-with-trusted-types.html 0/0 TIMEOUT 
-WPT FILE domparsing/positional-methods.html 452/480 OK
+WPT FILE domparsing/positional-methods.html 453/480 OK
 WPT FILE domparsing/positional-template-child.html 0/6 OK
-WPT FILE domparsing/stream-html-reentrancy.html 0/0 TIMEOUT 
+WPT FILE domparsing/stream-html-reentrancy.html 0/21 OK
 WPT FILE domparsing/style_attribute_html.html 4/4 OK
 WPT FILE domparsing/svg-template.html 0/2 OK
 WPT FILE domparsing/unsafe-and-trusted-types-external-scripts-async.html 0/0 TIMEOUT 
 WPT FILE domparsing/xml-parse-serialize-roundtrip.html 2/2 OK
 WPT FILE domparsing/xmldomparser.html 1/1 OK
 
-WPT SUB FAIL domparsing/DOMParser-parseFromString-html.html | compatMode | assert_equals: expected "BackCompat" but got "CSS1Compat"
-WPT SUB FAIL domparsing/DOMParser-parseFromString-html.html | DOMParser throws on an invalid enum value | assert_throws_js: function "function() { new DOMParser().parseFromString("", "text/foo-this-is-invalid"); }" did not throw
 WPT SUB FAIL domparsing/DOMParser-parseFromString-html.html | must be parsed with scripting disabled, so noscript works | assert_true: Node type mismatch: actual = EventTarget, expected = HTMLParagraphElement expected true got false
 WPT SUB FAIL domparsing/DOMParser-parseFromString-xml-doctype.html | Doctype parsing of System Id must fail on ommitted value | assert_equals: expected null but got Element node <div id="test"></div>
 WPT SUB FAIL domparsing/DOMParser-parseFromString-xml-internal-subset.html | Parsing and serialization of doctype internal subset | cannot read property 'name' of null
@@ -61,9 +59,8 @@ WPT SUB FAIL domparsing/XMLSerializer-serializeToString.html | Check if no speci
 WPT SUB FAIL domparsing/XMLSerializer-serializeToString.html | Check if a prefix bound to an empty namespace URI ("no namespace") serialize | assert_equals: expected "<root xmlns=\"\" xmlns:foo=\"\"/>" but got "<root xmlns:foo=\"\"/>"
 WPT SUB FAIL domparsing/createContextualFragment-external-scripts-async.html | External scripts from createContextualFragment() have async=true and execute as async once connected | assert_true: script.async is true before insertion expected true got false
 WPT SUB FAIL domparsing/html-insertion-methods-html-element.html | setHTML on the html element replaces head and body | assert_equals: expected Element node <meta name="x"></meta> but got null
-WPT SUB FAIL domparsing/html-insertion-methods-html-element.html | setHTMLUnsafe on the html element replaces head and body | promise_test: Unhandled rejection with value: object "TypeError: not a function"
-WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | setHTMLUnsafe with { runScripts: true } on connected element: external scripts execute as async | promise_test: Unhandled rejection with value: object "TypeError: not a function"
-WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | setHTMLUnsafe with { runScripts: true } on disconnected element: external scripts have async=true and execute as async once connected | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | setHTMLUnsafe with { runScripts: true } on connected element: external scripts execute as async | assert_true: script.async is true expected true got false
+WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | setHTMLUnsafe with { runScripts: true } on disconnected element: external scripts have async=true and execute as async once connected | assert_true: script.async is true before insertion expected true got false
 WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | appendHTMLUnsafe with { runScripts: true } on connected element: external scripts execute as async | assert_true: script.async is true expected true got false
 WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | appendHTMLUnsafe with { runScripts: true } on disconnected element: external scripts have async=true and execute as async once connected | assert_true: script.async is true before insertion expected true got false
 WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | prependHTMLUnsafe with { runScripts: true } on connected element: external scripts execute as async | assert_true: script.async is true expected true got false
@@ -74,15 +71,13 @@ WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | afterHTMLUnsaf
 WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | afterHTMLUnsafe with { runScripts: true } on disconnected element: external scripts have async=true and execute as async once connected | assert_true: script.async is true before insertion expected true got false
 WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | replaceWithHTMLUnsafe with { runScripts: true } on connected element: external scripts execute as async | assert_true: script.async is true expected true got false
 WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | replaceWithHTMLUnsafe with { runScripts: true } on disconnected element: external scripts have async=true and execute as async once connected | assert_true: script.async is true before insertion expected true got false
-WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | ShadowRoot.setHTMLUnsafe with { runScripts: true }: external scripts execute as async | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | ShadowRoot.setHTMLUnsafe with { runScripts: true }: external scripts execute as async | assert_true: script.async is true expected true got false
 WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | ShadowRoot.appendHTMLUnsafe with { runScripts: true }: external scripts execute as async | assert_true: script.async is true expected true got false
 WPT SUB FAIL domparsing/html-unsafe-external-scripts-async.html | ShadowRoot.prependHTMLUnsafe with { runScripts: true }: external scripts execute as async | assert_true: script.async is true expected true got false
 WPT SUB FAIL domparsing/outerhtml-03.html | Setting outerHTML on a <body> element should replace it but leave the element unchanged | cannot read property 'outerHTML' of null
 WPT SUB FAIL domparsing/parsed-document-origin.window.html | Document.parseHTML() | not a function
-WPT SUB FAIL domparsing/parsed-document-origin.window.html | Document.parseHTMLUnsafe() | not a function
 WPT SUB FAIL domparsing/parsed-document-origin.window.html | createDocument() | assert_equals: expected (string) "localhost" but got (undefined) undefined
 WPT SUB FAIL domparsing/parsed-document-origin.window.html | createHTMLDocument() | assert_equals: expected (string) "localhost" but got (undefined) undefined
-WPT SUB FAIL domparsing/positional-html-into-script-safe.html | Element.setHTMLUnsafe() on HTML script element is not a no-op | not a function
 WPT SUB FAIL domparsing/positional-methods.html | afterHTML is exposed via the NonDocumentTypeChildNode mixin | assert_false: Node.prototype expected false got true
 WPT SUB FAIL domparsing/positional-methods.html | afterHTML is not available on DocumentType nodes | assert_equals: expected (undefined) undefined but got (function) function "function () { [native code] }"
 WPT SUB FAIL domparsing/positional-methods.html | beforeHTML is exposed via the NonDocumentTypeChildNode mixin | assert_false: Node.prototype expected false got true
@@ -92,11 +87,11 @@ WPT SUB FAIL domparsing/positional-methods.html | replaceWithHTML is not availab
 WPT SUB FAIL domparsing/positional-methods.html | appendHTML is exposed on Element and ShadowRoot only | assert_false: Node.prototype expected false got true
 WPT SUB FAIL domparsing/positional-methods.html | prependHTML is exposed on Element and ShadowRoot only | assert_false: Node.prototype expected false got true
 WPT SUB FAIL domparsing/positional-methods.html | setHTML on an html element succeeds | assert_equals: expected 1 but got 0
-WPT SUB FAIL domparsing/positional-methods.html | appendHTML supports declarative shadow roots | cannot read property 'querySelector' of undefined
-WPT SUB FAIL domparsing/positional-methods.html | prependHTML supports declarative shadow roots | cannot read property 'querySelector' of undefined
-WPT SUB FAIL domparsing/positional-methods.html | beforeHTML supports declarative shadow roots | cannot read property 'querySelector' of undefined
-WPT SUB FAIL domparsing/positional-methods.html | afterHTML supports declarative shadow roots | cannot read property 'querySelector' of undefined
-WPT SUB FAIL domparsing/positional-methods.html | replaceWithHTML supports declarative shadow roots | cannot read property 'querySelector' of undefined
+WPT SUB FAIL domparsing/positional-methods.html | appendHTML supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
+WPT SUB FAIL domparsing/positional-methods.html | prependHTML supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
+WPT SUB FAIL domparsing/positional-methods.html | beforeHTML supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
+WPT SUB FAIL domparsing/positional-methods.html | afterHTML supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
+WPT SUB FAIL domparsing/positional-methods.html | replaceWithHTML supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
 WPT SUB FAIL domparsing/positional-methods.html | afterHTMLUnsafe is exposed via the NonDocumentTypeChildNode mixin | assert_false: Node.prototype expected false got true
 WPT SUB FAIL domparsing/positional-methods.html | afterHTMLUnsafe is not available on DocumentType nodes | assert_equals: expected (undefined) undefined but got (function) function "function () { [native code] }"
 WPT SUB FAIL domparsing/positional-methods.html | beforeHTMLUnsafe is exposed via the NonDocumentTypeChildNode mixin | assert_false: Node.prototype expected false got true
@@ -105,17 +100,37 @@ WPT SUB FAIL domparsing/positional-methods.html | replaceWithHTMLUnsafe is expos
 WPT SUB FAIL domparsing/positional-methods.html | replaceWithHTMLUnsafe is not available on DocumentType nodes | assert_equals: expected (undefined) undefined but got (function) function "function () { [native code] }"
 WPT SUB FAIL domparsing/positional-methods.html | appendHTMLUnsafe is exposed on Element and ShadowRoot only | assert_false: Node.prototype expected false got true
 WPT SUB FAIL domparsing/positional-methods.html | prependHTMLUnsafe is exposed on Element and ShadowRoot only | assert_false: Node.prototype expected false got true
-WPT SUB FAIL domparsing/positional-methods.html | setHTMLUnsafe on an html element succeeds | not a function
-WPT SUB FAIL domparsing/positional-methods.html | appendHTMLUnsafe supports declarative shadow roots | cannot read property 'querySelector' of undefined
-WPT SUB FAIL domparsing/positional-methods.html | prependHTMLUnsafe supports declarative shadow roots | cannot read property 'querySelector' of undefined
-WPT SUB FAIL domparsing/positional-methods.html | beforeHTMLUnsafe supports declarative shadow roots | cannot read property 'querySelector' of undefined
-WPT SUB FAIL domparsing/positional-methods.html | afterHTMLUnsafe supports declarative shadow roots | cannot read property 'querySelector' of undefined
-WPT SUB FAIL domparsing/positional-methods.html | replaceWithHTMLUnsafe supports declarative shadow roots | cannot read property 'querySelector' of undefined
+WPT SUB FAIL domparsing/positional-methods.html | appendHTMLUnsafe supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
+WPT SUB FAIL domparsing/positional-methods.html | prependHTMLUnsafe supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
+WPT SUB FAIL domparsing/positional-methods.html | beforeHTMLUnsafe supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
+WPT SUB FAIL domparsing/positional-methods.html | afterHTMLUnsafe supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
+WPT SUB FAIL domparsing/positional-methods.html | replaceWithHTMLUnsafe supports declarative shadow roots | assert_not_equals: declarative shadow root should be attached got disallowed value null
 WPT SUB FAIL domparsing/positional-template-child.html | afterHTML on a direct child of a template element throws HierarchyRequestError | assert_throws_dom: function "() => { child[method_name]('<span></span>'); }" did not throw
 WPT SUB FAIL domparsing/positional-template-child.html | beforeHTML on a direct child of a template element throws HierarchyRequestError | assert_throws_dom: function "() => { child[method_name]('<span></span>'); }" did not throw
 WPT SUB FAIL domparsing/positional-template-child.html | replaceWithHTML on a direct child of a template element throws HierarchyRequestError | assert_throws_dom: function "() => { child[method_name]('<span></span>'); }" did not throw
 WPT SUB FAIL domparsing/positional-template-child.html | afterHTMLUnsafe on a direct child of a template element throws HierarchyRequestError | assert_throws_dom: function "() => { child[method_name]('<span></span>'); }" did not throw
 WPT SUB FAIL domparsing/positional-template-child.html | beforeHTMLUnsafe on a direct child of a template element throws HierarchyRequestError | assert_throws_dom: function "() => { child[method_name]('<span></span>'); }" did not throw
 WPT SUB FAIL domparsing/positional-template-child.html | replaceWithHTMLUnsafe on a direct child of a template element throws HierarchyRequestError | assert_throws_dom: function "() => { child[method_name]('<span></span>'); }" did not throw
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: abort() from a streamed inline script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: abort() from a custom element reaction is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: write() and close() from a streamed inline script are processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: write() from a custom element reaction is processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: abort() from a streamed inline script after a parser-blocking script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: write() from a streamed inline script after a parser-blocking script is parsed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamHTMLUnsafe: close() from a streamed inline script after a parser-blocking script closes the stream after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: abort() from a streamed inline script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: abort() from a custom element reaction is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: write() and close() from a streamed inline script are processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: write() from a custom element reaction is processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: abort() from a streamed inline script after a parser-blocking script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: write() from a streamed inline script after a parser-blocking script is parsed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamAppendHTMLUnsafe: close() from a streamed inline script after a parser-blocking script closes the stream after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: abort() from a streamed inline script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: abort() from a custom element reaction is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: write() and close() from a streamed inline script are processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: write() from a custom element reaction is processed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: abort() from a streamed inline script after a parser-blocking script is deferred until the current chunk is parsed | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: write() from a streamed inline script after a parser-blocking script is parsed after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
+WPT SUB FAIL domparsing/stream-html-reentrancy.html | streamPrependHTMLUnsafe: close() from a streamed inline script after a parser-blocking script closes the stream after the current chunk | promise_test: Unhandled rejection with value: object "TypeError: not a function"
 WPT SUB FAIL domparsing/svg-template.html | document | assert_false: expected false got true
 WPT SUB FAIL domparsing/svg-template.html | fragment | assert_false: expected false got true

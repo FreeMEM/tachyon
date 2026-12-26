@@ -7,6 +7,10 @@
 #
 #   ceder_poner(true)    # hay algo decodificándose
 #   ceder()              # en un bucle largo
+#
+# Y la red: las descargas solo avanzan cuando alguien las mira, y una maqueta de 3 s en el Amiga las paraba 3 s (cuatro
+# imágenes por vuelta: PPA, 70). Quien las lleva deja su función (ceder_red_poner) y ceder() la llama cada CEDER_RED_MS.
+# Esa función no puede tocar el documento: lo están recorriendo.
 
 var _ceder_activo: Bool = false
 var _ceder_cuenta: Int = 0
@@ -16,12 +20,27 @@ func ceder_poner(si: Bool)
     _ceder_activo = si
 end
 
+const CEDER_RED_MS = 60
+var _ceder_red: Func = nil
+var _ceder_red_t: Int = 0
+
+func ceder_red_poner(f: Func)
+    _ceder_red = f
+end
+
+func ceder_red_ya()
+    if _ceder_red != nil
+        _ceder_red(time_ms())
+        _ceder_red_t = time_ms()
+    end
+end
+
 func ceder_activo() -> Bool
     return _ceder_activo
 end
 
 func ceder()
-    if not _ceder_activo
+    if not _ceder_activo and _ceder_red == nil
         return
     end
     _ceder_cuenta = _ceder_cuenta + 1
@@ -30,7 +49,11 @@ func ceder()
     end
     _ceder_cuenta = 0
     t = time_ms()
-    if t - _ceder_ultimo >= 100
+    if _ceder_red != nil and t - _ceder_red_t >= CEDER_RED_MS
+        _ceder_red(t)
+        _ceder_red_t = time_ms()
+    end
+    if _ceder_activo and t - _ceder_ultimo >= 100
         time_delay(1)
         _ceder_ultimo = time_ms()
     end

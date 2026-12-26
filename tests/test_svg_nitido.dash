@@ -1,0 +1,31 @@
+# Test: shape-rendering: crispEdges: los <rect> de un <svg> van al px donde caen (sin rayas entre uno y otro); lo que
+# lleva transform y los <svg> sin eso, como vengan
+# expect-out: nítido: x="0.000" width="3.200" y="0.000" height="1.200" | x="3.200" width="2.000" y="0.000" height="1.200" |
+# expect-out: con transform: x="1.3" width="1.02" |
+# expect-out: normal: x="1.3" width="1.02" |
+
+import "../lib/imagenes.dash"
+
+func recuadros(h: String) -> String
+    doc = dom_desde_html("<!DOCTYPE html><body>" + h + "</body>")
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    im = imagenes_nuevas()
+    imagenes_cargar(im, doc, "prueba.html")
+    t = file_read_text(im.ficheros[0])
+    r = ""
+    while true
+        p = str_find(t, "<rect ")
+        if p < 0
+            break
+        end
+        t = t[p + 6:]
+        r = r + " " + t[:str_find(t, ">")] + " |"
+    end
+    return r
+end
+
+Main
+    Print "nítido:" + recuadros("<svg width=25 height=25 viewBox='0 0 10 10' shape-rendering=crispEdges><rect x=0 y=0 width=3.02 height=1.02 /><rect x=3 y=0 width=2 height=1.02 /></svg>")
+    Print "con transform:" + recuadros("<svg width=25 height=25 viewBox='0 0 10 10' shape-rendering=crispEdges><g transform='scale(2)'><rect x=1.3 width=1.02 /></g></svg>")
+    Print "normal:" + recuadros("<svg width=25 height=25 viewBox='0 0 10 10'><rect x=1.3 width=1.02 /></svg>")
+end

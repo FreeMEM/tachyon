@@ -1,0 +1,93 @@
+# Test: box-shadow con varias sombras (la primera, encima), con extensión, en una imagen y de dentro (inset); el borde redondo
+# translúcido; una imagen con esquinas redondas y márgenes de arriba y abajo.
+# expect-out: varias: 2 | 0,0 106x46 borde 2 difuso 0 | 13,3 100x40 borde 1 difuso 8
+# expect-out: redonda: 5,5,5,5
+# expect-out: dentro: 1 recorte 3,38,102,39
+# expect-out: dentro difuminada: 4
+# expect-out: imagen: sombra 1, 0,10 40x20, radios 6
+# expect-out: linea de la imagen: true
+# expect-out: borde translucido: alfa 77 color 16711680 velado false
+# expect-out: animada sin sombra: 2 veladas
+
+import "../lib/documento.dash"
+
+func dibujos_de(d: Documento, id: String) -> [Dibujo]
+    var r: [Dibujo] = []
+    n = dom_por_id(d.doc, id)
+    for x in d.pagina.dibujos
+        if x.nodo == n
+            r.push(x)
+        end
+    end
+    return r
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0}div{width:100px;height:40px;margin:3px;background:#fff}@keyframes k{50%{box-shadow:0 0 0 4px red}}</style>"
+    h = h + "<div id=a style='box-shadow:10px 0 8px #000,0 0 0 3px #0a0'></div>"
+    h = h + "<div id=b style='border-radius:5px;box-shadow:0 0 6px #000'></div>"
+    h = h + "<div id=c style='box-shadow:inset 0 -2px 0 orange'></div>"
+    h = h + "<div id=e style='box-shadow:inset 0 0 8px blue'></div>"
+    h = h + "<div id=f style='border:2px solid rgba(255,0,0,.3);border-radius:8px'></div>"
+    h = h + "<div id=g style='animation:k 2s infinite'></div>"
+    h = h + "<div id=l style='height:auto;margin:0;font-size:4px;line-height:4px'><img id=i src=a.png width=40 height=20 style='vertical-align:top;margin:10px 0 5px;border-radius:6px;box-shadow:0 0 5px red'></div>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    r = "varias: "
+    v = dibujos_de(d, "a")
+    k = 0
+    t = ""
+    for x in v
+        if x.sombra
+            k = k + 1
+            t = t + " | " + x.x + "," + x.y + " " + x.ancho + "x" + x.alto + " borde " + x.borde + " difuso " + x.difuso
+        end
+    end
+    Print r + k + t
+    for x in dibujos_de(d, "b")
+        if x.sombra
+            Print "redonda: " + (x.radio / 16777216 % 256) + "," + (x.radio / 65536 % 256) + "," + (x.radio / 256 % 256) + "," + (x.radio % 256)
+        end
+    end
+    y0 = dom_por_id(d.doc, "c").caja_y
+    k = 0
+    t = ""
+    for x in dibujos_de(d, "c")
+        if x.color == 16753920
+            k = k + 1
+            t = " recorte " + x.rx0 + "," + (x.ry0 - y0) + "," + x.rx1 + "," + (x.ry1 - y0)
+        end
+    end
+    Print "dentro: " + k + t
+    k = 0
+    for x in dibujos_de(d, "e")
+        if x.tipo == D_DEGRADADO
+            k = k + 1
+        end
+    end
+    Print "dentro difuminada: " + k
+    l = dom_por_id(d.doc, "l")
+    k = 0
+    t = ""
+    for x in dibujos_de(d, "i")
+        if x.sombra
+            k = k + 1
+        elif x.tipo == D_IMAGEN
+            t = ", " + x.x + "," + (x.y - l.caja_y) + " " + x.ancho + "x" + x.alto + ", radios " + (x.radio % 256)
+        end
+    end
+    Print "imagen: sombra " + k + t
+    Print "linea de la imagen: " + (l.caja_h == 35)
+    for x in dibujos_de(d, "f")
+        if x.estilo == 2
+            Print "borde translucido: alfa " + x.espaciado + " color " + x.color + " velado " + x.velado
+        end
+    end
+    k = 0
+    for x in dibujos_de(d, "g")
+        if x.sombra and x.velado
+            k = k + 1
+        end
+    end
+    Print "animada sin sombra: " + k + " veladas"
+end

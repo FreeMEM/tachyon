@@ -18,7 +18,6 @@ import "js.dash"
 import "estilo.dash"
 import "formularios.dash"
 import "html5.dash"
-import "jsdom_preludio.dash"
 import "lienzo.dash"
 import "traza.dash"
 
@@ -72,6 +71,10 @@ func _jsdom_buscar(n: Nodo, sels: [Selector], todos: Bool, r: [Nodo]) -> Bool
             end
             break
         end
+    end
+    # (lo de dentro de un <template> está en su content, aparte: no se encuentra desde fuera)
+    if n.nombre == "template"
+        return false
     end
     for h in n.hijos
         if _jsdom_buscar(h, sels, todos, r)
@@ -215,6 +218,18 @@ end
     return dom_atributo(n, str_lower(nombre))
 end
 
+# Lo mismo como llegó, en UTF-8, si algo no cabe en Latin-1; "" si no
+@export func jsdom_atributo_unicode(n: Nodo, nombre: String) -> String
+    return dom_atr_unicode(n, str_lower(nombre))
+end
+
+# setAttribute con algo que no cabe en Latin-1 (u, en UTF-8)
+@export func jsdom_poner_atributo_unicode(n: Nodo, nombre: String, u: String)
+    clave = str_lower(nombre)
+    jsdom_poner_atributo(n, clave, dom_valor_latin1(clave, u))
+    dom_atr_unicode_poner(n, clave, u)
+end
+
 @export func jsdom_tiene_atributo(n: Nodo, nombre: String) -> Bool
     return dom_tiene_atributo(n, str_lower(nombre))
 end
@@ -222,9 +237,16 @@ end
 @export func jsdom_poner_atributo(n: Nodo, nombre: String, valor: String)
     dom_olvidar_atributos(n)
     clave = str_lower(nombre)
+    if n.unicode != nil
+        dom_atr_unicode_poner(n, clave, "")
+    end
     for a in n.atributos
         if a.nombre == clave
             if a.valor != valor
+                if clave == "src" or clave == "srcset"
+                    n.nat_w = 0
+                    n.nat_h = 0
+                end
                 dom_apuntar(n, TOQUE_ATRIBUTO, clave, a.valor, valor)
                 if clave == "id"
                     viejo = a.valor
@@ -246,6 +268,9 @@ end
 @export func jsdom_quitar_atributo(n: Nodo, nombre: String)
     dom_olvidar_atributos(n)
     clave = str_lower(nombre)
+    if n.unicode != nil
+        dom_atr_unicode_poner(n, clave, "")
+    end
     i = 0
     while i < n.atributos.length
         a = n.atributos[i]
@@ -264,6 +289,54 @@ end
 
 @export func jsdom_valor(n: Nodo) -> String
     return formulario_valor(n)
+end
+
+# El foco (document.activeElement): n lo tiene ahora (nil: nadie), viejo lo tenía. ve: también cumple :focus-visible
+# (con el teclado, desde el JavaScript o en un campo donde se escribe)
+@export func jsdom_foco(n: Nodo, viejo: Nodo, ve: Bool)
+    p = viejo
+    while p != nil and p.tipo != DOM_DOCUMENTO
+        if p.foco != 0
+            p.foco = 0
+            if estilo_usa_foco
+                dom_apuntar(p, TOQUE_ATRIBUTO, ":focus", "", "")
+            end
+        end
+        p = p.padre
+    end
+    p = n
+    while p != nil and p.tipo != DOM_DOCUMENTO
+        p.foco = 2
+        if p == n
+            p.foco = 3
+            if ve
+                p.foco = 7
+            end
+        end
+        if estilo_usa_foco
+            dom_apuntar(p, TOQUE_ATRIBUTO, ":focus", "", "")
+        end
+        p = p.padre
+    end
+end
+
+# CSS.supports: una condición ("(display: grid)", "selector(:has(a))")
+@export func jsdom_soporta(t: String) -> Bool
+    return css_soporta(t)
+end
+
+# ¿Vale el valor para esa propiedad? (el.style.color = "x-bogus" no cambia nada)
+@export func jsdom_valor_css_vale(p: String, v: String) -> Bool
+    return css_valor_valido(p, v)
+end
+
+@export func jsdom_valor_unicode(n: Nodo) -> String
+    return formulario_valor_unicode(n)
+end
+
+@export func jsdom_poner_valor_unicode(n: Nodo, u: String)
+    formulario_poner_valor_unicode(n, u)
+    dom_apuntar(n, TOQUE_ATRIBUTO, "value", "", utf8_a_latin1(u))
 end
 
 @export func jsdom_poner_valor(n: Nodo, v: String)
@@ -357,6 +430,59 @@ end
 end
 
 # innerHTML: el HTML de los hijos
+# innerHTML y outerHTML en UTF-8 si dentro hay algo que no cabe en Latin-1; "" si no, y vale jsdom_html
+# (jsdom_html_fuera). (Con jsdom_html a secas, el.innerHTML = otro.innerHTML dejaba "????" donde había ruso)
+@export func jsdom_html_unicode(n: Nodo, fuera: Bool) -> String
+    if not dom_hay_unicode or not _jsdom_html_con_unicode(n)
+        return ""
+    end
+    _jsdom_html_u8 = true
+    r = ""
+    if fuera
+        r = _jsdom_html_nodo(n)
+    else
+        r = jsdom_html(n)
+    end
+    _jsdom_html_u8 = false
+    return r
+end
+
+var _jsdom_html_u8: Bool = false
+
+func _jsdom_html_con_unicode(n: Nodo) -> Bool
+    if n.unicode != nil
+        return true
+    end
+    for h in n.hijos
+        if _jsdom_html_con_unicode(h)
+            return true
+        end
+    end
+    return false
+end
+
+# (el texto de n para jsdom_html: en UTF-8 si toca)
+func _jsdom_html_de(n: Nodo) -> String
+    if not _jsdom_html_u8
+        return n.texto
+    end
+    if _jsdom_unicode_vale(n)
+        return n.unicode
+    end
+    return latin1_a_utf8(n.texto)
+end
+
+func _jsdom_html_atr(n: Nodo, a: Atributo) -> String
+    if not _jsdom_html_u8
+        return a.valor
+    end
+    u = dom_atr_unicode(n, a.nombre)
+    if u != ""
+        return u
+    end
+    return latin1_a_utf8(a.valor)
+end
+
 @export func jsdom_html(n: Nodo) -> String
     r = ""
     for h in n.hijos
@@ -368,11 +494,11 @@ end
 func _jsdom_html_nodo(n: Nodo) -> String
     if n.tipo == DOM_TEXTO
         if n.padre != nil and (n.padre.nombre == "script" or n.padre.nombre == "style")
-            return n.texto
+            return _jsdom_html_de(n)
         end
-        return _jsdom_escapar(n.texto, false)
+        return _jsdom_escapar(_jsdom_html_de(n), false)
     elif n.tipo == DOM_COMENTARIO
-        return "<!--" + n.texto + "-->"
+        return "<!--" + _jsdom_html_de(n) + "-->"
     elif n.tipo == DOM_TIPO_DOC
         return "<!DOCTYPE " + n.nombre + ">"
     elif n.tipo == DOM_INSTRUCCION
@@ -382,7 +508,7 @@ func _jsdom_html_nodo(n: Nodo) -> String
     end
     r = "<" + n.nombre
     for a in n.atributos
-        r = r + " " + a.nombre + "=\"" + _jsdom_escapar(a.valor, true) + "\""
+        r = r + " " + a.nombre + "=\"" + _jsdom_escapar(_jsdom_html_atr(n, a), true) + "\""
     end
     r = r + ">"
     if dom_es_vacio(n.nombre)
@@ -400,6 +526,21 @@ func _jsdom_escapar(t: String, atributo: Bool) -> String
 end
 
 # innerHTML = html: los hijos se cambian por lo que da ese HTML (leído como el cuerpo de una página)
+# (con u8, el HTML llega en UTF-8, porque algo no cabe en Latin-1)
+var _jsdom_leer_u8: Bool = false
+@export func jsdom_poner_html_unicode(n: Nodo, html: String)
+    _jsdom_leer_u8 = true
+    jsdom_poner_html(n, html)
+    _jsdom_leer_u8 = false
+end
+
+func _jsdom_leer5(html: String) -> Nodo
+    if _jsdom_leer_u8
+        return dom_desde_html5_utf8(html)
+    end
+    return dom_desde_html5(html)
+end
+
 @export func jsdom_poner_html(n: Nodo, html: String)
     solo_texto = _jsdom_sin_elementos(n)
     _jsdom_vaciar(n)
@@ -411,27 +552,31 @@ end
     var trozo: Nodo = nil
     contexto = "body"
     if n.nombre == "table"
-        trozo = dom_desde_html5("<body><table>" + html + "</table>")
+        trozo = _jsdom_leer5("<body><table>" + html + "</table>")
         contexto = "table"
     elif n.nombre == "thead" or n.nombre == "tbody" or n.nombre == "tfoot"
-        trozo = dom_desde_html5("<body><table><" + n.nombre + ">" + html + "</" + n.nombre + "></table>")
+        trozo = _jsdom_leer5("<body><table><" + n.nombre + ">" + html + "</" + n.nombre + "></table>")
         contexto = n.nombre
     elif n.nombre == "tr"
-        trozo = dom_desde_html5("<body><table><tbody><tr>" + html + "</tr></tbody></table>")
+        trozo = _jsdom_leer5("<body><table><tbody><tr>" + html + "</tr></tbody></table>")
         contexto = "tr"
     elif n.nombre == "colgroup"
-        trozo = dom_desde_html5("<body><table><colgroup>" + html + "</colgroup></table>")
+        trozo = _jsdom_leer5("<body><table><colgroup>" + html + "</colgroup></table>")
         contexto = "colgroup"
     elif n.nombre == "select"
-        trozo = dom_desde_html5("<body><select>" + html + "</select>")
+        trozo = _jsdom_leer5("<body><select>" + html + "</select>")
         contexto = "select"
     elif n.nombre == "html"
-        trozo = dom_desde_html5(html)
+        trozo = _jsdom_leer5(html)
         contexto = "html"
     elif n.nombre == "optgroup" or n.nombre == "head" or n.nombre == "template"
-        trozo = dom_desde_html("<body>" + html)
+        if _jsdom_leer_u8
+            trozo = dom_desde_html("<body>" + utf8_a_latin1(html))
+        else
+            trozo = dom_desde_html("<body>" + html)
+        end
     else
-        trozo = dom_desde_html5("<body>" + html)
+        trozo = _jsdom_leer5("<body>" + html)
     end
     cuerpo = dom_buscar(trozo, contexto)
     if cuerpo == nil
@@ -536,6 +681,7 @@ end
     # (con su value y su checked, como en un navegador)
     c.valor = n.valor
     c.marcado = n.marcado
+    c.unicode = n.unicode
     if profundo
         for h in n.hijos
             dom_agregar(c, jsdom_clonar(h, true))
@@ -649,7 +795,7 @@ end
 end
 
 func _jsdom_pseudo_elemento(pe: String) -> Bool
-    return pe == "before" or pe == "after" or pe == "first-line" or pe == "first-letter" or pe == "marker" or pe == "placeholder" or pe == "selection" or pe == "backdrop" or pe == "file-selector-button" or pe == "cue" or pe == "grammar-error" or pe == "spelling-error" or str_starts(pe, "part(") or str_starts(pe, "slotted(") or str_starts(pe, "highlight(")
+    return str_starts(pe, "-webkit-") or pe == "before" or pe == "after" or pe == "first-line" or pe == "first-letter" or pe == "marker" or pe == "placeholder" or pe == "selection" or pe == "backdrop" or pe == "file-selector-button" or pe == "cue" or pe == "grammar-error" or pe == "spelling-error" or str_starts(pe, "part(") or str_starts(pe, "slotted(") or str_starts(pe, "highlight(")
 end
 
 # ¿Lleva un pseudo-elemento? (no casa con ningún elemento)
@@ -849,6 +995,73 @@ end
 
 # getComputedStyle: lo calculado por lib/estilo.dash; si el elemento es nuevo (sin estilo aún),
 # display según la etiqueta
+# Lo mismo de su ::before (1) o su ::after (2): el estilo del pseudoelemento, si lo tiene
+@export func jsdom_estilo_pseudo(n: Nodo, propiedad: String, cual: Int) -> String
+    if str_starts(propiedad, "--")
+        return jsdom_estilo_calculado(n, propiedad)
+    end
+    jsdom_estilo_calculado(n, "display")
+    p = n.pseudo_antes
+    if cual == 2
+        p = n.pseudo_despues
+    end
+    if p != nil and p.estilo != nil and p.estilo.has(propiedad)
+        return p.estilo[propiedad]
+    end
+    if estilo_se_hereda(propiedad)
+        return jsdom_estilo_calculado(n, propiedad)
+    end
+    return ""
+end
+
+# Un color de CSS como número: su opacidad (0 a 255) por 2^24 y 0xRRGGBB; -1 si no se entiende
+@export func jsdom_color_css(v: String) -> Int
+    return css_color_opaco(v)
+end
+
+@export func jsdom_alfa_css(v: String) -> Int
+    return css_alfa(v)
+end
+
+# El relleno y el borde de un control que la página no ha tocado (los que le da lib/maqueta.dash)
+func _jsdom_de_fabrica(n: Nodo, p: String) -> String
+    t = ""
+    if n.nombre == "input"
+        t = str_lower(dom_atributo(n, "type"))
+        if t == "checkbox" or t == "radio" or t == "image" or t == "hidden" or t == "range"
+            return ""
+        end
+    end
+    boton = n.nombre == "button" or t == "submit" or t == "reset" or t == "button"
+    if p == "padding-top" or p == "padding-bottom" or p == "padding-left" or p == "padding-right"
+        if n.nombre == "select"
+            return ""
+        elif n.nombre == "textarea"
+            return "2px"
+        elif p == "padding-top" or p == "padding-bottom"
+            return "1px"
+        elif boton
+            return "6px"
+        end
+        return "2px"
+    end
+    uno = n.nombre == "textarea" or n.nombre == "select"
+    if p == "border-top-width" or p == "border-bottom-width" or p == "border-left-width" or p == "border-right-width"
+        if uno
+            return "1px"
+        end
+        return "2px"
+    elif p == "border-top-style" or p == "border-bottom-style" or p == "border-left-style" or p == "border-right-style"
+        if uno
+            return "solid"
+        elif boton
+            return "outset"
+        end
+        return "inset"
+    end
+    return ""
+end
+
 @export func jsdom_estilo_calculado(n: Nodo, propiedad: String) -> String
     _jsdom_estilo_aparte(n)
     e = n.estilo
@@ -856,8 +1069,27 @@ end
     if fresco != nil
         e = fresco
     end
+    if str_starts(propiedad, "--")
+        # (una propiedad propia: la suya o la que le llega; las páginas leen así sus colores y tamaños)
+        a = n
+        while a != nil
+            if a.vars != nil and a.vars.has(propiedad)
+                return a.vars[propiedad]
+            end
+            if a.vars != nil
+                return ""
+            end
+            a = a.padre
+        end
+        return ""
+    end
     if e != nil and e.has(propiedad)
-        return e[propiedad]
+        # (lo calculado no lleva el zoom)
+        return estilo_sin_zoom(e, propiedad)
+    end
+    # (las que se heredan y solo leen las tablas no están en cada estilo: la de su padre, al día)
+    if estilo_hereda_tabla(propiedad) and n.padre != nil and n.padre.tipo == DOM_ELEMENTO
+        return jsdom_estilo_calculado(n.padre, propiedad)
     end
     if propiedad == "display" and n.tipo == DOM_ELEMENTO
         if jsdom_cumple(n, "html, body, div, p, h1, h2, h3, h4, h5, h6, ul, ol, dl, pre, blockquote, form, table, header, footer, nav, section, article, aside, main, figure, fieldset, address, hr")
@@ -881,6 +1113,12 @@ end
             end
         end
         _jsdom_iniciales = d
+    end
+    if (n.nombre == "input" or n.nombre == "textarea" or n.nombre == "select" or n.nombre == "button") and (str_starts(propiedad, "padding-") or str_starts(propiedad, "border-"))
+        f = _jsdom_de_fabrica(n, propiedad)
+        if f != ""
+            return f
+        end
     end
     if _jsdom_iniciales.has(propiedad)
         return _jsdom_iniciales[propiedad]
@@ -997,7 +1235,7 @@ func _jsdom_estilo_fresco(n: Nodo) -> {String: String}
     _jsdom_fresco_cuantos = doc.toques.length
     return _jsdom_fresco
 end
-const JSDOM_INICIALES = "top=auto right=auto bottom=auto left=auto z-index=auto position=static float=none clear=none max-width=none max-height=none min-width=0px min-height=0px margin-top=0px margin-right=0px margin-bottom=0px margin-left=0px padding-top=0px padding-right=0px padding-bottom=0px padding-left=0px border-top-width=0px border-right-width=0px border-bottom-width=0px border-left-width=0px opacity=1 visibility=visible transform=none overflow=visible overflow-x=visible overflow-y=visible box-sizing=content-box flex-grow=0 flex-shrink=1 flex-basis=auto pointer-events=auto direction=ltr animation-name=none transition-duration=0s cursor=auto white-space=normal text-transform=none visibility=visible"
+const JSDOM_INICIALES = "top=auto right=auto bottom=auto left=auto z-index=auto position=static float=none clear=none max-width=none max-height=none min-width=auto min-height=auto margin-top=0px margin-right=0px margin-bottom=0px margin-left=0px padding-top=0px padding-right=0px padding-bottom=0px padding-left=0px border-top-width=0px border-right-width=0px border-bottom-width=0px border-left-width=0px opacity=1 visibility=visible transform=none overflow=visible overflow-x=visible overflow-y=visible box-sizing=content-box flex-grow=0 flex-shrink=1 flex-basis=auto pointer-events=auto direction=ltr animation-name=none transition-duration=0s cursor=auto white-space=normal text-transform=none visibility=visible"
 
 # === XMLHttpRequest y fetch (tarea 37e2) ===
 # Las peticiones del JavaScript de cada motor van sin esperar (lib/http.dash); jsdom_peticiones_avanzar, en cada
@@ -1157,9 +1395,11 @@ end
                 _jsdom_responder(js, p.id, 0, "", "", "", "", p.motivo)
                 return
             end
+            red_prisa = true
             while not http_avanzar(p.carga)
                 time_delay(1)
             end
+            red_prisa = false
             jsdom_peticiones.remove(i)
             _jsdom_entregar(js, p)
             return
@@ -1558,6 +1798,10 @@ end
             return false
         end
         p = p.padre
+        # (de la raíz de una sombra, a su anfitrión)
+        if p != nil and p.tipo == DOM_FRAGMENTO and p.padre != nil
+            p = p.padre
+        end
     end
     return p != nil and p.tipo == DOM_DOCUMENTO
 end
@@ -1779,6 +2023,11 @@ var _jsdom_mod_remota: Bool = true
 
 # La dirección de un import desde el módulo base: ./, ../ y / contra él; una dirección entera, tal cual. Un nombre
 # suelto ("react", de un import map) no se resuelve: ""
+# Desde el manejador de interrupciones de QuickJS (js_red, src_c/tachyon.c): las descargas de la página avanzan
+@export func jsdom_red_tic()
+    ceder_red_ya()
+end
+
 @export func jsdom_modulo_url(base: String, nombre: String) -> String
     n = str_trim(nombre)
     if str_starts(n, "./") or str_starts(n, "../") or str_starts(n, "/")
@@ -1904,9 +2153,6 @@ end
 # Cuántas veces cambió el JS el documento desde jsdom_preparar
 @extern("jsdom") func jsdom_cambios(js: Int) -> Int
 
-# El preludio ya compilado (en lib/js.dash, para cada motor nuevo): su texto ya no hace falta
-var _jsdom_preludio_listo: Bool = false
-
 # navigator.language de las páginas ("es-ES"): lo pone el programa con el idioma de Locale
 var jsdom_idioma: String = "en-US"
 
@@ -1938,30 +2184,16 @@ func jsdom_preparar(js: Int, doc: Nodo)
     t0 = time_ms()
     jsdom_motor_dom(js, doc)
     # (y el nombre del navegador, el mismo de la cabecera User-Agent: HTML pide que coincidan)
-    js_evaluar(js, "var __dashweb_idioma = '" + jsdom_idioma + "', __dashweb_agente = '" + http_agente + "';", "dashweb")
+    modo = "CSS1Compat"
+    if dom_atributo(doc, "modo") == "quirks"
+        modo = "BackCompat"
+    end
+    js_evaluar(js, "var __dashweb_pantalla = [" + rtg_get_width() + ", " + rtg_get_height() + ", " + rtg_get_depth() + "], __dashweb_idioma = '" + jsdom_idioma + "', __dashweb_agente = '" + http_agente + "', __dashweb_modo = '" + modo + "';", "dashweb")
     t1 = time_ms()
-    # (el texto, solo para compilarlo, o para mirar que el de PROGDIR:Tachyon.bc es de este, la primera vez; luego se
-    # suelta antes de ejecutarlo: con sus 387 KB aún en memoria el preludio ya no cabía en un A1200 de 8 MB, y antes se
-    # quedaba toda la sesión)
-    e = ""
-    if not _jsdom_preludio_listo
-        e = _jsdom_preludio_compilar(js)
-        _jsdom_preludio_listo = e == ""
-    end
-    if e == ""
-        js_evaluar_guardado(js, "", "dashweb")
-        e = js_error(js)
-        if e == "sin bytecode"
-            # (la página anterior lo compiló en su motor sin poder guardar el bytecode: otra vez, con el texto)
-            e = _jsdom_preludio_compilar(js)
-            if e == ""
-                js_evaluar_guardado(js, "", "dashweb")
-                e = js_error(js)
-            end
-        end
-    end
+    js_preludio(js)
+    e = js_error(js)
     # (sin el preludio, con el error que sea, el motor no sirve: cada script y cada evento darían un error,
-    # "__dashweb_cargado is not defined"; en el A1200 de 10 MB, "sin bytecode" tras quedarse sin memoria)
+    # "__dashweb_cargado is not defined")
     if str_find(e, "sin memoria") >= 0 or str_find(e, "out of memory") >= 0
         jsdom_sin_preludio = true
         registro_decir("JavaScript: no hay memoria para prepararlo; la página sigue sin JavaScript")
@@ -1970,31 +2202,6 @@ func jsdom_preparar(js: Int, doc: Nodo)
         registro_decir("JavaScript: no se pudo preparar (" + e + "); la página sigue sin JavaScript")
     end
     traza("JavaScript preparado en " + (time_ms() - t0) + " ms (el preludio, " + (time_ms() - t1) + " ms)")
-end
-
-# El preludio compilado ya, en un motor de usar y tirar, antes de que la página trocee la memoria (lib/documento.dash,
-# al ver que tiene scripts): en un A1200 de 8 MB, compilado después, pasarlo a bytecode no encontraba 576 KB seguidos,
-# cada página lo compilaba otra vez (más de 2 minutos en un 68020) y a veces no había JavaScript
-func jsdom_preludio_pronto()
-    if _jsdom_preludio_listo
-        return
-    end
-    js = js_nuevo()
-    if js == 0
-        return
-    end
-    _jsdom_preludio_compilar(js)
-    js_liberar(js)
-    _jsdom_preludio_listo = true
-end
-
-# Compila el preludio sin ejecutarlo; su error o "". Su texto es una constante (lib/jsdom_preludio.dash): va en el
-# ejecutable y no pide memoria
-func _jsdom_preludio_compilar(js: Int) -> String
-    js_guardado_solo_compilar(true)
-    js_evaluar_guardado(js, JSDOM_PRELUDIO, "dashweb")
-    js_guardado_solo_compilar(false)
-    return js_error(js)
 end
 
 # El origen de la página de cada motor (url_origen), puesto por jsdom_lugar antes de sus scripts

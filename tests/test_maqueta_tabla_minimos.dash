@@ -1,0 +1,52 @@
+# Test: una celda con width en px crece hasta su contenido y las demás ceden lo justo, una tabla con una columna de 1 %
+# llena su sitio, los clearfix con content vacío, los márgenes de <body topmargin>, el height de una celda en modo
+# antiguo, el relleno de un botón y las letras de writing-mode: vertical-lr con text-orientation: upright. Los valores,
+# los de Chrome.
+# expect-out: tabla 400 | celda 82 | llega a 400
+# expect-out: tabla con 1 %: 300
+# expect-out: clearfix: 30 30 30 | sin clear: 0
+# expect-out: body: 0,5 | celda con height 100: 100
+# expect-out: boton con relleno 6px 12px: ancho del texto + 28, alto del texto + 16
+# expect-out: letras: 4 filas
+# expect-out: imagen: 40x20, true, http://x/b?q=hola&ir.x=0&ir.y=0
+
+import "../lib/documento.dash"
+
+func nodo_de(d: Documento, id: String) -> Nodo
+    return dom_por_id(d.doc, id)
+end
+
+Main
+    f = "<div style='float:left;width:50px;height:30px'></div>"
+    h = "<!DOCTYPE html><style>body{margin:0}.a:after{clear:both;content:'';display:block}.b:after{content:\"\";display:table;clear:both}.c:after{content:'';display:block}</style>"
+    h = h + "<table id=t width=400 cellspacing=0 cellpadding=0><tr><td width=200>a</td><td width=200>b</td><td width=200>c</td><td id=c width=60><div style='width:82px'>d</div></td></tr></table>"
+    h = h + "<div style='width:300px'><div id=p style='display:table'><div>hola</div><span style='display:table-cell;width:1%'>va</span></div></div>"
+    h = h + "<div id=x class=a>" + f + "</div><div id=y class=b>" + f + "</div><ul id=z class=a style='margin:0;padding:0'><li style='float:left;height:30px;list-style:none'>a</li></ul><div id=w class=c>" + f + "</div>"
+    h = h + "<p style='clear:both'><button id=b1>go</button> <button id=b2 style='padding:6px 12px'>go</button></p>"
+    h = h + "<div id=v style='writing-mode:vertical-lr;text-orientation:upright;width:30px;line-height:20px'>Hola</div>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    t = nodo_de(d, "t")
+    c = nodo_de(d, "c")
+    Print "tabla " + t.caja_w + " | celda " + c.caja_w + " | llega a " + (c.caja_x + c.caja_w)
+    Print "tabla con 1 %: " + nodo_de(d, "p").caja_w
+    Print "clearfix: " + nodo_de(d, "x").caja_h + " " + nodo_de(d, "y").caja_h + " " + nodo_de(d, "z").caja_h + " | sin clear: " + nodo_de(d, "w").caja_h
+    filas = nodo_de(d, "v").caja_h / 20
+    b1 = nodo_de(d, "b1")
+    b2 = nodo_de(d, "b2")
+    q = documento_html("http://x/", "<body leftmargin=0 topmargin=5><table id=t cellspacing=0 cellpadding=30><tr><td id=c height=100>a</td></tr></table>")
+    documento_maquetar(q, 600)
+    t = nodo_de(q, "t")
+    Print "body: " + t.caja_x + "," + t.caja_y + " | celda con height 100: " + nodo_de(q, "c").caja_h
+    Print "boton con relleno 6px 12px: ancho del texto + " + (b2.caja_w - 16) + ", alto del texto + " + (b2.caja_h - 8)
+    Print "letras: " + filas + " filas"
+    # <input type="image">: una imagen que envía el formulario con dónde se pulsa
+    g = documento_html("http://x/", "<form action=/b><input name=q value=hola><input id=i type=image name=ir width=40 height=20 src=a.png></form>")
+    documento_maquetar(g, 600)
+    i = nodo_de(g, "i")
+    ev = formulario_envio(i, "http://x/")
+    Print "imagen: " + i.caja_w + "x" + i.caja_h + ", " + (formulario_clic(i) == FORM_ENVIAR) + ", " + ev.direccion
+    documento_liberar(g)
+    documento_liberar(d)
+    documento_liberar(q)
+end

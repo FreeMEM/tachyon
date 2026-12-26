@@ -1,12 +1,41 @@
 # Texto de las páginas al juego de caracteres del Amiga (Latin-1).
 #
 #   t = texto_decodificar(bytes, "utf-8")   # también "iso-8859-1", "windows-1252", "us-ascii"
-#   t = html_entidades("caf&eacute; &amp; t&#233; &#x263A;")   # "café & té ?"
+#   t = html_entidades("caf&eacute; &amp; t&#233; &#x263A;")   # "café & té :)"
 #
 # Lo que no existe en Latin-1 se sustituye por algo parecido (comillas tipográficas por
-# rectas, guiones largos por "-", "…" por "...", "€" por "EUR") o por "?".
+# rectas, guiones largos por "-", "…" por "...", "€" por "EUR"; las letras latinas con otros acentos, sin él; las griegas
+# y las cirílicas, por las latinas que suenan parecido) o por "?".
 
 import "entidades.dash"
+
+# Las letras latinas de U+0100 a U+017F, las griegas de U+0386 a U+03CE y las cirílicas de U+0400 a U+045F
+const _LETRAS_LATINAS = "A a A a A a C c C c C c C c D d D d E e E e E e E e E e G g G g G g G g H h H h I i I i I i I i I i IJ ij J j K k k L l L l L l L l L l N n N n N n 'n N n O o O o O o OE oe R r R r R r S s S s S s S s T t T t T t U u U u U u U u U u U u W w Y y Y Z z Z z Z z s"
+const _LETRAS_GRIEGAS = "A ? E I I ? O ? Y O i A V G D E Z I Th I K L M N X O P R ? S T Y F Ch Ps O I Y a e i i y a v g d e z i th i k l m n x o p r s s t y f ch ps o i y o y o"
+const _LETRAS_CIRILICAS = "E Yo Dj G Ye Dz I Yi J Lj Nj C K I U Dz A B V G D E Zh Z I J K L M N O P R S T U F H Ts Ch Sh Sc ' Y ' E Yu Ya a b v g d e zh z i j k l m n o p r s t u f h ts ch sh sc ' y ' e yu ya e yo dj g ye dz i yi j lj nj c k i u dz"
+var _letras_latinas: [String] = nil
+var _letras_griegas: [String] = nil
+var _letras_cirilicas: [String] = nil
+
+func _letra_parecida(cp: Int) -> String
+    if _letras_latinas == nil
+        _letras_latinas = str_split(_LETRAS_LATINAS, " ")
+        _letras_griegas = str_split(_LETRAS_GRIEGAS, " ")
+        _letras_cirilicas = str_split(_LETRAS_CIRILICAS, " ")
+    end
+    if cp >= 256 and cp < 384
+        return _letras_latinas[cp - 256]
+    elif cp >= 902 and cp < 975
+        return _letras_griegas[cp - 902]
+    elif cp >= 1024 and cp < 1120
+        return _letras_cirilicas[cp - 1024]
+    elif cp == 536 or cp == 537
+        return str_char(83 + (cp - 536) * 32)
+    elif cp == 538 or cp == 539
+        return str_char(84 + (cp - 538) * 32)
+    end
+    return "?"
+end
 
 # Latin-1 para un código Unicode
 func latin1_de(cp: Int) -> String
@@ -39,20 +68,6 @@ func latin1_de(cp: Int) -> String
         return " "
     elif cp == 8203 or cp == 8204 or cp == 8205 or cp == 8206 or cp == 8207 or cp == 65279
         return ""
-    elif cp == 338
-        return "OE"
-    elif cp == 339
-        return "oe"
-    elif cp == 352
-        return "S"
-    elif cp == 353
-        return "s"
-    elif cp == 376
-        return "Y"
-    elif cp == 381
-        return "Z"
-    elif cp == 382
-        return "z"
     elif cp == 402
         return "f"
     elif cp == 710
@@ -73,6 +88,75 @@ func latin1_de(cp: Int) -> String
         return ">="
     elif cp == 8800
         return "!="
+    end
+    if cp < 8208
+        return _letra_parecida(cp)
+    end
+    return _simbolo_parecido(cp)
+end
+
+# Flechas, viñetas, estrellas, marcas y rayas: algo parecido (las mismas que _js_parecido de src_c/tachyon.c). Los emojis
+# y los signos que solo cambian al de antes, nada: un "?" delante de cada titular se leía peor que no verlo
+func _simbolo_parecido(cp: Int) -> String
+    if (cp >= 126976 and cp < 131072) or (cp >= 65024 and cp < 65040) or cp == 8419
+        return ""
+    end
+    if cp == 10094 or cp == 9664 or cp == 9666 or cp == 9668 or cp == 9001 or cp == 10216
+        return "<"
+    elif cp == 10095 or cp == 9654 or cp == 9656 or cp == 9658 or cp == 9002 or cp == 10217 or cp == 10148 or cp == 10132
+        return ">"
+    elif cp == 8593 or cp == 9650 or cp == 9652 or cp == 8963 or cp == 8599 or cp == 9757
+        return "^"
+    elif cp == 8595 or cp == 9660 or cp == 9662 or cp == 8964 or cp == 10003 or cp == 10004 or cp == 9989 or cp == 9745
+        return "v"
+    elif cp == 8596
+        return "<->"
+    elif cp == 8658
+        return "=>"
+    elif cp == 9679 or cp == 9632 or cp == 9642 or cp == 9670 or cp == 9671 or cp == 9830 or cp == 8901 or cp == 8729 or cp == 10070 or cp == 9726 or cp == 9724 or cp == 11044 or cp == 8231
+        return str_char(183)
+    elif cp == 9675 or cp == 9711 or cp == 9702
+        return "o"
+    elif cp == 9733 or cp == 9734 or cp == 10022 or cp == 10023 or cp == 10024 or cp == 10038 or cp == 10033 or cp == 11088 or cp == 8727 or cp == 10052
+        return "*"
+    elif cp == 10005 or cp == 10006 or cp == 10007 or cp == 10008 or cp == 10060 or cp == 8855
+        return str_char(215)
+    elif cp == 8776 or cp == 8764
+        return "~"
+    elif cp == 8734
+        return "oo"
+    elif cp == 8470
+        return "N" + str_char(186)
+    elif cp == 8505
+        return "i"
+    elif cp == 9829 or cp == 10084
+        return "<3"
+    elif cp == 9786
+        return ":)"
+    elif cp == 9776 or cp == 9552 or cp == 8801
+        return "="
+    elif cp == 9993
+        return "@"
+    elif cp == 9472 or cp == 9473 or cp == 8213 or cp == 8210
+        return "-"
+    elif cp == 9474 or cp == 9475 or cp == 9553
+        return "|"
+    elif cp == 9484 or cp == 9488 or cp == 9492 or cp == 9496 or cp == 9500 or cp == 9508 or cp == 9516 or cp == 9524 or cp == 9532 or cp == 9556 or cp == 9559 or cp == 9562 or cp == 9565
+        return "+"
+    elif cp == 8260 or cp == 8725
+        return "/"
+    end
+    # (los demás de cada grupo: flechas, rayas de cuadros, bloques, formas y dibujitos)
+    if cp >= 8592 and cp < 8704
+        return ">"
+    elif cp >= 9472 and cp < 9600
+        return "-"
+    elif cp >= 9600 and cp < 9632
+        return "#"
+    elif cp >= 9632 and cp < 9728
+        return str_char(183)
+    elif cp >= 9728 and cp < 10176
+        return "*"
     end
     return "?"
 end
@@ -153,6 +237,33 @@ end
 # UTF-8 a Latin-1. Un byte que no forma una secuencia válida se toma como Latin-1
 # (páginas que dicen UTF-8 y no lo son).
 # ¿Tiene algo que no cabe en Latin-1? (en UTF-8, un byte de 0xC4 o más empieza un carácter de U+0100 en adelante)
+func _hex2(b: Int) -> String
+    d = "0123456789ABCDEF"
+    return d[b / 16:b / 16 + 1] + d[b % 16:b % 16 + 1]
+end
+
+# Un texto en UTF-8 con cada carácter que no cabe en Latin-1 como %XX (sus bytes); lo demás, igual
+func utf8_fuera_a_porciento(s: String) -> String
+    r = ""
+    n = s.length
+    i = 0
+    desde = 0
+    while i < n
+        if str_code(s, i) >= 196
+            r = r + s[desde:i] + "%" + _hex2(str_code(s, i))
+            i = i + 1
+            while i < n and str_code(s, i) >= 128 and str_code(s, i) < 192
+                r = r + "%" + _hex2(str_code(s, i))
+                i = i + 1
+            end
+            desde = i
+        else
+            i = i + 1
+        end
+    end
+    return r + s[desde:]
+end
+
 func texto_fuera_de_latin1(s: String) -> Bool
     if _solo_ascii(s)
         return false
@@ -341,6 +452,90 @@ func texto_es_latin9(j: String) -> Bool
     return j == "iso-8859-15" or j == "iso8859-15" or j == "iso885915" or j == "iso_8859-15" or j == "latin9" or j == "latin-9" or j == "l9" or j == "csisolatin9"
 end
 
+# Los demás juegos de un byte que aún se ven en webs de Europa (ppa.pl, en ISO-8859-2): sus nombres (norma Encoding) y
+# las letras de 0x80 a 0xFF, cuatro cifras hexadecimales cada una
+var _JUEGOS: [String] = [
+    " iso-8859-2 iso8859-2 iso_8859-2 latin2 l2 csisolatin2 ",
+    " windows-1250 cp1250 x-cp1250 ",
+    " windows-1251 cp1251 x-cp1251 ",
+    " koi8-r koi8 koi koi8_r cskoi8r ",
+    " iso-8859-5 iso8859-5 cyrillic ",
+    " iso-8859-7 iso8859-7 greek ",
+    " windows-1253 cp1253 ",
+    " iso-8859-9 iso8859-9 latin5 windows-1254 cp1254 "
+]
+var _JUEGOS_LETRAS: [String] = [
+    "0080008100820083008400850086008700880089008a008b008c008d008e008f0090009100920093009400950096009700980099009a009b009c009d009e009f00a0010402d8014100a4013d015a00a700a80160015e0164017900ad017d017b00b0010502db014200b4013e015b02c700b80161015f0165017a02dd017e017c015400c100c2010200c40139010600c7010c00c9011800cb011a00cd00ce010e01100143014700d300d4015000d600d70158016e00da017000dc00dd016200df015500e100e2010300e4013a010700e7010d00e9011900eb011b00ed00ee010f01110144014800f300f4015100f600f70159016f00fa017100fc00fd016302d9",
+    "20ac0081201a0083201e2026202020210088203001602039015a0164017d0179009020182019201c201d202220132014009821220161203a015b0165017e017a00a002c702d8014100a4010400a600a700a800a9015e00ab00ac00ad00ae017b00b000b102db014200b400b500b600b700b80105015f00bb013d02dd013e017c015400c100c2010200c40139010600c7010c00c9011800cb011a00cd00ce010e01100143014700d300d4015000d600d70158016e00da017000dc00dd016200df015500e100e2010300e4013a010700e7010d00e9011900eb011b00ed00ee010f01110144014800f300f4015100f600f70159016f00fa017100fc00fd016302d9",
+    "04020403201a0453201e20262020202120ac203004092039040a040c040b040f045220182019201c201d202220132014009821220459203a045a045c045b045f00a0040e045e040800a4049000a600a7040100a9040400ab00ac00ad00ae040700b000b104060456049100b500b600b704512116045400bb04580405045504570410041104120413041404150416041704180419041a041b041c041d041e041f0420042104220423042404250426042704280429042a042b042c042d042e042f0430043104320433043404350436043704380439043a043b043c043d043e043f0440044104420443044404450446044704480449044a044b044c044d044e044f",
+    "25002502250c251025142518251c2524252c2534253c258025842588258c2590259125922593232025a02219221a22482264226500a0232100b000b200b700f725502551255204512553255425552556255725582559255a255b255c255d255e255f25602561040125622563256425652566256725682569256a256b256c00a9044e0430043104460434043504440433044504380439043a043b043c043d043e043f044f044004410442044304360432044c044b04370448044d04490447044a042e0410041104260414041504240413042504180419041a041b041c041d041e041f042f042004210422042304160412042c042b04170428042d04290427042a",
+    "0080008100820083008400850086008700880089008a008b008c008d008e008f0090009100920093009400950096009700980099009a009b009c009d009e009f00a0040104020403040404050406040704080409040a040b040c00ad040e040f0410041104120413041404150416041704180419041a041b041c041d041e041f0420042104220423042404250426042704280429042a042b042c042d042e042f0430043104320433043404350436043704380439043a043b043c043d043e043f0440044104420443044404450446044704480449044a044b044c044d044e044f2116045104520453045404550456045704580459045a045b045c00a7045e045f",
+    "0080008100820083008400850086008700880089008a008b008c008d008e008f0090009100920093009400950096009700980099009a009b009c009d009e009f00a02018201900a320ac20af00a600a700a800a9037a00ab00ac00adfffd201500b000b100b200b303840385038600b703880389038a00bb038c00bd038e038f0390039103920393039403950396039703980399039a039b039c039d039e039f03a003a1fffd03a303a403a503a603a703a803a903aa03ab03ac03ad03ae03af03b003b103b203b303b403b503b603b703b803b903ba03bb03bc03bd03be03bf03c003c103c203c303c403c503c603c703c803c903ca03cb03cc03cd03cefffd",
+    "20ac0081201a0192201e20262020202100882030008a2039008c008d008e008f009020182019201c201d20222013201400982122009a203a009c009d009e009f00a00385038600a300a400a500a600a700a800a9fffd00ab00ac00ad00ae201500b000b100b200b3038400b500b600b703880389038a00bb038c00bd038e038f0390039103920393039403950396039703980399039a039b039c039d039e039f03a003a1fffd03a303a403a503a603a703a803a903aa03ab03ac03ad03ae03af03b003b103b203b303b403b503b603b703b803b903ba03bb03bc03bd03be03bf03c003c103c203c303c403c503c603c703c803c903ca03cb03cc03cd03cefffd",
+    "20ac0081201a0192201e20262020202102c62030016020390152008d008e008f009020182019201c201d20222013201402dc21220161203a0153009d009e017800a000a100a200a300a400a500a600a700a800a900aa00ab00ac00ad00ae00af00b000b100b200b300b400b500b600b700b800b900ba00bb00bc00bd00be00bf00c000c100c200c300c400c500c600c700c800c900ca00cb00cc00cd00ce00cf011e00d100d200d300d400d500d600d700d800d900da00db00dc0130015e00df00e000e100e200e300e400e500e600e700e800e900ea00eb00ec00ed00ee00ef011f00f100f200f300f400f500f600f700f800f900fa00fb00fc0131015f00ff"
+]
+
+# Los bytes de un texto en uno de esos juegos, en UTF-8; en otro juego, tal cual
+func texto_a_utf8(s: String, juego: String) -> String
+    j = str_lower(str_trim(juego))
+    if j == "" or j == "utf-8" or _solo_ascii(s)
+        return s
+    end
+    k = 0
+    while k < _JUEGOS.length and str_find(_JUEGOS[k], " " + j + " ") < 0
+        k = k + 1
+    end
+    if k == _JUEGOS.length
+        return s
+    end
+    var letras: [String] = []
+    i = 0
+    while i < 128
+        letras.push(_utf8_de(_hex_de(_JUEGOS_LETRAS[k][i * 4:i * 4 + 4])))
+        i = i + 1
+    end
+    r = ""
+    i = 0
+    n = s.length
+    while i < n
+        a = i
+        while i < n and str_code(s, i) < 128
+            i = i + 1
+        end
+        if i > a
+            r = r + s[a:i]
+        end
+        if i < n
+            r = r + letras[str_code(s, i) - 128]
+            i = i + 1
+        end
+    end
+    return r
+end
+
+func _hex_de(s: String) -> Int
+    v = 0
+    i = 0
+    while i < s.length
+        c = str_code(s, i)
+        if c >= 97
+            c = c - 39
+        end
+        v = v * 16 + c - 48
+        i = i + 1
+    end
+    return v
+end
+
+func _utf8_de(cp: Int) -> String
+    if cp < 128
+        return str_char(cp)
+    elif cp < 2048
+        return str_char(192 + cp / 64) + str_char(128 + cp % 64)
+    end
+    return str_char(224 + cp / 4096) + str_char(128 + cp / 64 % 64) + str_char(128 + cp % 64)
+end
+
 # Según el juego de caracteres que declara la página (sin él, UTF-8)
 func texto_decodificar(s: String, juego: String) -> String
     j = str_lower(str_trim(juego))
@@ -352,7 +547,83 @@ func texto_decodificar(s: String, juego: String) -> String
     elif texto_es_latin9(j)
         return iso8859_15_a_latin1(s)
     end
-    return utf8_a_latin1(s)
+    return utf8_a_latin1(texto_a_utf8(s, j))
+end
+
+# Una hoja de estilo (UTF-8) en Latin-1: lo que no cabe, dentro de un content, como escape de CSS (\00276f y un blanco),
+# que se pinta con su forma (lib/letras.dash); fuera de ahí, como en utf8_a_latin1
+func texto_css(s: String) -> String
+    if not texto_fuera_de_latin1(s)
+        return utf8_a_latin1(s)
+    end
+    r = ""
+    desde = 0
+    p = str_find(s, "content")
+    while p >= 0
+        q = p + 7
+        while q < s.length and str_code(s, q) == 32
+            q = q + 1
+        end
+        p2 = q
+        if q < s.length and str_code(s, q) == 58
+            fin = q
+            comilla = 0
+            while fin < s.length
+                c = str_code(s, fin)
+                if c == 92
+                    fin = fin + 1
+                elif comilla != 0
+                    if c == comilla
+                        comilla = 0
+                    end
+                elif c == 34 or c == 39
+                    comilla = c
+                elif c == 59 or c == 125
+                    break
+                end
+                fin = fin + 1
+            end
+            if fin > s.length
+                fin = s.length
+            end
+            v = s[q:fin]
+            if texto_fuera_de_latin1(v)
+                r = r + utf8_a_latin1(s[desde:q]) + _css_escapes(v)
+                desde = fin
+            end
+            p2 = fin
+        end
+        p = str_find_from(s, "content", p2)
+    end
+    return r + utf8_a_latin1(s[desde:])
+end
+
+func _css_escapes(v: String) -> String
+    r = ""
+    i = 0
+    while i < v.length
+        c = str_code(v, i)
+        j = i + 1
+        if c >= 128
+            c = utf8_code(v, i)
+            j = utf8_next(v, i)
+        end
+        if c > 255 and c != 65533
+            r = r + "\\" + _hex4(c / 65536)[2:] + _hex4(c % 65536) + " "
+        else
+            r = r + utf8_a_latin1(v[i:j])
+        end
+        i = j
+    end
+    return r
+end
+
+# Lo mismo con el juego de caracteres con que vino
+func texto_decodificar_css(s: String, juego: String) -> String
+    if not texto_es_utf8(juego)
+        return texto_decodificar(s, juego)
+    end
+    return texto_css(texto_a_utf8(s, juego))
 end
 
 # El texto de un script con su juego de caracteres (UTF-8 si no dice otro): como texto_decodificar, pero lo que no
@@ -361,13 +632,83 @@ func texto_decodificar_js(s: String, juego: String) -> String
     if not texto_es_utf8(juego)
         return texto_decodificar(s, juego)
     end
-    return utf8_a_js_ascii(s)
+    return utf8_a_js_ascii(texto_a_utf8(s, juego))
 end
 
-# Si un texto con ese juego de caracteres está en UTF-8 (lo que no dice otro)
+# Si un texto con ese juego de caracteres está en UTF-8 (lo que no dice otro; los de texto_a_utf8, tras pasar por ella)
 func texto_es_utf8(juego: String) -> Bool
     j = str_lower(str_trim(juego))
     return not (j == "iso-8859-1" or j == "latin1" or j == "iso8859-1" or j == "us-ascii" or j == "ascii" or j == "windows-1252" or j == "cp1252" or texto_es_latin9(j))
+end
+
+# Si un texto en Windows-1252 (lo que declara ISO-8859-1 también) o en ISO-8859-15 lleva letras que no caben en Latin-1
+func texto_occidental_fuera(s: String, juego: String) -> Bool
+    if texto_es_utf8(juego)
+        return false
+    end
+    latin9 = texto_es_latin9(str_lower(str_trim(juego)))
+    i = 0
+    while i < s.length
+        c = str_code(s, i)
+        if c >= 128 and _occidental(c, latin9) > 255
+            return true
+        end
+        i = i + 1
+    end
+    return false
+end
+
+func _occidental(c: Int, latin9: Bool) -> Int
+    if not latin9
+        if c >= 128 and c < 160
+            return _cp1252(c)
+        end
+        return c
+    elif c == 164
+        return 8364
+    elif c == 166 or c == 168
+        return 352 + (c - 166) / 2
+    elif c == 180 or c == 184
+        return 381 + (c - 180) / 4
+    elif c == 188 or c == 189
+        return c + 150
+    elif c == 190
+        return 376
+    end
+    return c
+end
+
+func texto_occidental_a_utf8(s: String, juego: String) -> String
+    latin9 = texto_es_latin9(str_lower(str_trim(juego)))
+    r = ""
+    n = s.length
+    i = 0
+    while i < n
+        a = i
+        while i < n and str_code(s, i) < 128
+            i = i + 1
+        end
+        if i > a
+            r = r + s[a:i]
+        end
+        if i < n
+            r = r + _utf8_de(_occidental(str_code(s, i), latin9))
+            i = i + 1
+        end
+    end
+    return r
+end
+
+# Las letras de los bytes 128 a 255 de un juego de los de texto_a_utf8, en hexadecimal; "" si no es de esos
+func texto_letras_de(juego: String) -> String
+    k = 0
+    while k < _JUEGOS.length
+        if str_find(_JUEGOS[k], " " + juego + " ") >= 0
+            return _JUEGOS_LETRAS[k]
+        end
+        k = k + 1
+    end
+    return ""
 end
 
 # Código de una entidad con nombre ("amp" -> 38), o -1 si no se conoce

@@ -52,6 +52,9 @@ mode, an ARexx port, YouTube videos inside the page, opening archives with
 the system's tools, nine languages (catalogs) and one-click updates from
 within the browser.
 
+Known tracking and advertising scripts are not downloaded, which saves time
+and memory.
+
 It is an alpha: some pages are slow or do not look right yet. Project ->
 Send debug report... sends what Tachyon noted down (you see it all first).
 
@@ -65,17 +68,16 @@ Requirements:
   need tens of MB.
 
 Installation: unpack the archive and run "Instalar" with the Installer, or
-copy the Tachyon drawer anywhere. The documentation in the archive (LEEME)
-is in Spanish; the program speaks your language through its catalogs.
+copy the Tachyon drawer anywhere. The installer speaks Spanish; the README in
+the archive is in English, and the program speaks your language through its
+catalogs.
 
 Source code (MIT licence), issues and every release:
 https://github.com/FreeMEM/tachyon
 Website: https://tachyon.freemem.space
 
-Tachyon includes QuickJS (MIT), fdlibm (Sun), Hubbub and LibParserUtils from
-NetSurf (MIT), libwebp (BSD), nanosvg (zlib), stb_image and stb_truetype
-(public domain), TJpgDec (ChaN), MintVID (MIT), Brotli (MIT), Ryu (Boost)
-and Lucide icons (ISC). Their licences are in Licencias/.
+Tachyon uses several free libraries. Their licences are in the Licencias
+drawer.
 """
     },
     "trasfondo": {

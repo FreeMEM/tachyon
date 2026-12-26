@@ -88,6 +88,8 @@ static hubbub_error process_0presentational_in_body(
 static hubbub_error process_0applet_button_marquee_object_in_body(
 		hubbub_treebuilder *treebuilder, element_type type);
 static hubbub_error process_0br_in_body(hubbub_treebuilder *treebuilder);
+static hubbub_error cierra_desconocida(hubbub_treebuilder *treebuilder,
+		uint32_t suma);
 static hubbub_error process_0generic_in_body(hubbub_treebuilder *treebuilder, 
 		element_type type);
 
@@ -314,7 +316,11 @@ hubbub_error process_start_tag(hubbub_treebuilder *treebuilder,
 
 		err = parse_generic_rcdata(treebuilder, token, false);
 	} else if (type == TABLE) {
-		err = process_container_in_body(treebuilder, token);
+		/* (Tachyon: en modo de compatibilidad no cierra el <p>: <p align=center><table> la centra) */
+		if (treebuilder->context.quirks)
+			err = insert_element(treebuilder, &token->data.tag, true);
+		else
+			err = process_container_in_body(treebuilder, token);
 		if (err == HUBBUB_OK) {
 			treebuilder->context.frameset_ok = false;
 
@@ -474,7 +480,11 @@ hubbub_error process_end_tag(hubbub_treebuilder *treebuilder,
 					type == NOSCRIPT)) {
 		/** \todo parse error */
 	} else {
-		err = process_0generic_in_body(treebuilder, type);
+		if (type == UNKNOWN)
+			err = cierra_desconocida(treebuilder,
+				suma_del_nombre(&token->data.tag.name));
+		else
+			err = process_0generic_in_body(treebuilder, type);
 	}
 
 	return err;
@@ -626,7 +636,8 @@ hubbub_error process_form_in_body(hubbub_treebuilder *treebuilder,
 {
 	hubbub_error err;
 
-	if (treebuilder->context.form_element != NULL) {
+	if (treebuilder->context.form_element != NULL &&
+			treebuilder->context.n_plantillas == 0) {
 		/** \todo parse error */
 	} else {
 		if (element_in_scope(treebuilder, P, false)) {
@@ -638,6 +649,10 @@ hubbub_error process_form_in_body(hubbub_treebuilder *treebuilder,
 		err = insert_element(treebuilder, &token->data.tag, true);
 		if (err != HUBBUB_OK)
 			return err;
+
+		/* (Tachyon: uno de dentro de un <template> no es el de la pagina) */
+		if (treebuilder->context.n_plantillas > 0)
+			return HUBBUB_OK;
 
 		/* Claim a reference on the node and 
 		 * use it as the current form element */
@@ -1483,6 +1498,11 @@ hubbub_error process_0form_in_body(hubbub_treebuilder *treebuilder)
 	void *node = treebuilder->context.form_element;
 	uint32_t idx = 0;
 
+	/* inside a <template> the form element pointer is not used: close the
+	 * innermost form in scope, if any */
+	if (treebuilder->context.n_plantillas > 0)
+		return process_0container_in_body(treebuilder, FORM);
+
 	if (treebuilder->context.form_element != NULL)
 		treebuilder->tree_handler->unref_node(
 				treebuilder->tree_handler->ctx,
@@ -2231,10 +2251,23 @@ hubbub_error aa_insert_into_foster_parent(hubbub_treebuilder *treebuilder,
 	bool insert = false;
 
 	uint32_t cur_table = current_table(treebuilder);
+	uint32_t plantilla;
 
 	stack[cur_table].tainted = true;
 
-	if (cur_table == 0) {
+	/* (Tachyon: en un <template> de dentro de la tabla, a el) */
+	for (plantilla = treebuilder->context.current_node;
+			plantilla > cur_table; plantilla--)
+		if (stack[plantilla].type == TEMPLATE)
+			break;
+
+	if (plantilla > cur_table) {
+		treebuilder->tree_handler->ref_node(
+				treebuilder->tree_handler->ctx,
+				stack[plantilla].node);
+
+		foster_parent = stack[plantilla].node;
+	} else if (cur_table == 0) {
 		treebuilder->tree_handler->ref_node(
 				treebuilder->tree_handler->ctx,
 				stack[0].node);
@@ -2359,6 +2392,37 @@ hubbub_error process_0br_in_body(hubbub_treebuilder *treebuilder)
 		return err;
 
 	return insert_element(treebuilder, &tag, false);
+}
+
+/* (Tachyon) el cierre de una etiqueta desconocida (<x-tabla>): hasta la de su
+ * nombre, no hasta la primera desconocida */
+hubbub_error cierra_desconocida(hubbub_treebuilder *treebuilder, uint32_t suma)
+{
+	element_context *stack = treebuilder->context.element_stack;
+	uint32_t donde = treebuilder->context.current_node;
+
+	do {
+		if (stack[donde].type == UNKNOWN && stack[donde].suma == suma) {
+			close_implied_end_tags(treebuilder, UNKNOWN);
+			while (treebuilder->context.current_node >= donde) {
+				hubbub_ns ns;
+				element_type otype;
+				void *node;
+
+				element_stack_pop(treebuilder, &ns, &otype,
+						&node);
+				treebuilder->tree_handler->unref_node(
+						treebuilder->tree_handler->ctx,
+						node);
+			}
+			break;
+		} else if (!is_formatting_element(stack[donde].type) &&
+				!is_phrasing_element(stack[donde].type)) {
+			break;
+		}
+	} while (--donde > 0);
+
+	return HUBBUB_OK;
 }
 
 /**

@@ -24,6 +24,10 @@ import "../lib/informe.dash"
 import "../lib/lectura.dash"
 import "../lib/inspeccionar.dash"
 import "../lib/certificados.dash"
+import "../lib/sombra.dash"
+import "../lib/buscar.dash"
+import "../lib/sesion.dash"
+import "../lib/control.dash"
 
 # desde el icono del Workbench, lo que escribe (console.log de las páginas, «entera en») no abre una consola
 @workbench_output "NIL:"
@@ -76,6 +80,14 @@ const ID_CERRAR_PESTANA = 50   # (Amiga-W)
 const ID_PANTALLA = 51         # menú Herramientas: en su propia pantalla (la próxima vez que se abra)
 const ID_ENLACE_PESTANA = 66   # el del botón derecho: el enlace donde se pulsó, en una pestaña nueva (tarea 81c)
 const ID_EXTERNAS_PESTANA = 67 # menú Herramientas: las direcciones de otros programas (ARexx OPEN), en pestaña nueva
+const ID_BUSCAR = 68            # menú Navegar (Amiga-F): buscar en la página (lib/buscar.dash)
+const ID_BUSCAR_SIG = 69        # (Amiga-G) y el ">" de su barra
+const ID_BUSCAR_ANT = 70        # el "<"
+const ID_BUSCAR_CERRAR = 71     # su "x", o Esc sobre la página
+const ID_BUSCAR_TEXTO = 72      # se escribe en su campo: se busca con cada letra
+const ID_BUSCAR_RETURN = 73     # Return en él: la siguiente; con Mayúsculas, la de antes
+const ID_REABRIR = 74           # menú Proyecto (Amiga-Z): la última pestaña cerrada, o las de la última vez (lib/sesion.dash)
+const ID_RECUPERAR = 75         # menú Herramientas: abrir las pestañas de la última vez al arrancar
 const ID_INSPECCIONAR = 35     # menú Herramientas: Inspeccionar la página (Amiga-U; tarea 65; era Amiga-I)
 const ID_TEXTO_MAS = 39        # menú Navegar: el texto más grande (Amiga-+; issue #18, PerspexSphinx)
 const ID_TEXTO_MENOS = 52      # (Amiga--)
@@ -115,6 +127,7 @@ const FICHERO_ALMACEN = "PROGDIR:Tachyon.almacen"     # localStorage de cada sit
 const FICHERO_HISTORIAL = "PROGDIR:Tachyon.historial"
 # Las descargas acabadas (lib/descargas.dash, tachyon:descargas)
 const FICHERO_DESCARGAS = "PROGDIR:Tachyon.descargas"
+const FICHERO_SESION = "PROGDIR:Tachyon.sesion"       # las pestañas abiertas (lib/sesion.dash)
 # los certificados que no se pudieron comprobar y el usuario aceptó tras avisarle (lib/certificados.dash)
 const FICHERO_CERTIFICADOS = "PROGDIR:Tachyon.certificados"
 
@@ -172,6 +185,8 @@ struct Ventana
     insp_ir: Bool = false          # al pintar el panel, bajar hasta el elegido del árbol
     insp_lado: Documento = nil     # el lado de Elementos: el elegido con su caja y su estilo (como los estilos de Chrome)
     insp_lado_desde: Int = 0
+    busca_cuenta: Bool = false # su "3 de 12", por poner al día (no se toca MUI mientras se pinta)
+    busca: Busqueda = nil      # la barra de buscar en la página, abierta (nil: cerrada)
 end
 
 # Lo de una pestaña de detrás (lo mismo que en Ventana para la de delante); quieta: sin temporizadores ni carga
@@ -671,7 +686,7 @@ end
 # Mueve el indicador si algo está llegando (página, hojas, scripts, imágenes); si no, lo para
 func actualizar_giro(w: Ventana)
     nuevo = -1
-    if w.carga != nil or w.preparando != nil or descargas_activas() > 0 or (w.actual != nil and imagenes_pendientes(w.actual.im) > 0)
+    if w.carga != nil or w.preparando != nil or scripts_pendientes(w) or descargas_activas() > 0 or (w.actual != nil and imagenes_pendientes(w.actual.im) > 0)
         # (el tic va cada 50 ms mientras algo llega: el led cambia cada 300)
         nuevo = (time_ms() / 300) % 2
     elif w.actual != nil and w.actual.error != ""
@@ -712,6 +727,12 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         return
     end
     w = dw_ventanas[k]
+    if ancho < 16
+        # (en el escritorio, el primer dibujo llega con 1x1, antes de que la ventana tenga su tamaño: no se maqueta así,
+        # y los guiones no ven un innerWidth de 1)
+        return
+    end
+    dw_pintada = true
     if w.actual == nil
         gfx_pen(color_pen(255, 255, 255))
         gfx_rect(x, y, x + ancho - 1, y + alto - 1)
@@ -720,6 +741,7 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
     # (vh: el alto de donde se ve la página; con otro alto, otra maqueta: un fijo con top: 0 y bottom: 0, como el aviso
     # de cookies de xataka.com, se quedaba del alto de antes y no tapaba la página de abajo)
     estilo_vh = alto
+    css_vista(css_vista_ancho(), alto)
     if w.actual.pagina == nil or w.actual.ancho != ancho or w.actual.vh != alto or w.actual.zoom_texto != estilo_zoom_texto
         w.actual.vh = alto
         documento_maquetar(w.actual, ancho)
@@ -742,8 +764,15 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         pintor_zy0 = y + d.zy0
         pintor_zx1 = x + d.zx1 - 1
         pintor_zy1 = y + d.zy1 - 1
+        if documento_exacto
+            pintor_zona_crecer(d.pagina, w.desde, x, y)
+        end
         pintar(d.pagina, d.im, w.desde, x, y, ancho, alto)
         pintor_zona = false
+        if w.busca != nil
+            # (lo repintado puede haber tapado lo marcado; marcarlo otra vez encima da lo mismo)
+            buscar_pintar(w, x, y, ancho, alto)
+        end
         traza("pintada la zona " + d.zx0 + "," + d.zy0 + " " + (d.zx1 - d.zx0) + "x" + (d.zy1 - d.zy0) + " en " + (time_ms() - t0) + " ms")
         return
     end
@@ -753,10 +782,94 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         return
     end
     pintar(w.actual.pagina, w.actual.im, w.desde, x, y, ancho, alto)
+    if w.busca != nil
+        buscar_pintar(w, x, y, ancho, alto)
+    end
     if w.insp_abierto
         insp_marcar(w, x, y, ancho, alto)
     end
     traza("pintada en " + (time_ms() - t0) + " ms")
+    if w.preparando == nil
+        http_soltar_freno()
+    end
+end
+
+# === Buscar en la página (lib/buscar.dash): una barra encima de la de estado, con el texto, atrás, adelante y cuántas ===
+
+func buscar_abrir(w: Ventana)
+    if w.busca == nil
+        w.busca = busqueda_nueva("")
+        mui_set_visible(w.v.busca, true)
+    end
+    mui_set_string_pos(w.v.busca_texto, mui_get_text(w.v.busca_texto).length)
+    activar(w.v.window, w.v.busca_texto)
+    buscar_texto(w)
+end
+
+func buscar_cerrar(w: Ventana)
+    if w.busca == nil
+        return
+    end
+    var ninguna: Busqueda = nil
+    w.busca = ninguna
+    mui_set_visible(w.v.busca, false)
+    mui_canvas_redraw(w.v.pagina)
+end
+
+# "3 de 12" al lado del campo
+func buscar_cuantos(w: Ventana)
+    t = " "
+    if w.busca.texto != ""
+        if w.busca.hallados.length == 0
+            t = tr(552, "Not found")
+        else
+            t = "" + w.busca.hallados.length
+            if w.busca.actual >= 0
+                t = hueco2(tr(551, "%1 of %2"), "" + (w.busca.actual + 1), t)
+            end
+        end
+    end
+    if mui_get_text(w.v.busca_cuantos) != t
+        mui_set_text(w.v.busca_cuantos, t)
+    end
+end
+
+# Lo escrito en el campo: la primera desde lo que se ve
+func buscar_texto(w: Ventana)
+    if w.busca == nil
+        return
+    end
+    nueva = busqueda_nueva(control_a_texto(mui_get_text(w.v.busca_texto)))
+    if nueva.texto == w.busca.texto and w.busca.pagina != nil
+        # (el campo avisa también al volver a él: la elegida se queda)
+        return
+    end
+    w.busca = nueva
+    buscar_mover(w, 1)
+end
+
+# A la siguiente (1) o la de antes (-1), a la vista
+func buscar_mover(w: Ventana, paso: Int)
+    if w.actual != nil and w.actual.pagina != nil
+        busqueda_al_dia(w.busca, w.actual.pagina)
+        y = busqueda_ir(w.busca, w.desde, paso)
+        alto = mui_height(w.v.pagina)
+        if y >= 0 and (y < w.desde or y > w.desde + alto - 40)
+            # (a un tercio de la vista, con lo de alrededor; la barra avisa con ID_SCROLL y se repinta)
+            mui_set_value(w.v.barra, y - alto / 3)
+        end
+    end
+    buscar_cuantos(w)
+    mui_canvas_redraw(w.v.pagina)
+end
+
+func buscar_pintar(w: Ventana, x: Int, y: Int, ancho: Int, alto: Int)
+    if busqueda_al_dia(w.busca, w.actual.pagina)
+        # (otra página, u otra maqueta de la misma: la cuenta, al salir de pintar)
+        w.busca_cuenta = true
+        programar()
+    end
+    busqueda_marcar(w.busca, w.desde, x, y, ancho, alto)
 end
 
 # Barra de desplazamiento: total de la página y lo que se ve
@@ -779,11 +892,25 @@ func ajustar_barra(w: Ventana)
     mui_set_value(w.v.barra, w.desde)
 end
 
+# (lo que se supone que mide la zona de dibujo antes de verla, en el escritorio)
+const VISTA_ANCHO = 1000
+const VISTA_ALTO = 700
+var dw_pintada: Bool = false
+
 # Los @media de CSS y matchMedia miran el tamaño de la zona de dibujo de la ventana (con la barra)
 func vista(w: Ventana)
     ancho = mui_width(w.v.pagina)
-    if ancho > 0
+    if documento_exacto and not dw_pintada
+        # (en el escritorio, hasta el primer dibujo la zona mide su mínimo, 500x100: la primera página se cree en un móvil)
+        css_vista(VISTA_ANCHO + DOC_BARRA, VISTA_ALTO)
+        estilo_vw = VISTA_ANCHO
+        estilo_vh = VISTA_ALTO
+        return
+    end
+    if ancho > 16
         css_vista(ancho + DOC_BARRA, mui_height(w.v.pagina))
+        estilo_vw = ancho
+        estilo_vh = mui_height(w.v.pagina)
     end
 end
 
@@ -814,7 +941,7 @@ func abrir(w: Ventana, direccion: String)
             w.pasos[w.visto] = resultados
         end
         direccion = resultados
-        mui_set_text(w.v.url, direccion)
+        mui_set_text(w.v.url, direccion_de_control(direccion))
     end
     if not str_starts(direccion, "tachyon:")
         registro_anotar("open " + informe_sin_parametros(direccion))
@@ -883,7 +1010,7 @@ func abrir(w: Ventana, direccion: String)
                 e = archivo_extraer(ruta, destino)
                 if e == ""
                     direccion = url_de_ruta(destino + "/")
-                    mui_set_text(w.v.url, direccion)
+                    mui_set_text(w.v.url, direccion_de_control(direccion))
                     if w.visto >= 0 and w.visto < w.pasos.length
                         w.pasos[w.visto] = direccion
                     end
@@ -977,7 +1104,7 @@ func abrir_post(w: Ventana, direccion: String, cuerpo: String)
     parar_carga(w)
     dw_estado(w, hueco(tr(106, "Sending to %1..."), direccion))
     mui_set_value(w.v.progreso, 5)
-    mui_set_text(w.v.url, direccion)
+    mui_set_text(w.v.url, direccion_de_control(direccion))
     w.carga = http_empezar_post(direccion, cuerpo, "", 20000)
     w.carga_dir = direccion
     modo_carga(w, true)
@@ -1082,7 +1209,7 @@ func avanzar_carga(w: Ventana)
     d = w.preparando
     var ninguno: Documento = nil
     w.preparando = ninguno
-    modo_carga(w, false)
+    modo_carga(w, d.scripts_luego)
     mostrar(w, d, w.carga_dir)
 end
 
@@ -1126,7 +1253,7 @@ func accion_certificado(w: Ventana, destino: String) -> Bool
         dw_estado(w, tr(174, "Couldn't accept the certificate"))
         return true
     end
-    mui_set_text(w.v.url, direccion)
+    mui_set_text(w.v.url, direccion_de_control(direccion))
     abrir(w, direccion)
     return true
 end
@@ -1155,7 +1282,7 @@ func empezar_descarga(w: Ventana, r: Respuesta)
         direccion = r.url
     end
     if w.actual != nil
-        mui_set_text(w.v.url, w.actual.direccion)
+        mui_set_text(w.v.url, direccion_de_control(w.actual.direccion))
     end
     # un PDF: a T: y, al acabar, con el visor del sistema, sin preguntar dónde (como en Amelinium; tarea 63h)
     if documento_es_pdf(r)
@@ -1337,7 +1464,10 @@ end
 func pegar(w: Ventana)
     activo = mui_active_object(w.v.window)
     if activo == w.v.url
-        texto = utf8_to_latin1(clip_read_text())
+        texto = clip_read_text()
+        if not control_en_utf8()
+            texto = utf8_to_latin1(texto)
+        end
         i = str_find(texto, "\n")
         if i >= 0
             texto = texto[:i]
@@ -1348,15 +1478,29 @@ func pegar(w: Ventana)
         end
         antes = mui_get_text(w.v.url)
         p = mui_string_pos(w.v.url)
-        if p < 0 or p > antes.length
-            p = antes.length
+        # (en letras; en UTF-8 una puede ser de varios bytes)
+        letras = texto.length
+        pb = 0
+        if control_en_utf8()
+            letras = utf8_length(texto)
+            if p >= 0
+                pb = utf8_byte_de(antes, p)
+            else
+                pb = antes.length
+                p = utf8_length(antes)
+            end
+        else
+            if p < 0 or p > antes.length
+                p = antes.length
+            end
+            pb = p
         end
-        nuevo = antes[:p] + texto + antes[p:]
+        nuevo = antes[:pb] + texto + antes[pb:]
         if nuevo.length > 1024
             return
         end
         mui_set_text(w.v.url, nuevo)
-        mui_set_string_pos(w.v.url, p + texto.length)
+        mui_set_string_pos(w.v.url, p + letras)
     elif (activo == 0 or activo == w.v.pagina) and w.foco != nil
         # (la página no es un objeto activo de MUI: con ella, el de la ventana es 0)
         if formulario_pegar(w.foco, utf8_to_latin1(clip_read_text())) == FORM_CAMBIO
@@ -1410,8 +1554,8 @@ func atajo_de_menu(w: Ventana) -> Int
     if c == ""
         return 0
     end
-    letras = "nktwlosqrhybdj?eiu+-0"
-    eventos = [ID_NUEVA, ID_CERRAR, ID_NUEVA_PESTANA, ID_CERRAR_PESTANA, ID_IR_DIRECCION, ID_ABRIR_FICHERO, ID_GUARDAR_PAGINA, ID_SALIR, ID_RECARGAR, ID_INICIO, ID_VER_HISTORIAL, ID_MARCADORES, ID_ANADIR, ID_DESCARGAS, ID_ACERCA, ID_LECTURA, ID_ICONIFICAR, ID_INSPECCIONAR, ID_TEXTO_MAS, ID_TEXTO_MENOS, ID_TEXTO_NORMAL]
+    letras = "nktwlosqrhybdj?eiu+-0fgz"
+    eventos = [ID_NUEVA, ID_CERRAR, ID_NUEVA_PESTANA, ID_CERRAR_PESTANA, ID_IR_DIRECCION, ID_ABRIR_FICHERO, ID_GUARDAR_PAGINA, ID_SALIR, ID_RECARGAR, ID_INICIO, ID_VER_HISTORIAL, ID_MARCADORES, ID_ANADIR, ID_DESCARGAS, ID_ACERCA, ID_LECTURA, ID_ICONIFICAR, ID_INSPECCIONAR, ID_TEXTO_MAS, ID_TEXTO_MENOS, ID_TEXTO_NORMAL, ID_BUSCAR, ID_BUSCAR_SIG, ID_REABRIR]
     i = str_find(letras, str_lower(c[:1]))
     if i < 0
         return 0
@@ -1493,6 +1637,30 @@ func descargas_tic()
     end
 end
 
+# ¿Se ve ya la página, pero faltan sus scripts? (documento_pintar_antes)
+func scripts_pendientes(w: Ventana) -> Bool
+    return w.actual != nil and w.carga == nil and w.preparando == nil and w.actual.scripts_luego
+end
+
+# Los scripts de la página que ya se ve: cuando han llegado todos, se ejecutan y se aplica lo que cambian
+func avanzar_scripts(w: Ventana)
+    if not scripts_pendientes(w)
+        return
+    end
+    w.actual.desde = w.desde
+    w.actual.alto_vista = mui_height(w.v.pagina)
+    if not documento_scripts(w.actual)
+        return
+    end
+    # (la maqueta, ya vista por los observadores cuando no había JavaScript: otra vez)
+    var ninguna: Pagina = nil
+    w.io_pagina = ninguna
+    poner_titulo(w)
+    mui_set_value(w.v.progreso, 0)
+    modo_carga(w, false)
+    temporizadores(w)
+end
+
 # Para lo que esté llegando (la página o sus recursos)
 func parar_carga(w: Ventana)
     if w.carga != nil
@@ -1515,7 +1683,7 @@ func poner_titulo(w: Ventana)
     end
     w.titulo_puesto = t
     if t != "" and t != "Tachyon"
-        mui_set_text(w.v.window, t + " - Tachyon")
+        mui_set_text(w.v.window, texto_de_control(t) + " - Tachyon")
     else
         mui_set_text(w.v.window, "Tachyon")
     end
@@ -1527,10 +1695,13 @@ func mostrar(w: Ventana, d: Documento, direccion: String)
         documento_liberar(w.actual)
     end
     w.actual = d
+    if w.busca != nil
+        busqueda_soltar(w.busca)
+    end
     w.fotograma = 0
     w.animando = false
     if direccion != ""
-        mui_set_text(w.v.url, w.actual.direccion)
+        mui_set_text(w.v.url, direccion_de_control(w.actual.direccion))
     end
     w.js_cuando = -1
     w.desde = 0
@@ -1556,8 +1727,12 @@ func mostrar(w: Ventana, d: Documento, direccion: String)
     else
         dw_estado(w, hueco2(tr(116, "Ready: %1 bytes in %2 ms"), "" + w.actual.bytes, "" + w.actual.ms))
     end
-    mui_set_value(w.v.progreso, 0)
-    modo_carga(w, false)
+    if w.actual.scripts_luego
+        mui_set_value(w.v.progreso, 95)
+    else
+        mui_set_value(w.v.progreso, 0)
+        modo_carga(w, false)
+    end
     mui_canvas_redraw(w.v.pagina)
     temporizadores(w)
     actualizar_giro(w)
@@ -1573,6 +1748,18 @@ end
 # Las cookies nuevas, al disco al momento (la primera) o a los 5 s de la última vez. Si el disco no deja (protegido,
 # lleno), no se insiste hasta que cambie otra: el sistema sacaría su aviso cada 5 s
 var dw_cookies_guardadas: Int = -COOKIES_CADA_MS
+
+# Las pestañas abiertas (tarea 82b): a su fichero poco después de cambiar, por si Tachyon no llega a cerrarse bien
+const SESION_CADA_MS = 3000
+var dw_sesion_cambio: Bool = false
+var dw_sesion_cuando: Int = -SESION_CADA_MS
+var dw_sesion_guardada: String = ""      # lo último escrito: si no cambia, el disco no se toca
+var dw_sesion_antes: Sesion = nil        # la de la última vez, mientras no se haya recuperado
+var dw_sesion_final: [PestanaGuardada] = nil   # la de antes de cerrar la última ventana
+var dw_sesion_final_cuando: Int = 0
+const SESION_CIERRE_MS = 2000
+var dw_sesion_aviso: Bool = false        # decir que se pueden recuperar, con la primera página ya puesta
+var dw_cerradas: [PestanaGuardada] = []
 
 func cookies_tic()
     if cookies_cambiadas and time_ms() - dw_cookies_guardadas >= COOKIES_CADA_MS
@@ -1598,11 +1785,15 @@ func programar()
                     espera = e
                 end
             end
-            trayendo = w.carga != nil or w.preparando != nil or (w.actual != nil and (imagenes_pendientes(w.actual.im) > 0 or documento_marcos_pendientes(w.actual)))
+            trayendo = w.carga != nil or w.preparando != nil or scripts_pendientes(w) or (w.actual != nil and (imagenes_pendientes(w.actual.im) > 0 or documento_marcos_pendientes(w.actual)))
             if trayendo and (espera < 0 or espera > 50)
                 espera = 50
             end
             if w.aviso_scroll and (espera < 0 or espera > 30)
+                espera = 30
+            end
+            # (la cuenta de lo encontrado, pedida al pintar: sin esto, en una página quieta se quedaba la de antes)
+            if w.busca_cuenta and (espera < 0 or espera > 30)
                 espera = 30
             end
             if w.refresco_url != "" and w.refresco_doc == w.actual
@@ -1643,6 +1834,16 @@ func programar()
     end
     if cookies_cambiadas
         e = COOKIES_CADA_MS - (time_ms() - dw_cookies_guardadas)
+        if e < 1
+            e = 1
+        end
+        if espera < 0 or e < espera
+            espera = e
+        end
+    end
+    # (y las pestañas abiertas, a su fichero)
+    if dw_sesion_cambio
+        e = SESION_CADA_MS - (time_ms() - dw_sesion_cuando)
         if e < 1
             e = 1
         end
@@ -1777,7 +1978,10 @@ func temporizadores(w: Ventana)
             js_evaluar(w.actual.js, "__dashweb_imgs = " + faltan, "dashweb")
         end
         documento_resize(w.actual)
+        # (las descargas siguen mientras tanto: con Next.js, casi todo lo de la página corre en temporizadores)
+        js_red(1)
         espera = jsdom_temporizadores(w.actual.js)
+        js_red(0)
         w.actual.ms_temporizadores = w.actual.ms_temporizadores + time_ms() - t0
         w.actual.desde = w.desde
         w.actual.alto_vista = mui_height(w.v.pagina)
@@ -1979,6 +2183,7 @@ func tic(w: Ventana)
         js_sin_memoria(w)
     end
     avanzar_carga(w)
+    avanzar_scripts(w)
     pendientes_a_la_traza(w)
     ir_pedido(w)
     # (la pestaña descartada que volvía a su sitio: con la página ya cargada, lo más cerca que se pueda)
@@ -2000,7 +2205,7 @@ func tic(w: Ventana)
     end
     if w.actual != nil and w.carga == nil and imagenes_pendientes(w.actual.im) > 0
         dw_estado(w, hueco(tr(118, "Images: %1 left"), "" + imagenes_pendientes(w.actual.im)))
-    elif w.actual != nil and w.carga == nil and str_starts(mui_get_text(w.v.estado), str_split(tr(118, "Images: %1 left"), "%1")[0])
+    elif w.actual != nil and w.carga == nil and not scripts_pendientes(w) and str_starts(mui_get_text(w.v.estado), str_split(tr(118, "Images: %1 left"), "%1")[0])
         dw_estado(w, tr(40, "Ready"))
         # (en la salida: para medir la página entera, con sus imágenes)
         kb_js = 0
@@ -2236,7 +2441,7 @@ func navegar(w: Ventana, destino: String)
         return
     end
     destino = destino_permitido(w, destino)
-    mui_set_text(w.v.url, tachyon_sin_accion(destino))
+    mui_set_text(w.v.url, direccion_de_control(tachyon_sin_accion(destino)))
     abrir(w, destino)
     apuntar(w, tachyon_sin_accion(destino))
 end
@@ -2268,7 +2473,7 @@ func historia_del_js(w: Ventana)
                 d.paso0 = w.visto
             end
             d.direccion = arg
-            mui_set_text(w.v.url, arg)
+            mui_set_text(w.v.url, direccion_de_control(arg))
             apuntar(w, arg)
             d.pason = w.visto
             # (otra página sin recargar: "entera en" cuenta desde aquí; contaba desde la primera carga, y una
@@ -2276,7 +2481,7 @@ func historia_del_js(w: Ventana)
             w.empezada = time_ms()
         elif op == "replace"
             d.direccion = arg
-            mui_set_text(w.v.url, arg)
+            mui_set_text(w.v.url, direccion_de_control(arg))
             if w.visto >= 0 and w.visto < w.pasos.length
                 w.pasos[w.visto] = arg
             end
@@ -2285,7 +2490,7 @@ func historia_del_js(w: Ventana)
             if v >= 0 and v < w.pasos.length
                 w.visto = v
                 d.direccion = w.pasos[v]
-                mui_set_text(w.v.url, d.direccion)
+                mui_set_text(w.v.url, direccion_de_control(d.direccion))
                 botones(w)
             end
         elif op == "fuera"
@@ -2882,7 +3087,7 @@ func paso_historial(w: Ventana, n: Int, con_js: Bool)
     end
     w.visto = v
     direccion = w.pasos[w.visto]
-    mui_set_text(w.v.url, direccion)
+    mui_set_text(w.v.url, direccion_de_control(direccion))
     abrir(w, direccion)
     botones(w)
 end
@@ -2905,7 +3110,7 @@ func ir_pedido(w: Ventana)
         ir_a(w, u, sustituir)
         return
     end
-    if w.carga == nil and w.preparando == nil and w.actual != nil and w.refresco_doc != w.actual
+    if w.carga == nil and w.preparando == nil and w.actual != nil and not w.actual.scripts_luego and w.refresco_doc != w.actual
         w.refresco_doc = w.actual
         w.refresco_url = ""
         r = documento_refresco(w.actual)
@@ -2934,7 +3139,7 @@ func ir_a(w: Ventana, destino: String, sustituir: Bool)
         return
     end
     destino = destino_permitido(w, destino)
-    mui_set_text(w.v.url, tachyon_sin_accion(destino))
+    mui_set_text(w.v.url, direccion_de_control(tachyon_sin_accion(destino)))
     abrir(w, destino)
     w.pasos[w.visto] = tachyon_sin_accion(destino)
     botones(w)
@@ -2947,6 +3152,7 @@ func apuntar(w: Ventana, destino: String)
     end
     w.pasos.push(destino)      # la pedida: la página aún está llegando
     w.visto = w.pasos.length - 1
+    dw_sesion_cambio = true
     botones(w)
 end
 
@@ -2975,8 +3181,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.13.15-alfa"
-@version "Tachyon 0.13.15-alfa"
+const DASHWEB_VERSION = "0.14.0-beta"
+@version "Tachyon 0.14.0-beta"
 
 func texto_version(v: String) -> String
     esc = str_char(27)
@@ -3038,6 +3244,7 @@ func pestana_guardar(w: Ventana)
     if w.actual != nil
         imagenes_dormir(w.actual.im)
     end
+    sombras_soltar()
 end
 
 # La pestaña i, delante (su página, su dirección, sus botones y su barra de estado)
@@ -3063,7 +3270,7 @@ func pestana_traer(w: Ventana, i: Int)
     mui_set_text(w.v.url, p.url)
     poner_titulo(w)
     dw_estado(w, p.estado)
-    modo_carga(w, w.carga != nil or w.preparando != nil)
+    modo_carga(w, w.carga != nil or w.preparando != nil or scripts_pendientes(w))
     botones(w)
     indicadores(w)
     ajustar_barra(w)
@@ -3111,24 +3318,25 @@ func _pestana_nombre(w: Ventana, i: Int) -> String
         d = w.pestanas[i].actual
         url = w.pestanas[i].url
     end
-    t = url
+    t = control_a_texto(url)
     if d != nil and d.titulo != ""
         t = d.titulo
     elif d == nil and i != w.pestana and w.pestanas[i].titulo != ""
         t = w.pestanas[i].titulo
     end
     if t == ""
-        t = tr(160, "New tab")
+        return tr(160, "New tab")
     end
     if t.length > 18
         t = t[:16] + "..."
     end
-    return t
+    return texto_de_control(t)
 end
 
 # La barra de pestañas al día: escondida con una sola; cada botón con su nombre, el de delante en negrita
 func pestanas_barra(w: Ventana)
     ps = _pestanas(w)
+    dw_sesion_cambio = true
     mui_set_visible(w.v.pestanas, ps.length > 1)
     if ps.length <= 1
         return
@@ -3191,6 +3399,10 @@ func cerrar_pestana(w: Ventana)
         cerrar_ventana(w)
         return
     end
+    g = sesion_pestana(w, w.pestana, 0)
+    if g != nil
+        cerradas_apuntar(dw_cerradas, g)
+    end
     parar_carga(w)
     if w.actual != nil
         documento_liberar(w.actual)
@@ -3247,7 +3459,205 @@ func elegir_pestana(w: Ventana, i: Int)
     pestana_traer(w, i)
 end
 
+# La pestaña i de w como se guarda; nil si no hay nada que volver a abrir (Inspeccionar en su ventana, o vacía)
+func sesion_pestana(w: Ventana, i: Int, ventana: Int) -> PestanaGuardada
+    var nada: PestanaGuardada = nil
+    p = _pestanas(w)[i]
+    pasos = p.pasos
+    visto = p.visto
+    desde = p.desde
+    titulo = p.titulo
+    d = p.actual
+    if i == w.pestana
+        pasos = w.pasos
+        visto = w.visto
+        desde = w.desde
+        if w.desde_volver >= 0
+            desde = w.desde_volver
+        end
+        titulo = ""
+        d = w.actual
+    end
+    if pasos == nil or visto < 0 or visto >= pasos.length
+        return nada
+    end
+    if pasos[visto] == "tachyon:lectura" and visto > 0
+        visto = visto - 1
+        desde = 0
+    end
+    direccion = pasos[visto]
+    if direccion == "" or direccion == "tachyon:inspeccionar" or direccion == "tachyon:lectura"
+        return nada
+    end
+    if d != nil and d.titulo != ""
+        titulo = d.titulo
+    end
+    return PestanaGuardada(ventana, i == w.pestana, desde, direccion, titulo)
+end
+
+func sesion_pestanas() -> [PestanaGuardada]
+    var r: [PestanaGuardada] = []
+    n = 0
+    for w in dw_ventanas
+        if w.abierta
+            antes = r.length
+            for i in (0.._pestanas(w).length - 1)
+                g = sesion_pestana(w, i, n)
+                if g != nil
+                    r.push(g)
+                end
+            end
+            if r.length > antes
+                n = n + 1
+            end
+        end
+    end
+    return r
+end
+
+func sesion_guardar(como: String, pestanas: [PestanaGuardada])
+    if dw_sesion_antes != nil
+        # (sin haber salido de la página de inicio, las de la última vez siguen guardadas)
+        nuevas = false
+        for g in pestanas
+            if g.direccion != pagina_inicio()
+                nuevas = true
+            end
+        end
+        if not nuevas
+            dw_sesion_cambio = false
+            return
+        end
+    end
+    t = sesion_texto(como, pestanas)
+    dw_sesion_cambio = false
+    dw_sesion_cuando = time_ms()
+    if t != dw_sesion_guardada
+        # (si el disco no deja, no se insiste con lo mismo)
+        dw_sesion_guardada = t
+        file_write_text(FICHERO_SESION, t)
+    end
+end
+
+func sesion_tic()
+    if dw_sesion_cambio and time_ms() - dw_sesion_cuando >= SESION_CADA_MS
+        sesion_guardar(SESION_ABIERTA, sesion_pestanas())
+    end
+    if dw_sesion_aviso
+        w = activa()
+        if w != nil and w.actual != nil and w.carga == nil and w.preparando == nil
+            dw_sesion_aviso = false
+            dw_estado(w, tr(557, "Amiga-Z brings back the tabs from last time"))
+        end
+    end
+end
+
+# Una pestaña guardada, lista para cargarse cuando se traiga delante (como las descartadas por falta de memoria)
+func sesion_a_pestana(g: PestanaGuardada) -> Pestana
+    p = Pestana()
+    var pasos: [String] = []
+    pasos.push(g.direccion)
+    p.pasos = pasos
+    p.visto = 0
+    p.desde = g.desde
+    p.url = direccion_de_control(g.direccion)
+    p.titulo = g.titulo
+    p.descartada = true
+    return p
+end
+
+# Las pestañas de la última vez: las de la primera ventana en w (nil: en una nueva) y las demás, en las suyas. Cada
+# una se carga al ir a ella. ¿Se abrió alguna?
+func sesion_recuperar(s: Sesion, en: Ventana) -> Bool
+    hecho = false
+    for v in (0..MAX_VENTANAS - 1)
+        var ps: [Pestana] = []
+        delante = 0
+        for g in s.pestanas
+            if g.ventana == v and ps.length < MAX_PESTANAS
+                if g.delante
+                    delante = ps.length
+                end
+                ps.push(sesion_a_pestana(g))
+            end
+        end
+        if ps.length > 0
+            w = en
+            if hecho or w == nil
+                w = ventana_vacia()
+            elif _pestanas(w).length == 1 and (w.actual == nil or w.actual.direccion == pagina_inicio())
+                # (con solo la página de inicio, en su lugar)
+                parar_carga(w)
+                if w.actual != nil
+                    documento_liberar(w.actual)
+                    var ninguno: Documento = nil
+                    w.actual = ninguno
+                end
+            else
+                pestana_guardar(w)
+                antes = _pestanas(w).length
+                for p in ps
+                    if w.pestanas.length < MAX_PESTANAS
+                        w.pestanas.push(p)
+                    end
+                end
+                ps = w.pestanas
+                delante = antes + delante
+                if delante >= ps.length
+                    delante = ps.length - 1
+                end
+            end
+            if w == nil
+                return hecho
+            end
+            w.pestanas = ps
+            pestana_traer(w, delante)
+            hecho = true
+        end
+    end
+    return hecho
+end
+
+# Amiga-Z: la última pestaña cerrada; si no se ha cerrado ninguna, las de la última vez que se usó Tachyon
+func reabrir_pestana(w: Ventana)
+    if dw_cerradas.length > 0
+        if _pestanas(w).length >= MAX_PESTANAS
+            dw_estado(w, hueco(tr(161, "At most %1 tabs per window"), "" + MAX_PESTANAS))
+            return
+        end
+        g = dw_cerradas[dw_cerradas.length - 1]
+        dw_cerradas.remove(dw_cerradas.length - 1)
+        pestana_guardar(w)
+        descartar_pestanas()
+        w.pestanas.push(sesion_a_pestana(g))
+        pestana_traer(w, w.pestanas.length - 1)
+        return
+    end
+    s = dw_sesion_antes
+    if s != nil and _pestanas(w).length < MAX_PESTANAS
+        var nada: Sesion = nil
+        dw_sesion_antes = nada
+        if sesion_recuperar(s, w)
+            return
+        end
+    end
+    dw_estado(w, tr(558, "No closed tab to reopen"))
+end
+
 func nueva_ventana(direccion: String) -> Ventana
+    w = ventana_vacia()
+    if w != nil
+        if direccion != ""
+            navegar(w, direccion)
+        else
+            abrir(w, "")
+        end
+    end
+    return w
+end
+
+# La ventana, abierta y sin página; nil si ya hay MAX_VENTANAS
+func ventana_vacia() -> Ventana
     var nada: Ventana = nil
     k = dw_ventanas.length
     if k >= MAX_VENTANAS
@@ -3259,6 +3669,7 @@ func nueva_ventana(direccion: String) -> Ventana
     end
     mui_set_value(v.propia_pantalla, preferencia(FICHERO_PREFERENCIAS, "pantalla") == "si")
     mui_set_value(v.externas_pestana, preferencia(FICHERO_PREFERENCIAS, "externas_pestana") != "no")
+    mui_set_value(v.recuperar_pestanas, preferencia(FICHERO_PREFERENCIAS, "recuperar") == "si")
     mui_set_value(v.depuracion_red, traza_fichero != "")
     w = Ventana(v, k)
     var sin_pasos: [String] = []
@@ -3300,15 +3711,24 @@ func nueva_ventana(direccion: String) -> Ventana
         mover_ventana(v.window, k * 24, k * 16)
     end
     versiones_boton(w)
-    if direccion != ""
-        navegar(w, direccion)
-    else
-        abrir(w, "")
-    end
     return w
 end
 
 func cerrar_ventana(w: Ventana)
+    # (varias ventanas cerradas seguidas, como al apagar el escritorio, son un solo cierre: cuentan todas)
+    if dw_sesion_final == nil or time_ms() - dw_sesion_final_cuando > SESION_CIERRE_MS
+        dw_sesion_final = sesion_pestanas()
+    end
+    dw_sesion_final_cuando = time_ms()
+    if abiertas() > 1
+        for i in (0.._pestanas(w).length - 1)
+            g = sesion_pestana(w, i, 0)
+            if g != nil
+                cerradas_apuntar(dw_cerradas, g)
+            end
+        end
+        dw_sesion_cambio = true
+    end
     parar_carga(w)
     if w.actual != nil
         documento_liberar(w.actual)
@@ -3365,7 +3785,7 @@ func leer_pagina(w: Ventana)
     if w.actual.direccion == "tachyon:lectura"
         if w.visto > 0
             w.visto = w.visto - 1
-            mui_set_text(w.v.url, w.pasos[w.visto])
+            mui_set_text(w.v.url, direccion_de_control(w.pasos[w.visto]))
             abrir(w, w.pasos[w.visto])
             botones(w)
         end
@@ -3546,7 +3966,16 @@ Main
         # los vídeos de YouTube en HD (720p) fuera del Amiga, que no puede decodificar más que el MP4 de 360p
         if os_name() != "AmigaOS"
             youtube_hd = 720
+            # y las medidas que pide el JavaScript, exactas y al momento (lib/documento.dash)
+            documento_exacto = true
+            estilo_vars_todas = true
+        else
+            http_aplazar = true
+            documento_imagenes_antes_ms = 6000
+            imagenes_a_la_vez = 3
+            fuentes_a_la_vez = 1
         end
+        documento_pintar_antes = true
         z = Int(preferencia(FICHERO_PREFERENCIAS, "zoom_texto"))
         if z >= 30 and z <= 300
             estilo_zoom_texto = z
@@ -3619,7 +4048,22 @@ Main
                 paginas = paginas + 1
             end
         end
-        if paginas == 0
+        # las pestañas de la última vez: solas si se pidió en Herramientas o tras instalar una versión. Si Tachyon no se
+        # cerró bien, no (una de ellas pudo ser la culpable): se dice cómo recuperarlas
+        s = sesion_leer(FICHERO_SESION)
+        recuperadas = false
+        if s.pestanas.length > 0
+            dw_sesion_antes = s
+            if paginas == 0 and s.como != SESION_ABIERTA and (s.como == SESION_REINICIO or preferencia(FICHERO_PREFERENCIAS, "recuperar") == "si")
+                var ninguna: Ventana = nil
+                recuperadas = sesion_recuperar(s, ninguna)
+                var olvidada: Sesion = nil
+                dw_sesion_antes = olvidada
+            elif paginas == 0 and s.como == SESION_ABIERTA
+                dw_sesion_aviso = true
+            end
+        end
+        if paginas == 0 and not recuperadas
             nueva_ventana(preferencia(FICHERO_PREFERENCIAS, "inicio"))
         end
         for i in (0..arg_count() - 1)
@@ -3670,6 +4114,12 @@ Main
                             ajustar_barra(t)
                         else
                             tic(t)
+                            if t.busca_cuenta
+                                t.busca_cuenta = false
+                                if t.busca != nil
+                                    buscar_cuantos(t)
+                                end
+                            end
                             # (el título que puso después el JavaScript: document.title, como en YouTube)
                             if t.actual != nil and t.actual.titulo != t.titulo_puesto
                                 poner_titulo(t)
@@ -3680,6 +4130,7 @@ Main
                 versiones_avanzar()
                 descargas_tic()
                 cookies_tic()
+                sesion_tic()
                 certificados_al_registro()
                 vaciar_salida()
                 programar()
@@ -3818,7 +4269,11 @@ Main
                 direccion = str_trim(mui_get_text(w.v.url))
                 if es_busqueda(direccion)
                     # unas palabras: se buscan con el buscador elegido, como en Chrome
-                    direccion = buscar_url(buscador_elegido(), direccion)
+                    if control_en_utf8()
+                        direccion = buscar_url_utf8(buscador_elegido(), direccion)
+                    else
+                        direccion = buscar_url(buscador_elegido(), direccion)
+                    end
                 elif direccion != ""
                     direccion = con_esquema(direccion)
                 end
@@ -3842,6 +4297,29 @@ Main
             end
             if ev == ID_INSPECCIONAR
                 inspeccionar(w)
+            end
+            if ev == ID_BUSCAR or (ev == ID_BUSCAR_SIG and w.busca == nil)
+                buscar_abrir(w)
+                continue
+            end
+            if ev >= ID_BUSCAR_SIG and ev <= ID_BUSCAR_RETURN
+                if w.busca == nil
+                    continue
+                end
+                if ev == ID_BUSCAR_CERRAR
+                    buscar_cerrar(w)
+                elif ev == ID_BUSCAR_TEXTO
+                    buscar_texto(w)
+                elif ev == ID_BUSCAR_ANT or (ev == ID_BUSCAR_RETURN and (modificadoras() & 3) != 0)
+                    buscar_mover(w, -1)
+                else
+                    buscar_mover(w, 1)
+                end
+                if ev == ID_BUSCAR_RETURN
+                    # (Return saca el cursor del campo: otra vez dentro, para seguir con la siguiente)
+                    activar(w.v.window, w.v.busca_texto)
+                end
+                continue
             end
             if ev == ID_VER_HISTORIAL
                 navegar(w, "tachyon:historial")
@@ -3903,7 +4381,10 @@ Main
                     programar()
                 end
             end
-            if ev == ID_PARAR and (w.carga != nil or w.preparando != nil)
+            if ev == ID_PARAR and (w.carga != nil or w.preparando != nil or scripts_pendientes(w))
+                if scripts_pendientes(w)
+                    documento_sin_scripts(w.actual)
+                end
                 parar_carga(w)
                 modo_carga(w, false)
                 mui_set_value(w.v.progreso, 0)
@@ -3919,7 +4400,9 @@ Main
                     # YouTube: las teclas se perdían y la página no bajaba con el espacio)
                     w.foco = nil
                 end
-                if rueda != 0
+                if tecla == 0x45 and w.busca != nil
+                    buscar_cerrar(w)
+                elif rueda != 0
                     desplazar(w, 0 - rueda * 30)
                 elif tecla >= 0 and w.foco != nil
                     r = FORM_NADA
@@ -4056,6 +4539,24 @@ Main
                     end
                 end
             end
+            if ev == ID_REABRIR
+                reabrir_pestana(w)
+            end
+            if ev == ID_RECUPERAR
+                si = mui_get_value(w.v.recuperar_pestanas) != 0
+                if si
+                    preferencia_poner(FICHERO_PREFERENCIAS, "recuperar", "si")
+                    dw_estado(w, tr(555, "Tachyon will start with the tabs from last time"))
+                else
+                    preferencia_poner(FICHERO_PREFERENCIAS, "recuperar", "no")
+                    dw_estado(w, tr(556, "Tachyon will start with the home page"))
+                end
+                for o in dw_ventanas
+                    if o.abierta
+                        mui_set_value(o.v.recuperar_pestanas, si)
+                    end
+                end
+            end
             if ev == ID_NO_AVISAR
                 preferencia_poner(FICHERO_PREFERENCIAS, "avisar_versiones", "no")
                 dw_estado(w, tr(126, "Won't tell you about new versions"))
@@ -4077,6 +4578,15 @@ Main
             end
         end
         traza("fuera del bucle de eventos (ventanas abiertas: " + abiertas() + "): se cierra todo")
+        como = SESION_CERRADA
+        if dw_reiniciar
+            como = SESION_REINICIO
+        end
+        if abiertas() > 0 or dw_sesion_final == nil
+            sesion_guardar(como, sesion_pestanas())
+        else
+            sesion_guardar(como, dw_sesion_final)
+        end
         for w in dw_ventanas
             parar_carga(w)
             if w.actual != nil
@@ -4088,6 +4598,7 @@ Main
         red_terminar()
         cookies_guardar(FICHERO_COOKIES)
         almacen_guardar(FICHERO_ALMACEN)
+        letras_cerrar()
         mui_app_end()
         # (la pantalla, cerrada antes de abrir la versión nueva, que querrá la suya con el mismo nombre)
         if dw_pantalla != ""

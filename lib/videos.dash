@@ -14,6 +14,7 @@ import "youtube.dash"
 import "http.dash"
 import "url.dash"
 import "dom.dash"
+import "temporal.dash"
 
 const V_PARADO = 0       # aún no se ha pulsado
 const V_TRAYENDO = 1
@@ -215,7 +216,7 @@ func videos_alternar(vs: Videos, n: Nodo, base: String)
             return
         end
         vs.n = vs.n + 1
-        r = Reproductor(n, url_text(url_resolve(url_parse(base), src)), "T:dashweb_video" + vs.n)
+        r = Reproductor(n, url_text(url_resolve(url_parse(base), src)), temporal_nuevo("video", ""))
         vs.lista.push(r)
     end
     if r.estado == V_PARADO or r.estado == V_ERROR

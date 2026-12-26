@@ -111,7 +111,7 @@ PYTHONPATH=$DASH ./dash ~/Projects/tachyon/src/visor.dash -o visor            # 
 
 | Script | Genera | Cuándo |
 |---|---|---|
-| `tools/preludio.py` | `lib/jsdom_preludio.dash` desde `lib/jsdom_preludio.js` | Al cambiar el preludio (los tests lo comprueban) |
+| `tools/preludio.py` | `build/preludio/preludio_bc_*.h` (bytecode) desde `lib/jsdom_preludio.js` | Solo: lo llaman `build_pegamento.sh` y `build_anfitrion.sh` |
 | `tools/gen_entidades.py` | `lib/entidades.dash` | Rara vez |
 | `tools/iconos.py` | `iconos/*.iff` (16x14, 4 colores) | Al cambiar un icono |
 | `tools/iconos_wb.py` | Iconos de Workbench del paquete | En `paquete.sh` |
@@ -136,7 +136,7 @@ tools/medir_visor.py --maquina rtg --sistema ~/.cache/dash-emu/sys32rtg --progra
 1. Compila `libqjs.a` y `libimg.a` si faltan.
 2. Compila `src/dashweb.dash` (el visor no va en el paquete).
 3. Hace los iconos de la barra (`tools/iconos.py`) y copia `iconos/` (se cargan de `PROGDIR:iconos/`).
-4. Pasa `paquete/LEEME` y `paquete/Instalar` (guion del Installer) a Latin-1.
+4. Pasa `paquete/LEEME`, `paquete/README` (lo mismo, en inglés) y `paquete/Instalar` (guion del Installer) a Latin-1.
 5. Hace los iconos de Workbench (`tools/iconos_wb.py`): el del cajón y los de dentro.
 6. Copia las licencias: dashweb, QuickJS, fdlibm, Hubbub, LibParserUtils, libwebp, nanosvg, MintVID, TJpgDec, stb.
 7. Lo empaqueta comprimido (`tools/lha.py`, `-lh5-`) y lo comprueba con `lha -l`.
@@ -148,7 +148,7 @@ dashweb.info              icono del cajón
 dashweb/
     dashweb, dashweb.info     el navegador
     iconos/                   la barra de herramientas
-    LEEME, Instalar           en Latin-1
+    LEEME, README, Instalar   en Latin-1
     Licencias/
 ```
 

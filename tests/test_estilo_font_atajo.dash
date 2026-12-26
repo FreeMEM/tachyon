@@ -1,0 +1,16 @@
+# Test: el atajo font pone en su valor inicial lo que no dice (grosor, inclinación y alto de línea), aunque la hoja del
+# navegador o el padre digan otra cosa
+# expect-out: h2: normal normal normal 18px
+# expect-out: i: normal bold 20px 14px
+
+import "../lib/estilo.dash"
+
+Main
+    d = dom_desde_html("<style>body{line-height:2}h2{font:normal normal 18px Georgia}i{font:bold 14px/20px Arial}</style><body><h2>a</h2><i>b</i></body>")
+    estilo_aplicar(d, estilo_hojas(d, "prueba.html"))
+    for k in ["h2", "i"]
+        n = dom_buscar(d, k)
+        e = n.estilo
+        Print k + ": " + e["font-style"] + " " + e["font-weight"] + " " + e["line-height"] + " " + e["font-size"]
+    end
+end

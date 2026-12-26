@@ -1,0 +1,36 @@
+# Test: el modelo de las hojas de estilo (CSSOM): el.style no acepta lo que no vale, junta y parte las abreviadas y
+# dice qué propiedades existen; CSS.supports contesta de verdad (antes, siempre que no); reglas con su tipo,
+# insertRule en un @media, selectorText y rule.style que rehacen el estilo; hojas construidas en una sombra creada con
+# la página ya hecha.
+# memcheck
+# expect-out: | 10px | rgb(255, 255, 255) | 1px 2px | 2px | true false
+# expect-out: true true false true false
+# expect-out: CSSStyleRule .a > b | CSSMediaRule 1 | #a { color: red; }
+# expect-out: rgb(1, 2, 3) | rgb(4, 5, 6) | rgb(7, 8, 9)
+# expect-out: SyntaxError IndexSizeError
+# expect-out: rgb(255, 0, 0) rgb(0, 0, 255) rgb(0, 0, 0)
+# expect-out: modo: CSS1Compat BackCompat 10px
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    estilo_vars_todas = true
+    h = "<!DOCTYPE html><head><style>.a>b { color: green } @media (min-width: 1px) { #a { color: red } }</style></head><body><div id=a>x</div><div id=b>x</div><div id=c></div><script>function el(i) { return document.getElementById(i) } function cs(i, k) { return getComputedStyle(el(i))[k] } function caja(i) { var r = el(i).getBoundingClientRect(), p = el(i).parentNode.getBoundingClientRect(); return (r.left - p.left) + ',' + (r.top - p.top) + ' ' + r.width + 'x' + r.height }</script></body>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    Print js_evaluar(doc.js, "var s = el('a').style; s.width = '10'; s.width = 'tonto'; var r = s.width + '| '; s.width = '10px'; s.color = '#fff'; s.margin = '1px 2px'; r + s.width + ' | ' + s.color + ' | ' + s.margin + ' | ' + s.marginLeft + ' | ' + ('objectFit' in s) + ' ' + ('tonto' in s)", "t.js")
+    Print js_evaluar(doc.js, "[CSS.supports('display', 'grid'), CSS.supports('(color: red) and (width: 1px)'), CSS.supports('color', '#ggg'), CSS.supports('selector(:has(a))'), CSS.supports('tonto', 'x')].join(' ')", "t.js")
+    Print js_evaluar(doc.js, "var h = document.styleSheets[0], l = h.cssRules; l[0].constructor.name + ' ' + l[0].selectorText + ' | ' + l[1].constructor.name + ' ' + l[1].cssRules.length + ' | ' + l[1].cssRules[0].cssText", "t.js")
+    Print js_evaluar(doc.js, "s.cssText = ''; l[1].insertRule('#b { color: rgb(1,2,3) }', 1); r = cs('b', 'color'); l[1].cssRules[1].style.color = 'rgb(4, 5, 6)'; r += ' | ' + cs('b', 'color'); l[0].style.color = 'rgb(7,8,9)'; l[0].selectorText = 'div#b'; h.insertRule('div#b { color: rgb(7,8,9) !important }', 0); r + ' | ' + cs('b', 'color')", "t.js")
+    Print js_evaluar(doc.js, "function e(f) { try { f() } catch (x) { return x.name } return 'nada' } e(function () { h.insertRule('color: red', 0) }) + ' ' + e(function () { h.deleteRule(99) })", "t.js")
+    Print js_evaluar(doc.js, "var z = el('c').attachShadow({mode: 'open'}); z.innerHTML = '<i id=x>x</i>'; var x = z.firstChild, k = new CSSStyleSheet(); k.replaceSync('i { color: red }'); z.adoptedStyleSheets = [k]; r = getComputedStyle(x).color; k.replaceSync('i { color: blue }'); r += ' ' + getComputedStyle(x).color; z.adoptedStyleSheets = []; r + ' ' + getComputedStyle(x).color", "t.js")
+    # (sin doctype: el modo de compatibilidad, donde un número sin unidad vale, como en Chrome)
+    modo = js_evaluar(doc.js, "document.compatMode", "p")
+    documento_liberar(doc)
+    doc = documento_html("http://x/", "<div id=a></div><script>var s = document.getElementById('a').style; s.width = '10'</script>")
+    documento_maquetar(doc, 800)
+    Print "modo: " + modo + " " + js_evaluar(doc.js, "document.compatMode + ' ' + s.width", "p")
+    documento_liberar(doc)
+end

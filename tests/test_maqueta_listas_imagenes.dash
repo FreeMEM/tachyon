@@ -1,0 +1,103 @@
+# Test: listas, títulos de tabla, imágenes con ancho en % y rejillas de webs reales, con las cifras de Chrome (aros,
+# os4depot, ppa, amiga-news, generationamiga).
+# memcheck
+# expect-out: marcas: a. 1. viii. xl. AA. Z. 07. 0.
+# expect-out: tipos: cuadrado elipse1 elipse0 circle square decimal
+# expect-out: lista de dentro sin margen: true
+# expect-out: viñeta con imagen: F 2 http://x/v.png
+# expect-out: th: center -webkit-left right
+# expect-out: tr: 0 300 true
+# expect-out: 40 %: 200 200 | a la derecha 300 200 | hspace 295
+# expect-out: rejilla: 50 150
+# expect-out: flotante que sale: 0 40
+# expect-out: raya de 1 px: 1 1 | estándar true
+# expect-out: center: start start center -webkit-center center | 100 200 0
+# expect-out: br clear: 40 200 | true
+# expect-out: campo en un flex: true true 42
+# expect-out: margen: 10 30 | 60 60
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/maqueta.dash"
+import "../lib/html5.dash"
+
+Window W
+    title "Listas"
+    width 300
+    height 100
+end
+
+var pag: Pagina = nil
+
+func pagina(h: String) -> Nodo
+    doc = dom_desde_html5(h)
+    estilo_aplicar(doc, estilo_hojas(doc, "http://x/"))
+    pag = maquetar(doc, 500)
+    return doc
+end
+
+func al(doc: Nodo, id: String) -> Int
+    return dom_por_id(doc, id).caja_h
+end
+
+func ali(doc: Nodo, id: String) -> String
+    return dom_por_id(doc, id).estilo["text-align"]
+end
+
+Main
+    W.open
+    Print "marcas: " + marca_texto("lower-alpha", 1) + " " + marca_texto("decimal", 1) + " " + marca_texto("lower-roman", 8) + " " + marca_texto("lower-roman", 40) + " " + marca_texto("upper-latin", 27) + " " + marca_texto("upper-alpha", 26) + " " + marca_texto("decimal-leading-zero", 7) + " " + marca_texto("lower-roman", 0)
+    d = pagina("<!DOCTYPE html><body style='margin:0'><ul id=u><li>a<ul id=v><li id=w>b<ul><li id=x>c</ul></ul></ul><ol type=1><li id=z>z</ol>")
+    s = "tipos:"
+    for b in pag.dibujos
+        if b.tipo == D_ELIPSE
+            s = s + " elipse" + b.estilo
+        elif b.tipo == D_RECT
+            s = s + " cuadrado"
+        end
+    end
+    Print s + " " + dom_por_id(d, "w").estilo["list-style-type"] + " " + dom_por_id(d, "x").estilo["list-style-type"] + " " + dom_por_id(d, "z").estilo["list-style-type"]
+    Print "lista de dentro sin margen: " + (dom_por_id(d, "v").estilo["margin-top"] == "0")
+    d = pagina("<!DOCTYPE html><ul style='list-style:url(http://x/v.png)'><li>a</ul>")
+    for b in pag.dibujos
+        if b.tipo == D_FONDO
+            Print "viñeta con imagen: F " + b.estilo + " " + b.texto
+        end
+    end
+    d = pagina("<!DOCTYPE html><body style='margin:0'><table cellspacing=0 cellpadding=0 width=300><tr id=r><th id=a>a<tr align=left><th id=b>b<tr style='text-align:right'><th id=c>c</table>")
+    Print "th: " + ali(d, "a") + " " + ali(d, "b") + " " + ali(d, "c")
+    r = dom_por_id(d, "r")
+    Print "tr: " + r.caja_x + " " + r.caja_w + " " + (r.caja_h > 5)
+    d = pagina("<!DOCTYPE html><body style='margin:0'><div style='overflow:hidden'><img id=a width=10 height=10 style='width:40%;height:auto;float:left'></div><div style='overflow:hidden'><img id=b width=10 height=10 style='width:300px;height:auto;max-width:40%;float:right'></div><div style='overflow:hidden'><img id=c width=200 height=10 align=right hspace=5></div>")
+    a = dom_por_id(d, "a")
+    b2 = dom_por_id(d, "b")
+    Print "40 %: " + a.caja_w + " " + a.caja_h + " | a la derecha " + b2.caja_x + " " + b2.caja_w + " | hspace " + dom_por_id(d, "c").caja_x
+    d = pagina("<!DOCTYPE html><style>.k{height:50px}</style><div id=a style='display:grid;grid-template-rows:minmax(0,1fr)'><div style='overflow:hidden;min-height:0'><div class=k></div></div></div><div id=b style='display:grid;grid-template-rows:1fr 2fr'><div class=k></div><div class=k></div></div>")
+    Print "rejilla: " + al(d, "a") + " " + al(d, "b")
+    d = pagina("<!DOCTYPE html><body style='margin:0'><div id=a><div id=f style='float:left;width:50px;height:40px'></div></div><p style='clear:both'>x")
+    Print "flotante que sale: " + al(d, "a") + " " + al(d, "f")
+    raya = "<body style='margin:0'><table id=t cellspacing=0 cellpadding=0><tr><td><img width=1 height=1></table>"
+    d = pagina("<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\" \"http://www.w3.org/TR/html4/loose.dtd\">" + raya)
+    casi = al(d, "t")
+    d = pagina(raya)
+    raro = al(d, "t")
+    d = pagina("<!DOCTYPE html>" + raya)
+    Print "raya de 1 px: " + casi + " " + raro + " | estándar " + (al(d, "t") > 5)
+    # (<center> y align=center colocan la tabla y no centran sus celdas; text-align: center, sí)
+    tb = "<table width=300 cellspacing=0><tr><td id="
+    d = pagina("<!DOCTYPE html><body style='margin:0'><center id=x>" + tb + "a>a</table></center><div align=right id=y>" + tb + "b>b</table></div><div style='text-align:center' id=z>" + tb + "c>c</table></div><h2 align=center id=h>h</h2>")
+    al2 = ali(d, "a") + " " + ali(d, "b") + " " + ali(d, "c") + " " + ali(d, "x") + " " + ali(d, "h")
+    Print "center: " + al2 + " | " + dom_por_id(d, "a").caja_x + " " + dom_por_id(d, "b").caja_x + " " + dom_por_id(d, "c").caja_x
+    fl = "<div style='float:left;width:50px;height:40px'></div>"
+    d = pagina("<!DOCTYPE html><body style='margin:0'>" + fl + "<br clear=all><p id=a style='margin:0'>x</p><p style='margin:0;height:140px'></p>")
+    br1 = dom_por_id(d, "a").caja_y
+    d = pagina("<!DOCTYPE html><body style='margin:0'><div style='height:160px'></div>" + fl + "<br style='clear:left'><p id=a style='margin:0'>x</p>")
+    br2 = dom_por_id(d, "a").caja_y
+    d = pagina("<!DOCTYPE html><body style='margin:0'>" + fl + "<span id=a>x</span><br clear=right>y")
+    Print "br clear: " + br1 + " " + br2 + " | " + (dom_por_id(d, "a").caja_y < 10)
+    # (el buscador de amigakit.com: un flex al 100 % dentro de un flotante, y dentro un campo al 100 %)
+    d = pagina("<!DOCTYPE html><body style='margin:0'><div id=a style='float:right'><div style='display:flex;width:100%'><div id=b style='display:flex;flex:1 1 auto'><input id=c style='float:right;width:100%;box-sizing:border-box;padding:0 12px'></div><div id=d style='flex:0 0 42px'>x</div></div></div>")
+    Print "campo en un flex: " + (dom_por_id(d, "a").caja_w < 300) + " " + (dom_por_id(d, "c").caja_w == dom_por_id(d, "b").caja_w) + " " + dom_por_id(d, "d").caja_w
+    d = pagina("<!DOCTYPE html><body style='margin:0;line-height:0'><img id=a width=30 height=30 style='margin:0 10px'><input id=b style='margin:0 10px;width:60px;box-sizing:border-box'>")
+    Print "margen: " + dom_por_id(d, "a").caja_x + " " + dom_por_id(d, "a").caja_w + " | " + dom_por_id(d, "b").caja_x + " " + dom_por_id(d, "b").caja_w
+    W.close
+end

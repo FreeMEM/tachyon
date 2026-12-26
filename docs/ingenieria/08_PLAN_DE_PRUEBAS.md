@@ -45,8 +45,8 @@ python3 tests/run.py --memcheck   # todos con la comprobación de memoria
 python3 tests/run.py --no-emu     # solo compilar
 ```
 
-`run.py` además compila `src/`, construye `libqjs`/`libvideo` si faltan y comprueba que `lib/jsdom_preludio.dash` está
-al día con `lib/jsdom_preludio.js`.
+`run.py` además compila `src/`, construye `libqjs`/`libvideo` si faltan y rehace `libpegamento.a` si cambió el
+preludio (`lib/jsdom_preludio.js`), el C o los structs.
 
 Directivas de un test (en sus primeras líneas):
 

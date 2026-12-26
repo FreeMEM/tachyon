@@ -391,7 +391,7 @@ Los cambios que necesitó QuickJS para AmigaOS están en `docs/quickjs_amiga.md`
 
 1. Compila las librerías de C si faltan y luego `src/dashweb.dash` (el visor no va en el paquete: es para pruebas).
 2. Copia `iconos/` (la barra de herramientas, que se carga de `PROGDIR:iconos/`).
-3. Pasa `LEEME` y el guion del Installer a Latin-1.
+3. Pasa `LEEME`, `README` (lo mismo, en inglés) y el guion del Installer a Latin-1.
 4. Hace los iconos del Workbench (`tools/iconos_wb.py`): el del cajón y los de dentro.
 5. Copia las licencias de todo lo que va dentro.
 6. Lo empaqueta en LHA comprimido con `-lh5-`, como LhA (`tools/lha.py`; Lhasa en Linux solo descomprime).

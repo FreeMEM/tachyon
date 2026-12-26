@@ -1,6 +1,7 @@
 # Test: Canvas 2D (lib/lienzo.dash y su contexto en lib/jsdom.dash; tarea 48a). El JavaScript dibuja en lienzos y se
 # leen sus píxeles: fillRect opaco y translúcido (rgba), una línea, un círculo relleno (arc), setTransform, el lienzo
-# grande a media resolución, width que lo vacía (del color de detrás), y getContext que da null si no es un 2D.
+# grande a media resolución, width que lo vacía (del color de detrás), y getContext que da null si no es un 2D. Los
+# tramos que el pintor dibuja (lienzo_tramos), solo de lo que no es transparente.
 # memcheck
 # expect-out: opaco: ff0000 0000ff
 # expect-out: translúcido: 80007f
@@ -10,6 +11,7 @@
 # expect-out: grande: 500x300 en 250x150, 00ff00
 # expect-out: width: 101010 2x2
 # expect-out: null: true true
+# expect-out: tramos: 0 | 2: 2,3 4x1 2,4 4x1 | 1: 0,0 10x10
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/jsdom.dash"
@@ -24,8 +26,22 @@ func hex(c: Int) -> String
     return r
 end
 
+func tramos(l: Int) -> String
+    n = lienzo_tramos(l, 0, 9)
+    r = "" + n
+    i = 0
+    while i < n
+        if i == 0
+            r = r + ":"
+        end
+        r = r + " " + lienzo_tramo(i, 0) + "," + lienzo_tramo(i, 1) + " " + lienzo_tramo(i, 2) + "x" + lienzo_tramo(i, 3)
+        i = i + 1
+    end
+    return r
+end
+
 Main
-    doc = dom_desde_html("<body style='background:#101010'><canvas id=a width=100 height=50></canvas><canvas id=g width=500 height=300></canvas><div id=d></div></body>")
+    doc = dom_desde_html("<body style='background:#101010'><canvas id=a width=100 height=50></canvas><canvas id=g width=500 height=300></canvas><canvas id=h width=10 height=10></canvas><div id=d></div></body>")
     estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
     js = js_nuevo()
     jsdom_preparar(js, doc)
@@ -48,5 +64,12 @@ Main
     Print "width: " + hex(lienzo_pixel(l, 1, 1)) + " " + lienzo_bw(l) + "x" + lienzo_bh(l)
     r = js_evaluar(js, "String(document.getElementById('d').getContext('2d') === null) + ' ' + String(document.getElementById('a').getContext('webgl') === null)", "t8")
     Print "null: " + r
+    js_evaluar(js, "var h = document.getElementById('h').getContext('2d');", "t9")
+    lh = lienzo_de(dom_por_id(doc, "h"))
+    r = tramos(lh)
+    js_evaluar(js, "h.fillRect(2, 3, 4, 2);", "t10")
+    r = r + " | " + tramos(lh)
+    js_evaluar(js, "h.fillRect(0, 0, 10, 10);", "t11")
+    Print "tramos: " + r + " | " + tramos(lh)
     js_liberar(js)
 end

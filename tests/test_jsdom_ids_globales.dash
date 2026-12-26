@@ -1,0 +1,28 @@
+# Test: un elemento con id es una variable global de su página (HTML, "named access on the Window object"; WPT tanda 8):
+# <div id=caja> es window.caja. Una variable de la página o algo del navegador con ese nombre gana, y al quitar el
+# elemento, deja de estar.
+# memcheck
+# expect-out: caja: hola true true | propia false
+# expect-out: ganan: 5 false
+# expect-out: fuera: undefined
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    doc = dom_desde_html5("<html><body><div id=caja>hola</div><p id=location>x</p><p id=suya>y</p></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    c = ""
+    c = c + "var suya = 5;\n"
+    c = c + "'caja: ' + caja.textContent + ' ' + (window.caja === document.getElementById('caja')) + ' ' + ('caja' in window) + ' | propia ' + Object.prototype.hasOwnProperty.call(window, 'caja')\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "'ganan: ' + suya + ' ' + (location === document.getElementById('location'))\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "caja.remove(); 'fuera: ' + typeof caja\n"
+    Print js_evaluar(js, c, "t.js")
+    js_liberar(js)
+end

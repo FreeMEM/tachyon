@@ -1,0 +1,26 @@
+# Test: getComputedStyle como los navegadores (CSSOM, resolved value; WPT css/cssom getComputedStyle-*): longitudes en
+# px, colores en rgb(), porcentajes del contenedor, transform como matriz, abreviadas, propiedades propias (--x) que
+# ninguna regla usa, ::before, y la lista de propiedades. Antes daba el texto de la hoja: 2em, red, rotate(45deg).
+# memcheck
+# expect-out: 20px 40px | 5px 1px rgb(255, 0, 0) | 700 30px 0.5
+# expect-out: matrix(0, 1, -1, 0, 0, 0) | rgb(255, 0, 0) 1px 2px 0px | 116px
+# expect-out: hola | x 10px | none
+# expect-out: rel 80px -80px | abs 10px 170px | auto
+# expect-out: true true true | block
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    estilo_vars_todas = true
+    h = "<head><style>body { font-size: 20px; margin: 0; --mio: hola } #a { margin: 1em 2em; padding: 5px; border: thin solid red; font-weight: bold; line-height: 1.5; opacity: .50; transform: rotate(90deg); box-shadow: 1px 2px 0 red; height: calc(5em + 1rem) } html { font-size: 16px } #b::before { content: 'x'; width: 10px } #c { position: relative; width: 200px; height: 50px } #r { position: relative; left: 40% } #q { position: absolute; left: 10px; width: 20px }</style></head><body><div id=a></div><b id=b>x</b><div id=c><div id=r></div><span id=q>x</span></div><script>function el(i) { return document.getElementById(i) } function cs(i, k) { return getComputedStyle(el(i))[k] } function caja(i) { var r = el(i).getBoundingClientRect(), p = el(i).parentNode.getBoundingClientRect(); return (r.left - p.left) + ',' + (r.top - p.top) + ' ' + r.width + 'x' + r.height }</script></body>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    Print js_evaluar(doc.js, "cs('a', 'margin') + ' | ' + cs('a', 'paddingTop') + ' ' + cs('a', 'borderTopWidth') + ' ' + cs('a', 'borderLeftColor') + ' | ' + cs('a', 'fontWeight') + ' ' + cs('a', 'lineHeight') + ' ' + cs('a', 'opacity')", "t.js")
+    Print js_evaluar(doc.js, "cs('a', 'transform') + ' | ' + cs('a', 'boxShadow') + ' | ' + cs('a', 'height')", "t.js")
+    Print js_evaluar(doc.js, "getComputedStyle(el('b')).getPropertyValue('--mio') + ' | ' + getComputedStyle(el('b'), '::before').content.replace(/\\W/g, '') + ' ' + getComputedStyle(el('b'), '::before').width + ' | ' + getComputedStyle(el('b'), '::after').content", "t.js")
+    Print js_evaluar(doc.js, "'rel ' + cs('r', 'left') + ' ' + cs('r', 'right') + ' | abs ' + cs('q', 'left') + ' ' + cs('q', 'right') + ' | ' + cs('b', 'left')", "t.js")
+    Print js_evaluar(doc.js, "var c = getComputedStyle(el('a')); (c.length > 200) + ' ' + ('color' in c) + ' ' + (!('noexiste' in c)) + ' | ' + cs('q', 'display')", "t.js")
+    documento_liberar(doc)
+end

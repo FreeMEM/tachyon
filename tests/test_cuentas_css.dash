@@ -1,0 +1,36 @@
+# Test: las cuentas de CSS Values 4 que no son sumas de longitudes (lib/cuentas.dash), y que estilo_px y los media
+# queries las usan
+# expect-out: 40 50 16 12
+# expect-out: 10 4 -5 5 4 -4
+# expect-out: 50 87 100 45
+# expect-out: 32 5 7 3
+# expect-out: 2000000 0 20 -2000000
+# expect-out: 20 640 30 40
+# expect-out: 24 si no si
+
+import "../lib/estilo.dash"
+
+func pide(t: String) -> String
+    return "" + estilo_px(t, 16, 200)
+end
+
+func si(t: String) -> String
+    if css_medios_valen([t])
+        return "si"
+    end
+    return "no"
+end
+
+Main
+    estilo_vw = 640
+    estilo_vh = 400
+    css_ancho = 640
+    css_alto = 400
+    Print pide("round(2.4em, 5px)") + " " + pide("round(up, 41px, 10px)") + " " + pide("round(down, 1.4em, 8px)") + " " + pide("round(to-zero, 13px, 4px)")
+    Print pide("abs(-10px)") + " " + pide("mod(18px, 7px)") + " " + pide("calc(5px * sign(-3em))") + " " + pide("mod(-9px, 7px)") + " " + pide("rem(18px, 7px)") + " " + pide("rem(-18px, 7px)")
+    Print pide("calc(100px * sin(30deg))") + " " + pide("calc(100px * cos(30deg) + 0.5px)") + " " + pide("calc(1px * pow(10, 2))") + " " + pide("calc(1px * atan(1) / 1deg)")
+    Print pide("calc(1px * pow(2, 5))") + " " + pide("hypot(3px, 4px)") + " " + pide("calc(1px * sqrt(49))") + " " + pide("calc(3px * exp(0) + 1px * log(1))")
+    Print pide("calc(infinity * 1px)") + " " + pide("calc(NaN * 1px)") + " " + pide("calc(10% / 1px * 1px)") + " " + pide("calc(-1px / 0)")
+    Print pide("clamp(none, 5em, 20px)") + " " + pide("100dvi") + " " + pide("calc(1e1px * 3)") + " " + pide("10svmin")
+    Print "" + estilo_alto_linea("round(1.4, 0.5)", 16) + " " + si("(min-width: calc(30em + 100px))") + " " + si("(min-width: calc(40em + 1px))") + " " + si("(width >= max(20em, 50vw))")
+end

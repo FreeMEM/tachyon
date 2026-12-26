@@ -1,0 +1,26 @@
+# Test: TextEncoder y TextDecoder en UTF-8, hechos en C: ASCII, dos, tres y cuatro bytes, un suplente suelto (U+FFFD), el
+# BOM, un trozo a medias con stream, y lo que no es válido (U+FFFD o TypeError con fatal), que sigue en JavaScript.
+# expect-out: bytes: 97,195,177,226,130,172,240,159,152,128
+# expect-out: suelto: 239,191,189,98 | vacio: 0 | clase: true
+# expect-out: vuelta: true | cero: 3 | parte: b
+# expect-out: bom: 1 2 | trozos: 97,8364,98 | malo: 97,65533,98 | fatal: TypeError
+# expect-out: largo: 270000 true
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    doc = dom_desde_html5("<html><head></head><body></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    c = "var E = new TextEncoder(), D = new TextDecoder(), t = 'a\\u00f1\\u20ac\\ud83d\\ude00', u = E.encode(t); 'bytes: ' + Array.from(u).join()"
+    Print js_evaluar(js, c, "a.js")
+    Print js_evaluar(js, "'suelto: ' + Array.from(E.encode('\\ud83db')).join() + ' | vacio: ' + E.encode().length + ' | clase: ' + (u instanceof Uint8Array)", "b.js")
+    Print js_evaluar(js, "'vuelta: ' + (D.decode(u) === t) + ' | cero: ' + D.decode(new Uint8Array([97, 0, 98])).length + ' | parte: ' + D.decode(new Uint8Array([97, 98, 99]).subarray(1, 2))", "c.js")
+    c = "var x = new TextDecoder(), k = x.decode(new Uint8Array([97, 226, 130]), {stream: true}) + x.decode(new Uint8Array([172, 98])), m, q = [239, 187, 191, 97];"
+    c = c + "try { new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array([97, 255])); m = 'no'; } catch (e) { m = e.name; }"
+    c = c + "'bom: ' + D.decode(new Uint8Array(q)).length + ' ' + new TextDecoder('utf-8', {ignoreBOM: true}).decode(new Uint8Array(q)).length + ' | trozos: ' + Array.from(k).map(function (y) { return y.charCodeAt(0); }).join() + ' | malo: ' + Array.from(D.decode(new Uint8Array([97, 255, 98]))).map(function (y) { return y.charCodeAt(0); }).join() + ' | fatal: ' + m"
+    Print js_evaluar(js, c, "d.js")
+    Print js_evaluar(js, "var l = t.repeat(27000), z = E.encode(l); 'largo: ' + z.length + ' ' + (D.decode(z) === l)", "e.js")
+    js_liberar(js)
+end

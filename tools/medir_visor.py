@@ -142,7 +142,7 @@ def main():
     # y una función nueva de src_c/tachyon.c no estaba; tarea 76b)
     lib = ROOT / "build" / "pegamento-lib" / "libpegamento.a"
     fuentes = list((ROOT / "src_c").glob("*.c")) + list((ROOT / "lib").glob("*.dash")) + \
-        list((ROOT / "src").glob("*.dash")) + [ROOT / "tools" / "build_pegamento.sh", DASH / "dashc" / "dashc"]
+        list((ROOT / "src").glob("*.dash")) + [ROOT / "lib" / "jsdom_preludio.js", ROOT / "tools" / "build_pegamento.sh", DASH / "dashc" / "dashc"]
     vieja = not lib.exists() or lib.stat().st_mtime < max(f.stat().st_mtime for f in fuentes if f.exists())
     if vieja or not hecha.exists() or hecha.read_text().strip() != linea:
         r = subprocess.run([str(ROOT / "tools" / "build_pegamento.sh")], capture_output=True, text=True,

@@ -1,0 +1,65 @@
+# Test: sin <!DOCTYPE>, los márgenes de la hoja del navegador no cuentan al principio de una celda o del <body>, ni el de
+# abajo de un <p> al final de una celda (lib/maqueta.dash _mt y _mb; los altos, los de Chrome); los de la página, sí. Un
+# campo de texto mide con sus bordes. Un párrafo con solo un <span> en blanco no separa el doble
+# memcheck
+# expect-out: antiguo: 8 | 0 0 | 0 0 | 1 0 | 0 1 | 0 1
+# expect-out: con doctype: 16 | 1 1 | 1 1 | 1 1 | 1 1 | 1 1
+# expect-out: margen de la página: 20
+# expect-out: campo: 100 y 112
+# expect-out: vacíos: 16 16
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func doc(html: String) -> Documento
+    d = documento_html("http://x/a.html", html)
+    documento_maquetar(d, 600)
+    return d
+end
+
+func caja(d: Documento, id: String) -> Nodo
+    return dom_por_id(d.doc, id)
+end
+
+# lo que hay encima y debajo de lo de dentro de la celda, en márgenes de 16 px
+func aire(d: Documento, id: String) -> String
+    c = caja(d, id)
+    p = caja(d, id + "1")
+    u = caja(d, id + "2")
+    if p == nil
+        return "-1 -1"
+    end
+    if u == nil
+        u = p
+    end
+    return "" + (p.caja_y - c.caja_y) / 16 + " " + (c.caja_y + c.caja_h - u.caja_y - u.caja_h) / 16
+end
+
+func todo(tipo: String) -> String
+    h = tipo + "<html><body style='font-size:16px'><p id=z>uno</p><table cellpadding=0 cellspacing=0><tr><td id=a><p id=a1>x</p></td></tr>"
+    h = h + "<tr><td id=b><div><p id=b1>x</p><p id=b2>y</p></div></td></tr><tr><td id=c><p id=c1 style='margin-top:1em'>x</p></td></tr>"
+    h = h + "<tr><td id=d><ul id=d1><li>x</ul></td></tr><tr><td id=e><blockquote id=e1>x</blockquote></td></tr></table></body></html>"
+    d = doc(h)
+    r = "" + caja(d, "z").caja_y
+    for id in ["a", "b", "c", "d", "e"]
+        r = r + " | " + aire(d, id)
+    end
+    return r
+end
+
+Main
+    Print "antiguo: " + todo("")
+    Print "con doctype: " + todo("<!DOCTYPE html>")
+    d = doc("<html><body style='margin:0'><p id=a style='margin-top:20px'>x</p></body></html>")
+    Print "margen de la página: " + caja(d, "a").caja_y
+    c = "<html><body><input id=a style='width:100px;border:1px solid red;padding:5px'></body></html>"
+    d = doc(c)
+    w = caja(d, "a").caja_w
+    d = doc("<!DOCTYPE html>" + c)
+    Print "campo: " + w + " y " + caja(d, "a").caja_w
+    d = doc("<!DOCTYPE html><html><body style='margin:0;font-size:16px'><p id=a>x</p><p><span> </span></p><p id=b>y</p><p><a name=k></a></p><p id=c>z</p></body></html>")
+    a = caja(d, "a")
+    b = caja(d, "b")
+    c2 = caja(d, "c")
+    Print "vacíos: " + (b.caja_y - a.caja_y - a.caja_h) + " " + (c2.caja_y - b.caja_y - b.caja_h)
+end

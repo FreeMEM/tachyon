@@ -1,0 +1,20 @@
+# Test: CSS anidado (CSS Nesting; WPT css/css-nesting): los bloques de dentro de una regla son otras reglas, con el
+# selector de fuera delante o en el lugar de su &; un @media de dentro; las declaraciones de detrás de un bloque
+# cuentan; varios selectores fuera pesan como el más específico. Antes, una regla con otra dentro se perdía entera.
+# memcheck
+# expect-out: b rgb(2, 2, 2) | c rgb(3, 3, 3) | i rgb(4, 4, 4) | x rgb(5, 5, 5)
+# expect-out: a rgb(1, 1, 1) 30px rgb(6, 6, 6) | u rgb(7, 7, 7) | s rgb(8, 8, 8)
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    estilo_vars_todas = true
+    h = "<head><style>.a { color: rgb(1,1,1); .b { color: rgb(2,2,2); } &.c { color: rgb(3,3,3) } > i { color: rgb(4,4,4) } .x & { color: rgb(5,5,5) } @media (min-width: 10px) { background-color: rgb(6,6,6); .d { color: rgb(7,7,7); } } font-size: 30px; } .p, #q { & span { color: rgb(8,8,8) } } .p span { color: rgb(9,9,9) }</style></head><body><div class=a id=a><b class=b id=b>x</b><i id=i>x</i><u class=d id=u>x</u></div><div class='a c' id=c></div><div class=x><div class=a id=x></div></div><div class=p><span id=s>x</span></div><script>function el(i) { return document.getElementById(i) } function cs(i, k) { return getComputedStyle(el(i))[k] } function caja(i) { var r = el(i).getBoundingClientRect(), p = el(i).parentNode.getBoundingClientRect(); return (r.left - p.left) + ',' + (r.top - p.top) + ' ' + r.width + 'x' + r.height }</script></body>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    Print js_evaluar(doc.js, "'b ' + cs('b', 'color') + ' | c ' + cs('c', 'color') + ' | i ' + cs('i', 'color') + ' | x ' + cs('x', 'color')", "t.js")
+    Print js_evaluar(doc.js, "'a ' + cs('a', 'color') + ' ' + cs('a', 'fontSize') + ' ' + cs('a', 'backgroundColor') + ' | u ' + cs('u', 'color') + ' | s ' + cs('s', 'color')", "t.js")
+    documento_liberar(doc)
+end

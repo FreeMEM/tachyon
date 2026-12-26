@@ -1,0 +1,61 @@
+# Test: las letras de un color translúcido se mezclan con lo de detrás; un campo y un trozo en línea con fondo translúcido,
+# también; un flotante más ancho que su contenedor mide lo suyo; un <svg> con height: auto toma su atributo
+# expect-out: letras: 127 127 127
+# expect-out: sobre dos capas: 191 191 191
+# expect-out: transparente no se ve
+# expect-out: campo: 26
+# expect-out: trozo: 51 redondo
+# expect-out: flotante: 100
+# expect-out: svg: 80x40
+import "../lib/documento.dash"
+
+func rgb(c: Int) -> String
+    return "" + c / 65536 + " " + (c / 256) % 256 + " " + c % 256
+end
+
+func letras(d: Documento, t: String) -> Dibujo
+    var nada: Dibujo = nil
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_TEXTO and str_find(dib.texto, t) >= 0 and not dib.velado
+            return dib
+        end
+    end
+    return nada
+end
+
+func caja(d: Documento, id: String) -> Dibujo
+    var nada: Dibujo = nil
+    for dib in d.pagina.dibujos
+        if dib.nodo != nil and dib.nodo.tipo == DOM_ELEMENTO and dom_atributo(dib.nodo, "id") == id and (dib.tipo == D_RECT or dib.tipo == D_REDONDO)
+            return dib
+        end
+    end
+    return nada
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0;background:#fff}svg{display:block;height:auto}</style>"
+    h = h + "<p style='background:#000;color:rgba(255,255,255,.5)'>uno</p>"
+    h = h + "<div style='background:#000'><p style='background:rgba(255,255,255,.5);color:rgba(255,255,255,.5)'>dos</p></div>"
+    h = h + "<p style='color:rgba(0,0,0,0)'>tres</p>"
+    h = h + "<p><input id=c style='border:0;background:rgba(255,255,255,.1)'> <code id=t style='background:rgba(0,0,0,.2);border-radius:4px;padding:4px'>x</code></p>"
+    h = h + "<div style='width:20px'><div id=f style='float:left'><div style='width:100px;height:9px'></div></div></div>"
+    h = h + "<svg id=s height=40 viewBox='0 0 4 2' style='clear:both;width:auto'></svg>"
+    d = documento_html("http://a/", h)
+    documento_maquetar(d, 400)
+    Print "letras: " + rgb(letras(d, "uno").color)
+    Print "sobre dos capas: " + rgb(letras(d, "dos").color)
+    if letras(d, "tres") == nil
+        Print "transparente no se ve"
+    end
+    Print "campo: " + caja(d, "c").espaciado
+    t = caja(d, "t")
+    r = ""
+    if t.tipo == D_REDONDO
+        r = " redondo"
+    end
+    Print "trozo: " + t.espaciado + r
+    Print "flotante: " + dom_por_id(d.doc, "f").caja_w
+    s = dom_por_id(d.doc, "s")
+    Print "svg: " + s.caja_w + "x" + s.caja_h
+end

@@ -1,0 +1,30 @@
+# Test: los elementos propios completos (HTML, custom elements; WPT custom-elements): is= con una clase de HTML,
+# adoptedCallback, el orden de las reacciones, lo de un <template> no se mejora hasta que sale, ElementInternals, un
+# registro por ventana y las comprobaciones de define.
+# memcheck
+# expect-out: ctr atr:title:null:t con | true true x-b
+# expect-out: des adop:true:false con
+# expect-out: 0 1
+# expect-out: hola null true false rojo | NotSupportedError
+# expect-out: undefined true | SyntaxError NotSupportedError NotSupportedError TypeError
+# expect-out: HTMLUnknownElement true false | uno dos
+# expect-out: q true | true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    estilo_vars_todas = true
+    h = "<body><button id=b is=x-b title=t></button><template id=t><x-t></x-t></template><iframe id=f></iframe><form id=q></form><input id=fuera form=q><script>function el(i) { return document.getElementById(i) } var r = []; function n(l) { return Array.from(l, function (x) { return x.id || x.nodeName }).join() }</script></body>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    Print js_evaluar(doc.js, "class B extends HTMLButtonElement { constructor() { super(); r.push('ctr') } static get observedAttributes() { return ['title'] } attributeChangedCallback(k, a, b) { r.push('atr:' + k + ':' + a + ':' + b) } connectedCallback() { r.push('con') } disconnectedCallback() { r.push('des') } adoptedCallback(a, b) { r.push('adop:' + (a === document) + ':' + (b === document)) } } customElements.define('x-b', B, {extends: 'button'}); r.splice(0).join(' ') + ' | ' + (el('b') instanceof B) + ' ' + (new B() instanceof HTMLButtonElement) + ' ' + customElements.getName(B)", "t.js")
+    Print js_evaluar(doc.js, "r = []; var d = document.implementation.createHTMLDocument(''); d.body.appendChild(el('b')); r.join(' ')", "t.js")
+    Print js_evaluar(doc.js, "var k = 0; customElements.define('x-t', class extends HTMLElement { constructor() { super(); k++ } }); var c = el('t').content.cloneNode(true), a = k; document.body.appendChild(c); a + ' ' + k", "t.js")
+    Print js_evaluar(doc.js, "class I extends HTMLElement { static formAssociated = true; constructor() { super(); this.i = this.attachInternals() } } customElements.define('x-i', I); var x = new I(); x.i.ariaLabel = 'hola'; var v = x.i.validity.valid; x.i.setValidity({customError: true}, 'mal'); x.i.states.add('rojo'); function e(f) { try { f() } catch (y) { return y.name } } x.i.ariaLabel + ' ' + x.getAttribute('aria-label') + ' ' + v + ' ' + x.i.checkValidity() + ' ' + Array.from(x.i.states) + ' | ' + e(function () { x.attachInternals() })", "t.js")
+    Print js_evaluar(doc.js, "var w = el('f').contentWindow; w.customElements.get('x-t') + ' ' + (w.customElements !== customElements) + ' | ' + [function () { customElements.define('mal', class extends HTMLElement {}) }, function () { customElements.define('x-t', class extends HTMLElement {}) }, function () { customElements.define('x-otro', I) }, function () { customElements.define('x-w', 3) }].map(e).join(' ')", "t.js")
+    Print js_evaluar(doc.js, "document.createElement('tonto').constructor && 'HTMLUnknownElement ' + (document.createElement('tonto') instanceof HTMLUnknownElement) + ' ' + (document.createElement('x-y') instanceof HTMLUnknownElement) + ' | ' + (function () { var g = el('f').contentDocument; g.write('<p>uno'); var a = g.body.textContent; g.write(' dos'); g.close(); return g.body.textContent })()", "t.js")
+    Print js_evaluar(doc.js, "el('fuera').form.id + ' ' + (el('q').elements[0] === el('fuera')) + ' | ' + (document.createElement('menu') instanceof HTMLMenuElement)", "t.js")
+    documento_liberar(doc)
+end

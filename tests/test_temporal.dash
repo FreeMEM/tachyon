@@ -1,0 +1,33 @@
+# Test: los ficheros de T: de dos documentos a la vez (dos pestañas, la página que se va y la que llega) no se pisan:
+# cada uno el suyo, y al soltar uno el otro sigue (lib/temporal.dash).
+# memcheck
+# expect-out: distintos: true
+# expect-out: cada uno el suyo: true true
+# expect-out: soltado el primero: false true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/pintor.dash"
+
+func pagina(im: Imagenes, color: String)
+    doc = dom_desde_html("<body><svg width=40 height=20><rect width=40 height=20 fill=" + color + " /></svg></body>")
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    imagenes_cargar(im, doc, "prueba.html")
+end
+
+func dice(fichero: String, color: String) -> Bool
+    return file_exists(fichero) and str_find(file_read_text(fichero), color) > 0
+end
+
+Main
+    a = imagenes_nuevas()
+    b = imagenes_nuevas()
+    pagina(a, "red")
+    pagina(b, "blue")
+    fa = a.ficheros[0]
+    fb = b.ficheros[0]
+    Print "distintos: " + (fa != fb)
+    Print "cada uno el suyo: " + dice(fa, "#ff0000") + " " + dice(fb, "#0000ff")
+    imagenes_liberar(a)
+    Print "soltado el primero: " + dice(fa, "#ff0000") + " " + dice(fb, "#0000ff")
+    imagenes_liberar(b)
+end

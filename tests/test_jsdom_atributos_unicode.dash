@@ -1,0 +1,31 @@
+# Test: los atributos y el innerHTML con letras que no caben en Latin-1 los ve el JavaScript como llegaron (WPT tanda 8):
+# antes, una flecha en un title o en un innerHTML salía cambiada. El valor pintado sigue en Latin-1, y en href van en %XX.
+# memcheck
+# expect-out: de la página: true true
+# expect-out: puesto: true true | copia true
+# expect-out: innerHTML: true true
+# expect-out: cambiado: z | href http://x/%E2%86%92
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    flecha = str_char(226) + str_char(134) + str_char(146)
+    doc = dom_desde_html5_utf8("<html><body><p id=a title='" + flecha + " x'>t</p><a id=b href='http://x/" + flecha + "'>e</a></body></html>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    c = ""
+    c = c + "var a = document.getElementById('a'); 'de la página: ' + (a.title == '\\u2192 x') + ' ' + (a.outerHTML.indexOf('\\u2192') > 0)\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "a.setAttribute('data-k', '\\u03b1\\u03b2'); 'puesto: ' + (a.getAttribute('data-k') == '\\u03b1\\u03b2') + ' ' + (a.dataset.k == '\\u03b1\\u03b2') + ' | copia ' + (a.cloneNode(true).getAttribute('data-k') == '\\u03b1\\u03b2')\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "a.innerHTML = '<b lang=\"\\u2192\">\\u4e2d</b>'; 'innerHTML: ' + (a.innerHTML == '<b lang=\"\\u2192\">\\u4e2d</b>') + ' ' + (a.textContent == '\\u4e2d')\n"
+    Print js_evaluar(js, c, "t.js")
+    c = ""
+    c = c + "a.setAttribute('data-k', 'z'); 'cambiado: ' + a.getAttribute('data-k') + ' | href ' + document.getElementById('b').href\n"
+    Print js_evaluar(js, c, "t.js")
+    js_liberar(js)
+end

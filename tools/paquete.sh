@@ -1,7 +1,7 @@
 #!/bin/sh
 # El paquete de Tachyon (antes dashweb) para el Amiga: build/tachyon.lha con el navegador (MUI) y sus iconos, los
 # iconos de Workbench (tools/iconos_wb.py), el guion del Installer (paquete/Instalar),
-# paquete/LEEME y las licencias de Tachyon y de lo que lleva dentro (LHA comprimido con -lh5-: tools/lha.py; sin
+# paquete/LEEME, paquete/README (lo mismo, en inglés) y las licencias de Tachyon y de lo que lleva dentro (LHA comprimido con -lh5-: tools/lha.py; sin
 # comprimir, IBrowse cortaba la descarga de 6,9 MB hacia los 3,3 MB; el visor, solo para pruebas, no va); y
 # build/Tachyon.gz, el ejecutable solo con gzip, que va también en cada versión publicada: con él se actualiza Tachyon
 # desde sí mismo (lib/actualizar.dash, tarea 44; no sabe abrir .lha), con build/Tachyon.gz.sig, su firma
@@ -27,8 +27,9 @@ python3 "$R/tools/iconos.py" >/dev/null
 cp -r "$R/iconos" "$B/Tachyon/iconos"   # la barra de herramientas (PROGDIR:iconos/)
 # los catálogos de idiomas (PROGDIR:Catalogs/<idioma>/Tachyon.catalog; tarea 45g): uno por catalogos/*.ct
 (cd "$B/Tachyon" && for ct in "$R"/catalogos/*.ct; do python3 "$DASH/tools/catalogo.py" catalog "$ct" >/dev/null; done)
-# el LEEME y el guion del Installer en Latin-1 (MultiView y el Installer no leen UTF-8)
+# el LEEME, el README y el guion del Installer en Latin-1 (MultiView y el Installer no leen UTF-8)
 iconv -f UTF-8 -t LATIN1 "$R/paquete/LEEME" > "$B/Tachyon/LEEME"
+iconv -f UTF-8 -t LATIN1 "$R/paquete/README" > "$B/Tachyon/README"
 iconv -f UTF-8 -t LATIN1 "$R/paquete/Instalar" > "$B/Tachyon/Instalar"
 # los iconos de Workbench: el del cajón (junto a él) y los de dentro
 python3 "$R/tools/iconos_wb.py" "$B"

@@ -22,9 +22,13 @@ __declspec(dllimport) void __stdcall GetCurrentThreadStackLimits(ULONG_PTR *bajo
    @export y el enlazador no las encuentra (71 tests de tests/ no enlazaban en Linux): débiles. _documento_enganchar
    solo lo llama documento.dash, que trae la suya; la otra se mira antes de llamarla. En el Amiga, como siempre */
 #pragma weak documento_maquetar_por_js
+#pragma weak documento_estilo_por_js
+#pragma weak documento_desborde
+#pragma weak documento_en_punto
 #pragma weak dom_olvidar_toques
 #pragma weak jsdom_modulo_url
 #pragma weak jsdom_modulo_traer
+#pragma weak jsdom_red_tic
 #endif
 /* Lo que pasa a Dash como un Int (el motor de JavaScript, un lienzo y sus píxeles, un análisis de HTML): en el
    escritorio de 64 bits (Dash 3.0), en la memoria de los búferes de Dash, por debajo de 2 GB, para que quepa. En el
@@ -38,6 +42,25 @@ void dash_plat_buffer_free(void *p);
 #define _BAJO_CALLOC(n) dash_plat_buffer_alloc((unsigned long)(n))
 #define _BAJO_FREE(p) dash_plat_buffer_free(p)
 #endif
+
+/* ==== lib/temporal.dash ==== */
+/* a number of this program, for the names of its files in T: (five digits: OFS takes 30 letters) */
+#ifdef _WIN32
+__declspec(dllimport) unsigned long __stdcall GetCurrentProcessId(void);
+#elif !defined(__amigaos__)
+#include <unistd.h>
+#endif
+LONG temporal_marca(void) {
+#ifdef __amigaos__
+    return (LONG)(((ULONG)FindTask(NULL) >> 3) % 100000);
+#elif defined(_WIN32)
+    return (LONG)(GetCurrentProcessId() / 4 % 100000);
+#else
+    return (LONG)(getpid() % 100000);
+#endif
+}
+
+#include "fuente_var.c"
 
 /* ==== lib/js.dash ==== */
 #include <quickjs.h>
@@ -188,6 +211,11 @@ static int _js_es_utf8 = 0;
    time, saw each thumbnail 300 s late (alone, 0.8 s; letting go like this, 2.3 s while busy) */
 static int _js_ceder = 0;
 static ULONG _js_cedido = 0;
+/* js_red(1): while the scripts of a page run, its downloads move on every 60 ms (jsdom_red_tic, lib/ceder.dash: nothing
+   that touches the document); on indieretronews.com they stopped for 6 s. Set by js_modulos, as the module loader */
+static void (*_js_red_tic)(void) = 0;
+static int _js_red = 0;
+static ULONG _js_red_t = 0;
 static int _js_interrumpir(JSRuntime *rt, void *o) {
     ULONG t;
     if (_js_ceder) {
@@ -195,6 +223,13 @@ static int _js_interrumpir(JSRuntime *rt, void *o) {
         if (t - _js_cedido >= 100UL) {
             Delay(1);
             _js_cedido = _js_ms();
+        }
+    }
+    if (_js_red && _js_red_tic) {
+        t = _js_ms();
+        if (t - _js_red_t >= 60UL) {
+            _js_red_tic();
+            _js_red_t = _js_ms();
         }
     }
     if (_js_tope <= 0)
@@ -510,11 +545,40 @@ static char *_js_utf8(const char *s) {
 
 /* What lib/texto.dash latin1_de puts for a code point outside Latin-1 (never longer than its UTF-8: it is written
    in place): "EUR" for the euro, straight quotes, "-", "..."; "?" for the rest */
+/* (las letras de lib/texto.dash _letra_parecida: como mucho dos, lo que ocupan en UTF-8) */
+static const char *const _js_latinas[128] = {
+    "A", "a", "A", "a", "A", "a", "C", "c", "C", "c", "C", "c", "C", "c", "D", "d",
+    "D", "d", "E", "e", "E", "e", "E", "e", "E", "e", "E", "e", "G", "g", "G", "g",
+    "G", "g", "G", "g", "H", "h", "H", "h", "I", "i", "I", "i", "I", "i", "I", "i",
+    "I", "i", "IJ", "ij", "J", "j", "K", "k", "k", "L", "l", "L", "l", "L", "l", "L",
+    "l", "L", "l", "N", "n", "N", "n", "N", "n", "'n", "N", "n", "O", "o", "O", "o",
+    "O", "o", "OE", "oe", "R", "r", "R", "r", "R", "r", "S", "s", "S", "s", "S", "s",
+    "S", "s", "T", "t", "T", "t", "T", "t", "U", "u", "U", "u", "U", "u", "U", "u",
+    "U", "u", "U", "u", "W", "w", "Y", "y", "Y", "Z", "z", "Z", "z", "Z", "z", "s",
+};
+static const char *const _js_griegas[73] = {
+    "A", "?", "E", "I", "I", "?", "O", "?", "Y", "O", "i", "A", "V", "G", "D", "E",
+    "Z", "I", "Th", "I", "K", "L", "M", "N", "X", "O", "P", "R", "?", "S", "T", "Y",
+    "F", "Ch", "Ps", "O", "I", "Y", "a", "e", "i", "i", "y", "a", "v", "g", "d", "e",
+    "z", "i", "th", "i", "k", "l", "m", "n", "x", "o", "p", "r", "s", "s", "t", "y",
+    "f", "ch", "ps", "o", "i", "y", "o", "y", "o",
+};
+static const char *const _js_cirilicas[96] = {
+    "E", "Yo", "Dj", "G", "Ye", "Dz", "I", "Yi", "J", "Lj", "Nj", "C", "K", "I", "U", "Dz",
+    "A", "B", "V", "G", "D", "E", "Zh", "Z", "I", "J", "K", "L", "M", "N", "O", "P",
+    "R", "S", "T", "U", "F", "H", "Ts", "Ch", "Sh", "Sc", "'", "Y", "'", "E", "Yu", "Ya",
+    "a", "b", "v", "g", "d", "e", "zh", "z", "i", "j", "k", "l", "m", "n", "o", "p",
+    "r", "s", "t", "u", "f", "h", "ts", "ch", "sh", "sc", "'", "y", "'", "e", "yu", "ya",
+    "e", "yo", "dj", "g", "ye", "dz", "i", "yi", "j", "lj", "nj", "c", "k", "i", "u", "dz",
+};
 static int _js_sin_parecidos = 0;   /* (1: todo lo que no cabe, "?": class e id; ver _jsdom_setAttribute) */
 static const char *_js_parecido(unsigned long c) {
     /* (un surrogate suelto, que QuickJS da en WTF-8, se quita: es de lo que permite Unicode; Acid3 68) */
     if (c >= 0xD800 && c <= 0xDFFF) return "";
     if (_js_sin_parecidos) return "?";
+    if (c >= 0x100 && c < 0x180) return _js_latinas[c - 0x100];
+    if (c >= 902 && c < 975) return _js_griegas[c - 902];
+    if (c >= 0x400 && c < 0x460) return _js_cirilicas[c - 0x400];
     switch (c) {
     case 8216: case 8217: case 8218: case 8242: return "'";
     case 8249: return "\xAB";
@@ -527,18 +591,51 @@ static const char *_js_parecido(unsigned long c) {
     case 8226: return "\xB7";
     case 8194: case 8195: case 8201: case 8239: case 8287: return " ";
     case 8203: case 8204: case 8205: case 8206: case 8207: case 65279: return "";
-    case 338: return "OE";
-    case 339: return "oe";
-    case 352: return "S";
-    case 353: return "s";
-    case 376: return "Y";
-    case 381: return "Z";
-    case 382: return "z";
     case 402: return "f";
+    case 536: return "S";
+    case 537: return "s";
+    case 538: return "T";
+    case 539: return "t";
     case 710: return "^";
     case 732: return "~";
     case 8224: case 8225: return "+";
+    case 8592: return "<-";
+    case 8594: return "->";
+    case 8804: return "<=";
+    case 8805: return ">=";
+    case 8800: return "!=";
+    /* (los de lib/texto.dash _simbolo_parecido) */
+    case 10094: case 9664: case 9666: case 9668: case 9001: case 10216: return "<";
+    case 10095: case 9654: case 9656: case 9658: case 9002: case 10217: case 10148: case 10132: return ">";
+    case 8593: case 9650: case 9652: case 8963: case 8599: case 9757: return "^";
+    case 8595: case 9660: case 9662: case 8964: case 10003: case 10004: case 9989: case 9745: return "v";
+    case 8596: return "<->";
+    case 8658: return "=>";
+    case 9679: case 9632: case 9642: case 9670: case 9671: case 9830: case 8901: case 8729: case 10070: case 9726: case 9724: case 11044: case 8231: return "\xB7";
+    case 9675: case 9711: case 9702: return "o";
+    case 9733: case 9734: case 10022: case 10023: case 10024: case 10038: case 10033: case 11088: case 8727: case 10052: return "*";
+    case 10005: case 10006: case 10007: case 10008: case 10060: case 8855: return "\xD7";
+    case 8776: case 8764: return "~";
+    case 8734: return "oo";
+    case 8470: return "N\xBA";
+    case 8505: return "i";
+    case 9829: case 10084: return "<3";
+    case 9786: return ":)";
+    case 9776: case 9552: case 8801: return "=";
+    case 9993: return "@";
+    case 9472: case 9473: case 8213: case 8210: return "-";
+    case 9474: case 9475: case 9553: return "|";
+    case 9484: case 9488: case 9492: case 9496: case 9500: case 9508: case 9516: case 9524: case 9532: case 9556: case 9559: case 9562: case 9565: return "+";
+    case 8260: case 8725: return "/";
     }
+    /* (los emojis, los selectores de variante y la tecla que rodea: nada) */
+    if ((c >= 0x1F000 && c < 0x20000) || (c >= 0xFE00 && c < 0xFE10) || c == 0x20E3) return "";
+    /* (los demas de cada grupo: flechas, rayas de cuadros, bloques, formas y dibujitos) */
+    if (c >= 0x2190 && c < 0x2200) return ">";
+    if (c >= 0x2500 && c < 0x2580) return "-";
+    if (c >= 0x2580 && c < 0x25A0) return "#";
+    if (c >= 0x25A0 && c < 0x2600) return "\xB7";
+    if (c >= 0x2600 && c < 0x27C0) return "*";
     return "?";
 }
 
@@ -1093,6 +1190,46 @@ static JSValue _js_compilar_correr(_JsMotor *m, const char *fuente, size_t n, co
         v = JS_EvalFunction(m->ctx, v);
     return v;
 }
+/* Una pagina que dice ser UTF-8 y lleva bytes sueltos que no lo son (amigaworld.net: 0xBB en el menu) es casi siempre
+   una de windows-1252 mal servida: esos bytes, como sus letras, en vez de U+FFFD, que aqui solo puede salir "?". Una
+   copia arreglada (malloc), o NULL si todo vale, que es lo normal */
+static int _h5_largo_utf8(const unsigned char *p)
+{
+    int n = p[0] < 0x80 ? 1 : p[0] >= 0xC2 && p[0] < 0xE0 ? 2 : p[0] >= 0xE0 && p[0] < 0xF0 ? 3 : p[0] >= 0xF0 && p[0] < 0xF5 ? 4 : 0;
+    int i;
+    for (i = 1; i < n; i++) if ((p[i] & 0xC0) != 0x80) return 0;
+    return n;
+}
+static char *_h5_enderezar(const char *texto)
+{
+    static const unsigned short altos[32] = {
+        0x20AC, 0x81, 0x201A, 0x192, 0x201E, 0x2026, 0x2020, 0x2021, 0x2C6, 0x2030, 0x160, 0x2039, 0x152, 0x8D, 0x17D, 0x8F,
+        0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x2DC, 0x2122, 0x161, 0x203A, 0x153, 0x9D, 0x17E, 0x178};
+    const unsigned char *p = (const unsigned char *)texto;
+    unsigned char *r, *q;
+    unsigned long malos = 0;
+    int n;
+    while (*p) {
+        if (*p < 0x80) { p++; continue; }
+        n = _h5_largo_utf8(p);
+        if (!n) malos++;
+        p += n ? n : 1;
+    }
+    if (!malos) return NULL;
+    r = q = (unsigned char *)malloc((size_t)(p - (const unsigned char *)texto) + malos * 2 + 1);
+    if (!r) return NULL;
+    for (p = (const unsigned char *)texto; *p; ) {
+        n = _h5_largo_utf8(p);
+        if (n) { while (n-- > 0) *q++ = *p++; continue; }
+        n = *p < 0xA0 ? altos[*p - 0x80] : *p;
+        p++;
+        if (n >= 0x800) { *q++ = 0xE0 | (n >> 12); *q++ = 0x80 | ((n >> 6) & 0x3F); }
+        else *q++ = 0xC0 | (n >> 6);
+        *q++ = 0x80 | (n & 0x3F);
+    }
+    *q = 0;
+    return (char *)r;
+}
 STRPTR js_evaluar(LONG js, STRPTR codigo, STRPTR nombre)
 {
     _JsMotor *m = (_JsMotor *)js;
@@ -1110,6 +1247,12 @@ STRPTR js_evaluar(LONG js, STRPTR codigo, STRPTR nombre)
         while (*p && *p < 0x80) p++;
         copia = *p != 0 && !_js_es_utf8;
         fuente = copia ? _js_utf8(codigo ? (const char *)codigo : "") : (char *)(codigo ? (const char *)codigo : "");
+        /* (un byte suelto que no es UTF-8, como los guiones de windows-1252 del jquery-ui de amigakit.com, no tira el
+           script: va como su letra) */
+        if (*p && _js_es_utf8) {
+            char *recto = _h5_enderezar(fuente);
+            if (recto) { fuente = recto; copia = 1; }
+        }
     }
     if (!fuente) { m->error = strdup("sin memoria"); return (STRPTR)""; }
     _js_empieza();
@@ -1151,210 +1294,33 @@ static ULONG _js_bc_compilacion(void)
     return h;
 }
 
-/* El bytecode del preludio a ese fichero (a un nombre aparte y luego al de verdad); 0 si no se pudo */
-static int _js_bc_guardar(const char *nombre, size_t n, ULONG suma, const uint8_t *bc, size_t largo)
+/* El preludio (src_c/preludio.c: su bytecode, hecho en el PC) en este motor. El error, si lo hay, en js_error */
+extern const unsigned char PRELUDIO_BC[];
+extern const unsigned long PRELUDIO_LARGO;
+void js_preludio(LONG js)
 {
-    char nuevo[64], viejo[64];
-    BPTR f2;
-    ULONG cab[5];
-    LONG bien;
-    strcpy(viejo, nombre);
-    strcpy(nuevo, nombre);
-    strcat(nuevo, ".nuevo");
-    f2 = Open((STRPTR)nuevo, MODE_NEWFILE);
-    if (!f2) return 0;
-    cab[0] = 0x54504232UL; cab[1] = n; cab[2] = suma; cab[3] = _js_bc_compilacion(); cab[4] = largo;
-    bien = Write(f2, cab, sizeof(cab)) == sizeof(cab) && Write(f2, (APTR)bc, largo) == (LONG)largo;
-    Close(f2);
-    if (bien) {
-        DeleteFile((STRPTR)viejo);
-        bien = Rename((STRPTR)nuevo, (STRPTR)viejo);
-    }
-    if (!bien) DeleteFile((STRPTR)nuevo);
-    return bien ? 1 : 0;
-}
-
-/* js_guardado_solo_compilar(1): la llamada que sigue a js_evaluar_guardado solo deja listo el bytecode (de
-   PROGDIR:Tachyon.bc o compilado), sin ejecutarlo. Así quien la llama suelta el texto (los 387 KB del preludio) antes
-   de ejecutarlo con codigo "": en un A1200 de 8 MB el preludio ya no cabía con su texto aún en memoria */
-static int _jg_solo = 0;
-static JSValue _jg_f = JS_UNDEFINED;
-static JSContext *_jg_ctx = NULL;
-void js_guardado_solo_compilar(LONG si)
-{
-    _jg_solo = si ? 1 : 0;
-}
-STRPTR js_evaluar_guardado(LONG js, STRPTR codigo, STRPTR nombre)
-{
-    static uint8_t *bc = NULL;
-    static size_t bc_largo = 0, bc_fuente = 0;
-    static ULONG bc_suma = 0;
+    static int borrado = 0;
     _JsMotor *m = (_JsMotor *)js;
-    const char *t = codigo ? (const char *)codigo : "";
-    size_t n = strlen(t), i;
-    ULONG suma = 5381;
-    int ascii = 1, ya;
     JSValue f, v;
-    char *texto;
-    STRPTR r;
-    if (!m) return (STRPTR)"";
+    if (!m) return;
     free(m->error);
     m->error = NULL;
-    for (i = 0; i < n; i++) suma = suma * 33 + (unsigned char)t[i];
-    /* (codigo "": lo compilado que ya hay, tras js_guardado_solo_compilar: lo que se quedó de este motor o el
-       bytecode; si no hay nada, "sin bytecode" y quien llama lo compila otra vez con su texto) */
-    ya = n == 0 && (bc != NULL || (_jg_ctx == m->ctx && !JS_IsUndefined(_jg_f)));
-    if (n == 0 && !ya) { m->error = strdup("sin bytecode"); return (STRPTR)""; }
-    /* el de otra vez, de PROGDIR:Tachyon.bc (en el disco: dura entre arranques y no ocupa memoria; tarea 61: compilar
-       el preludio es 1,4 s de la primera página con scripts en el emulador rápido) o de T: (cabecera: "TPB2", largo
-       del texto, su suma, la compilación de este programa y largo del bytecode: el de otra versión no vale) */
-    if (!ya && (!bc || bc_fuente != n || bc_suma != suma)) {
-        static const char *nombres[2] = { "PROGDIR:Tachyon.bc", "T:tachyon_preludio.bc" };
-        int k;
-        for (k = 0; k < 2 && (!bc || bc_fuente != n || bc_suma != suma); k++) {
-            BPTR f2 = Open((STRPTR)nombres[k], MODE_OLDFILE);
-            if (f2) {
-                ULONG cab[5];
-                if (Read(f2, cab, sizeof(cab)) == sizeof(cab) && cab[0] == 0x54504232UL && cab[1] == n && cab[2] == suma && cab[3] == _js_bc_compilacion() && cab[4] > 0 && cab[4] < 4000000UL) {
-                    uint8_t *nb = (uint8_t *)malloc(cab[4]);
-                    if (nb && Read(f2, nb, cab[4]) == (LONG)cab[4]) { free(bc); bc = nb; bc_largo = cab[4]; bc_fuente = n; bc_suma = suma; }
-                    else free(nb);
-                }
-                Close(f2);
-            }
-        }
-    }
-    f = JS_UNDEFINED;
-    if (!ya && (!bc || bc_fuente != n || bc_suma != suma)) {
-        char *fuente;
-        uint8_t *b = NULL;
-        size_t largo = 0;
-        JSRuntime *crt = m->rt;
-        JSContext *cctx = m->ctx;
-        APTR tpool = NULL;
-        int quitar = JS_GetStripInfo(m->rt);
-        /* (el preludio es solo ASCII, tools/preludio.py lo mira: tal cual, sin otra copia en UTF-8; se mira aquí, no
-           con la suma, que va en cada página) */
-        for (i = 0; i < n && ascii; i++)
-            if ((unsigned char)t[i] >= 0x80) ascii = 0;
-        fuente = ascii ? (char *)t : _js_utf8(t);
-        if (!fuente) { m->error = strdup("sin memoria (texto del guardado)"); return (STRPTR)""; }
-        /* con memoria de sobra, en un motor aparte con su pool, que se borra entero al acabar: en el de la página, los
-           charcos de 512 KB que llenaba la compilación se quedaban con ella (algo que dura acaba en cada uno) y la
-           primera página de un A1200 de 8 MB tenía 520 KB menos (tarea 61). Solo con lo que pide compilar: Eval y el
-           compilador de expresiones regulares (el mismo bytecode). Con poca (el motor aparte no cabría), en el de la
-           página, y lo compilado se ejecuta tal cual, sin leerlo otra vez del bytecode */
-        /* (más de 12 MB: con 4, en un A1200 de 8 MB, pasarlo a bytecode pedía 576 KB seguidos con la memoria ya
-           troceada por la página, no los había y la página se quedaba sin JavaScript) */
-        if (AvailMem(MEMF_ANY) > 12UL * 1024 * 1024) {
-            JSRuntime *trt;
-            JSContext *tctx = NULL;
-#ifdef _JS_GUARDAS
-            trt = JS_NewRuntime2(&_jg_funciones, NULL);
-#else
-            tpool = _jm_pool_crear();
-            trt = tpool ? JS_NewRuntime2(&_jm_funciones, tpool) : NULL;
-#endif
-            if (trt) {
-                JS_SetMemoryLimit(trt, _js_memoria_tope());
-                JS_SetMaxStackSize(trt, _js_pila_tope());
-                tctx = JS_NewContextRaw(trt);
-                if (tctx) {
-                    JS_AddIntrinsicRegExpCompiler(tctx);
-                    if (JS_AddIntrinsicEval(tctx)) {
-                        JS_FreeContext(tctx);
-                        tctx = NULL;
-                    }
-                }
-            }
-            if (tctx) {
-                crt = trt;
-                cctx = tctx;
-            } else {
-                if (trt) JS_FreeRuntime(trt);
-                if (tpool) _jm_pool_borrar(tpool);
-                tpool = NULL;
-            }
-        }
-        _js_empieza();
-        /* sin el texto de sus funciones (el de toString): QuickJS guarda el de cada una, también el de las de dentro,
-           y va en el bytecode; con el preludio de 245 KB ya no cabía en un A1200 de 8 MB (tarea 41d). Sus funciones
-           dicen [native code], como las de un navegador */
-        JS_SetStripInfo(crt, quitar | JS_STRIP_SOURCE);
-        f = JS_Eval(cctx, fuente, strlen(fuente), nombre ? (const char *)nombre : "<js>", JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
-        JS_SetStripInfo(crt, quitar);
-        if (!ascii) free(fuente);
-        if (JS_IsException(f))
-            m->error = _js_excepcion(cctx);
-        else {
-            b = JS_WriteObject(cctx, &largo, f, JS_WRITE_OBJ_BYTECODE);
-            /* (en el motor de la página, sin bytecode no pasa nada: lo compilado se ejecuta tal cual, y se compilará
-               otra vez en la página siguiente) */
-            if (!b && cctx != m->ctx) m->error = _js_excepcion(cctx);
-            else if (!b) { JSValue x = JS_GetException(cctx); JS_FreeValue(cctx, x); }
-        }
-        if (b) {
-            free(bc);
-            bc = (uint8_t *)malloc(largo);
-            if (bc) {
-                memcpy(bc, b, largo); bc_largo = largo; bc_fuente = n; bc_suma = suma;
-                /* para los programas que vengan (a un nombre aparte y luego al de verdad: dos Tachyon a la vez): en
-                   PROGDIR:, y si no se puede (un disco protegido), en T: solo con memoria de sobra: el fichero de RAM:
-                   se queda en medio de la memoria libre y la parte, y en una máquina de 8 MB el siguiente programa
-                   grande ya no cabía ("not enough memory") */
-                if (!_js_bc_guardar("PROGDIR:Tachyon.bc", n, suma, bc, largo) && AvailMem(MEMF_ANY | MEMF_LARGEST) > 32UL * 1024 * 1024)
-                    _js_bc_guardar("T:tachyon_preludio.bc", n, suma, bc, largo);
-            }
-            js_free(cctx, b);
-        }
-        if (cctx != m->ctx) {
-            JS_FreeValue(cctx, f);
-            f = JS_UNDEFINED;
-            JS_FreeContext(cctx);
-            JS_FreeRuntime(crt);
-            if (tpool) _jm_pool_borrar(tpool);
-        }
-        if ((!bc || bc_fuente != n || bc_suma != suma) && (JS_IsUndefined(f) || m->error)) {
-            JS_FreeValue(m->ctx, f);
-            if (!m->error) m->error = strdup(b ? "sin memoria (bytecode del guardado)" : "error");
-            return (STRPTR)"";
-        }
-    }
-    if (_jg_solo) {
-        /* (lo compilado en el motor de la página se queda para la llamada que sigue, con codigo "") */
-        JS_FreeValue(_jg_ctx ? _jg_ctx : m->ctx, _jg_f);
-        _jg_f = JS_UNDEFINED;
-        _jg_ctx = NULL;
-        if (!JS_IsUndefined(f)) { _jg_f = f; _jg_ctx = m->ctx; }
-        return (STRPTR)"";
-    }
-    if (n == 0 && _jg_ctx == m->ctx && !JS_IsUndefined(_jg_f)) {
-        f = _jg_f;
-        _jg_f = JS_UNDEFINED;
-        _jg_ctx = NULL;
+    if (!borrado) {
+        /* (hasta la 0.13.15 se compilaba aqui y se guardaba en ese fichero: ya no sirve) */
+        BPTR l = Lock((STRPTR)"PROGDIR:Tachyon.bc", ACCESS_READ);
+        borrado = 1;
+        if (l) { UnLock(l); DeleteFile((STRPTR)"PROGDIR:Tachyon.bc"); }
     }
     _js_empieza();
-    if (JS_IsUndefined(f)) {
-        f = JS_ReadObject(m->ctx, bc, bc_largo, JS_READ_OBJ_BYTECODE);
-        if (JS_IsException(f)) {
-            m->error = _js_excepcion(m->ctx);
-            if (!m->error) m->error = strdup("error");
-            return (STRPTR)"";
-        }
-    }
-    v = JS_EvalFunction(m->ctx, f);
-
-    _js_trabajos(m->rt);
+    f = JS_ReadObject(m->ctx, PRELUDIO_BC, PRELUDIO_LARGO, JS_READ_OBJ_BYTECODE);
+    v = JS_IsException(f) ? f : JS_EvalFunction(m->ctx, f);
     if (JS_IsException(v)) {
         m->error = _js_excepcion(m->ctx);
         if (!m->error) m->error = strdup("error");
-        return (STRPTR)"";
+        return;
     }
-    texto = _js_texto(m->ctx, v);
+    _js_trabajos(m->rt);
     JS_FreeValue(m->ctx, v);
-    r = _dash_str_dup((STRPTR)(texto ? texto : ""), TRUE);
-    free(texto);
-    return r;
 }
 void js_gc_siempre(LONG si)
 {
@@ -1421,6 +1387,11 @@ void js_modulos(LONG js)
 {
     _JsMotor *m = (_JsMotor *)js;
     if (m && m->rt) JS_SetModuleLoaderFunc(m->rt, _js_mod_normalizar, _js_mod_cargar, NULL);
+    _js_red_tic = (void (*)(void))jsdom_red_tic;
+}
+void js_red(LONG si)
+{
+    _js_red = si != 0;
 }
 STRPTR js_error(LONG js)
 {
@@ -1432,8 +1403,6 @@ void js_liberar(LONG js)
     _JsMotor *m = (_JsMotor *)js;
     if (!m) return;
     if (m->liberar_extra) m->liberar_extra(m);
-    /* (lo compilado del preludio que se quedó para este motor: js_guardado_solo_compilar) */
-    if (_jg_ctx == m->ctx) { JS_FreeValue(_jg_ctx, _jg_f); _jg_f = JS_UNDEFINED; _jg_ctx = NULL; }
 #ifdef JS_PERFIL
     _jp_parar(m->rt);
 #endif
@@ -1447,6 +1416,7 @@ void js_liberar(LONG js)
 
 /* ==== lib/lienzo.dash ==== */
 #include <math.h>
+#include "capas.c"
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -2044,6 +2014,47 @@ LONG lienzo_bh(LONG l)
 {
     return l ? ((_Lienzo *)l)->bh : 0;
 }
+/* Lo que tapa el lienzo entre las filas y0 e y1 (del bufer), en tramos de una fila o de varias enteras: lo transparente no
+   se pinta y se ve lo de detras (las chispas de forja.freemem.space, un lienzo encima de la portada). Devuelve cuantos hay;
+   -1, demasiados para ir uno a uno: el lienzo entero */
+#define LZ_TRAMOS 1500
+static LONG _lz_tr[LZ_TRAMOS][4];
+LONG lienzo_tramos(LONG l, LONG y0, LONG y1)
+{
+    _Lienzo *z = (_Lienzo *)l;
+    LONG n = 0, y, x, x0, w;
+    UBYTE *o;
+    if (!z || !z->rgb || !z->opaco) return 0;
+    w = z->bw;
+    if (y0 < 0) y0 = 0;
+    if (y1 >= z->bh) y1 = z->bh - 1;
+    for (y = y0; y <= y1; y++) {
+        o = z->opaco + y * w;
+        x = 0;
+        while (x < w) {
+            UBYTE *q = o + x, *f = o + w;
+            while (q < f && *q == 0) q++;
+            x = q - o;
+            if (x >= w) break;
+            x0 = x;
+            while (q < f && *q != 0) q++;
+            x = q - o;
+            if (x0 == 0 && x == w && n > 0 && _lz_tr[n - 1][0] == 0 && _lz_tr[n - 1][2] == w && _lz_tr[n - 1][1] + _lz_tr[n - 1][3] == y) {
+                _lz_tr[n - 1][3]++;
+                continue;
+            }
+            if (n >= LZ_TRAMOS) return -1;
+            _lz_tr[n][0] = x0; _lz_tr[n][1] = y; _lz_tr[n][2] = x - x0; _lz_tr[n][3] = 1;
+            n++;
+        }
+    }
+    return n;
+}
+/* Del tramo i: 0 x, 1 y, 2 ancho, 3 alto */
+LONG lienzo_tramo(LONG i, LONG que)
+{
+    return i >= 0 && i < LZ_TRAMOS && que >= 0 && que < 4 ? _lz_tr[i][que] : 0;
+}
 LONG lienzo_sucio(LONG l)
 {
     _Lienzo *z = (_Lienzo *)l;
@@ -2270,19 +2281,32 @@ static JSValue _jsdom_set_textContent(JSContext *ctx, JSValueConst this_val, JSV
 }
 
 static JSValue _jsdom_innerHTML(JSContext *ctx, JSValueConst this_val) {
+    STRPTR u;
     _JSDOM_ESTE;
+    u = jsdom_html_unicode(n, 0);
+    if (u && *u) return JS_NewString(ctx, (const char *)u);
     return _jsdom_cadena(ctx, jsdom_html(n));
 }
 
 static JSValue _jsdom_set_innerHTML(JSContext *ctx, JSValueConst this_val, JSValueConst v) {
-    char *t;
+    char *t, *u = NULL;
     _JSDOM_ESTE_PONER("innerHTML");
     /* (null es "", [LegacyNullToEmptyString]; WPT domparsing innerhtml-07) */
-    t = JS_IsNull(v) ? NULL : _js_texto(ctx, v);
-    jsdom_poner_html(n, (STRPTR)(t ? t : ""));
+    t = JS_IsNull(v) ? NULL : _js_texto_u(ctx, v, &u);
+    if (u) { jsdom_poner_html_unicode(n, (STRPTR)u); _jsdom_soltar(u); }
+    else jsdom_poner_html(n, (STRPTR)(t ? t : ""));
     if (t) _jsdom_soltar(t);
     _jsdom_tocado(ctx, n);
     return JS_UNDEFINED;
+}
+
+/* un atributo de n: como lleg�, en UTF-8, si algo no cabe en Latin-1 (Nodo.unicode de lib/dom.dash) */
+static JSValue _jsdom_atributo_js(JSContext *ctx, _Dash_Nodo *n, const char *a) {
+    if (n->unicode) {
+        STRPTR u = jsdom_atributo_unicode(n, (STRPTR)a);
+        if (u && *u) return JS_NewString(ctx, (const char *)u);
+    }
+    return _jsdom_cadena(ctx, jsdom_atributo(n, (STRPTR)a));
 }
 
 /* id and className: getters and setters of an attribute (magic 0: id, 1: class) */
@@ -2290,7 +2314,7 @@ static const char *_jsdom_atr_nombres[] = { "id", "class" };
 
 static JSValue _jsdom_atr(JSContext *ctx, JSValueConst this_val, int magic) {
     _JSDOM_ESTE;
-    return _jsdom_cadena(ctx, jsdom_atributo(n, (STRPTR)_jsdom_atr_nombres[magic]));
+    return _jsdom_atributo_js(ctx, n, _jsdom_atr_nombres[magic]);
 }
 
 static JSValue _jsdom_set_atr(JSContext *ctx, JSValueConst this_val, JSValueConst v, int magic) {
@@ -2307,15 +2331,19 @@ static JSValue _jsdom_set_atr(JSContext *ctx, JSValueConst this_val, JSValueCons
 
 /* value (input, textarea, select) and checked */
 static JSValue _jsdom_value(JSContext *ctx, JSValueConst this_val) {
+    STRPTR u;
     _JSDOM_ESTE;
+    u = jsdom_valor_unicode(n);
+    if (u && *u) return JS_NewString(ctx, (const char *)u);
     return _jsdom_cadena(ctx, jsdom_valor(n));
 }
 
 static JSValue _jsdom_set_value(JSContext *ctx, JSValueConst this_val, JSValueConst v) {
-    char *t;
+    char *t, *u;
     _JSDOM_ESTE_PONER("value");
-    t = _js_texto(ctx, v);
-    jsdom_poner_valor(n, (STRPTR)(t ? t : ""));
+    t = _js_texto_u(ctx, v, &u);
+    if (u) { jsdom_poner_valor_unicode(n, (STRPTR)u); _jsdom_soltar(u); }
+    else jsdom_poner_valor(n, (STRPTR)(t ? t : ""));
     _jsdom_soltar(t);
     _jsdom_tocado(ctx, n);
     return JS_UNDEFINED;
@@ -2383,7 +2411,7 @@ static JSValue _jsdom_getAttribute(JSContext *ctx, JSValueConst this_val, int ar
     JSValue v;
     _JSDOM_ESTE;
     a = _jsdom_arg(ctx, argc, argv, 0);
-    v = a && jsdom_tiene_atributo(n, (STRPTR)a) ? _jsdom_cadena(ctx, jsdom_atributo(n, (STRPTR)a)) : JS_NULL;
+    v = a && jsdom_tiene_atributo(n, (STRPTR)a) ? _jsdom_atributo_js(ctx, n, a) : JS_NULL;
     _jsdom_soltar(a);
     return v;
 }
@@ -2399,15 +2427,18 @@ static JSValue _jsdom_hasAttribute(JSContext *ctx, JSValueConst this_val, int ar
 }
 
 static JSValue _jsdom_setAttribute(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
-    char *a, *v;
+    char *a, *v, *u = NULL;
+    int propio;
     _JSDOM_ESTE;
     a = _jsdom_arg(ctx, argc, argv, 0);
     /* (en class e id, lo que no cabe en Latin-1 es "?", como al leer el CSS (\2003): un espacio de U+2003 partía la
        clase en dos y ".f\2003g" no casaba; Acid3 33) */
-    _js_sin_parecidos = a && (!strcmp(a, "class") || !strcmp(a, "id"));
-    v = _jsdom_arg(ctx, argc, argv, 1);
+    propio = _js_sin_parecidos = a && (!strcmp(a, "class") || !strcmp(a, "id"));
+    v = !propio && argc > 1 ? _js_texto_u(ctx, argv[1], &u) : _jsdom_arg(ctx, argc, argv, 1);
     _js_sin_parecidos = 0;
-    if (a && v) jsdom_poner_atributo(n, (STRPTR)a, (STRPTR)v);
+    if (a && u) jsdom_poner_atributo_unicode(n, (STRPTR)a, (STRPTR)u);
+    else if (a && v) jsdom_poner_atributo(n, (STRPTR)a, (STRPTR)v);
+    if (u) _jsdom_soltar(u);
     _jsdom_soltar(a);
     _jsdom_soltar(v);
     _jsdom_tocado(ctx, n);
@@ -3021,7 +3052,10 @@ static JSValue _jsdom_ownerDocument(JSContext *ctx, JSValueConst this_val) {
 }
 
 static JSValue _jsdom_outerHTML(JSContext *ctx, JSValueConst this_val) {
+    STRPTR u;
     _JSDOM_ESTE;
+    u = jsdom_html_unicode(n, 1);
+    if (u && *u) return JS_NewString(ctx, (const char *)u);
     return _jsdom_cadena(ctx, jsdom_html_fuera(n));
 }
 
@@ -3050,6 +3084,12 @@ static JSValue _jsdom_defaultValue(JSContext *ctx, JSValueConst this_val) {
    al pedirle una medida). Se llama cuando se mide un elemento sin caja de la última maqueta: lo que estaba escondido
    y se acaba de enseñar (el diálogo de cookies de YouTube se centraba con su tamaño a 0; tarea 38c5) */
 static int (*jsdom_al_pedir_caja)(_Dash_Nodo *doc, _Dash_Nodo *n) = 0;
+/* (lo mismo para getComputedStyle: solo hace algo con documento_exacto; WPT tanda 9) */
+/* Las de lib/documento.dash que usa el DOM, si el programa la trae (las pone _documento_enganchar): el enlazador del
+   Amiga no tiene referencias weak */
+static LONG (*_doc_desborde)(_Dash_Nodo *, _Dash_Nodo *, LONG);
+static _Dash_Nodo *(*_doc_en_punto)(_Dash_Nodo *, LONG, LONG, LONG);
+static int (*jsdom_al_pedir_estilo)(_Dash_Nodo *doc, _Dash_Nodo *n) = 0;
 /* (devuelve el documento de su maqueta: el de la p�gina o el del <iframe> en que est�) */
 static _Dash_Nodo *_jsdom_caja_al_dia(JSContext *ctx, _Dash_Nodo *n) {
     _JsDom *d = _jsdom_de(ctx);
@@ -3128,6 +3168,16 @@ static JSValue _jsdom_caja(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return a;
 }
 
+/* __dashweb_desborde(node, 0 or 1): the right or bottom end of what is inside (scrollWidth, scrollHeight); 2 to 5: its
+   top, right, bottom or left border */
+static JSValue _jsdom_desborde(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _Dash_Nodo *n = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
+    _Dash_Nodo *doc = _jsdom_caja_al_dia(ctx, n);
+    int32_t lado = 0;
+    if (!n || argc < 2 || JS_ToInt32(ctx, &lado, argv[1]) || !_doc_desborde || !jsdom_caja_valida(n, doc)) return JS_NULL;
+    return JS_NewInt32(ctx, _doc_desborde(doc, n, lado));
+}
+
 /* __dashweb_vista(): [width, height, scroll y, page height] (jsdom_vista) */
 /* __dashweb_pedir(id, method, url, headers "k: v\n...", body): a request of XMLHttpRequest/fetch (jsdom_pedir) */
 /* __dashweb_esperar(id): XMLHttpRequest síncrono; la petición id acaba (y se entrega) antes de volver */
@@ -3201,7 +3251,20 @@ static JSValue _jsdom_ws_enviar(JSContext *ctx, JSValueConst this_val, int argc,
     ab = JS_GetTypedArrayBuffer(ctx, argv[1], &off, &len, &por);
     if (JS_IsException(ab)) return ab;
     b = JS_GetArrayBuffer(ctx, &tam, ab);
-    if (b && off + len <= tam && len > 0) jsdom_ws_enviar(d->motor, id, (LONG)(b + off), (LONG)len);
+    if (b && off + len <= tam && len > 0) {
+#ifdef __amigaos__
+        jsdom_ws_enviar(d->motor, id, (LONG)(b + off), (LONG)len);
+#else
+        /* (en 64 bits la memoria de QuickJS no cabe en un Int: una copia en la baja; sin ella, el primer send() de un
+           WebSocket cerraba el programa) */
+        uint8_t *c = (uint8_t *)_BAJO_CALLOC(len);
+        if (c) {
+            memcpy(c, b + off, len);
+            jsdom_ws_enviar(d->motor, id, (LONG)(size_t)c, (LONG)len);
+            _BAJO_FREE(c);
+        }
+#endif
+    }
     JS_FreeValue(ctx, ab);
     return JS_UNDEFINED;
 }
@@ -3211,6 +3274,55 @@ static JSValue _jsdom_ws_cerrar(JSContext *ctx, JSValueConst this_val, int argc,
     if (!d || argc < 1 || JS_ToInt32(ctx, &id, argv[0])) return JS_UNDEFINED;
     jsdom_ws_cerrar(d->motor, id);
     return JS_UNDEFINED;
+}
+
+/* TextEncoder and TextDecoder for UTF-8: the versions in the prelude go letter by letter in JavaScript, and Next.js passes
+   the data of the whole page through both (dash.freemem.space on the Amiga: 2 s for each 80 KB). */
+/* __dashweb_utf8(string): an ArrayBuffer with its UTF-8; a lone surrogate is U+FFFD (three bytes too) */
+static JSValue _jsdom_utf8(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    size_t n = 0, i, tam = 0;
+    const char *s;
+    uint8_t *b;
+    JSValue ab;
+    if (argc < 1) return JS_UNDEFINED;
+    s = JS_ToCStringLen(ctx, &n, argv[0]);
+    if (!s) return JS_EXCEPTION;
+    ab = JS_NewArrayBufferCopy(ctx, (const uint8_t *)s, n);
+    JS_FreeCString(ctx, s);
+    if (JS_IsException(ab)) return ab;
+    b = JS_GetArrayBuffer(ctx, &tam, ab);
+    if (b)
+        for (i = 0; i + 2 < tam; i++)
+            if (b[i] == 0xED && b[i + 1] >= 0xA0) { b[i] = 0xEF; b[i + 1] = 0xBF; b[i + 2] = 0xBD; i += 2; }
+    return ab;
+}
+/* __dashweb_de_utf8(Uint8Array, from): the string, or undefined if something in it is not whole, valid UTF-8 (then the
+   prelude's version says where, or keeps what is left for the next piece) */
+static JSValue _jsdom_de_utf8(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    size_t off = 0, len = 0, por = 0, tam = 0, i, k, j;
+    int32_t desde = 0;
+    uint8_t *b, c;
+    JSValue ab, r = JS_UNDEFINED;
+    if (argc < 2 || JS_ToInt32(ctx, &desde, argv[1]) || desde < 0) return JS_UNDEFINED;
+    ab = JS_GetTypedArrayBuffer(ctx, argv[0], &off, &len, &por);
+    if (JS_IsException(ab)) return ab;
+    b = JS_GetArrayBuffer(ctx, &tam, ab);
+    if (b && off + len <= tam && (size_t)desde <= len) {
+        b += off;
+        for (i = desde; i < len; i += k + 1) {
+            c = b[i];
+            k = 0;
+            if (c < 0x80) continue;
+            k = c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : 0;
+            if (!k || i + k >= len) break;
+            if (b[i + 1] < (c == 0xE0 ? 0xA0 : c == 0xF0 ? 0x90 : 0x80) || b[i + 1] > (c == 0xED ? 0x9F : c == 0xF4 ? 0x8F : 0xBF)) break;
+            for (j = 2; j <= k && b[i + j] >= 0x80 && b[i + j] <= 0xBF; j++);
+            if (j <= k) break;
+        }
+        if (i >= len) r = JS_NewStringLen(ctx, (const char *)b + desde, len - desde);
+    }
+    JS_FreeValue(ctx, ab);
+    return r;
 }
 
 static JSValue _jsdom_vista(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
@@ -3233,8 +3345,8 @@ static JSValue _jsdom_attributes(JSContext *ctx, JSValueConst this_val) {
         JSValue o = JS_NewObject(ctx);
         JS_SetPropertyStr(ctx, o, "name", _jsdom_cadena(ctx, at->nombre));
         JS_SetPropertyStr(ctx, o, "nodeName", _jsdom_cadena(ctx, at->nombre));
-        JS_SetPropertyStr(ctx, o, "value", _jsdom_cadena(ctx, at->valor));
-        JS_SetPropertyStr(ctx, o, "nodeValue", _jsdom_cadena(ctx, at->valor));
+        JS_SetPropertyStr(ctx, o, "value", _jsdom_atributo_js(ctx, n, (const char *)at->nombre));
+        JS_SetPropertyStr(ctx, o, "nodeValue", _jsdom_atributo_js(ctx, n, (const char *)at->nombre));
         JS_SetPropertyStr(ctx, o, "specified", JS_TRUE);
         JS_SetPropertyUint32(ctx, a, i, o);
     }
@@ -3398,9 +3510,70 @@ static JSValue _jsdom_calculado(JSContext *ctx, JSValueConst this_val, int argc,
     if (!n) return JS_NewString(ctx, "");
     p = _jsdom_arg(ctx, argc, argv, 1);
     if (!p) return JS_EXCEPTION;
-    v = _jsdom_cadena(ctx, jsdom_estilo_calculado(n, (STRPTR)p));
+    if (jsdom_al_pedir_estilo) {
+        _JsDom *d = _jsdom_de(ctx);
+        if (d && d->doc) jsdom_al_pedir_estilo(jsdom_doc_de_caja(n, d->doc), n);
+    }
+    {
+        int32_t ps = 0;
+        if (argc > 2) JS_ToInt32(ctx, &ps, argv[2]);
+        v = _jsdom_cadena(ctx, ps ? jsdom_estilo_pseudo(n, (STRPTR)p, ps) : jsdom_estilo_calculado(n, (STRPTR)p));
+    }
     _jsdom_soltar(p);
     return v;
+}
+
+/* __dashweb_color(text): alpha * 2^24 + 0xRRGGBB, or -1 */
+static JSValue _jsdom_color(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    char *a = _jsdom_arg(ctx, argc, argv, 0);
+    LONG c;
+    double r = -1;
+    if (!a) return JS_EXCEPTION;
+    c = jsdom_color_css((STRPTR)a);
+    if (c >= 0) r = (double)jsdom_alfa_css((STRPTR)a) * 16777216.0 + (double)c;
+    _jsdom_soltar(a);
+    return JS_NewFloat64(ctx, r);
+}
+
+/* __dashweb_en_punto(x, y): the element drawn on top at that point of the window */
+static JSValue _jsdom_en_punto(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _JsDom *d = _jsdom_de(ctx);
+    int32_t x = 0, y = 0;
+    if (!d || !d->doc || !_doc_en_punto || argc < 2 || JS_ToInt32(ctx, &x, argv[0]) || JS_ToInt32(ctx, &y, argv[1])) return JS_NULL;
+    _jsdom_caja_al_dia(ctx, d->doc);
+    return _jsdom_objeto(ctx, _doc_en_punto(d->doc, x, y, d->vista[2]));
+}
+
+static JSValue _jsdom_selector_vale(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    char *a = _jsdom_arg(ctx, argc, argv, 0);
+    BOOL r;
+    if (!a) return JS_EXCEPTION;
+    r = jsdom_selector_valido((STRPTR)a);
+    _jsdom_soltar(a);
+    return JS_NewBool(ctx, r);
+}
+
+/* __dashweb_foco(new or null, old or null, visible): :focus, :focus-within and :focus-visible */
+static JSValue _jsdom_foco(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    jsdom_foco(argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL, argc > 1 ? _jsdom_nodo(ctx, argv[1]) : NULL,
+               argc > 2 && JS_ToBool(ctx, argv[2]));
+    _jsdom_tocado(ctx, NULL);
+    return JS_UNDEFINED;
+}
+
+/* __dashweb_soporta(condition): CSS.supports; __dashweb_css_vale(property, value) */
+static JSValue _jsdom_soporta(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv, int magic) {
+    char *a = _jsdom_arg(ctx, argc, argv, 0), *b = NULL;
+    BOOL r;
+    if (!a) return JS_EXCEPTION;
+    if (magic) {
+        b = _jsdom_arg(ctx, argc, argv, 1);
+        if (!b) { _jsdom_soltar(a); return JS_EXCEPTION; }
+        r = jsdom_valor_css_vale((STRPTR)a, (STRPTR)b);
+        _jsdom_soltar(b);
+    } else r = jsdom_soporta((STRPTR)a);
+    _jsdom_soltar(a);
+    return JS_NewBool(ctx, r);
 }
 
 /* magic 0: body, 1: documentElement, 2: head (of this document: also those of createHTMLDocument),
@@ -3939,6 +4112,45 @@ static const JSCFunctionListEntry _reino_metodos[] = {
     JS_CFUNC_DEF("copiarFuera", 1, _reino_fuera),
     JS_CFUNC_DEF("cerrar", 0, _reino_cerrar),
 };
+/* Los elementos con id, como variables globales (HTML, "named access on the Window object"): un objeto en la cadena de
+   prototipos de window, entre Window.prototype y EventTarget.prototype, que solo contesta a "�tienes esta propiedad?".
+   Se le pregunta cuando nadie de antes la tiene, y busca en el �ndice de ids del documento (dom_por_id); si no hay
+   ninguno, QuickJS sigue la cadena y da su ReferenceError de siempre. WPT, tanda 8 */
+static JSClassID _nom_clase;
+static int _nom_propia(JSContext *ctx, JSPropertyDescriptor *desc, JSValueConst obj, JSAtom prop) {
+    _JsDom *d = _jsdom_de(ctx);
+    _Dash_Nodo *nd;
+    JSValue v;
+    char *k;
+    int r;
+    if ((prop & 0x80000000u) || !d || !d->doc) return 0;
+    v = JS_AtomToValue(ctx, prop);
+    if (!JS_IsString(v)) { JS_FreeValue(ctx, v); return 0; }
+    k = _js_texto(ctx, v);
+    JS_FreeValue(ctx, v);
+    if (!k) return -1;
+    nd = k[0] ? jsdom_por_id(d->doc, (STRPTR)k) : NULL;
+    _jsdom_soltar(k);
+    if (!nd) return 0;
+    r = _col_en_proto(ctx, obj, prop);
+    if (r) return r < 0 ? -1 : 0;
+    if (desc) {
+        desc->flags = JS_PROP_CONFIGURABLE | JS_PROP_WRITABLE;
+        desc->value = _jsdom_objeto(ctx, nd);
+        desc->getter = desc->setter = JS_UNDEFINED;
+    }
+    return 1;
+}
+static void _jsdom_nombres_clase(JSContext *ctx) {
+    static JSClassExoticMethods exotico = { _nom_propia };
+    static const JSClassDef clase = { "WindowProperties", NULL, NULL, NULL, &exotico };
+    JSRuntime *rt = JS_GetRuntime(ctx);
+    JSValue global = JS_GetGlobalObject(ctx);
+    JS_NewClassID(&_nom_clase);
+    if (!JS_IsRegisteredClass(rt, _nom_clase)) JS_NewClass(rt, _nom_clase, &clase);
+    JS_SetPropertyStr(ctx, global, "__dashweb_nombres", JS_NewObjectClass(ctx, _nom_clase));
+    JS_FreeValue(ctx, global);
+}
 static void _jsdom_reino_clase(JSContext *ctx) {
     static const JSClassDef clase = { "DashwebReino", _reino_finalizar };
     JSValue proto, global;
@@ -4006,6 +4218,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_traza", JS_NewCFunction(m->ctx, _jsdom_traza_js, "__dashweb_traza", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_version", JS_NewCFunction(m->ctx, _jsdom_version, "__dashweb_version", 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_galletas", JS_NewCFunction(m->ctx, _jsdom_galletas, "__dashweb_galletas", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_desborde", JS_NewCFunction(m->ctx, _jsdom_desborde, "__dashweb_desborde", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_caja", JS_NewCFunction(m->ctx, _jsdom_caja, "__dashweb_caja", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_modulo", JS_NewCFunction(m->ctx, _jsdom_modulo, "__dashweb_modulo", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_definido", JS_NewCFunction(m->ctx, _jsdom_definido, "__dashweb_definido", 1));
@@ -4014,6 +4227,8 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_vista", JS_NewCFunction(m->ctx, _jsdom_vista, "__dashweb_vista", 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_pedir", JS_NewCFunction(m->ctx, _jsdom_pedir, "__dashweb_pedir", 5));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_abrir", JS_NewCFunction(m->ctx, _jsdom_ws_abrir, "__dashweb_ws_abrir", 5));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_utf8", JS_NewCFunction(m->ctx, _jsdom_utf8, "__dashweb_utf8", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_de_utf8", JS_NewCFunction(m->ctx, _jsdom_de_utf8, "__dashweb_de_utf8", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_enviar", JS_NewCFunction(m->ctx, _jsdom_ws_enviar, "__dashweb_ws_enviar", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_cerrar", JS_NewCFunction(m->ctx, _jsdom_ws_cerrar, "__dashweb_ws_cerrar", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_esperar", JS_NewCFunction(m->ctx, _jsdom_esperar, "__dashweb_esperar", 1));
@@ -4026,6 +4241,12 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_historia", JS_NewCFunction(m->ctx, _jsdom_historia, "__dashweb_historia", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_es_nodo", JS_NewCFunction(m->ctx, _jsdom_es_nodo, "__dashweb_es_nodo", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_calculado", JS_NewCFunction(m->ctx, _jsdom_calculado, "__dashweb_calculado", 2));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_color", JS_NewCFunction(m->ctx, _jsdom_color, "__dashweb_color", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_en_punto", JS_NewCFunction(m->ctx, _jsdom_en_punto, "__dashweb_en_punto", 2));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_selector_vale", JS_NewCFunction(m->ctx, _jsdom_selector_vale, "__dashweb_selector_vale", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_foco", JS_NewCFunction(m->ctx, _jsdom_foco, "__dashweb_foco", 3));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_soporta", JS_NewCFunctionMagic(m->ctx, _jsdom_soporta, "__dashweb_soporta", 1, JS_CFUNC_generic_magic, 0));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_css_vale", JS_NewCFunctionMagic(m->ctx, _jsdom_soporta, "__dashweb_css_vale", 2, JS_CFUNC_generic_magic, 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_media", JS_NewCFunction(m->ctx, _jsdom_media, "__dashweb_media", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_documento_nuevo", JS_NewCFunction(m->ctx, _jsdom_documento_nuevo, "__dashweb_documento_nuevo", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_instruccion", JS_NewCFunction(m->ctx, _jsdom_instruccion, "__dashweb_instruccion", 2));
@@ -4034,6 +4255,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_documento_html", JS_NewCFunction(m->ctx, _jsdom_documento_html, "__dashweb_documento_html", 1));
     _jsdom_lienzo_clase(m->ctx);
     _jsdom_reino_clase(m->ctx);
+    _jsdom_nombres_clase(m->ctx);
     JS_SetPropertyStr(m->ctx, global, "__dashweb_lienzo", JS_NewCFunction(m->ctx, _jsdom_lienzo, "__dashweb_lienzo", 4));
     JS_FreeValue(m->ctx, global);
 }
@@ -4537,6 +4759,7 @@ LONG _h5_analizar(STRPTR texto, LONG utf8)
     hubbub_parser *p = NULL;
     hubbub_tree_handler th;
     hubbub_parser_optparams o;
+    char *recto;
     hubbub_error e;
     if (!h) return 0;
     if (_h5_nuevo(h, 9) != 1 || hubbub_parser_create(utf8 ? "UTF-8" : "ISO-8859-1", true, &p) != HUBBUB_OK) {
@@ -4568,9 +4791,12 @@ LONG _h5_analizar(STRPTR texto, LONG utf8)
     hubbub_parser_setopt(p, HUBBUB_PARSER_DOCUMENT_NODE, &o);
     o.enable_scripting = true;
     hubbub_parser_setopt(p, HUBBUB_PARSER_ENABLE_SCRIPTING, &o);
+    recto = utf8 ? _h5_enderezar((const char *)texto) : NULL;
+    if (recto) texto = (STRPTR)recto;
     e = hubbub_parser_parse_chunk(p, (const uint8_t *)texto, strlen((const char *)texto));
     if (e == HUBBUB_OK) e = hubbub_parser_completed(p);
     hubbub_parser_destroy(p);
+    free(recto);
     if (e != HUBBUB_OK || h->mal) {
         _h5_liberar_todo(h);
         return 0;
@@ -4640,7 +4866,14 @@ LONG _h5_modo_de(LONG h)
 
 /* ==== lib/documento.dash ==== */
 static int _documento_por_js_c(_Dash_Nodo *doc, _Dash_Nodo *n) { return documento_maquetar_por_js(doc, n) ? 1 : 0; }
+static int _documento_estilo_c(_Dash_Nodo *doc, _Dash_Nodo *n) { return documento_estilo_por_js(doc, n) ? 1 : 0; }
+/* (por aqui y no directas: en el escritorio, un Int de Dash es de 64 bits y LONG, de 32) */
+static LONG _documento_desborde_c(_Dash_Nodo *doc, _Dash_Nodo *n, LONG lado) { return (LONG)documento_desborde(doc, n, lado); }
+static _Dash_Nodo *_documento_en_punto_c(_Dash_Nodo *doc, LONG x, LONG y, LONG desde) { return documento_en_punto(doc, x, y, desde); }
 void _documento_enganchar(void)
 {
     jsdom_al_pedir_caja = _documento_por_js_c;
+    jsdom_al_pedir_estilo = _documento_estilo_c;
+    _doc_desborde = _documento_desborde_c;
+    _doc_en_punto = _documento_en_punto_c;
 }

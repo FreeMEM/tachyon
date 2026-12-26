@@ -1,0 +1,106 @@
+# Test: un fondo que se repite con una baldosa pequeña se pinta con varias juntas (lib/imagenes.dash imagenes_mosaico) y
+# queda igual que baldosa a baldosa: opaca y con alfa, en las dos direcciones o en una, con background-position y con la
+# página desplazada, también repintando solo un trozo.
+# solo-linux
+# emu-server: http.py 40870
+# memcheck
+# expect-out: opaca: juntas, 0 distintos
+# expect-out: con alfa: juntas, 0 distintos
+# expect-out: solo a lo ancho: juntas, 0 distintos
+# expect-out: solo a lo alto: juntas, 0 distintos
+# expect-out: una vez: sueltas, 0 distintos
+# expect-out: de un color: liso, 13114940 con alfa 128
+# expect-out: transparente: liso, 13114940 con alfa 0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+import "../lib/pintor.dash"
+
+Window W
+    title "Mosaico"
+    width 260
+    height 160
+end
+
+func lee(x0: Int, y0: Int, l: [Int])
+    l.clear()
+    y = 0
+    while y < 100
+        x = 0
+        while x < 200
+            l.push(gfx_pixel_rgb(x0 + x, y0 + y))
+            x = x + 3
+        end
+        y = y + 1
+    end
+end
+
+func prueba(que: String, fondo: String, x0: Int, y0: Int)
+    h = "<html><body style='margin: 0; height: 900px; background: #7af " + fondo + "'></body></html>"
+    css_vista(200, 100)
+    d = documento_html("http://127.0.0.1:40870/pages/prueba.html", h)
+    documento_maquetar(d, 200)
+    im = d.im
+    p = d.pagina
+    imagenes_hasta(im, 0, 100)
+    t0 = time_ms()
+    while imagenes_pendientes(im) > 0 and time_ms() - t0 < 6000
+        documento_imagenes(d)
+        time_delay(2)
+    end
+    p = d.pagina
+    var a: [Int] = []
+    var b: [Int] = []
+    distintos = 0
+    for desde in (0..2)
+        mosaicos_juntos = false
+        pintar(p, im, desde * 37, x0, y0, 200, 100)
+        lee(x0, y0, a)
+        mosaicos_juntos = true
+        pintar(p, im, desde * 37, x0, y0, 200, 100)
+        lee(x0, y0, b)
+        for i in (0..a.length - 1)
+            if a[i] != b[i]
+                distintos = distintos + 1
+            end
+        end
+    end
+    como = "sueltas"
+    for k in im.escaladas.keys()
+        if str_find(k, " mosaico ") > 0 and im.escaladas[k] != 0
+            como = "juntas"
+        end
+    end
+    if im.lisas != nil
+        for k in im.lisas.keys()
+            if im.lisas[k] >= 0
+                como = "liso"
+            end
+        end
+    end
+    if como == "liso"
+        # (mezclar un rectángulo redondea distinto que dibujar la imagen: solo su color)
+        for c in im.lisas.keys()
+            if not str_starts(c, "alfa ")
+                Print que + ": liso, " + im.lisas[c] + " con alfa " + im.lisas["alfa " + c]
+            end
+        end
+    else
+        Print que + ": " + como + ", " + distintos + " distintos"
+    end
+    documento_liberar(d)
+end
+
+Main
+    W.open
+    x0 = W.inner_left
+    y0 = W.inner_top
+    prueba("opaca", "url(baldosa.png)", x0, y0)
+    prueba("con alfa", "url(dec_alfa.png) 5px 3px", x0, y0)
+    prueba("solo a lo ancho", "url(baldosa.png) repeat-x 0 20px", x0, y0)
+    prueba("solo a lo alto", "url(baldosa.png) repeat-y 30px 0", x0, y0)
+    prueba("una vez", "url(baldosa.png) no-repeat", x0, y0)
+    prueba("de un color", "url(lisa.png)", x0, y0)
+    prueba("transparente", "url(lisa0.png)", x0, y0)
+    W.close
+end

@@ -1,0 +1,10 @@
+# Test: los signos de un content de CSS llegan como son (lib/texto.dash texto_css)
+# expect-out: [a{content:"\00276F "}b{content:'\002192 ;x'}]
+# expect-out: [/* -> */ c{color:red}]
+
+import "../lib/texto.dash"
+
+Main
+    Print "[" + texto_css("a{content:\"" + utf8_char(10095) + "\"}b{content:'" + utf8_char(8594) + ";x'}") + "]"
+    Print "[" + texto_css("/* " + utf8_char(8594) + " */ c{color:red}") + "]"
+end

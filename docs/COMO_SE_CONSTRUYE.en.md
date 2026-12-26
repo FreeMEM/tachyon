@@ -391,7 +391,7 @@ The changes QuickJS needed for AmigaOS are in `docs/quickjs_amiga.md`.
 
 1. Compiles the C libraries if they are missing, and then `src/dashweb.dash` (the viewer is not in the package: it is for tests).
 2. Copies `iconos/` (the toolbar, which is loaded from `PROGDIR:iconos/`).
-3. Converts `LEEME` and the Installer script to Latin-1.
+3. Converts `LEEME`, `README` (the same, in English) and the Installer script to Latin-1.
 4. Makes the Workbench icons (`tools/iconos_wb.py`): the drawer's and the ones inside.
 5. Copies the licences of everything that goes inside.
 6. Packs it into an LHA compressed with `-lh5-`, like LhA (`tools/lha.py`; Lhasa on Linux only decompresses).

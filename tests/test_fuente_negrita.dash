@@ -1,0 +1,41 @@
+# Test: la negrita y la cursiva que trae la página (@font-face con otro peso o estilo) se usan tal cual, sin engordarla ni
+# inclinarla otra vez; si la página solo trae la normal, se hace (lib/maqueta.dash _cara_de y _estilo_con)
+# emu-server: http.py 40899
+# expect-out: normal 0 | negrita 0, otra letra true | cursiva 4, la normal true
+# expect-out: solo la normal: negrita 2, la misma letra true
+
+import "../lib/documento.dash"
+import "../lib/http.dash"
+
+func texto(d: Documento, t: String) -> Dibujo
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_TEXTO and dib.texto == t
+            return dib
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+func doc(f: String) -> Documento
+    d = documento_html("http://x/a.html", "<!DOCTYPE html><body style='font:20px " + f + "'><p>uno</p><p style='font-weight:700'>dos</p><p style='font-style:italic'>tres</p></body>")
+    documento_maquetar(d, 600)
+    return d
+end
+
+Main
+    http_a_fichero("http://127.0.0.1:40899/pages/VeraMono.ttf", "T:nVera.ttf", 10000)
+    http_a_fichero("http://127.0.0.1:40899/pages/LatoLight.woff2", "T:nLato.woff2", 10000)
+    fuente_web_registrar("letra|400|normal", "T:nVera.ttf")
+    fuente_web_registrar("letra|700|normal", "T:nLato.woff2")
+    fuente_web_registrar("sola|400|normal", "T:nVera.ttf")
+    d = doc("letra")
+    a = texto(d, "uno")
+    b = texto(d, "dos")
+    c = texto(d, "tres")
+    Print "normal " + a.estilo + " | negrita " + b.estilo + ", otra letra " + (a.fuente != b.fuente) + " | cursiva " + c.estilo + ", la normal " + (a.fuente == c.fuente)
+    d = doc("sola")
+    a = texto(d, "uno")
+    b = texto(d, "dos")
+    Print "solo la normal: negrita " + b.estilo + ", la misma letra " + (a.fuente == b.fuente)
+end

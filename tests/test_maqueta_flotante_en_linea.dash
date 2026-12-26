@@ -1,0 +1,63 @@
+# Test: un flotante en medio de una línea no la corta (CSS 2.1 9.5): va a su altura si cabe y si no, debajo; también el que
+# está dentro de un elemento en línea. El line-height en % se hereda en px. Los márgenes de una casilla cuentan en su
+# línea. El subrayado pasa a los bloques de dentro y no a los inline-block. Un degradado con prefijo ajeno no vale.
+# memcheck
+# expect-out: derecha: true izquierda: true dentro: true
+# expect-out: no cabe: true
+# expect-out: linea: 18 36
+# expect-out: casilla: 17
+# expect-out: rayas: 2
+# expect-out: fondo: -webkit-linear-gradient(bottom, red, blue)
+# expect-out: letra: 10 13 48
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+func hace(h: String) -> Pagina
+    d = dom_desde_html5("<!DOCTYPE html><style>body{margin:0}</style>" + h)
+    estilo_aplicar(d, estilo_hojas(d, "http://x/"))
+    return maquetar(d, 300)
+end
+
+func donde(p: Pagina, t: String) -> Int
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and str_find(d.texto, t) >= 0
+            return d.y
+        end
+    end
+    return -1
+end
+
+func alto(h: String) -> Int
+    d = dom_desde_html5("<!DOCTYPE html><style>body{margin:0}</style><body>" + h + "</body>")
+    estilo_aplicar(d, estilo_hojas(d, "http://x/"))
+    p = maquetar(d, 300)
+    return p.alto
+end
+
+func estilo_de(h: String, k: String) -> String
+    d = dom_desde_html5("<!DOCTYPE html>" + h)
+    estilo_aplicar(d, estilo_hojas(d, "http://x/"))
+    n = dom_por_id(d, "i")
+    return n.estilo[k]
+end
+
+Main
+    a = hace("uno <i style='float:right'>der</i> dos")
+    b = hace("uno <i style='float:left'>izq</i> dos")
+    c = hace("<b>uno <i style='float:right'>der</i></b> dos")
+    Print "derecha: " + (donde(a, "der") == donde(a, "uno")) + " izquierda: " + (donde(b, "izq") == donde(b, "uno")) + " dentro: " + (donde(c, "der") == donde(c, "uno"))
+    e = hace("uno dos tres <i style='float:right;width:290px'>der</i> dos")
+    Print "no cabe: " + (donde(e, "der") > donde(e, "uno"))
+    Print "linea: " + alto("<div style='font-size:12px;line-height:150%'><p style='margin:0;font-size:24px'>a</p></div>") + " " + alto("<div style='font-size:12px;line-height:1.5'><p style='margin:0;font-size:24px'>a</p></div>")
+    Print "casilla: " + alto("<div style='line-height:6px;font-size:8px'><input type=checkbox></div>")
+    f = hace("<u><p style='margin:0'>si</p><b style='display:inline-block'>no</b><p style='margin:0'>si</p></u>")
+    n = 0
+    for d in f.dibujos
+        if d.tipo == D_LINEA
+            n = n + 1
+        end
+    end
+    Print "rayas: " + n
+    Print "fondo: " + estilo_de("<p id=i style='background-image:-webkit-linear-gradient(bottom, red, blue);background-image:linear-gradient(bottom, red, blue);background-image:-ms-linear-gradient(bottom, red, blue)'>a", "background-image")
+    Print "letra: " + estilo_tamano("x-small", 16) + " " + estilo_tamano("small", 16) + " " + estilo_tamano("xxx-large", 16)
+end

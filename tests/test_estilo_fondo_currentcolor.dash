@@ -1,0 +1,31 @@
+# Test: un fondo currentColor es el color del texto (propio o heredado); border-spacing y border-collapse llegan de arriba a
+# una tabla hecha con display, y la caja de una celda no baja con su texto (vertical-align)
+# expect-out: suyo: red
+# expect-out: heredado: blue
+# expect-out: collapse de arriba: 24
+# expect-out: separada: 36
+# expect-out: celdas: 0 0
+import "../lib/documento.dash"
+
+func alto(d: Documento, id: String) -> Int
+    n = dom_por_id(d.doc, id)
+    return n.caja_h
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0}i{background:currentColor}td{padding:0}"
+    h = h + ".t{display:table}.f{display:table-row}.c{display:table-cell;height:10px;padding:0;border-top:2px solid}"
+    h = h + ".x{border-collapse:collapse}.y{border-spacing:4px;border-collapse:separate}</style>"
+    h = h + "<p><i id=a style='color:red'>x</i></p><p style='color:blue'><i id=b>x</i></p>"
+    h = h + "<div class=x><div class=t id=t1><div class=f><div class=c></div></div><div class=f><div class=c></div></div></div></div>"
+    h = h + "<div class=y><div class=t id=t2><div class=f><div class=c></div></div><div class=f><div class=c></div></div></div></div>"
+    h = h + "<table cellspacing=0><tr id=r><td id=u style='height:60px'>a</td><td id=v>b</td></tr></table>"
+    d = documento_html("http://a/", h)
+    documento_maquetar(d, 400)
+    Print "suyo: " + dom_por_id(d.doc, "a").estilo["background-color"]
+    Print "heredado: " + dom_por_id(d.doc, "b").estilo["background-color"]
+    Print "collapse de arriba: " + alto(d, "t1")
+    Print "separada: " + alto(d, "t2")
+    r = dom_por_id(d.doc, "r")
+    Print "celdas: " + (dom_por_id(d.doc, "u").caja_y - r.caja_y) + " " + (dom_por_id(d.doc, "v").caja_y - r.caja_y)
+end

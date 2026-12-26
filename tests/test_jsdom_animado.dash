@@ -1,5 +1,5 @@
 # Test: lo que lee getComputedStyle a mitad de una animación de las hojas, de una transición y de element.animate():
-# medidas, colores, sombras, transform, lo que no se mezcla, composite, var() y una transición de una clase.
+# medidas, colores, sombras, transform, lo que no se mezcla, composite, var(), una transición de una clase y lo que da getAnimations().
 # expect-out: hoja m: 40px rgb(255, 255, 255)
 # expect-out: hoja n: 15px rgb(0, 0, 0)
 # expect-out: hoja s: 15px rgb(0, 0, 0)
@@ -26,6 +26,10 @@
 # expect-out: clase: 20px
 # expect-out: con medida en medio: 20px
 # expect-out: sin caja: 10px
+# expect-out: CSSAnimation m 2 100000 30px
+# expect-out: paused
+# expect-out: idle 10px 0
+# expect-out: CSSTransition height {"offset":1,"computedOffset":1,"easing":"linear","composite":"auto","height":"40px"} 20px
 
 import "../lib/maqueta.dash"
 import "../lib/jsdom.dash"
@@ -58,7 +62,9 @@ Main
     s = s + "t('height', '10px', '30px', 'height 100s -50s linear'); t('height', '10px', '30px', 'width 100s -50s linear'); t('float', 'left', 'right', 'all 100s -75s linear'); t('float', 'left', 'right', 'float 100s -25s linear allow-discrete');"
     s = s + "l('margin-left'); e.className = 'g'; r.push('clase: ' + l('margin-left'));"
     s = s + "e.className = ''; e.style.cssText = ''; l('margin-left'); e.className = 'g'; l('margin-left'); e.className = ''; b.offsetWidth; e.className = 'g'; r.push('con medida en medio: ' + l('margin-left'));"
-    s = s + "b.style.cssText = 'display:none;height:0px;transition:height 100s -50s linear'; getComputedStyle(b).height; b.style.height = '10px'; r.push('sin caja: ' + getComputedStyle(b).height); r.join('~')"
+    s = s + "b.style.cssText = 'display:none;height:0px;transition:height 100s -50s linear'; getComputedStyle(b).height; b.style.height = '10px'; r.push('sin caja: ' + getComputedStyle(b).height);"
+    s = s + "e.className = ''; e.style.cssText = 'animation:m 100s linear'; var A = e.getAnimations()[0]; A.currentTime = 25000; r.push([A.constructor.name, A.animationName, A.effect.getKeyframes().length, A.effect.getTiming().duration, l('margin-left')].join(' ')); A.pause(); r.push(A.playState); A.cancel(); r.push(A.playState + ' ' + l('margin-left') + ' ' + document.getAnimations().length);"
+    s = s + "b.style.cssText = 'height:0px'; getComputedStyle(b).height; b.style.cssText = 'height:0px;transition:height 100s linear'; getComputedStyle(b).height; b.style.height = '40px'; var T = b.getAnimations()[0]; T.currentTime = 50000; r.push([T.constructor.name, T.transitionProperty, JSON.stringify(T.effect.getKeyframes()[1]), getComputedStyle(b).height].join(' ')); r.join('~')"
     for l in str_split(js_evaluar(js, s, "t.js"), "~")
         Print l
     end

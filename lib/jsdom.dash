@@ -1211,7 +1211,7 @@ end
 
 # Para las animaciones que lee getComputedStyle: "@hay", si las hojas traen @keyframes (a) o transiciones (t);
 # "@animado", si n tiene ahora alguna animación, y "@cuadros nombre", los fotogramas de unos @keyframes (sitio,
-# propiedad, valor... y el carácter 30 tras cada uno)
+# propiedad, valor... y el carácter 30 tras cada uno; el 29 delante de todos, que los hay vacíos)
 func _jsdom_animado(n: Nodo, e: {String: String}, que: String) -> String
     if e == nil and que != "@hay"
         return ""
@@ -1238,6 +1238,7 @@ func _jsdom_animado(n: Nodo, e: {String: String}, que: String) -> String
             end
             nombre = que[9:]
             if c.has(nombre)
+                r = str_char(29)
                 for f in c[nombre]
                     r = r + f.pos
                     for d in f.decl

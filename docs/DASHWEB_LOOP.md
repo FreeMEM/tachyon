@@ -10429,4 +10429,8 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
   clase, medir y volver a ponerla arranca la transición desde el principio. Se siguen hasta 128 lecturas y 100 ms por tarea.
 - `transitionrun` y `transitionend` salen también de las transiciones que se notan al leer el estilo; quien los vigila lee
   los valores de llegada. Un elemento sin caja no arranca transiciones. WPT css-transitions 203 → 819 de 2474.
-- Falta: `getAnimations()` con las transiciones y las animaciones de las hojas (CSSTransition, CSSAnimation).
+- `getAnimations()` da también las transiciones y las animaciones de las hojas (`CSSTransition`, `CSSAnimation`), con su
+  tiempo, sus fotogramas y `play`, `pause`, `cancel`, `currentTime`; `getComputedStyle` y los avisos los siguen. El objeto
+  se hace al pedirlo. Lo que se pinta va por su lado: pararlas desde un script no las para en la pantalla.
+- `document.timeline.currentTime` no se mueve mientras corre un script. `AnimationEvent` y `TransitionEvent`, con sus tipos.
+- Falta: las de los seudoelementos, acortar la transición que da la vuelta, y los nombres con escapes.

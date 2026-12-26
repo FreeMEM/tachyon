@@ -3952,37 +3952,57 @@ func _fuente(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp: Int
         return
     end
     t = _palabras(v)
+    con_peso = false
+    con_estilo = false
+    con_linea = false
     i = 0
     while i < t.length
         x = str_lower(t[i])
         if x == "italic" or x == "oblique"
             _proponer(g, "font-style", Candidata(x, imp, autor, esp, orden))
+            con_estilo = true
         elif x == "bold" or x == "bolder" or x == "lighter" or _es_peso(x)
             _proponer(g, "font-weight", Candidata(x, imp, autor, esp, orden))
+            con_peso = true
         elif _es_longitud(x) or _barra_de(x) > 0 or str_ends(x, ")") or x == "small" or x == "medium" or x == "large" or x == "smaller" or x == "larger" or str_ends(x, "-small") or str_ends(x, "-large")
             barra = _barra_de(x)
             if barra > 0 and barra < x.length - 1
                 _proponer(g, "line-height", Candidata(x[barra + 1:], imp, autor, esp, orden))
+                con_linea = true
                 x = x[:barra]
             elif barra > 0
                 # "1rem/ 1.5"
                 x = x[:barra]
                 if i + 1 < t.length
                     _proponer(g, "line-height", Candidata(t[i + 1], imp, autor, esp, orden))
+                    con_linea = true
                     i = i + 1
                 end
             elif i + 1 < t.length and t[i + 1] == "/" and i + 2 < t.length
                 # "1rem / 1.5" (así lo da el valor de una --x de Primer, la de GitHub)
                 _proponer(g, "line-height", Candidata(t[i + 2], imp, autor, esp, orden))
+                con_linea = true
                 i = i + 2
             elif i + 1 < t.length and str_starts(t[i + 1], "/")
                 _proponer(g, "line-height", Candidata(t[i + 1][1:], imp, autor, esp, orden))
+                con_linea = true
                 i = i + 1
             end
             _proponer(g, "font-size", Candidata(x, imp, autor, esp, orden))
             familia = ""
             for k in (i + 1..t.length - 1)
                 familia = familia + " " + t[k]
+            end
+            # (lo que el atajo no dice vuelve a su valor inicial: los h2 de indieretronews.com, "font: normal normal
+            # 18px Georgia", seguían en negrita y con el line-height del body)
+            if not con_peso
+                _proponer(g, "font-weight", Candidata("normal", imp, autor, esp, orden))
+            end
+            if not con_estilo
+                _proponer(g, "font-style", Candidata("normal", imp, autor, esp, orden))
+            end
+            if not con_linea
+                _proponer(g, "line-height", Candidata("normal", imp, autor, esp, orden))
             end
             if familia != ""
                 _proponer(g, "font-family", Candidata(str_trim(familia), imp, autor, esp, orden))
@@ -4137,7 +4157,7 @@ var _heredables_lista: [String] = nil
 func _se_hereda(p: String) -> Bool
     if _heredables == nil
         var h: {String: Int} = {}
-        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last"]
+        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "-zoom"]
             h[k] = 1
         end
         _heredables = h
@@ -6209,6 +6229,12 @@ func _prep_ganadoras(ganadoras: {String: Candidata}) -> PrepGan
         elif p == "font-size"
             r.con_tam = true
             r.toca_her = true
+        elif p == "zoom"
+            _hay_zoom = true
+            r.toca_her = true
+            nombres.push(p)
+            valores.push(ganadoras[p].valor)
+            clases.push(PREP_LLANO)
         else
             v = ganadoras[p].valor
             c = PREP_LLANO
@@ -6239,6 +6265,255 @@ func _prep_ganadoras(ganadoras: {String: Candidata}) -> PrepGan
     return r
 end
 
+# zoom (CSS Viewport): las medidas del elemento y de lo que lleva dentro, por el factor. "-zoom", en milésimas, es el
+# producto de los de arriba y el suyo, y se hereda; aquí se escalan los px (y rem, pt...) de lo que declara el elemento y
+# lo que hereda en px crece solo por el suyo (lo del padre ya va escalado). Los em siguen a la letra, y los % y vw no
+# cambian. La portada de los artículos de amigatronics.com va a 0.85
+var _hay_zoom: Bool = false
+var _calc_tam: String = ""
+
+func _zoom_mil(v: String) -> Int
+    t = str_lower(str_trim(v))
+    if t == "" or not ((str_code(t, 0) >= 48 and str_code(t, 0) <= 57) or str_code(t, 0) == 46)
+        return 1000
+    end
+    pc = str_ends(t, "%")
+    if pc
+        t = t[:t.length - 1]
+    end
+    z = 0
+    dec = -1
+    i = 0
+    while i < t.length
+        c = str_code(t, i)
+        if c == 46 and dec < 0
+            dec = 0
+        elif c >= 48 and c <= 57
+            if dec < 0
+                z = z * 10 + c - 48
+            elif dec < 3
+                z = z * 10 + c - 48
+                dec = dec + 1
+            end
+        else
+            return 1000
+        end
+        if z > 1000000
+            return 1000
+        end
+        i = i + 1
+    end
+    if dec < 0
+        dec = 0
+    end
+    while dec < 3
+        z = z * 10
+        dec = dec + 1
+    end
+    if pc
+        z = z / 100
+    end
+    if z <= 0
+        return 1000
+    end
+    return z
+end
+
+# Un valor con sus px por z / de
+func _zoom_valor(v: String, z: Int, de: Int) -> String
+    n = v.length
+    r = ""
+    puesto = 0
+    i = 0
+    while i < n
+        c = str_code(v, i)
+        if c == 34 or c == 39
+            i = i + 1
+            while i < n and str_code(v, i) != c
+                i = i + 1
+            end
+            i = i + 1
+        elif c == 35 or c == 95 or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c == 45 and i + 1 < n and _letra_ident(str_code(v, i + 1)))
+            j = i + 1
+            while j < n and (_letra_ident(str_code(v, j)) or (str_code(v, j) >= 48 and str_code(v, j) <= 57))
+                j = j + 1
+            end
+            if j < n and str_code(v, j) == 40 and j - i == 3 and str_lower(v[i:j]) == "url"
+                while j < n and str_code(v, j) != 41
+                    j = j + 1
+                end
+            end
+            i = j
+        elif (c >= 48 and c <= 57) or (c == 46 and i + 1 < n and str_code(v, i + 1) >= 48 and str_code(v, i + 1) <= 57)
+            j = i
+            while j < n and ((str_code(v, j) >= 48 and str_code(v, j) <= 57) or str_code(v, j) == 46)
+                j = j + 1
+            end
+            k = j
+            while k < n and ((str_code(v, k) >= 65 and str_code(v, k) <= 90) or (str_code(v, k) >= 97 and str_code(v, k) <= 122))
+                k = k + 1
+            end
+            if k > j and k - j <= 3
+                u = str_lower(v[j:k])
+                if u == "px" or u == "rem" or u == "pt" or u == "cm" or u == "mm" or u == "in" or u == "pc" or u == "q"
+                    r = r + v[puesto:i] + _zoom_num(v[i:j], z, de)
+                    puesto = j
+                end
+            end
+            i = k
+        else
+            i = i + 1
+        end
+    end
+    if puesto == 0
+        return v
+    end
+    return r + v[puesto:n]
+end
+
+func _letra_ident(c: Int) -> Bool
+    return c == 45 or c == 95 or (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
+end
+
+# Un número con hasta tres decimales por z / de, con tres decimales
+func _zoom_num(t: String, z: Int, de: Int) -> String
+    x = Float(_zoom_mil_de(t)) * Float(z) / Float(de)
+    m = Int(x + 0.5)
+    s = "" + m / 1000
+    d = m % 1000
+    if d == 0
+        return s
+    end
+    ds = "" + (1000 + d)
+    ds = ds[1:]
+    while str_ends(ds, "0")
+        ds = ds[:ds.length - 1]
+    end
+    return s + "." + ds
+end
+
+func _zoom_mil_de(t: String) -> Int
+    if t == "0" or t == "0.0" or t == ".0"
+        return 0
+    end
+    p = str_find(t, ".")
+    ent = 0
+    i = 0
+    while i < t.length and str_code(t, i) != 46 and ent < 1000000
+        ent = ent * 10 + str_code(t, i) - 48
+        i = i + 1
+    end
+    dec = 0
+    k = 0
+    if p >= 0
+        i = p + 1
+        while k < 3
+            dec = dec * 10
+            if i < t.length and str_code(t, i) >= 48 and str_code(t, i) <= 57
+                dec = dec + str_code(t, i) - 48
+            end
+            i = i + 1
+            k = k + 1
+        end
+    end
+    return ent * 1000 + dec
+end
+
+func _zoom_aplicar(e: {String: String}, ganadoras: {String: Candidata}, padre: {String: String})
+    de_padre = 1000
+    if padre.has("-zoom")
+        de_padre = _zoom_entero(padre["-zoom"])
+    end
+    suyo = 1000
+    if e.has("zoom")
+        zv = str_lower(str_trim(e["zoom"]))
+        if zv == "inherit" and padre.has("zoom")
+            zv = padre["zoom"]
+        end
+        suyo = _zoom_mil(zv)
+    end
+    total = de_padre * suyo / 1000
+    if total < 10
+        total = 10
+    elif total > 100000
+        total = 100000
+    end
+    e["-zoom"] = "" + total
+    if total == 1000 and suyo == 1000
+        return
+    end
+    # la letra: en em o %, sobre la del padre, que ya va escalada
+    if e.has("font-size")
+        f = suyo
+        if ganadoras.has("font-size") or ganadoras.has("font")
+            tl = str_lower(str_trim(_calc_tam))
+            if tl != "inherit" and tl != "unset" and tl != "smaller" and tl != "larger" and str_find(tl, "%") < 0 and (str_find(tl, "em") < 0 or str_find(tl, "rem") >= 0)
+                f = total
+            end
+        end
+        if f != 1000
+            e["font-size"] = "" + (estilo_px(e["font-size"], 0, 0) * f + 500) / 1000 + "px"
+        end
+    end
+    for k in e.keys()
+        v = e[k]
+        if k == "font-size" or k == "zoom" or k == "-zoom" or k == "content" or k == "font-family" or v.length < 2 or str_starts(k, "~")
+            continue
+        end
+        f = total
+        if _se_hereda(k) and padre.has(k) and padre[k] == v
+            if not ganadoras.has(k) or str_lower(str_trim(ganadoras[k].valor)) == "inherit"
+                f = suyo
+            end
+        elif k == "line-height" and ganadoras.has(k) and (str_find(ganadoras[k].valor, "%") >= 0 or (str_find(ganadoras[k].valor, "em") >= 0 and str_find(ganadoras[k].valor, "rem") < 0))
+            # (ya en px, sobre la letra sin su zoom)
+            f = suyo
+        end
+        if f == 1000
+            continue
+        end
+        nv = _zoom_valor(v, f, 1000)
+        if nv != v
+            if str_ends(k, "-width") and (str_starts(k, "border-") or str_starts(k, "outline-") or str_starts(k, "column-rule-")) and str_starts(nv, "0.") and _zoom_mil_de(v) > 0
+                # (un borde no se queda sin su px)
+                nv = "1px"
+            end
+            e[k] = nv
+        end
+    end
+end
+
+func _zoom_entero(v: String) -> Int
+    r = 0
+    i = 0
+    while i < v.length
+        r = r * 10 + str_code(v, i) - 48
+        i = i + 1
+    end
+    return r
+end
+
+# Un valor del estilo como lo daría sin zoom (getComputedStyle)
+func estilo_sin_zoom(e: {String: String}, k: String) -> String
+    z = estilo_zoom_de(e)
+    if z == 1000 or z <= 0 or k == "zoom"
+        return e[k]
+    end
+    if k == "font-size"
+        # (se guarda en px enteros)
+        return "" + (estilo_px(e[k], 0, 0) * 1000 + z / 2) / z + "px"
+    end
+    return _zoom_valor(e[k], 1000, z)
+end
+
+# Las milésimas del zoom con que sale un elemento (1000: sin zoom)
+func estilo_zoom_de(e: {String: String}) -> Int
+    if not _hay_zoom or e == nil or not e.has("-zoom")
+        return 1000
+    end
+    return _zoom_entero(e["-zoom"])
+end
+
 func _calcular(ganadoras: {String: Candidata}, padre: {String: String}, padre_vars: {String: String}, display: String) -> {String: String}
     var prep: PrepGan = nil
     clave = _calc_clave
@@ -6262,6 +6537,9 @@ func _calcular(ganadoras: {String: Candidata}, padre: {String: String}, padre_va
     _calc_toca_her = prep.toca_her
     _calc_lee_padre = prep.lee_padre
     e = _calcular_lento(ganadoras, padre, padre_vars, display)
+    if _hay_zoom and (e.has("-zoom") or e.has("zoom"))
+        _zoom_aplicar(e, ganadoras, padre)
+    end
     # (un <th> va centrado solo si nada de fuera ha dicho otra cosa: <tr align=left>, os4depot.net; HTML 15.3.8)
     if e.has("text-align") and e["text-align"] == "-internal-center"
         e["text-align"] = "center"
@@ -6565,6 +6843,7 @@ func _calcular_lento(ganadoras: {String: Candidata}, padre: {String: String}, pa
                 tam = _resolver_var(_revertir_tras("font-size", tam, ganadoras["font-size"]), vars, 0)
             end
         end
+        _calc_tam = tam
         tl = str_lower(str_trim(tam))
         # (inherit y unset: el del padre, ya puesto arriba; antes se medía "inherit" y daba 0 px: el texto de los
         # enlaces y títulos del aviso de Didomi en xataka.com salía diminuto; initial: medium)

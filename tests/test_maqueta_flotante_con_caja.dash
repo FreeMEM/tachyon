@@ -1,0 +1,48 @@
+# Test: un flotante detrás de un inline-block, en la misma línea, va a su altura y no debajo; el inline-block se pone una
+# vez y lo que sigue continúa en la línea. Y un rótulo en vertical con height: 100% mide la ventana y va centrado
+# expect-out: caja 0,0; flota 280,0; sigue y 0
+# expect-out: textos de la caja: 1
+# expect-out: vertical: alto 400, primera letra a la mitad: true
+
+import "../lib/maqueta.dash"
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0}a{display:inline-block;width:50px;height:20px;background:red}p{float:right;margin:0;width:20px;height:10px;background:blue}</style>"
+    h = h + "<body><div><a>x</a><p></p>sigue</div></body>"
+    d = dom_desde_html(h)
+    css_vista(316, 400)
+    estilo_aplicar(d, estilo_hojas(d, "prueba.html"))
+    p = maquetar(d, 300)
+    var caja: Dibujo = nil
+    var flota: Dibujo = nil
+    sigue = -1
+    veces = 0
+    for x in p.dibujos
+        if x.tipo == D_RECT and x.ancho == 50
+            caja = x
+        elif x.tipo == D_RECT and x.ancho == 20
+            flota = x
+        elif x.tipo == D_TEXTO and x.texto == "sigue"
+            sigue = x.y / 20
+        elif x.tipo == D_TEXTO and x.texto == "x"
+            veces = veces + 1
+        end
+    end
+    Print "caja " + caja.x + "," + caja.y + "; flota " + flota.x + "," + flota.y + "; sigue y " + sigue
+    Print "textos de la caja: " + veces
+    h = "<!DOCTYPE html><style>body{margin:0}b{float:left;width:20px;height:100%;background:red;writing-mode:vertical-lr;text-orientation:upright;text-align:center}</style>"
+    h = h + "<body><div><b>AB</b></div></body>"
+    d = dom_desde_html(h)
+    estilo_aplicar(d, estilo_hojas(d, "prueba.html"))
+    p = maquetar(d, 300)
+    alto = 0
+    y = -1
+    for x in p.dibujos
+        if x.tipo == D_RECT and x.ancho == 20
+            alto = x.alto
+        elif x.tipo == D_TEXTO and y < 0
+            y = x.y
+        end
+    end
+    Print "vertical: alto " + alto + ", primera letra a la mitad: " + (y > 170 and y < 200)
+end

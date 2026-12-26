@@ -1107,6 +1107,10 @@ func _medida_puesta(v: String) -> Bool
     return str_find(v, "%") < 0
 end
 
+func _de_una(e: {String: String}) -> Bool
+    return str_starts(e["writing-mode"], "vertical") and _val(e, "text-orientation", "mixed") == "upright"
+end
+
 func _alto_en_cien(e: {String: String}) -> Bool
     return e.has("height") and _medida_en_cien(e["height"])
 end
@@ -2186,8 +2190,18 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     cy = y + mt + bt + pt
     # height en %: del alto del contenedor, si es fijo (_alto_definido); los hijos ven el de esta caja
     alto_pct = -1
-    if _alto_definido >= 0 and _alto_en_cien(e)
-        alto_pct = _alto_de_cien(e, _alto_definido, bt + bb + pt + pb)
+    alto_ref = _alto_definido
+    de_una = false
+    if e.has("writing-mode") and _de_una(e)
+        # (en vertical el alto es el largo de la línea: sin contenedor que lo diga, el % es del alto de la ventana,
+        # CSS Writing Modes 7.3.1; y text-align la coloca en él)
+        de_una = true
+        if alto_ref < 0
+            alto_ref = css_alto_vista()
+        end
+    end
+    if alto_ref >= 0 and _alto_en_cien(e)
+        alto_pct = _alto_de_cien(e, alto_ref, bt + bb + pt + pb)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             alto_pct = alto_pct - bt - bb - pt - pb
         end
@@ -2362,8 +2376,8 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     if alto < 0
         alto = 0
     end
-    if n.nombre == "button" and alto > alto_contenido and str_find(_val(e, "display", ""), "flex") < 0 and str_find(_val(e, "display", ""), "grid") < 0
-        # (lo de dentro de un botón, en medio de su alto)
+    if alto > alto_contenido and ((n.nombre == "button" and str_find(_val(e, "display", ""), "flex") < 0 and str_find(_val(e, "display", ""), "grid") < 0) or (de_una and alto_contenido > 0 and estilo_alineacion(_val(e, "text-align", "start")) == "center"))
+        # (lo de dentro de un botón, en medio de su alto; y un rótulo en vertical centrado)
         i = ini_contenido
         while i < m.pagina.dibujos.length
             _mover(m.pagina.dibujos[i], 0, (alto - alto_contenido) / 2)
@@ -5584,7 +5598,7 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             linea_y = -1
             debajo_y = 0
             libre = 0
-            if piezas.length > 0 and piezas.length < 1000 and _es_flotante(h) and _todos_reales(flotantes) and _en_linea_simple(piezas)
+            if piezas.length > 0 and piezas.length < 1000 and _es_flotante(h) and _todos_reales(flotantes)
                 _sin_sangria = tras_bloque
                 antes_d = m.pagina.dibujos.length
                 blanco = m.blanco
@@ -5593,7 +5607,11 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 for p in piezas
                     espacios.push(p.espacio)
                 end
+                # (los inline-block no se ponen aún: se maquetan, o se mueven a su sitio, una sola vez, con la línea entera)
+                ensayo = _lineas_ensayo
+                _lineas_ensayo = true
                 dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
+                _lineas_ensayo = ensayo
                 while m.pagina.dibujos.length > antes_d
                     m.pagina.dibujos.pop()
                 end
@@ -6066,15 +6084,8 @@ func _es_flotante(h: Nodo) -> Bool
     return h.estilo.has("float") and (h.estilo["float"] == "left" or h.estilo["float"] == "right")
 end
 
-# ¿Se pueden colocar dos veces estas piezas? (sin inline-block, que se maquetan en su sitio de la línea)
-func _en_linea_simple(piezas: [Pieza]) -> Bool
-    for p in piezas
-        if p.caja != nil or p.dibs != nil
-            return false
-        end
-    end
-    return true
-end
+# (al repartir una línea solo para saber dónde acaba: sin poner sus inline-block)
+var _lineas_ensayo: Bool = false
 
 # Los flotantes de la fila (si la hay) y los de fuera juntos; nil si ninguno
 func _flotantes_juntos(en_fila: Bool, flotantes: [Flotante], heredados: [Flotante]) -> [Flotante]
@@ -7742,6 +7753,18 @@ end
 func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int) -> [Int]
     w = w0
     h = h0
+    # (su tamaño natural, con el zoom de CSS)
+    z = estilo_zoom_de(e)
+    if z != 1000
+        w = (w * z + 500) / 1000
+        h = (h * z + 500) / 1000
+        if w < 1
+            w = 1
+        end
+        if h < 1
+            h = 1
+        end
+    end
     cw = 0
     ch = 0
     if e.has("width") and e["width"] != "auto"
@@ -8365,7 +8388,7 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
     piezas = todas
     # (writing-mode: vertical-* con text-orientation: upright: las letras, derechas, una debajo de otra. Solo esto de la
     # escritura en vertical: el "Navigation" de amigafuture.de)
-    de_una = e.has("writing-mode") and str_starts(e["writing-mode"], "vertical") and _val(e, "text-orientation", "mixed") == "upright"
+    de_una = e.has("writing-mode") and _de_una(e)
     if de_una
         piezas = _palabras_partidas(todas, 1)
     elif _partir_palabras(e)
@@ -8892,7 +8915,9 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
         elif p.va == 2
             pbase = base + uno - alto + p.alto
         end
-        if p.caja != nil
+        if p.caja != nil and _lineas_ensayo
+            actual = nil
+        elif p.caja != nil
             # (un inline-block se pinta entero con lo de la línea: lo de su medida, movido; _pieza_caja)
             if p.dibs != nil
                 ty = y + base - pbase + uno

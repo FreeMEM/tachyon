@@ -551,6 +551,46 @@ func dom_clases(n: Nodo) -> [String]
     return n.clases_cache
 end
 
+# El href del primer <base> de la cabecera, tal como está escrito, o "": contra él se resuelven las direcciones de la
+# página (HTML 4.2.3). El JavaScript ya lo miraba (document.baseURI); los estilos, imágenes y enlaces, no
+func dom_base_href(doc: Nodo) -> String
+    # (en su <head>, donde lo ponen las páginas: buscarlo por todo el árbol se notaría)
+    var html: Nodo = _dom_hijo_llamado(doc, "html")
+    var cabeza: Nodo = _dom_hijo_llamado(html, "head")
+    if cabeza == nil
+        # (sin escribir <html> o <head>, el analizador ligero cuelga lo suyo de más arriba)
+        cabeza = html
+        if cabeza == nil
+            cabeza = doc
+        end
+        if cabeza == nil
+            return ""
+        end
+    end
+    var hijos: [Nodo] = cabeza.hijos
+    for h in hijos
+        if h.nombre == "base" and dom_tiene_atributo(h, "href")
+            return str_trim(dom_atributo(h, "href"))
+        end
+    end
+    return ""
+end
+
+func _dom_hijo_llamado(n: Nodo, nombre: String) -> Nodo
+    var nada: Nodo = nil
+    if n == nil
+        return nada
+    end
+    var hijos: [Nodo] = n.hijos
+    for h in hijos
+        # (el <!DOCTYPE html> también se llama html)
+        if h.tipo == DOM_ELEMENTO and h.nombre == nombre
+            return h
+        end
+    end
+    return nada
+end
+
 func dom_id(n: Nodo) -> String
     if n.id_cache == nil
         n.id_cache = dom_atributo(n, "id")

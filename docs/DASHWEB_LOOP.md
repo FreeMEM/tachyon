@@ -9669,3 +9669,19 @@ mismos tiempos de maqueta.
 - Una imagen cuya medida llegaba entre la maqueta y `_documento_vistas` se reducía al hueco provisional
   (`Dibujo.espera`): el logotipo de aros.org, algunas veces.
 - Tests: `test_letras`, `test_maqueta_borde_pico`. Reftests, Acid3 y los tiempos del Amiga, igual.
+
+### 2026-12-26 — `<base href>`, el ancho que ven los guiones, `zoom` y el atajo `font`
+
+- `<base href>` solo lo miraba el JavaScript: hojas de estilo, imágenes, guiones, enlaces, refresco y formularios se
+  resolvían contra la página. `documento_base` y `dom_base_href`; un formulario sin action sigue yendo a la página.
+- Los guiones que corren antes de la primera maqueta veían un innerWidth de 640x480 en cualquier página
+  (`_documento_vista_primera`). En el escritorio, además, el primer dibujo llega con 1x1 y la zona mide 500x100 hasta que
+  se abre la ventana: no se maqueta así, y la primera página supone 1000x700.
+- `zoom` de CSS: `-zoom` (milésimas, heredado) y `_zoom_aplicar` al calcular el estilo; imágenes a su tamaño natural por el
+  factor; getComputedStyle, sin él. Falta en el relleno de fábrica de los botones. Portada de amigatronics.com.
+- `font: ...` pone en normal el grosor, la inclinación y el line-height que no dice (títulos de indieretronews.com).
+- Un flotante detrás de un inline-block va a la altura de su línea (`_lineas_ensayo`), y en `writing-mode: vertical` con
+  letras derechas el height en % sin contenedor es del alto de la ventana y text-align lo centra (amigafuture.de).
+- Sin hacer: el texto girado 90 grados (`fa-rotate-270`), que sale derecho.
+- Tests: `test_dom_base`, `test_estilo_zoom`, `test_estilo_font_atajo`, `test_maqueta_flotante_con_caja`. Reftests, Acid3
+  y los tiempos del Amiga, igual.

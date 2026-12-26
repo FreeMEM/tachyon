@@ -378,7 +378,7 @@ func formulario_destino(desde: Nodo, base: String) -> String
     accion = str_trim(dom_atributo(form, "action"))
     u = url_parse(base)
     if accion != ""
-        u = url_resolve(u, accion)
+        u = url_resolve(_formulario_base(form, u), accion)
     end
     destino = url_text(u)
     p = str_find(destino, "#")
@@ -403,6 +403,19 @@ struct Envio
     cuerpo: String       # con POST, los datos (application/x-www-form-urlencoded)
 end
 
+# Contra qué se resuelve su action: la página o su <base href> (sin action va a la página, sin mirar el <base>)
+func _formulario_base(form: Nodo, pagina: Url) -> Url
+    r = form
+    while r.padre != nil
+        r = r.padre
+    end
+    b = dom_base_href(r)
+    if b == ""
+        return pagina
+    end
+    return url_resolve(pagina, b)
+end
+
 # El envío del formulario de desde según su method; direccion "" si desde no está en un <form>
 func formulario_envio(desde: Nodo, base: String) -> Envio
     form = formulario_de(desde)
@@ -415,7 +428,7 @@ func formulario_envio(desde: Nodo, base: String) -> Envio
     accion = str_trim(dom_atributo(form, "action"))
     u = url_parse(base)
     if accion != ""
-        u = url_resolve(u, accion)
+        u = url_resolve(_formulario_base(form, u), accion)
     end
     destino = url_text(u)
     p = str_find(destino, "#")

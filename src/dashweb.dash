@@ -713,6 +713,12 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         return
     end
     w = dw_ventanas[k]
+    if ancho < 16
+        # (en el escritorio, el primer dibujo llega con 1x1, antes de que la ventana tenga su tamaño: no se maqueta así,
+        # y los guiones no ven un innerWidth de 1)
+        return
+    end
+    dw_pintada = true
     if w.actual == nil
         gfx_pen(color_pen(255, 255, 255))
         gfx_rect(x, y, x + ancho - 1, y + alto - 1)
@@ -721,6 +727,7 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
     # (vh: el alto de donde se ve la página; con otro alto, otra maqueta: un fijo con top: 0 y bottom: 0, como el aviso
     # de cookies de xataka.com, se quedaba del alto de antes y no tapaba la página de abajo)
     estilo_vh = alto
+    css_vista(css_vista_ancho(), alto)
     if w.actual.pagina == nil or w.actual.ancho != ancho or w.actual.vh != alto or w.actual.zoom_texto != estilo_zoom_texto
         w.actual.vh = alto
         documento_maquetar(w.actual, ancho)
@@ -783,10 +790,22 @@ func ajustar_barra(w: Ventana)
     mui_set_value(w.v.barra, w.desde)
 end
 
+# (lo que se supone que mide la zona de dibujo antes de verla, en el escritorio)
+const VISTA_ANCHO = 1000
+const VISTA_ALTO = 700
+var dw_pintada: Bool = false
+
 # Los @media de CSS y matchMedia miran el tamaño de la zona de dibujo de la ventana (con la barra)
 func vista(w: Ventana)
     ancho = mui_width(w.v.pagina)
-    if ancho > 0
+    if documento_exacto and not dw_pintada
+        # (en el escritorio, hasta el primer dibujo la zona mide su mínimo, 500x100: la primera página se cree en un móvil)
+        css_vista(VISTA_ANCHO + DOC_BARRA, VISTA_ALTO)
+        estilo_vw = VISTA_ANCHO
+        estilo_vh = VISTA_ALTO
+        return
+    end
+    if ancho > 16
         css_vista(ancho + DOC_BARRA, mui_height(w.v.pagina))
         estilo_vw = ancho
         estilo_vh = mui_height(w.v.pagina)

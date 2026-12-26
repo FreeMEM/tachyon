@@ -1486,6 +1486,10 @@ func css_pseudo_elemento_vale(nombre: String) -> Bool
     if q >= 0
         return str_find(CSS_PSEUDO_ELEMENTOS, " " + nombre[:q] + " ") >= 0
     end
+    # (estos, siempre con su paréntesis)
+    if nombre == "part" or nombre == "slotted" or nombre == "highlight" or nombre == "picker" or str_starts(nombre, "view-transition-")
+        return false
+    end
     return str_find(CSS_PSEUDO_ELEMENTOS, " " + nombre + " ") >= 0
 end
 

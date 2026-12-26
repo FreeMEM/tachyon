@@ -8242,7 +8242,7 @@ var _hay_link: Bool = false
 
 func _pistas_html(n: Nodo) -> [Declaracion]
     var r: [Declaracion] = []
-    if n.atributos.length == 0 and n.nombre != "td" and n.nombre != "th" and not (estilo_raro and (n.nombre == "form" or n.nombre == "input" or n.nombre == "textarea"))
+    if n.atributos.length == 0 and n.nombre != "td" and n.nombre != "th" and n.nombre != "thead" and n.nombre != "tbody" and n.nombre != "tfoot" and n.nombre != "colgroup" and not (estilo_raro and (n.nombre == "form" or n.nombre == "input" or n.nombre == "textarea"))
         return r
     end
     nombre = n.nombre
@@ -8385,6 +8385,20 @@ func _pistas_html(n: Nodo) -> [Declaracion]
     if nombre == "table"
         _pistas_borde_tabla(r, n)
         _pista(r, "border-spacing", _html_largo(dom_atributo(n, "cellspacing")))
+    end
+    if nombre == "thead" or nombre == "tbody" or nombre == "tfoot" or nombre == "colgroup"
+        # (rules=groups: una línea entre los grupos de filas y entre los de columnas)
+        tabla = _tabla_de(n)
+        if tabla != nil and _reglas_tabla(tabla) == "groups"
+            color = str_trim(dom_atributo(tabla, "bordercolor"))
+            if nombre == "colgroup"
+                _pistas_lado(r, "left", "1px", "solid", color)
+                _pistas_lado(r, "right", "1px", "solid", color)
+            else
+                _pistas_lado(r, "top", "1px", "solid", color)
+                _pistas_lado(r, "bottom", "1px", "solid", color)
+            end
+        end
     end
     if nombre == "td" or nombre == "th"
         tabla = _tabla_de(n)

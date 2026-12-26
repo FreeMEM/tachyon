@@ -1,0 +1,46 @@
+# Test: flotantes tras un <br clear>, un <hr> al lado de un flotante, una caja que no cabe junto a él y rules=groups
+# expect-out: tras br clear=all: 0,20 20,20 40,20
+# expect-out: tras texto y br clear: 0,20 20,20 40,20
+# expect-out: tras un br normal: 40,12 60,12 80,12
+# expect-out: hr junto a un flotante: 60 240
+# expect-out: caja ancha con margen: baja a 40
+# expect-out: caja ancha con mucho margen: baja a 55
+# expect-out: rules=groups: 1 línea
+import "../lib/documento.dash"
+
+func hacer(cuerpo: String) -> Documento
+    d = documento_html("http://a/", "<!DOCTYPE html><style>*{font:10px/12px monospace}body{margin:0;width:300px}i{float:left;width:20px;height:20px}.i{float:left;width:60px;height:40px}hr{margin:5px 0}</style>" + cuerpo)
+    documento_maquetar(d, 300)
+    return d
+end
+
+func tres(titulo: String, salto: String)
+    d = hacer("<i></i><i></i>" + salto + "<i id=a></i><i id=b></i><i id=c></i>")
+    r = titulo + ":"
+    for k in ["a", "b", "c"]
+        n = dom_por_id(d.doc, k)
+        r = r + " " + n.caja_x + "," + n.caja_y
+    end
+    Print r
+end
+
+Main
+    tres("tras br clear=all", "<br clear=all>")
+    tres("tras texto y br clear", "texto<br clear=left>")
+    tres("tras un br normal", "<br>")
+    b = dom_por_id(hacer("<div class=i></div><hr id=b>").doc, "b")
+    Print "hr junto a un flotante: " + b.caja_x + " " + b.caja_w
+    b = dom_por_id(hacer("<div style='overflow:hidden'><div class=i></div><div id=b style='overflow:hidden;width:290px;height:9px;margin:5px 0'></div></div>").doc, "b")
+    Print "caja ancha con margen: baja a " + b.caja_y
+    b = dom_por_id(hacer("<div style='overflow:hidden'><div class=i></div><div id=b style='overflow:hidden;width:290px;height:9px;margin:55px 0'></div></div>").doc, "b")
+    Print "caja ancha con mucho margen: baja a " + b.caja_y
+    # (la línea entre dos grupos: la del filo de abajo de la primera celda o la de arriba de la segunda)
+    d = hacer("<table rules=groups><tbody><tr><td>x<tr><td>y<tbody><tr><td>z</table>")
+    lineas = 0
+    for q in d.pagina.dibujos
+        if q.tipo == D_RECT and q.ancho > 5 and q.alto == 1
+            lineas = lineas + 1
+        end
+    end
+    Print "rules=groups: " + lineas + " línea"
+end

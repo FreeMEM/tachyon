@@ -6826,6 +6826,33 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             linea_y = -1
             debajo_y = 0
             libre = 0
+            # (tras un <br clear>, lo de antes ya está completo: se pone ahora. Si no, el salto bajaba también por debajo de los
+            # flotantes que van detrás de él, y salían uno debajo de otro)
+            corte = -1
+            k = 0
+            for p in piezas
+                if p.salto and p.lado > 0
+                    corte = k
+                end
+                k = k + 1
+            end
+            if corte >= 0
+                var tras_salto: [Pieza] = []
+                while piezas.length > corte + 1
+                    tras_salto.insert(0, piezas.pop())
+                end
+                _sin_sangria = tras_bloque
+                cy = cy + _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
+                _sin_sangria = false
+                tras_bloque = true
+                margen_previo = 0
+                pend_pos = 0
+                pend_neg = 0
+                piezas.clear()
+                for p in tras_salto
+                    piezas.push(p)
+                end
+            end
             if piezas.length > 0 and piezas.length < 1000 and _es_flotante(h) and _todos_reales(flotantes)
                 _sin_sangria = tras_bloque
                 antes_d = m.pagina.dibujos.length
@@ -7037,13 +7064,9 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
             if en_fila and not por_debajo and lado_x < 0
                 en_fila = false
-                if limpia
+                # (baja lo justo: su margen de arriba no se suma al fondo del flotante, salvo que llegue más abajo)
+                if limpia or fondo > cy
                     tope = fondo
-                elif fondo > cy
-                    cy = fondo
-                    margen_previo = 0
-                    pend_pos = 0
-                    pend_neg = 0
                 end
             end
             if heredados != nil and limpia
@@ -7427,7 +7450,8 @@ func _pasa_por_debajo(h: Nodo) -> Bool
     if d != "block" and d != "list-item"
         return false
     end
-    if _val(e, "clear", "none") != "none" or _reemplazado(h)
+    if _val(e, "clear", "none") != "none" or _reemplazado(h) or (h.nombre == "hr" and not e.has("overflow"))
+        # (un <hr> lleva overflow: hidden en los navegadores: se queda en el hueco, al lado de la foto)
         return false
     end
     for k in ["overflow", "overflow-x", "overflow-y"]

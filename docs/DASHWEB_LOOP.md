@@ -10125,3 +10125,13 @@ mismos tiempos de maqueta.
 - WPT (Linux): css-sizing 617/658, css-flexbox 1618/1787. Test: `test_maqueta_campos_flex`.
 - Un `<iframe>` en línea que no se pinta sigue sin ocupar sitio, a propósito.
 - Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — Flotantes tras un `<br clear>`, `<hr>` junto a un flotante y `rules=groups`
+
+- Con texto y `<br clear=all>` delante de un flotante, las líneas hasta el salto se colocan ya: antes el flotante se
+  medía sin ellas y varios seguidos se apilaban en el mismo sitio.
+- Un `<hr>` junto a un flotante ocupa solo el hueco que queda, y una caja que no cabe a su lado baja hasta el fondo del
+  flotante sin sumarle su margen de arriba.
+- `<table rules=groups>` pinta las rayas entre `thead`, `tbody` y `tfoot`, y entre grupos de columnas.
+- Test nuevo: `test_maqueta_flotantes_salto`. Referencias 493/524 y 297/306, Acid3 igual, diez webs guardadas sin
+  cambios, Linux sin fallos nuevos y maqueta del Amiga 83/83.

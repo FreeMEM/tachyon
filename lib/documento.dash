@@ -1346,6 +1346,9 @@ func _documento_fondo_ajustado(dib: Dibujo) -> Bool
         return false
     end
     e = dib.nodo.estilo
+    if dib.mosaico != nil
+        return dib.mosaico[0] == "cover" or dib.mosaico[0] == "contain"
+    end
     var ks: [String] = ["background-size"]
     if dib.estilo == 1
         ks = ["mask-size", "-webkit-mask-size"]
@@ -2954,7 +2957,7 @@ func documento_imagenes_visibles(d: Documento, desde: Int, alto: Int) -> Bool
     if not r
         hasta = desde + alto
         for dib in d.pagina.dibujos
-            if (dib.tipo == D_IMAGEN or dib.tipo == D_FONDO or dib.tipo == D_GIRADO) and dib.y < hasta and dib.y + dib.alto > desde and d.im.recien.has(dib.texto)
+            if (dib.tipo == D_IMAGEN or dib.tipo == D_FONDO or dib.tipo == D_GIRADO) and ((dib.y < hasta and dib.y + dib.alto > desde) or dib.sobra != nil or dib.fijo) and d.im.recien.has(dib.texto)
                 r = true
                 break
             end

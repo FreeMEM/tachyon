@@ -28,6 +28,18 @@ LONG capa_recortar(LONG capa, LONG mascara, LONG n, LONG luz)
     return 0;
 }
 
+/* El trozo tw x th desde x, y de una imagen w x h de k octetos por punto, en dst (RGBA); fuera de ella, transparente */
+LONG capa_trozo(LONG dst, LONG tw, LONG th, LONG src, LONG w, LONG h, LONG k, LONG x, LONG y)
+{
+    UBYTE *d = (UBYTE *)dst, *q; LONG i, j;
+    for (j = 0; j < th; j++) for (i = 0; i < tw; i++, d += 4) {
+        if (x + i < 0 || y + j < 0 || x + i >= w || y + j >= h) { d[0] = d[1] = d[2] = d[3] = 0; continue; }
+        q = (UBYTE *)src + ((y + j) * w + x + i) * k;
+        d[0] = q[0]; d[1] = q[1]; d[2] = q[2]; d[3] = k == 4 ? q[3] : 255;
+    }
+    return 0;
+}
+
 /* La capa encima de la base */
 LONG capa_juntar(LONG base, LONG capa, LONG n)
 {

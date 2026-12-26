@@ -141,7 +141,9 @@ struct Dibujo
                          # su alfa
     relleno: Dibujo = nil   # un texto relleno con un degradado (background-clip: text): el de su caja, que no está en la
                          # página; cw y ch, dónde cae el texto en ella
-    mosaico: [String] = nil # D_DEGRADADO de una capa con borde 1: su background-size, background-position y background-repeat
+    salvo: Dibujo = nil     # un borde que solo se pinta si no se puede este otro (border-image, sin su imagen)
+    mosaico: [String] = nil # un fondo de una capa: su background-size, -position, -repeat, -origin, -clip y -attachment
+    sobra: [Int] = nil      # y lo que se ve por fuera de la caja donde se coloca: arriba, derecha, abajo e izquierda
     giro: Giro = nil     # D_GIRADO, y los dibujos que van dentro (no se pintan si giro.listo)
     color0: Int = -1     # el color de un texto (o de su subrayado) sin la opacity de fuera; -1: sin ella (_opacar)
 end
@@ -1371,8 +1373,18 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     _numerar(html)
     # (el lienzo lleva el fondo de <html>; solo si no tiene, el de <body>: CSS 2.1 14.2. Antes el de <body> pisaba al de
     # <html> y el plateado de Acid3 salía blanco)
+    _raiz_fondo = nil
+    _raiz_caja = nil
     for raiz in [cuerpo, html]
-        if raiz != nil and raiz.estilo.has("background-color") and css_color(raiz.estilo["background-color"]) >= 0
+        if raiz == nil or (raiz == cuerpo and not _sube_el_fondo(html, cuerpo)) or _val(html.estilo, "display", "block") == "none"
+            continue
+        end
+        if _val(raiz.estilo, "background-image", "none") != "none" and not _clip_texto(raiz.estilo)
+            _raiz_fondo = raiz
+        elif raiz == html and raiz.estilo.has("background-color") and css_alfa(raiz.estilo["background-color"]) > 0
+            _raiz_fondo = nil
+        end
+        if raiz.estilo.has("background-color") and css_color(raiz.estilo["background-color"]) >= 0
             p.fondo = css_color(raiz.estilo["background-color"])
         end
     end
@@ -1393,6 +1405,10 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     _pegajosos(m)
     _alto_con_absolutos(p, doc)
     _por_capas(p)
+    if _raiz_fondo != nil
+        _telon(m, html, ancho)
+    end
+    _raiz_fondo = nil
     _opacar_todos(p, p.dibujos)
     _anon_pagina = nil
     _guardadas = nil
@@ -2725,7 +2741,8 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     mascara = mascara_clave(e)
     # background-clip: text: el fondo solo se ve dentro de las letras (las pinta _palabras con su color)
     recorta_texto = _clip_texto(e)
-    if recorta_texto
+    if recorta_texto or n == _raiz_fondo
+        # (el de la raíz, en toda la página: _telon)
         fondo = -1
     end
     # (sombra, fondo, imagen de fondo y bordes: el paso de los fondos de los bloques)
@@ -2739,6 +2756,15 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         end
     end
     var caja_fondo: Dibujo = nil
+    # (background-clip: el color llega hasta donde diga la última de sus capas)
+    var recorte_color: [Int] = nil
+    if fondo >= 0 and e.has("background-clip") and e["background-clip"] != "border-box"
+        cuantas = css_partir(_val(e, "background-image", "none"), 44).length
+        if _val(e, "background-capas", "none") != "none"
+            cuantas = css_partir(e["background-capas"], 44).length
+        end
+        recorte_color = _caja_entra(_capa_caja(e, "background-clip", _mayor_de(cuantas, 1) - 1), bt, br, bb, bl, pt, pr, pb, pl)
+    end
     if fondo >= 0
         caja_fondo = _dibujo(D_RECT, x + ml, y + mt, interior + bl + br + pl + pr, 0, fondo)
         caja_fondo.nodo = n
@@ -2751,36 +2777,31 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     # varias capas de degradados, cada una con su tamaño y su sitio (tarea 48j); las de tamaño auto, de toda la caja
     var capas_llenas: [Dibujo] = []
     var capas_sitios: [CapaSitio] = []
-    capas = _val(e, "background-capas", "none") != "none" and not recorta_texto
+    con_fondo = not recorta_texto and n != _raiz_fondo
+    capas = _val(e, "background-capas", "none") != "none" and con_fondo
     if capas
         _fondo_capas(m, n, e["background-capas"], x + ml + bl, y + mt + bt, interior + pl + pr, capas_llenas, capas_sitios)
     end
-    if not capas and e.has("background-image") and _es_degradado(e["background-image"]) and not recorta_texto
+    if not capas and e.has("background-image") and _es_degradado(e["background-image"]) and con_fondo
         degradado = _degradado(e["background-image"], x + ml, y + mt, interior + bl + br + pl + pr)
         if degradado != nil
             degradado.nodo = n
             tam_fondo = str_trim(_val(e, "background-size", "auto"))
-            if tam_fondo != "" and tam_fondo != "auto" and tam_fondo != "cover" and tam_fondo != "contain" and tam_fondo != "100%" and tam_fondo != "100% 100%"
+            if bt > 2 or br > 2 or bb > 2 or bl > 2 or _val(e, "background-origin", "padding-box") != "padding-box" or _val(e, "background-clip", "border-box") != "border-box"
+                # (con borde se coloca en la caja del relleno y se repite por debajo de él)
+                degradado.borde = 1
+            elif tam_fondo != "" and tam_fondo != "auto" and tam_fondo != "cover" and tam_fondo != "contain" and tam_fondo != "100%" and tam_fondo != "100% 100%"
                 # con su tamaño, en su sitio y repetido, en la caja del relleno: lo pone el pintor (_degradado_mosaico)
                 degradado.borde = 1
-                degradado.x = degradado.x + bl
-                degradado.y = degradado.y + bt
-                degradado.ancho = degradado.ancho - bl - br
             end
             m.pagina.dibujos.push(degradado)
         end
     end
     var imagen_fondo: Dibujo = nil
-    if e.has("background-image") and css_url(e["background-image"]) != "" and not recorta_texto
+    if not capas and e.has("background-image") and css_url(e["background-image"]) != "" and con_fondo
         imagen_fondo = _dibujo(D_FONDO, x + ml + bl, y + mt + bt, interior + pl + pr, 0, 0)
         imagen_fondo.texto = css_url(e["background-image"])
         imagen_fondo.nodo = n
-        # se coloca en la caja del relleno pero se ve también debajo del borde (background-clip: border-box, el de
-        # siempre): los cuatro bordes, un byte cada uno (como los radios de D_REDONDO), para el pintor (WPT
-        # table-backgrounds-bs-cell-001)
-        if (bt > 0 or br > 0 or bb > 0 or bl > 0) and _val(e, "background-clip", "border-box") == "border-box"
-            imagen_fondo.radio = _byte127(bt) * 16777216 + _byte127(br) * 65536 + _byte127(bb) * 256 + _byte127(bl)
-        end
         m.pagina.dibujos.push(imagen_fondo)
     end
     i_fondo = m.pagina.dibujos.length
@@ -3184,7 +3205,24 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     _sombras_alto(sombras, alto_caja, redonda, radios)
     if caja_fondo != nil
         caja_fondo.alto = alto_caja
-        if redonda
+        if recorte_color != nil
+            rc = recorte_color
+            caja_fondo.x = caja_fondo.x + rc[3]
+            caja_fondo.y = caja_fondo.y + rc[0]
+            caja_fondo.ancho = _mayor_de(caja_fondo.ancho - rc[1] - rc[3], 0)
+            caja_fondo.alto = _mayor_de(alto_caja - rc[0] - rc[2], 0)
+            if redonda or radios != 0
+                r = radios
+                if redonda
+                    r = _radios_iguales(_menor_de(interior + bl + br + pl + pr, alto_caja) / 2)
+                end
+                caja_fondo.radio = _radios_menos(r, _mayor_de(_mayor_de(rc[0], rc[2]), _mayor_de(rc[1], rc[3])))
+                if caja_fondo.radio != 0
+                    caja_fondo.tipo = D_REDONDO
+                    caja_fondo.estilo = 0
+                end
+            end
+        elif redonda
             caja_fondo.tipo = D_ELIPSE
             caja_fondo.estilo = 0
         elif radios != 0
@@ -3198,19 +3236,13 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         radios_c = _radios_iguales(_menor_de(interior + bl + br + pl + pr, alto_caja) / 2)
     end
     if radios_c != 0
-        if degradado != nil and degradado.borde == 1
-            _recortar_uno(degradado, x + ml, caja_y, x + ml + interior + bl + br + pl + pr - 1, caja_y + alto_caja - 1)
-            degradado.redondeo = radios_c
-        elif degradado != nil
+        if degradado != nil and degradado.borde != 1
             degradado.radio = radios_c
         end
         for dg in capas_llenas
-            dg.radio = radios_c
-        end
-        # (la imagen de fondo, bajo el borde)
-        if imagen_fondo != nil
-            _recortar_uno(imagen_fondo, x + ml, caja_y, x + ml + interior + bl + br + pl + pr - 1, caja_y + alto_caja - 1)
-            imagen_fondo.redondeo = radios_c
+            if dg.mosaico == nil
+                dg.radio = radios_c
+            end
         end
     end
     if _clip_visto
@@ -3224,17 +3256,24 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         hueco.nodo = n
         m.pagina.dibujos.push(hueco)
     end
+    ancho_caja = interior + bl + br + pl + pr
+    if n.nombre == "html" and _midiendo == 0
+        _raiz_caja = [x + ml, caja_y, ancho_caja, alto_caja, bt, br, bb, bl, pt, pr, pb, pl]
+    end
     if imagen_fondo != nil
-        imagen_fondo.alto = alto_caja - bt - bb
+        _fondo_colocar(imagen_fondo, x + ml, caja_y, ancho_caja, alto_caja, _caja_entra(_capa_caja(e, "background-origin", 0), bt, br, bb, bl, pt, pr, pb, pl), _caja_entra(_capa_caja(e, "background-clip", 0), bt, br, bb, bl, pt, pr, pb, pl), radios_c)
     end
     if degradado != nil
         degradado.alto = alto_caja
         if degradado.borde == 1
-            degradado.alto = alto_caja - bt - bb
+            _fondo_colocar(degradado, x + ml, caja_y, ancho_caja, alto_caja, _caja_entra(_capa_caja(e, "background-origin", 0), bt, br, bb, bl, pt, pr, pb, pl), _caja_entra(_capa_caja(e, "background-clip", 0), bt, br, bb, bl, pt, pr, pb, pl), radios_c)
         end
     end
     for dc in capas_llenas
         dc.alto = pt + alto + pb
+        if dc.mosaico != nil
+            _fondo_colocar(dc, x + ml, caja_y, ancho_caja, alto_caja, _caja_entra(dc.mosaico[3], bt, br, bb, bl, pt, pr, pb, pl), _caja_entra(dc.mosaico[4], bt, br, bb, bl, pt, pr, pb, pl), radios_c)
+        end
     end
     if capas
         _capas_colocar(capas_sitios, pt + alto + pb)
@@ -3274,6 +3313,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             k = k + 1
         end
     end
+    if e.has("border-image-source") and e["border-image-source"] != "none" and _midiendo == 0
+        _borde_imagen(m, n, i_borde, x + ml, caja_y, interior + bl + br + pl + pr, alto_caja, bt, br, bb, bl)
+    end
     if ley_w > 0 and bt > 0
         _borde_abierto(m, i_borde, ley_x, ley_x + ley_w, y + mt + _mayor_de(ley_h, bt))
     end
@@ -3301,6 +3343,55 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         m.cajas.push(CajaNodo(n, ref, rx, ry, x + ml, y + mt, interior + bl + br + pl + pr, alto_caja + cap_a + cap_b))
     end
     return mt + alto_caja + cap_a + cap_b + mb
+end
+
+# Lo que entra por cada lado (arriba, derecha, abajo, izquierda) una de las cajas de background-origin y -clip
+func _caja_entra(que: String, bt: Int, br: Int, bb: Int, bl: Int, pt: Int, pr: Int, pb: Int, pl: Int) -> [Int]
+    q = str_trim(que)
+    if q == "padding-box"
+        return [bt, br, bb, bl]
+    elif q == "content-box"
+        return [bt + pt, br + pr, bb + pb, bl + pl]
+    end
+    return [0, 0, 0, 0]
+end
+
+# background-origin o background-clip de la capa i
+func _capa_caja(e: {String: String}, k: String, i: Int) -> String
+    l = _capa_de_lista(e, k, i)
+    if l.length > 0
+        return l[0]
+    elif k == "background-origin"
+        return "padding-box"
+    end
+    return "border-box"
+end
+
+# Una imagen o un degradado de fondo en su sitio: se coloca en la caja de su origen (o: lo que entra por cada lado), y se ve
+# hasta la de su recorte (c), que puede ser mayor: lo que sobresale por cada lado, un byte cada uno, para el pintor
+func _fondo_colocar(d: Dibujo, x: Int, y: Int, w: Int, h: Int, o: [Int], c: [Int], radios: Int)
+    d.x = x + o[3]
+    d.y = y + o[0]
+    d.ancho = _mayor_de(w - o[1] - o[3], 0)
+    d.alto = _mayor_de(h - o[0] - o[2], 0)
+    dentro = false
+    sale = false
+    var fuera: [Int] = []
+    for k in (0..3)
+        fuera.push(_mayor_de(o[k] - c[k], 0))
+        if o[k] > c[k]
+            sale = true
+        elif c[k] > o[k]
+            dentro = true
+        end
+    end
+    if sale
+        d.sobra = fuera
+    end
+    if dentro or radios != 0
+        _recortar_uno(d, x + c[3], y + c[0], x + w - c[1] - 1, y + h - c[2] - 1)
+        d.redondeo = _radios_menos(radios, _mayor_de(_mayor_de(c[0], c[2]), _mayor_de(c[1], c[3])))
+    end
 end
 
 func _recorta(e: {String: String}) -> Bool
@@ -3438,76 +3529,31 @@ func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int,
     em = estilo_px(n.estilo["font-size"], 0, 0)
     i = capas.length - 1
     while i >= 0
-        var lugar: [String] = []
-        var tam: [String] = []
-        img = ""
-        rep = "repeat"
-        tras_barra = false
-        for t in css_partir(str_trim(capas[i]), 32)
-            tl = str_lower(str_trim(t))
-            if tl == ""
-                continue
-            end
-            if _es_degradado(tl)
-                img = str_trim(t)
-                continue
-            end
-            b = str_find(tl, "/")
-            if b >= 0 and str_find(tl, "(") < 0
-                # ("center/8px 8px", "center /8px")
-                if b > 0 and _es_lugar(tl[:b])
-                    lugar.push(tl[:b])
-                end
-                tras_barra = true
-                tl = tl[b + 1:]
-            end
-            if tl == "no-repeat" or tl == "repeat-x" or tl == "repeat-y"
-                rep = tl
-            elif tras_barra and tam.length < 2 and (tl == "auto" or _es_longitud_css(tl))
-                tam.push(tl)
-            elif not tras_barra and _es_lugar(tl)
-                lugar.push(tl)
-            end
-        end
-        # (background-image con varias: el tamaño, el sitio y la repetición van en sus propiedades, cada uno con su lista)
-        if v == _val(n.estilo, "background-image", "")
-            tam = _capa_de_lista(n.estilo, "background-size", i)
-            lugar = _capa_de_lista(n.estilo, "background-position", i)
-            r = _capa_de_lista(n.estilo, "background-repeat", i)
-            if r.length > 0
-                rep = r[0]
-            end
-            if tam.length > 0 and (tam[0] == "cover" or tam[0] == "contain")
-                tam = []
-            end
-        end
-        if img != "" and rep != "no-repeat" and tam.length > 0 and (tam[0] != "auto" or (tam.length > 1 and tam[1] != "auto"))
-            # con su tamaño y repetida: en toda la caja, y el mosaico lo pone el pintor
-            dg = _degradado(img, x, y, ancho)
+        c = _capa_leer(n, v, capas[i], i)
+        if c.dir != "" or (c.img != "" and ((c.rep != "no-repeat" and c.tam.length > 0 and (c.tam[0] != "auto" or (c.tam.length > 1 and c.tam[1] != "auto"))) or c.origen != "padding-box" or (c.recorte != "border-box" and c.recorte != c.origen)))
+            # con su tamaño y repetida (o en otra caja), y las imágenes: en toda la caja, y el mosaico lo pone el pintor
+            dg = _capa_dibujo(n, c, x, y, ancho)
             if dg != nil
-                dg.nodo = n
-                dg.borde = 1
-                dg.mosaico = [_junto(tam, "auto"), _junto(lugar, "0% 0%"), rep]
                 llenas.push(dg)
                 m.pagina.dibujos.push(dg)
             end
-        elif img != ""
+        elif c.img != ""
             w = ancho
-            if tam.length >= 1 and tam[0] != "auto"
-                w = estilo_px(tam[0], em, ancho)
+            if c.tam.length >= 1 and c.tam[0] != "auto"
+                w = estilo_px(c.tam[0], em, ancho)
             end
-            _capa_lugar(lugar, em, true)
+            _capa_lugar(c.lugar, em, true)
             dx = (ancho - w) * _lugar_mil / 1000 + _lugar_px
-            _capa_lugar(lugar, em, false)
-            dg = _degradado(img, x + dx, y, w)
+            _capa_lugar(c.lugar, em, false)
+            dg = _degradado(c.img, x + dx, y, w)
             if dg != nil
                 dg.nodo = n
-                if tam.length >= 2 and tam[1] != "auto"
+                if c.tam.length >= 2 and c.tam[1] != "auto"
                     s = CapaSitio(dg, _lugar_mil, _lugar_px)
-                    if str_ends(tam[1], "%")
-                        s.alto_mil = _mil(tam[1])
+                    if str_ends(c.tam[1], "%")
+                        s.alto_mil = _mil(c.tam[1])
                     else
-                        dg.alto = estilo_px(tam[1], em, 0)
+                        dg.alto = estilo_px(c.tam[1], em, 0)
                     end
                     sitios.push(s)
                 else
@@ -3518,6 +3564,250 @@ func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int,
         end
         i = i - 1
     end
+end
+
+# Una capa de un fondo: su degradado (img) o su imagen (dir), y dónde y cómo va
+struct CapaLeida
+    img: String
+    dir: String
+    lugar: [String]
+    tam: [String]
+    rep: String
+    origen: String
+    recorte: String
+    fija: String
+end
+
+# La capa i de v (capa, su texto): de un background con varias, o de background-image, y entonces el tamaño, el sitio y la
+# repetición van en sus propiedades, cada una con su lista
+func _capa_leer(n: Nodo, v: String, capa: String, i: Int) -> CapaLeida
+    var lugar: [String] = []
+    var tam: [String] = []
+    img = ""
+    dir = ""
+    rep = ""
+    fija = "scroll"
+    var cajas: [String] = []
+    tras_barra = false
+    for t in css_partir(str_trim(capa), 32)
+        tl = str_lower(str_trim(t))
+        if tl == ""
+            continue
+        end
+        if _es_degradado(tl)
+            img = str_trim(t)
+            continue
+        elif str_starts(tl, "url(")
+            dir = css_url(str_trim(t))
+            continue
+        end
+        b = str_find(tl, "/")
+        if b >= 0 and str_find(tl, "(") < 0
+            # ("center/8px 8px", "center /8px")
+            if b > 0 and _es_lugar(tl[:b])
+                lugar.push(tl[:b])
+            end
+            tras_barra = true
+            tl = tl[b + 1:]
+        end
+        if tl == "no-repeat" or tl == "repeat-x" or tl == "repeat-y" or tl == "repeat" or tl == "round" or tl == "space"
+            rep = str_trim(rep + " " + tl)
+        elif tl == "border-box" or tl == "padding-box" or tl == "content-box"
+            cajas.push(tl)
+        elif tl == "fixed" or tl == "local"
+            fija = tl
+        elif tras_barra and tam.length < 2 and (tl == "auto" or tl == "cover" or tl == "contain" or _es_longitud_css(tl))
+            tam.push(tl)
+        elif not tras_barra and _es_lugar(tl)
+            lugar.push(tl)
+        end
+    end
+    if v == _val(n.estilo, "background-image", "")
+        tam = _capa_de_lista(n.estilo, "background-size", i)
+        lugar = _capa_de_lista(n.estilo, "background-position", i)
+        rep = _junto(_capa_de_lista(n.estilo, "background-repeat", i), "")
+        fija = _junto(_capa_de_lista(n.estilo, "background-attachment", i), "scroll")
+        cajas = [_capa_caja(n.estilo, "background-origin", i), _capa_caja(n.estilo, "background-clip", i)]
+    end
+    if dir == "" and tam.length > 0 and (tam[0] == "cover" or tam[0] == "contain")
+        # (un degradado no tiene proporción: toda la caja)
+        tam = []
+    end
+    if rep == ""
+        rep = "repeat"
+    end
+    origen = "padding-box"
+    recorte = "border-box"
+    if cajas.length > 0
+        origen = cajas[0]
+        recorte = cajas[cajas.length - 1]
+    end
+    return CapaLeida(img, dir, lugar, tam, rep, origen, recorte, fija)
+end
+
+# El dibujo de una capa que coloca el pintor en su caja (nil si no se entiende)
+func _capa_dibujo(n: Nodo, c: CapaLeida, x: Int, y: Int, ancho: Int) -> Dibujo
+    var d: Dibujo = nil
+    if c.dir != ""
+        d = _dibujo(D_FONDO, x, y, ancho, 0, 0)
+        d.texto = c.dir
+    else
+        d = _degradado(c.img, x, y, ancho)
+        if d == nil
+            return d
+        end
+        d.borde = 1
+    end
+    d.nodo = n
+    d.mosaico = [_junto(c.tam, "auto"), _junto(c.lugar, "0% 0%"), c.rep, c.origen, c.recorte, c.fija]
+    return d
+end
+
+# border-image: un D_FONDO de estilo 3 en su caja (la del borde y lo que sale, border-image-outset) con su corte, su
+# repetición y los cuatro anchos ("auto": el del corte), que pinta lib/pintor.dash; los bordes de siempre, desde i0, solo si
+# no se puede
+func _borde_imagen(m: Maquetador, n: Nodo, i0: Int, x: Int, y: Int, w: Int, h: Int, bt: Int, br: Int, bb: Int, bl: Int)
+    e = n.estilo
+    fuente = e["border-image-source"]
+    var d: Dibujo = nil
+    dir = css_url(fuente)
+    if dir == "" and not _es_degradado(fuente)
+        return
+    end
+    em = estilo_px(_val(e, "font-size", "16px"), 0, 0)
+    bordes = [bt, br, bb, bl]
+    sale = _cuatro(_val(e, "border-image-outset", "0"))
+    var o: [Int] = []
+    for i in (0..3)
+        o.push(_de_borde(sale[i], bordes[i], em, 0))
+    end
+    d = _dibujo(D_FONDO, x - o[3], y - o[0], w + o[1] + o[3], h + o[0] + o[2], 0)
+    d.nodo = n
+    d.estilo = 3
+    d.texto = dir
+    if dir == ""
+        d.relleno = _degradado_rico(fuente)
+        if d.relleno == nil
+            return
+        end
+        d.relleno.nodo = n
+    end
+    d.mosaico = [str_lower(_val(e, "border-image-slice", "100%")), str_lower(_val(e, "border-image-repeat", "stretch"))]
+    anchos = _cuatro(_val(e, "border-image-width", "1"))
+    for i in (0..3)
+        if anchos[i] == "auto"
+            d.mosaico.push("auto")
+        else
+            area = d.alto
+            if i == 1 or i == 3
+                area = d.ancho
+            end
+            d.mosaico.push("" + _mayor_de(_de_borde(anchos[i], bordes[i], em, area), 0))
+        end
+    end
+    i = i0
+    while i < m.pagina.dibujos.length
+        m.pagina.dibujos[i].salvo = d
+        i = i + 1
+    end
+    m.pagina.dibujos.push(d)
+end
+
+# Los cuatro valores de arriba, derecha, abajo e izquierda
+func _cuatro(v: String) -> [String]
+    var r: [String] = []
+    for t in css_partir(str_trim(v), 32)
+        if str_trim(t) != ""
+            r.push(str_lower(str_trim(t)))
+        end
+    end
+    if r.length == 0
+        r.push("0")
+    end
+    if r.length == 1
+        r.push(r[0])
+    end
+    if r.length == 2
+        r.push(r[0])
+    end
+    if r.length == 3
+        r.push(r[1])
+    end
+    return r
+end
+
+# Una longitud, o un número: tantas veces el borde
+func _de_borde(v: String, borde: Int, em: Int, area: Int) -> Int
+    c = str_code(v + " ", v.length - 1)
+    if v != "" and c >= 48 and c <= 57
+        return (_mil(v) * borde + 500) / 1000
+    end
+    return estilo_px(v, em, area)
+end
+
+# El fondo con imágenes de <html> o, si no tiene, el de <body>: en toda la página, colocado en la caja de <html> (CSS
+# Backgrounds 3, 2.11). Con background-attachment: fixed, en la vista
+var _raiz_fondo: Nodo = nil
+var _raiz_caja: [Int] = nil
+
+func _sube_el_fondo(html: Nodo, cuerpo: Nodo) -> Bool
+    d = _val(cuerpo.estilo, "display", "block")
+    if d == "none" or d == "contents"
+        return false
+    end
+    for n in [html, cuerpo]
+        c = _val(n.estilo, "contain", "none")
+        if c != "none" and (str_find(c, "paint") >= 0 or str_find(c, "content") >= 0 or str_find(c, "strict") >= 0)
+            return false
+        end
+    end
+    return true
+end
+
+func _telon(m: Maquetador, html: Nodo, ancho: Int)
+    n = _raiz_fondo
+    e = n.estilo
+    k = _raiz_caja
+    if k == nil
+        k = [html.caja_x, html.caja_y, html.caja_w, html.caja_h, 0, 0, 0, 0, 0, 0, 0, 0]
+    end
+    v = e["background-image"]
+    if _val(e, "background-capas", "none") != "none"
+        v = e["background-capas"]
+    end
+    capas = css_partir(v, 44)
+    var r: [Dibujo] = []
+    i = capas.length - 1
+    while i >= 0
+        c = _capa_leer(n, v, capas[i], i)
+        i = i - 1
+        if c.img == "" and c.dir == ""
+            continue
+        end
+        d = _capa_dibujo(n, c, 0, 0, ancho)
+        if d == nil
+            continue
+        end
+        if c.fija == "fixed"
+            d.fijo = true
+            d.alto = estilo_vh
+        else
+            o = _caja_entra(c.origen, k[4], k[5], k[6], k[7], k[8], k[9], k[10], k[11])
+            d.x = k[0] + o[3]
+            d.y = k[1] + o[0]
+            d.ancho = _mayor_de(k[2] - o[1] - o[3], 0)
+            d.alto = _mayor_de(k[3] - o[0] - o[2], 0)
+            d.sobra = [_mayor_de(d.y, 0), _mayor_de(ancho - d.x - d.ancho, 0), 200000, _mayor_de(d.x, 0)]
+        end
+        r.push(d)
+    end
+    if r.length == 0
+        return
+    end
+    for d in m.pagina.dibujos
+        r.push(d)
+    end
+    m.pagina.dibujos = r
 end
 
 # Lo que le toca a la capa i de una propiedad con lista (las listas cortas se repiten)
@@ -3657,9 +3947,19 @@ end
 
 # Un linear-gradient: la dirección (to top/bottom/left/right o un ángulo) y su primer y último color, y sus paradas si
 # son más de dos o llevan posición; nil si no se entiende
+var _forzar_rico: Bool = false
+
+# (también los lineales, como los que compone el pintor en memoria)
+func _degradado_rico(v: String) -> Dibujo
+    _forzar_rico = true
+    d = _degradado(v, 0, 0, 0)
+    _forzar_rico = false
+    return d
+end
+
 func _degradado(v: String, x: Int, y: Int, ancho: Int) -> Dibujo
     var nada: Dibujo = nil
-    if degradado_es_rico(v)
+    if _forzar_rico or degradado_es_rico(v)
         # radial, cónico o repetido (texto: "*", su tipo, si se repite y su forma): lo compone el pintor
         rico = degradado_leer(v, 16)
         if rico == nil
@@ -4499,7 +4799,7 @@ func _componer_clave(c: Dibujo) -> String
     end
     var ks: [String] = []
     if c.tipo == D_IMAGEN
-        ks = ["object-fit"]
+        ks = ["object-fit", "object-position"]
     elif c.tipo == D_FONDO and c.estilo == 1
         ks = ["mask-size", "-webkit-mask-size", "mask-position", "-webkit-mask-position", "mask-repeat", "-webkit-mask-repeat"]
     elif c.tipo == D_FONDO
@@ -11316,6 +11616,7 @@ func _caja_de_pieza(m: Maquetador, nodo: Nodo, mc: [Int], x: Int, y: Int, ancho:
     redonda = _redonda(ne, ancho, alto)
     rds = _radios(ne, ancho, alto)
     b0 = mc[0]
+    i_borde = m.pagina.dibujos.length
     if (redonda or rds != 0) and _borde_invisible(ne)
         b0 = 0
     elif (redonda or rds != 0) and b0 > 0 and b0 == mc[1] and b0 == mc[2] and b0 == mc[3]
@@ -11330,6 +11631,9 @@ func _caja_de_pieza(m: Maquetador, nodo: Nodo, mc: [Int], x: Int, y: Int, ancho:
         m.pagina.dibujos.push(bd)
     else
         _bordes(m, ne, x, y, ancho, alto, mc[0], mc[1], mc[2], mc[3])
+    end
+    if ne.has("border-image-source") and ne["border-image-source"] != "none" and _midiendo == 0
+        _borde_imagen(m, nodo, i_borde, x, y, ancho, alto, mc[0], mc[1], mc[2], mc[3])
     end
 end
 
@@ -12037,6 +12341,15 @@ func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: In
                 rds = _radios_lados(rds, izq, der)
             end
         end
+        if e.has("box-shadow") and e["box-shadow"] != "none" and _midiendo == 0
+            var sombras: [Dibujo] = []
+            _sombras_de(n, rx, ry, rw, sombras)
+            _sombras_alto(sombras, rh, false, rds)
+            for s in sombras
+                m.pagina.dibujos.insert(inicio + puestos, s)
+                puestos = puestos + 1
+            end
+        end
         if e.has("background-color") and css_alfa(e["background-color"]) > 0
             fd = _dibujo(D_RECT, rx, ry, rw, rh, css_color_opaco(e["background-color"]))
             fd.nodo = n
@@ -12053,13 +12366,28 @@ func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: In
             puestos = puestos + 1
         end
         # (su imagen de fondo: las viñetas del menú de hyperion-entertainment.com, en un <span> con relleno)
-        if _url_en(e, "background-image")
-            ff = _dibujo(D_FONDO, rx + bl, ry + bt, rw - bl - br, rh - bt - bb, 0)
-            ff.texto = css_url(e["background-image"])
-            ff.nodo = n
-            m.pagina.dibujos.insert(inicio + puestos, ff)
-            puestos = puestos + 1
+        if _val(e, "background-image", "none") != "none" and not _clip_texto(e) and not _con_mascara(e)
+            v = e["background-image"]
+            if _val(e, "background-capas", "none") != "none"
+                v = e["background-capas"]
+            end
+            capas = css_partir(v, 44)
+            i = capas.length - 1
+            while i >= 0
+                c = _capa_leer(n, v, capas[i], i)
+                i = i - 1
+                var ff: Dibujo = nil
+                if c.dir != "" or c.img != ""
+                    ff = _capa_dibujo(n, c, rx, ry, rw)
+                end
+                if ff != nil
+                    _fondo_colocar(ff, rx, ry, rw, rh, _caja_entra(c.origen, bt, br, bb, bl, 0, 0, 0, 0), _caja_entra(c.recorte, bt, br, bb, bl, 0, 0, 0, 0), rds)
+                    m.pagina.dibujos.insert(inicio + puestos, ff)
+                    puestos = puestos + 1
+                end
+            end
         end
+        i_borde = m.pagina.dibujos.length
         if rds != 0 and entero and bt > 0 and bt == bb and bt == bl and bt == br and not _borde_invisible(e)
             bd = _dibujo(D_REDONDO, rx, ry, rw, rh, _color_borde(e, "top"))
             bd.radio = rds
@@ -12069,6 +12397,9 @@ func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: In
             m.pagina.dibujos.push(bd)
         elif bt > 0 or bb > 0 or bl > 0 or br > 0
             _bordes(m, e, rx, ry, rw, rh, bt, br, bb, bl)
+        end
+        if e.has("border-image-source") and e["border-image-source"] != "none" and _midiendo == 0
+            _borde_imagen(m, n, i_borde, rx, ry, rw, rh, bt, br, bb, bl)
         end
     end
 end
@@ -17737,6 +18068,7 @@ end
 # box-shadow, encima
 func _sombras_de(n: Nodo, x: Int, y: Int, w: Int, r: [Dibujo])
     e = n.estilo
+    _sombra_color = _val(e, "color", "#000")
     em = estilo_px(_val(e, "font-size", "16px"), 0, 0)
     partes = css_partir(_val(e, "box-shadow", "none"), 44)
     i = partes.length - 1
@@ -17821,6 +18153,7 @@ end
 # degradado en cada lado. Van en la lista en i, sobre el fondo
 func _sombras_dentro(m: Maquetador, n: Nodo, x: Int, y: Int, w: Int, h: Int, radios: Int, i0: Int)
     e = n.estilo
+    _sombra_color = _val(e, "color", "#000")
     em = estilo_px(_val(e, "font-size", "16px"), 0, 0)
     if w <= 0 or h <= 0
         return
@@ -17925,6 +18258,9 @@ end
 
 # box-shadow: la primera sombra que no es inset: un rectángulo semitransparente;
 # v: [x, y, difuminado, extensión]
+# (sin color, o con currentcolor: el del texto de su elemento, que lo pone quien llama)
+var _sombra_color: String = "rgba(0,0,0,0.3)"
+
 func _sombra(valor: String, em: Int, v: [Int]) -> Dibujo
     var nada: Dibujo = nil
     for una in css_partir(valor, 44)
@@ -17932,16 +18268,17 @@ func _sombra(valor: String, em: Int, v: [Int]) -> Dibujo
             continue
         end
         var largos: [Int] = []
-        color = "rgba(0,0,0,0.3)"
+        color = _sombra_color
         for t in css_partir(str_trim(una), 32)
             tt = str_trim(t)
             if tt == ""
                 continue
             end
             c = str_code(tt, 0)
-            if (c >= 48 and c <= 57) or c == 45 or c == 46
+            tl = str_lower(tt)
+            if (c >= 48 and c <= 57) or c == 45 or c == 46 or c == 43 or str_starts(tl, "calc(") or str_starts(tl, "min(") or str_starts(tl, "max(") or str_starts(tl, "clamp(")
                 largos.push(estilo_px(tt, em, 0))
-            else
+            elif tl != "currentcolor"
                 color = tt
             end
         end

@@ -211,8 +211,48 @@ func _imagenes_en_estilo(n: Nodo, base: Url, prop: String) -> String
     return completa
 end
 
+# Una lista de imágenes de un estilo, con la dirección completa de cada url()
+func _imagenes_completas(v: String, base: Url) -> String
+    var l: [String] = []
+    for c in css_partir(v, 44)
+        u = css_url(c)
+        if u != "" and not url_es_data(u)
+            completa = url_text(url_resolve(base, u))
+            if completa != u
+                c = str_replace(c, u, completa)
+            end
+        end
+        l.push(c)
+    end
+    r = ""
+    for i in (0..l.length - 1)
+        if i > 0
+            r = r + ","
+        end
+        r = r + l[i]
+    end
+    return r
+end
+
 func _imagenes_pedir_fondo(im: Imagenes, n: Nodo, base: Url)
+    if n.tipo == DOM_ELEMENTO and n.estilo != nil and n.estilo.has("background-capas") and str_find(n.estilo["background-capas"], "url(") >= 0
+        # (varias capas: las imágenes de todas, con su dirección completa)
+        for k in ["background-image", "background-capas"]
+            if n.estilo.has(k)
+                v = _imagenes_completas(n.estilo[k], base)
+                if v != n.estilo[k]
+                    n.estilo[k] = v
+                end
+            end
+        end
+        for c in css_partir(n.estilo["background-capas"], 44)
+            _imagenes_pedir_de_estilo(im, n, base, css_url(c))
+        end
+    end
     _imagenes_pedir_de_estilo(im, n, base, imagenes_fondo(n, base))
+    if n.tipo == DOM_ELEMENTO and n.estilo != nil and n.estilo.has("border-image-source") and n.estilo["border-image-source"] != "none"
+        _imagenes_pedir_de_estilo(im, n, base, _imagenes_en_estilo(n, base, "border-image-source"))
+    end
     # (la viñeta de una lista: list-style-image)
     if n.tipo == DOM_ELEMENTO and n.estilo != nil and n.estilo.has("list-style-image") and n.estilo["display"] == "list-item"
         _imagenes_pedir_de_estilo(im, n, base, _imagenes_en_estilo(n, base, "list-style-image"))
@@ -1190,6 +1230,23 @@ func _imagenes_recorrer(im: Imagenes, n: Nodo, base: Url)
         _imagenes_svg(im, n)
         return
     end
+    if n.tipo == DOM_ELEMENTO and n.estilo != nil and n.estilo.has("background-capas") and str_find(n.estilo["background-capas"], "url(") >= 0
+        for c in css_partir(_imagenes_completas(n.estilo["background-capas"], base), 44)
+            una = css_url(c)
+            if una != "" and not im.por_src.has(una)
+                im.por_src[una] = _imagen_traer(im, base, una)
+            end
+        end
+        for k in ["background-image", "background-capas"]
+            if n.estilo.has(k)
+                n.estilo[k] = _imagenes_completas(n.estilo[k], base)
+            end
+        end
+    end
+    fondo = _imagenes_en_estilo(n, base, "border-image-source")
+    if fondo != "" and not im.por_src.has(fondo)
+        im.por_src[fondo] = _imagen_traer(im, base, fondo)
+    end
     fondo = imagenes_fondo(n, base)
     if fondo != "" and not im.por_src.has(fondo)
         im.por_src[fondo] = _imagen_traer(im, base, fondo)
@@ -1232,7 +1289,7 @@ func _imagen_traer(im: Imagenes, base: Url, src: String) -> Int
         if r.error != "" or r.estado < 200 or r.estado >= 300
             return 0
         end
-        return imagen_cargar(_imagen_svg(im, src, fichero, true))
+        return _imagen_apuntada(im, src, _imagen_svg(im, src, fichero, true))
     end
     if url_es_data(src)
         fichero = temporal_nuevo("img", "")
@@ -1240,10 +1297,24 @@ func _imagen_traer(im: Imagenes, base: Url, src: String) -> Int
         if not imagen_data_a_fichero(src, fichero)
             return 0
         end
-        return imagen_cargar(_imagen_svg(im, src, fichero, true))
+        return _imagen_apuntada(im, src, _imagen_svg(im, src, fichero, true))
     end
     ruta = url_fichero(direccion)
-    return imagen_cargar(_imagen_svg(im, src, ruta, true))
+    return _imagen_apuntada(im, src, _imagen_svg(im, src, ruta, true))
+end
+
+# (con su fichero apuntado, para quien quiera sus píxeles: imagenes_puntos)
+func _imagen_apuntada(im: Imagenes, src: String, fichero: String) -> Int
+    img = imagen_cargar(fichero)
+    if img != 0
+        if im.hechas == nil
+            var hs: [Pedida] = []
+            im.hechas = hs
+        end
+        var sin: Carga = nil
+        im.hechas.push(Pedida(src, src, fichero, sin))
+    end
+    return img
 end
 
 # Lo que lleva una dirección data: (imágenes y fuentes dentro de la página o del CSS: data:image/png;base64,... o
@@ -1280,6 +1351,17 @@ var _svg_modos: {String: Int} = nil
 # la caja (CSS Images 3, 4.3); a sus 300 px de repuesto, un icono de 24 en una caja de 40 solo enseñaba su esquina
 func imagenes_tamano_fondo(src: String, tam: String) -> String
     if tam != "auto" and tam != "auto auto"
+        if _svg_modos != nil and tam != "cover" and tam != "contain" and _svg_modos.has(src) and _svg_modos[src] != 1
+            # (sin tamaño ni proporción: el lado que falta, el de la caja)
+            partes = css_partir(tam, 32)
+            if partes.length == 1
+                return tam + " 100%"
+            elif partes[0] == "auto"
+                return "100% " + partes[1]
+            elif partes[1] == "auto"
+                return partes[0] + " 100%"
+            end
+        end
         return tam
     end
     if _svg_modos == nil or not _svg_modos.has(src)

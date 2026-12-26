@@ -3601,7 +3601,7 @@ func _es_atajo(p: String) -> Bool
     if (str_ends(p, "-inline") or str_ends(p, "-block") or str_ends(p, "-start") or str_ends(p, "-end")) and _logica_lados(p) != nil
         return true
     end
-    return p == "margin" or p == "padding" or p == "inset" or p == "place-items" or p == "place-content" or p == "place-self" or p == "border" or p == "border-top" or p == "border-right" or p == "border-bottom" or p == "border-left" or p == "border-width" or p == "border-style" or p == "border-color" or p == "background" or p == "mask" or p == "-webkit-mask" or p == "list-style" or p == "outline" or p == "font" or p == "flex" or p == "flex-flow" or p == "gap" or p == "grid-gap" or p == "grid-template" or p == "grid"
+    return p == "margin" or p == "padding" or p == "inset" or p == "place-items" or p == "place-content" or p == "place-self" or p == "border" or p == "border-top" or p == "border-right" or p == "border-bottom" or p == "border-left" or p == "border-image" or p == "-webkit-border-image" or p == "border-width" or p == "border-style" or p == "border-color" or p == "background" or p == "mask" or p == "-webkit-mask" or p == "list-style" or p == "outline" or p == "font" or p == "flex" or p == "flex-flow" or p == "gap" or p == "grid-gap" or p == "grid-template" or p == "grid"
 end
 
 # Las declaraciones de una regla con los atajos partidos (margin en margin-top..., border, background,
@@ -3619,6 +3619,7 @@ func _props_all() -> [String]
             "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
             "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
             "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
+            "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat",
             "border-collapse", "border-spacing", "outline-width", "outline-style", "outline-color", "outline-offset",
             "color", "background-color", "background-image", "background-position", "background-size",
             "background-repeat", "background-clip", "background-origin", "background-attachment",
@@ -3672,6 +3673,27 @@ func estilo_modo_de(doc: Nodo)
     estilo_casi_raro = estilo_raro or modo == "casi"
 end
 
+func _sombras_con_none(v: String) -> Bool
+    for s in css_partir(v, 44)
+        if str_lower(str_trim(s)) == "none"
+            return true
+        end
+    end
+    return false
+end
+
+# (un -1px de background-size; no un "-" de dentro de calc)
+func _tamano_negativo(v: String) -> Bool
+    for c in css_partir(v, 44)
+        for t in css_partir(str_trim(c), 32)
+            if str_starts(str_trim(t), "-")
+                return true
+            end
+        end
+    end
+    return false
+end
+
 func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp: Int, orden: Int)
     p = _logica_tamano(d.propiedad)
     v = d.valor
@@ -3697,7 +3719,7 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         _proponer(ganadoras, p, Candidata(v, d.importante, autor, esp, orden))
         return
     end
-    if _es_palabra(v) and _es_atajo(p) and (p != "font" or _es_revert(v))
+    if _es_palabra(v) and _es_atajo(p) and (p != "font" or _es_revert(v)) and not (v == "none" and str_ends(p, "border-image"))
         # (border: revert...: en cada una de sus partes)
         var muestra: {String: Candidata} = {}
         de = "0"
@@ -3779,6 +3801,43 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
             _proponer(ganadoras, "border-" + lado + "-style", Candidata(tipo, d.importante, autor, esp, orden))
             _proponer(ganadoras, "border-" + lado + "-color", Candidata(color, d.importante, autor, esp, orden))
         end
+        if p == "border"
+            _proponer(ganadoras, "border-image-source", Candidata("none", d.importante, autor, esp, orden))
+        end
+    elif p == "border-image" or p == "-webkit-border-image"
+        # <imagen> || <corte> [/ <ancho> [/ <salida>]] || <repetición>
+        fuente = "none"
+        repetir = ""
+        var partes: [String] = ["", "", ""]
+        i = 0
+        for trozo in css_partir(v, 47)
+            for t in css_partir(str_trim(trozo), 32)
+                tl = str_lower(str_trim(t))
+                if tl == "" or tl == "none"
+                    continue
+                elif tl == "stretch" or tl == "repeat" or tl == "round" or tl == "space"
+                    repetir = str_trim(repetir + " " + tl)
+                elif str_starts(tl, "url(") or str_find(tl, "gradient(") >= 0
+                    fuente = str_trim(t)
+                elif i < 3
+                    partes[i] = str_trim(partes[i] + " " + tl)
+                end
+            end
+            i = i + 1
+        end
+        if repetir == ""
+            repetir = "stretch"
+        end
+        ks = ["border-image-slice", "border-image-width", "border-image-outset"]
+        siempre = ["100%", "1", "0"]
+        for j in (0..2)
+            if partes[j] == ""
+                partes[j] = siempre[j]
+            end
+            _proponer(ganadoras, ks[j], Candidata(partes[j], d.importante, autor, esp, orden))
+        end
+        _proponer(ganadoras, "border-image-source", Candidata(fuente, d.importante, autor, esp, orden))
+        _proponer(ganadoras, "border-image-repeat", Candidata(repetir, d.importante, autor, esp, orden))
     elif p == "outline"
         ancho = "medium"
         tipo = "none"
@@ -3803,6 +3862,11 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
             estilo_usa_contorno = true
         end
         _proponer(ganadoras, p, Candidata(v, d.importante, autor, esp, orden))
+    elif p == "box-shadow" and str_find(v, ",") >= 0 and _sombras_con_none(v)
+        # (none no vale dentro de una lista: la declaración entera, fuera)
+        return
+    elif p == "background-size" and str_find(v, "-") >= 0 and _tamano_negativo(v)
+        return
     elif p == "background-image"
         # (varias capas: las pinta lib/maqueta.dash, con las listas de background-size, -position y -repeat)
         capas = v
@@ -3814,8 +3878,9 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
     elif p == "background"
         color = "transparent"
         imagen = "none"
-        repetir = "repeat"
+        repetir = ""
         var lugar: [String] = []
+        var cajas: [String] = []
         tam = "auto"
         fija = "scroll"
         # varias capas (separadas por comas): entera en background-capas (lib/maqueta.dash pinta sus degradados, cada
@@ -3865,8 +3930,10 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
                 tras_barra = tras_barra + 1
             elif str_starts(tl, "url(") or str_find(tl, "-gradient(") > 0 or str_starts(tl, "linear-gradient(") or str_starts(tl, "-webkit-linear-gradient(") or str_starts(tl, "-moz-linear-gradient(") or str_starts(tl, "-o-linear-gradient(")
                 imagen = t
-            elif tl == "repeat" or tl == "no-repeat" or tl == "repeat-x" or tl == "repeat-y"
-                repetir = tl
+            elif tl == "repeat" or tl == "no-repeat" or tl == "repeat-x" or tl == "repeat-y" or tl == "round" or tl == "space"
+                repetir = str_trim(repetir + " " + tl)
+            elif tl == "border-box" or tl == "padding-box" or tl == "content-box"
+                cajas.push(tl)
             elif tl == "center" or tl == "top" or tl == "bottom" or tl == "left" or tl == "right" or str_ends(tl, "%") or str_starts(tl, "calc(")
                 lugar.push(tl)
             elif tl == "cover" or tl == "contain"
@@ -3893,7 +3960,19 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         end
         _proponer(ganadoras, "background-color", Candidata(color, d.importante, autor, esp, orden))
         _proponer(ganadoras, "background-image", Candidata(imagen, d.importante, autor, esp, orden))
+        if repetir == ""
+            repetir = "repeat"
+        end
         _proponer(ganadoras, "background-repeat", Candidata(repetir, d.importante, autor, esp, orden))
+        # (una caja: para el sitio y para el recorte; dos, cada una lo suyo)
+        origen = "padding-box"
+        recorte = "border-box"
+        if cajas.length > 0
+            origen = cajas[0]
+            recorte = cajas[cajas.length - 1]
+        end
+        _proponer(ganadoras, "background-origin", Candidata(origen, d.importante, autor, esp, orden))
+        _proponer(ganadoras, "background-clip", Candidata(recorte, d.importante, autor, esp, orden))
         _proponer(ganadoras, "background-position", Candidata(posicion, d.importante, autor, esp, orden))
         _proponer(ganadoras, "background-size", Candidata(tam, d.importante, autor, esp, orden))
         _proponer(ganadoras, "background-attachment", Candidata(fija, d.importante, autor, esp, orden))
@@ -4261,7 +4340,7 @@ end
 
 # Propiedades que solo admiten longitudes (un número suelto, que no sea 0, no vale en ellas)
 func _de_longitud(p: String) -> Bool
-    return p == "width" or p == "height" or p == "min-width" or p == "min-height" or p == "max-width" or p == "max-height" or p == "top" or p == "left" or p == "right" or p == "bottom" or p == "font-size" or p == "text-indent" or p == "letter-spacing" or p == "word-spacing" or str_starts(p, "margin") or str_starts(p, "padding") or (str_starts(p, "border") and str_ends(p, "width"))
+    return p == "width" or p == "height" or p == "min-width" or p == "min-height" or p == "max-width" or p == "max-height" or p == "top" or p == "left" or p == "right" or p == "bottom" or p == "font-size" or p == "text-indent" or p == "letter-spacing" or p == "word-spacing" or str_starts(p, "margin") or str_starts(p, "padding") or (str_starts(p, "border") and str_ends(p, "width") and p != "border-image-width")
 end
 
 # ¿Algún número sin unidad distinto de 0 entre sus palabras? ("200", "10 5px")

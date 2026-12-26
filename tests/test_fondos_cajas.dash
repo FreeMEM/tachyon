@@ -1,0 +1,90 @@
+# Test: el fondo de una caja y su borde: background-origin y -clip, varias capas con imágenes, el fondo de <body> en toda la
+# página, border-image, su atajo, y un background-size negativo.
+# expect-out: == clip
+# expect-out: 1 8,8 50x20
+# expect-out: 1 0,0 66x3
+# expect-out: 1 0,33 66x3
+# expect-out: 1 0,0 3x36
+# expect-out: 1 63,0 3x36
+# expect-out: == origen
+# expect-out: 6 0,0 66x36 http://a.example/a.png
+# expect-out: == dentro
+# expect-out: 6 0,0 60x30 http://a.example/a.png recorte 5,5-54,24
+# expect-out: == capas
+# expect-out: 6 0,0 50x20 http://a.example/b.png [8px 8px|0% 0%|round|padding-box|border-box|scroll|]
+# expect-out: 6 0,0 50x20 http://a.example/a.png [auto|1px 2px|no-repeat|padding-box|border-box|scroll|]
+# expect-out: == body
+# expect-out: 6 0,0 400x50 http://a.example/a.png sobra 0,0,200000,0 [auto|0% 0%|repeat|padding-box|border-box|scroll|]
+# expect-out: == fijo
+# expect-out: 6 0,0 400x300 http://a.example/a.png [auto|0% 0%|repeat|padding-box|border-box|fixed|] fijo
+# expect-out: == html
+# expect-out: 1 0,0 400x9
+# expect-out: 6 0,0 400x9 http://a.example/a.png
+# expect-out: == contain
+# expect-out: 6 0,0 400x9 http://a.example/a.png
+# expect-out: == borde
+# expect-out: 1 0,0 58x4 (si no se puede http://a.example/m.png)
+# expect-out: 1 0,24 58x4 (si no se puede http://a.example/m.png)
+# expect-out: 1 0,0 4x28 (si no se puede http://a.example/m.png)
+# expect-out: 1 54,0 4x28 (si no se puede http://a.example/m.png)
+# expect-out: 6 -3,-3 64x34 http://a.example/m.png [10 fill|round space|8|6|6|6|]
+# expect-out: == sin
+# expect-out: 1 0,0 58x4
+# expect-out: 1 0,24 58x4
+# expect-out: 1 0,0 4x28
+# expect-out: 1 54,0 4x28
+# expect-out: == negativo
+# expect-out: 6 0,0 50x20 http://a.example/a.png
+
+import "../lib/documento.dash"
+
+func ver(titulo: String, html: String)
+    d = documento_html("http://a.example/p.html", "<!DOCTYPE html><html><head><style>body{margin:0}</style></head><body>" + html + "</body></html>")
+    estilo_vh = 300
+    documento_maquetar(d, 400)
+    Print "== " + titulo
+    for x in d.pagina.dibujos
+        if x.tipo == D_TEXTO
+            continue
+        end
+        l = "" + x.tipo + " " + x.x + "," + x.y + " " + x.ancho + "x" + x.alto
+        if x.texto != ""
+            l = l + " " + x.texto
+        end
+        if x.sobra != nil
+            l = l + " sobra " + x.sobra[0] + "," + x.sobra[1] + "," + x.sobra[2] + "," + x.sobra[3]
+        end
+        if x.mosaico != nil
+            l = l + " ["
+            for t in x.mosaico
+                l = l + t + "|"
+            end
+            l = l + "]"
+        end
+        if x.recorte
+            l = l + " recorte " + x.rx0 + "," + x.ry0 + "-" + x.rx1 + "," + x.ry1
+        end
+        if x.salvo != nil
+            l = l + " (si no se puede " + x.salvo.texto + ")"
+        end
+        if x.fijo
+            l = l + " fijo"
+        end
+        Print l
+    end
+    documento_liberar(d)
+end
+
+Main
+    ver("clip", "<div style='width:50px;height:20px;padding:5px;border:3px solid red;background:#0f0 content-box'></div>")
+    ver("origen", "<div style='width:50px;height:20px;padding:5px;border:3px solid transparent;background:url(a.png) border-box'></div>")
+    ver("dentro", "<div style='width:50px;height:20px;padding:5px;background:url(a.png) border-box content-box'></div>")
+    ver("capas", "<div style='width:50px;height:20px;background:url(a.png) 1px 2px no-repeat, url(b.png) round / 8px 8px'></div>")
+    ver("body", "<style>body{margin:10px;background:url(a.png)}</style><p style='margin:0;height:30px'></p>")
+    ver("fijo", "<style>body{background:url(a.png) fixed}</style><p style='margin:0;height:30px'></p>")
+    ver("html", "<style>html{background:#0f0}body{height:9px;background:url(a.png)}</style>")
+    ver("contain", "<style>body{height:9px;contain:paint;background:url(a.png)}</style>")
+    ver("borde", "<div style='width:50px;height:20px;border:4px solid red;border-image:url(m.png) 10 fill / 2 10% 6px / 3px round space'></div>")
+    ver("sin", "<div style='width:50px;height:20px;border-image:url(m.png) 10;border:4px solid red'></div>")
+    ver("negativo", "<div style='width:50px;height:20px;background:url(a.png);background-size:5px;background-size:-1px'></div>")
+end

@@ -10349,3 +10349,22 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - `background-clip: text` con `color: transparent` (antes solo con `-webkit-text-fill-color`): las letras no se veían.
 - Falta: en las letras rellenas, un color por letra; `background-attachment: fixed`.
 - Test: `test_degradados`.
+
+### 2026-12-26 — Los fondos, por sus cajas, y `border-image`
+
+- `background-origin`, `background-clip` y `round`/`space`, en una imagen, un degradado o una capa de varias
+  (`_fondo_colocar`; lo que se ve por fuera de la caja donde se coloca va en `Dibujo.sobra`, que sustituye a los cuatro
+  octetos de `radio`).
+- Varias capas con imágenes: `_capa_leer` y `_capa_dibujo` valen para `background`, para `background-image` con listas, para
+  los textos en línea y para la página. `lib/imagenes.dash` pide las de todas.
+- El fondo con imagen de `<html>`, o el de `<body>` si aquel no tiene, cubre toda la página (`_telon`), colocado en la caja
+  de `<html>`; con `fixed`, en la vista. Antes solo se pintaba en su caja. No sube con `contain: paint`.
+- `border-image` (y `-webkit-border-image`), con imagen o degradado: un D_FONDO de estilo 3 que pinta `_borde_imagen_pintar`
+  en nueve trozos (`capa_trozo`, `src_c/capas.c`), guardados con las copias escaladas. Los bordes de siempre llevan `salvo`:
+  se pintan solo si su imagen no ha llegado.
+- `object-fit` y `object-position` en `<img>`, y `<embed>` y `<object>` con una imagen o un SVG.
+- `box-shadow`: sin color, el del texto; `calc()`; en textos en línea; `none` dentro de una lista la anula.
+- `tools/wpt_reftest.dash` pinta en un lienzo de color directo: con la paleta, las imágenes salían con otro color.
+- WPT (reftests): css-backgrounds 143 → 254 de 314; css-images 40 → 169 de 287. Falta: colores con nombre en los SVG (los
+  de nanosvg), `background-attachment: local`, radios de más de 127 px.
+- Test: `test_fondos_cajas`.

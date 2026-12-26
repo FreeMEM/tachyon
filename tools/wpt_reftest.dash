@@ -103,6 +103,39 @@ func volcar_ppm(ruta: String, pix: [Int], ancho: Int, alto: Int)
     file_write_text(ruta, str_join(filas, "\n") + "\n")
 end
 
+# Fuera del Amiga se pinta en un mui_canvas, como el navegador: es de color directo. El Workbench del runtime es de 256
+# colores: las imágenes salían con los de su paleta (el verde, negro). Todo se hace dentro de su función de pintar, una vez
+var nativo: Bool = false
+var hecho: Bool = false
+var lx: Int = 0
+var ly: Int = 0
+var law: Int = 0
+var lah: Int = 0
+
+func en_lienzo(x: Int, y: Int, ancho: Int, alto: Int)
+    if not hecho
+        hecho = true
+        lx = x
+        ly = y
+        law = 792
+        lah = 387
+        empezar()
+    end
+end
+
+func empezar()
+    volcado = ""
+    if arg_count() > 2
+        volcado = arg(2)
+    end
+    for k in (2..arg_count() - 1)
+        if arg(k) == "traza"
+            trazar = true
+        end
+    end
+    correr(arg(0), arg(1), volcado, arg_count() > 3 and arg(3) == "todas")
+end
+
 func correr(base: String, fichero: String, volcado: String, todas: Bool)
     lista = traer(base + fichero)
     # Ahem, la fuente de pruebas de WPT (cada letra, un cuadrado del em), como instalada: WPT la da por puesta en el
@@ -111,15 +144,17 @@ func correr(base: String, fichero: String, volcado: String, todas: Bool)
     if r.error == "" and r.estado == 200
         fuente_web_registrar("ahem|400|normal", "T:wpt_ahem.ttf")
     end
-    # (fuera del Amiga, el Workbench del runtime es de 256 colores con lápices exactos y rtg_read_pixel da grises a
-    # partir del número de lápiz: gfx_pixel_rgb da su color. En una pantalla propia de 24 bits, color_pen se
-    # quedaría con el color más cercano de la paleta: el rojo salía rosa y los bordes azules no se veían)
-    nativo = os_name() != "AmigaOS"
-    Pruebas.open
-    x0 = Pruebas.inner_left
-    y0 = Pruebas.inner_top
-    ancho = Pruebas.inner_width
-    alto = Pruebas.inner_height
+    x0 = lx
+    y0 = ly
+    ancho = law
+    alto = lah
+    if not nativo
+        Pruebas.open
+        x0 = Pruebas.inner_left
+        y0 = Pruebas.inner_top
+        ancho = Pruebas.inner_width
+        alto = Pruebas.inner_height
+    end
     pasan = 0
     total = 0
     n = 0
@@ -183,16 +218,21 @@ end
 Main
     if arg_count() < 2
         Print "uso: wpt_reftest base lista"
+    elif os_name() == "AmigaOS"
+        empezar()
     else
-        volcado = ""
-        if arg_count() > 2
-            volcado = arg(2)
-        end
-        for k in (2..arg_count() - 1)
-            if arg(k) == "traza"
-                trazar = true
+        nativo = true
+        if mui_app_begin("wpt", "WPT") != 0
+            win = mui_window_begin("WPT", 1)
+                lienzo = mui_canvas(800, 400)
+            mui_window_end()
+            mui_canvas_on_draw(lienzo, en_lienzo)
+            mui_window_open(win)
+            while not hecho
+                mui_timer(50, 7)
+                mui_wait_event()
             end
+            mui_app_end()
         end
-        correr(arg(0), arg(1), volcado, arg_count() > 3 and arg(3) == "todas")
     end
 end

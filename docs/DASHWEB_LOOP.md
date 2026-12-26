@@ -10328,7 +10328,6 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - Tests: `test_color5`; `test_colores4`, con los valores exactos.
 - `overflow: clip` recorta sin hacer un contexto aparte: junta los márgenes con los de dentro y deja pasar los flotantes
   (`margin-collapsing-dynamic`, que fallaba al pintarse ya los `outline`).
-
 ### 2026-12-26 — `<base href>` no cambia de quién es la página
 
 - `jsdom_ejecutar_scripts_con` recibe la dirección de la página aparte de la base. `location`, el origen (cookies del
@@ -10394,3 +10393,24 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - `color_pen` de Dash da ahora el color exacto mientras queden lápices libres. `_lapiz` (`lib/pintor.dash`) pide cada
   color una vez y, al pintar otra página, devuelve los de la anterior si pasan de 100.
 - WPT: css-backgrounds, dibujos, 255 → 259 de 314.
+
+### 2026-12-26 — En Linux y Windows, la versión nueva ya no se instala encima
+
+- Fallo de siempre en el escritorio (visto en la 0.13.15 y la 0.14.0 publicadas): el actualizador no distinguía sistemas y ponía
+  Tachyon.gz, el programa del Amiga, en lugar del suyo. Tachyon dejaba de arrancar; el bueno quedaba como .old. Reproducido en Linux y
+  en Windows (Wine) contra el GitHub de verdad. No se había visto porque la actualización solo se probaba en el Amiga.
+- Ahora, fuera del Amiga, el icono verde abre la página de descargas en una pestaña (actualizar_pagina), y actualizar_instalar se niega
+  aunque se le pida (actualizar_se_instala). Texto 572 en los nueve catálogos (el 571 es de la página de inicio).
+- Tests: test_actualizar_sistema (los dos sistemas); test_actualizar, que instala, queda solo para el Amiga.
+- Quien siga con una versión de escritorio anterior verá el icono de siempre, y le hará daño: se avisa en las notas de cada versión.
+- Desde ahora, antes de publicar se prueba el icono de actualizar en los cuatro sistemas, desde la versión publicada anterior.
+
+### 2026-12-26 — La 0.14.2-beta, publicada
+
+- Sale de la 0.14.1-beta con dos arreglos (el icono de actualizar en Linux y Windows, y `<base href>`), sin lo demás de dev.
+- Batería: Amiga 328 de 328 (test_acid2 no enlazó en la pasada en siete partes, que rehicieron libpegamento.a a la vez; a solas pasa) y
+  Linux 287 de 307 (20 saltados y los 20 de siempre).
+- Con los ficheros publicados: el icono de actualizar y una descarga en Linux x64, Debian ARM64 y Windows 11 (los dos últimos, en
+  máquina virtual); en el Amiga (FS-UAE, MUI 3.8), la actualización desde la 0.14.1-beta contra el GitHub de verdad, y Aminet por HTTPS.
+- Sin probar: un Amiga y un ARM64 de verdad.
+- Falta para la 1.0: que Linux y Windows se actualicen solos, cada uno con su programa firmado (docs/META_1.0.md).

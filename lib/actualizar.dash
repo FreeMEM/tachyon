@@ -1,6 +1,7 @@
 # Versiones nuevas de Tachyon (tarea 44): mirar la última publicada en GitHub, y bajarla e instalarla cuando el
 # usuario lo pida, como Chrome. Cada versión publica, junto al .lha, el ejecutable solo comprimido con gzip
-# (Tachyon.gz, de tools/paquete.sh): Tachyon no sabe abrir .lha. Antes de cambiar nada se comprueba entero (el CRC
+# (Tachyon.gz, de tools/paquete.sh): Tachyon no sabe abrir .lha. Ese fichero es el del Amiga: en Linux y Windows no se
+# instala nada, se abre la página de descargas (actualizar_se_instala, actualizar_pagina). Antes de cambiar nada se comprueba entero (el CRC
 # y el tamaño del gzip, la cabecera de ejecutable y su $VER); el de antes queda como Tachyon.old.
 #
 #   c = actualizar_empezar()                    # sin esperar: http_avanzar(c) hasta true
@@ -19,6 +20,20 @@ const ACTUALIZAR_GZ = "T:Tachyon.gz"
 # buena no se instala: con la cuenta de GitHub robada se podía repartir un ejecutable falso (aviso de seguridad del 31/10/2026)
 var actualizar_clave: String = "869ce6fb3521b5e4e23de43ad0d48502c42009d2844ec0961f0853baa2241e33"
 var _act_firma: String = ""
+
+# ¿Se instala sola la versión nueva? Tachyon.gz es el programa del Amiga: hasta la 0.14.1 se instalaba también en Linux y
+# Windows, encima del suyo, y Tachyon ya no arrancaba
+func actualizar_se_instala() -> Bool
+    return os_name() == "AmigaOS"
+end
+
+# Dónde se baja a mano, en el idioma de los textos (catalog_language: "" sin catálogo, en inglés)
+func actualizar_pagina(idioma: String) -> String
+    if idioma == "español"
+        return "https://tachyon.freemem.space/#descarga"
+    end
+    return "https://tachyon.freemem.space/en/#descarga"
+end
 
 struct Novedad
     version: String   # "0.5.0-alfa"
@@ -334,6 +349,10 @@ end
 func _actualizar_instalar(programa: String) -> Int
     if programa == "" or programa.length > 300
         return 1
+    end
+    # (lo que se baja es el programa del Amiga: en otro sistema no se cambia nada, aunque se pida)
+    if not actualizar_se_instala()
+        return 7
     end
     # el gzip entero en memoria
     n = file_size(ACTUALIZAR_GZ)

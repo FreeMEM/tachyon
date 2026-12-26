@@ -280,7 +280,8 @@ end
 # === Versiones nuevas (tarea 44, lib/actualizar.dash) ===
 # Al arrancar sin argumentos, como mucho una vez al día ("avisar_versiones=no" en las preferencias lo apaga), y con
 # "Buscar actualizaciones" del menú. Una versión nueva enseña el icono verde de actualizar en cada ventana, como Chrome:
-# solo al pulsarlo se baja y se instala; después el icono pasa a reiniciar y abre la nueva al cerrar esta.
+# solo al pulsarlo se baja y se instala; después el icono pasa a reiniciar y abre la nueva al cerrar esta. En Linux y
+# Windows, al pulsarlo se abre la página de descargas (actualizar_se_instala).
 var dw_act_carga: Carga = nil       # la lista de versiones que está llegando
 var dw_act_manual: Bool = false     # la pidió el usuario: decir también si no hay nada o si falló
 var dw_act_nueva: Novedad = nil
@@ -321,7 +322,11 @@ func versiones_boton(t: Ventana)
     if dw_act_nueva == nil
         return
     end
-    mui_help(t.v.actualizar, hueco(tr(127, "There is a new version, %1: click to install it"), dw_act_nueva.version))
+    if actualizar_se_instala()
+        mui_help(t.v.actualizar, hueco(tr(127, "There is a new version, %1: click to install it"), dw_act_nueva.version))
+    else
+        mui_help(t.v.actualizar, hueco(tr(572, "There is a new version, %1: click to go to its download page"), dw_act_nueva.version))
+    end
     mui_help(t.v.reiniciar, hueco(tr(128, "%1 installed: click to restart Tachyon with it"), dw_act_nueva.version))
     mui_set_visible(t.v.actualizar, not dw_act_lista)
     mui_set_visible(t.v.reiniciar, dw_act_lista)
@@ -428,12 +433,16 @@ func versiones_catalogo()
 end
 
 # El botón: bajar e instalar, o (ya instalada) reiniciar
-func versiones_clic()
+func versiones_clic(w: Ventana)
     if dw_act_lista
         dw_reiniciar = true
         return
     end
     if dw_act_nueva == nil or dw_act_bajada != nil
+        return
+    end
+    if not actualizar_se_instala()
+        nueva_pestana(w, actualizar_pagina(catalog_language()))
         return
     end
     dw_act_bajada = actualizar_bajar(dw_act_nueva)
@@ -3907,8 +3916,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.14.1-beta"
-@version "Tachyon 0.14.1-beta"
+const DASHWEB_VERSION = "0.14.2-beta"
+@version "Tachyon 0.14.2-beta"
 
 func texto_version(v: String) -> String
     esc = str_char(27)
@@ -5240,7 +5249,7 @@ Main
                 cerrar_ventana(w)
             end
             if ev == ID_ACTUALIZAR
-                versiones_clic()
+                versiones_clic(w)
                 if dw_reiniciar
                     break
                 end

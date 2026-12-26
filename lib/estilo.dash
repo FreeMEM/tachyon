@@ -14,6 +14,7 @@ import "http.dash"
 import "ceder.dash"
 import "mezcla.dash"
 import "temporal.dash"
+import "cuentas.dash"
 
 const ESTILO_MEDIUM = 16
 const ESTILO_ORDEN_HOJA = 100000     # orden de la primera regla de cada hoja (una hoja puede tener miles)
@@ -6955,11 +6956,11 @@ func _linea_en_px(e: {String: String})
         return
     end
     c = str_code(v, 0)
-    if not ((c >= 48 and c <= 57) or c == 46 or c == 99 or c == 109)
+    if not ((c >= 48 and c <= 57) or c == 46 or c >= 65 and str_code(v, v.length - 1) == 41)
         return
     end
     tam = estilo_px(e["font-size"], 0, 0)
-    r = _calc_suma(Calc(v, 0, tam, tam))
+    r = _calc_vale(v, tam, tam)
     if not r.unidad or r.v < 0
         return
     end
@@ -7526,10 +7527,10 @@ func estilo_alto_linea(v: String, em_px: Int) -> Int
         return -1
     end
     c = str_code(t, 0)
-    if not ((c >= 48 and c <= 57) or c == 46 or c == 99 or c == 109 or c == 67 or c == 77)
+    if not ((c >= 48 and c <= 57) or c == 46 or c >= 65 and str_code(t, t.length - 1) == 41)
         return -1
     end
-    r = _calc_suma(Calc(t, 0, em_px, em_px))
+    r = _calc_vale(t, em_px, em_px)
     if r.unidad
         # (en px o pt, con el zoom del texto: si no, las líneas se montan; en em o % ya va en em_px)
         if estilo_zoom_texto != 100 and str_find(t, "em") < 0 and str_find(t, "%") < 0 and str_find(t, "v") < 0
@@ -7559,10 +7560,12 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
     while n > i and str_code(v, n - 1) == 32
         n = n - 1
     end
-    # calc(), min(), max(), clamp() (empiezan por letra; lo demás que empieza por letra, como auto, vale 0)
-    if i < n and (str_code(v, i) == 99 or str_code(v, i) == 109 or str_code(v, i) == 67 or str_code(v, i) == 77)
-        l = Calc(v[i:n], 0, em_px, cien)
-        t = _calc_suma(l)
+    # calc(), min(), round()... (empiezan por letra y acaban en ")"; lo demás que empieza por letra, como auto, vale 0)
+    if i < n and str_code(v, i) >= 65
+        if str_code(v, n - 1) != 41 and str_find(v, "(") < 0
+            return 0
+        end
+        t = _calc_vale(v[i:n], em_px, cien)
         if not t.unidad
             return t.v / 10000
         end
@@ -7658,11 +7661,27 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
             r = valor3 * 378 / 10000
         elif k == 2 and a == 109 and b == 109
             r = valor3 * 378 / 100000
+        elif a >= 97 and a <= 122
+            # las raras (svi, dvmin, cqw, cap, rlh, Q...)
+            r = _px_rara(entero, valor4, v[i:n], em_px, cien)
         else
             r = 0
         end
     end
     return signo * r
+end
+
+func _px_rara(entero: Int, frac: Int, unidad: String, em_px: Int, cien: Int) -> Int
+    cuentas_medidas(em_px, estilo_rem, cien, estilo_vw, estilo_vh)
+    u = str_lower(unidad)
+    k = cuenta_px_de(u)
+    if k < 0.0
+        return 0
+    end
+    if str_starts(u, "cq") or str_find(u, "v") >= 0
+        _px_ventana = true
+    end
+    return Int((Double(entero) + Double(frac) / 10000.0) * k + 0.005)
 end
 
 # === calc(), min(), max(), clamp() (CSS Values 4) ===
@@ -7688,6 +7707,24 @@ end
 struct CalcValor
     v: Int              # px x 100, o el número x 10000 si no tiene unidad (con dos cifras, 0.875 era 0.87)
     unidad: Bool
+end
+
+# La cuenta de _calc_suma no basta: hay round(), sin(), pi, un cociente de longitudes... (lib/cuentas.dash)
+var _calc_raro: Bool = false
+
+func _calc_vale(t: String, em_px: Int, cien: Int) -> CalcValor
+    _calc_raro = false
+    r = _calc_suma(Calc(t, 0, em_px, cien))
+    if _calc_raro
+        cuentas_medidas(em_px, estilo_rem, cien, estilo_vw, estilo_vh)
+        _px_ventana = _px_ventana or str_find(str_lower(t), "v") >= 0
+        c = cuenta(t)
+        if c.l == 0
+            return CalcValor(cuenta_entera(c, 10000), false)
+        end
+        return CalcValor(cuenta_entera(c, 100), true)
+    end
+    return r
 end
 
 func _calc_blancos(l: Calc)
@@ -7734,13 +7771,18 @@ func _calc_producto(l: Calc) -> CalcValor
         b = _calc_factor(l)
         if c == 42
             # uno de los dos es un número
+            if a.unidad and b.unidad
+                _calc_raro = true
+            end
             if b.unidad
                 a = CalcValor(_calc_por(b.v, a.v), true)
             else
                 a = CalcValor(_calc_por(a.v, b.v), a.unidad)
             end
-        elif b.v != 0
+        elif b.v != 0 and not b.unidad
             a = CalcValor(_calc_entre(a.v, b.v), a.unidad)
+        else
+            _calc_raro = true
         end
     end
     return a
@@ -7778,9 +7820,10 @@ func _calc_factor(l: Calc) -> CalcValor
         return r
     end
     if (c >= 97 and c <= 122) or (c >= 65 and c <= 90)
-        # una función: calc( min( max( clamp( (otra cosa: 0)
+        # una función: calc( min( max( clamp( (otra cosa, o pi, e, infinity...: lib/cuentas.dash)
         p = str_find_from(l.expr, "(", l.i)
         if p < 0
+            _calc_raro = true
             l.i = l.expr.length
             return CalcValor(0, false)
         end
@@ -7818,6 +7861,9 @@ func _calc_factor(l: Calc) -> CalcValor
             if r.v < args[0].v
                 r = args[0]
             end
+            _calc_raro = _calc_raro or str_find(l.expr, "none") >= 0
+        elif nombre != "calc" and nombre != "-webkit-calc"
+            _calc_raro = true
         end
         return r
     end
@@ -7835,10 +7881,26 @@ func _calc_factor(l: Calc) -> CalcValor
     end
     t = l.expr[ini:l.i]
     u = str_lower(t)
+    if l.i == ini or (l.i == ini + 1 and (c == 43 or c == 45))
+        # (-infinity, -pi, -webkit-calc()
+        _calc_raro = true
+        l.i = l.expr.length
+        return CalcValor(0, false)
+    end
+    fin = str_find(u, "e")
+    if fin > 0 and fin + 1 < u.length and str_code(u, fin + 1) >= 48 and str_code(u, fin + 1) <= 57
+        # (1e3px)
+        _calc_raro = true
+    end
     con_unidad = str_ends(u, "%") or str_ends(u, "px") or str_ends(u, "em") or str_ends(u, "rem") or str_ends(u, "vw") or str_ends(u, "vh") or str_ends(u, "vmin") or str_ends(u, "vmax") or str_ends(u, "ch") or str_ends(u, "ex") or str_ends(u, "pt") or str_ends(u, "pc") or str_ends(u, "in") or str_ends(u, "cm") or str_ends(u, "mm")
     if con_unidad
         # en centésimas: la misma conversión que fuera de calc, con el valor x 100
         return CalcValor(estilo_px(_calc_por_cien(t), l.em, l.cien), true)
+    end
+    fin = str_code(u, u.length - 1)
+    if fin >= 97 or str_find(u, "e") >= 0
+        # (deg, s, svi, 1e3...)
+        _calc_raro = true
     end
     return CalcValor(_calc_numero(t), false)
 end

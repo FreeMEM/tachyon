@@ -750,6 +750,9 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         pintor_zy0 = y + d.zy0
         pintor_zx1 = x + d.zx1 - 1
         pintor_zy1 = y + d.zy1 - 1
+        if documento_exacto
+            pintor_zona_crecer(d.pagina, w.desde, x, y)
+        end
         pintar(d.pagina, d.im, w.desde, x, y, ancho, alto)
         pintor_zona = false
         traza("pintada la zona " + d.zx0 + "," + d.zy0 + " " + (d.zx1 - d.zx0) + "x" + (d.zy1 - d.zy0) + " en " + (time_ms() - t0) + " ms")

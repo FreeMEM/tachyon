@@ -114,6 +114,38 @@ var pintor_zy0: Int = 0
 var pintor_zx1: Int = 0
 var pintor_zy1: Int = 0
 
+# La zona, agrandada hasta que ningún texto quede a medias. En el escritorio Dash no recorta el dibujo a la parte pedida
+# (mui_canvas_update_area pinta en toda la zona) y un texto suave pintado otra vez encima de sí mismo se ve en negrita
+func pintor_zona_crecer(p: Pagina, desde: Int, x0: Int, y0: Int)
+    sigue = true
+    while sigue
+        sigue = false
+        for d in p.dibujos
+            if (d.tipo == D_TEXTO or d.tipo == D_ICONO or d.tipo == D_CONTROL or d.tipo == D_MARCO) and not d.velado
+                dd = desde
+                if d.fijo
+                    dd = 0
+                elif d.pega != nil
+                    dd = desde - maqueta_pega_dy(d.pega, desde)
+                end
+                # (la letra se sale un poco de su caja)
+                m = 2 + d.alto / 8
+                a = x0 + d.x - m
+                b = y0 + d.y - dd - m
+                c = x0 + d.x + d.ancho + m
+                e = y0 + d.y - dd + d.alto + m
+                if a <= pintor_zx1 and c >= pintor_zx0 and b <= pintor_zy1 and e >= pintor_zy0 and (a < pintor_zx0 or b < pintor_zy0 or c > pintor_zx1 or e > pintor_zy1)
+                    pintor_zx0 = _menor(pintor_zx0, a)
+                    pintor_zy0 = _menor(pintor_zy0, b)
+                    pintor_zx1 = _mayor(pintor_zx1, c)
+                    pintor_zy1 = _mayor(pintor_zy1, e)
+                    sigue = true
+                end
+            end
+        end
+    end
+end
+
 func _mayor(a: Int, b: Int) -> Int
     if a > b
         return a

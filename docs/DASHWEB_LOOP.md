@@ -9798,3 +9798,23 @@ mismos tiempos de maqueta.
   estirada con `top` y `bottom`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y
   297/306, Acid3 igual, páginas guardadas iguales salvo un icono SVG más nítido; Amiga maqueta, estilo, css, imagen, svg y
   formularios sin fallos y tiempos de gh_local iguales. Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — calc() completo y texto que se movía debajo de otra cosa
+
+- `calc()` y las demás funciones matemáticas de CSS Values 4 (`round`, `mod`, `rem`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
+  `atan2`, `pow`, `sqrt`, `hypot`, `log`, `exp`, `abs`, `sign`, `progress`, `pi`, `e`, `infinity`, `NaN`):
+  - En la maqueta, `lib/cuentas.dash`, en Double. Las cuentas corrientes (sumas, productos, `min`, `max`, `clamp`) siguen en
+    enteros (`_calc_suma`), y solo se pasa a la otra si no bastan (`_calc_raro`).
+  - En el CSSOM, un árbol que se simplifica y se escribe como dice la norma (`ctaLeer`, `ctaTipo`, `ctaSimple`, `ctaTexto` en
+    lib/jsdom_preludio.js), con comprobación de tipos: `calc(1px + 2)` ya no vale. Sustituye a `hacerCuenta`.
+- Un ancho de `calc()` que da 0 es 0; antes se tomaba por `auto` y ocupaba toda la línea.
+- Unidades nuevas: `svi`, `lvb`, `dvmin` y compañía, `cap`, `ic`, `rlh`, `rex`, `rch`. `vw` y `vh` dentro de un marco son las del
+  marco. En `@media` valen `width:` y `height:` a secas y cualquier cuenta.
+- Repintado por zonas en el escritorio: Dash no recorta a la parte pedida (`_dash_mui_canvas_update_area` pinta sin recorte; en el
+  Amiga sí hay región), y el texto suave pintado encima de sí mismo se veía en negrita bajo la nieve de amigans.net.
+  `pintor_zona_crecer` agranda la zona hasta que ningún texto queda a medias. Solo en el escritorio.
+- No se hace: una caja más ancha que la ventana sigue en lo que cabe, así que `width: calc(infinity * 1px)` no da el ancho enorme
+  que piden las pruebas.
+- WPT en Linux: css-values, nueva, 4157 de 5565 (antes de empezar, 346 de 1856 en los primeros 90 ficheros); cssom 4106 -> 4110.
+- Tests: `test_cuentas_css`, `test_pintor_zona_textos`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3
+  igual; Amiga: cuentas, zona, `calc` y css sin fallos. Sin probar: Windows, ARM64, `--gcc` y los tiempos en el Amiga.

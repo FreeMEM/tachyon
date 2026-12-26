@@ -2099,7 +2099,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             # sitio; WPT separated-border-model-004d)
             w = 0
         end
-        if (w > 0 or (w == 0 and (_es_cero(e["width"]) or es_tabla))) and w <= interior
+        if (w > 0 or (w == 0 and (_es_cero(e["width"]) or es_tabla or _es_cuenta(e["width"])))) and w <= interior
             # margin: auto a los dos lados centra; solo a la izquierda, o en RTL sin auto a la derecha, va a la
             # derecha (CSS 2.1 10.3.3: lo que sobra, al margen izquierdo; con el contenedor en RTL se ignora el izquierdo: WPT
             # block-in-inline-margins-002a)
@@ -4926,6 +4926,19 @@ end
 
 # Una longitud que es cero (0, +0, -0.0, 0px, 0%...): width: 0 es cero, no auto (lo que no se entiende también da 0
 # en _px; WPT normal-flow min-width-006)
+# Una cuenta de las de CSS (calc(), min(), round()...) sin tantos por ciento: si da 0, es 0 y no auto
+func _es_cuenta(v: String) -> Bool
+    if v.length < 6 or str_code(v, v.length - 1) != 41 or str_find(v, "%") >= 0 or str_find(v, "attr(") >= 0
+        return false
+    end
+    for f in ["calc(", "min(", "max(", "clamp(", "round(", "mod(", "rem(", "abs(", "hypot(", "-webkit-calc("]
+        if str_starts(v, f)
+            return true
+        end
+    end
+    return false
+end
+
 func _es_cero(v: String) -> Bool
     n = v.length
     i = 0

@@ -13,6 +13,8 @@
 # (css_vista);
 # @import se guarda en hoja.importes; el resto de reglas @ se salta.
 
+import "cuentas.dash"
+
 const CSS_DESCENDIENTE = 1
 const CSS_HIJO = 2
 const CSS_ADYACENTE = 3
@@ -2186,9 +2188,20 @@ end
 
 # (rasgo: valor)
 func _css_media_rasgo(c: String) -> Bool
-    fin = str_find(c, ")")
-    if fin < 0
-        fin = c.length
+    # (su paréntesis: puede haber un calc() dentro)
+    fin = 1
+    prof = 1
+    while fin < c.length
+        x = str_code(c, fin)
+        if x == 40
+            prof = prof + 1
+        elif x == 41
+            prof = prof - 1
+            if prof == 0
+                break
+            end
+        end
+        fin = fin + 1
     end
     dentro = c[1:fin]
     dos = str_find(dentro, ":")
@@ -2208,6 +2221,10 @@ func _css_media_rasgo(c: String) -> Bool
         return css_alto >= _css_media_px(valor)
     elif rasgo == "max-height" or rasgo == "max-device-height"
         return css_alto <= _css_media_px(valor)
+    elif rasgo == "width" or rasgo == "device-width"
+        return css_ancho == _css_media_px(valor)
+    elif rasgo == "height" or rasgo == "device-height"
+        return css_alto == _css_media_px(valor)
     elif rasgo == "orientation"
         return (valor == "landscape") == (css_ancho >= css_alto)
     elif rasgo == "color" or rasgo == "min-color" or rasgo == "max-color" or rasgo == "monochrome" or rasgo == "min-monochrome" or rasgo == "max-monochrome"
@@ -2310,6 +2327,12 @@ func _css_media_px(v: String) -> Int
         return _css_decimal_por(str_trim(v[:v.length - 3]), 16)
     elif str_ends(v, "em")
         return _css_decimal_por(str_trim(v[:v.length - 2]), 16)
+    end
+    n = v.length
+    if n > 0 and (str_code(v, n - 1) == 41 or str_code(v, n - 1) >= 65)
+        # una cuenta, u otra unidad
+        cuentas_medidas(16, 16, 0, css_ancho, css_alto)
+        return cuenta_entera(cuenta(v), 1)
     end
     return Int(v)
 end

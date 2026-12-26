@@ -717,7 +717,7 @@ tarea, con el estilo de Dash.
 - [~] 82. **Funciones del programa para la 1.0** (rama `funciones`; menús, ventanas y ajustes, no el pintado). En este
       orden; lo que pide algo de Dash o del motor va al final:
       a. [x] buscar en la página; b. [x] recuperar las pestañas al arrancar y reabrir la última cerrada; c. [x]
-      sugerencias y atajos de búsqueda en la dirección; d. [ ] instalar desde Aminet (bajar, descomprimir y abrir el
+      sugerencias y atajos de búsqueda en la dirección; d. [x] instalar desde Aminet (bajar, descomprimir y abrir el
       cajón); e. [ ] copiar texto, enlace e imagen, y guardar imagen, con el botón derecho (la imagen al portapapeles
       necesita Dash); f. [ ] ventana de preferencias; g. [ ] marcadores con carpetas, importar y exportar; h. [ ]
       favicon (la 74); i. [ ] pestaña privada y borrar datos; j. [ ] más ARexx y scripts en el menú; k. [ ] lector de
@@ -10068,3 +10068,17 @@ mismos tiempos de maqueta.
 - Tests: `test_maqueta_clic_bloque`; un clic de verdad en la ventana de Linux, en el hueco del enlace, lo abre. WPT dom/events
   645/723 y shadow-dom 399/456, igual; `elementFromPoint` de css/cssom-view, de 50 a 51 de 114. Linux sin fallos nuevos;
   Amiga: clic, fijo, ratón y marcos, bien. Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — Tarea 82d: bajar e instalar un comprimido
+
+- "Bajar e instalar..." en el menú del botón derecho, sobre un enlace a un .lha, .lzx, .zip...: pregunta en qué cajón (se recuerda),
+  lo baja a T:, lo descomprime, borra el de T: y abre el cajón en el Workbench. En tachyon:descargas, cada comprimido ya bajado
+  tiene "instalar" y "ver lo que tiene", y su fila dice dónde quedó o qué falló.
+- archivo_plan (lib/archivos.dash): si el .lha trae su cajón ("Prog/" y "Prog.info"), se extrae tal cual; si viene suelto, o no es un
+  .lha (no se mira dentro), en un cajón nuevo con su nombre. Si el cajón ya existe, pregunta antes de cambiar ficheros.
+- Arreglado de paso: extraer en la raíz de un disco usaba "Work:/", que en AmigaDOS es otra cosa.
+- Una web no puede lanzarlo: tachyon:descargas?instalar= va por el mismo filtro que las demás acciones (tachyon_sin_accion).
+- Falta en Dash, en Linux y Windows (pedido a su sesión): dialog_file, dialog_file_at y dialog_drawer devuelven "" sin preguntar, así
+  que ninguna descarga se guarda ("Descarga cancelada"; también en la 0.14.0-beta), y en Linux no se abre el menú del botón derecho.
+- Probado en el Amiga emulado (68040, RTG): con MUI 3.8, del menú (con un servidor local) y de la página; con MUI 5, de la página.
+  Batería: 280 de 301 y 19 saltados, los fallos de siempre. Sin probar: que se abra el cajón en el Workbench (la máquina de pruebas no lo carga), .lzx y .zip.

@@ -79,6 +79,7 @@ const ID_PESTANA_MAS = 48      # el "+" de la barra
 const ID_NUEVA_PESTANA = 49    # menú Proyecto (Amiga-T)
 const ID_CERRAR_PESTANA = 50   # (Amiga-W)
 const ID_PANTALLA = 51         # menú Herramientas: en su propia pantalla (la próxima vez que se abra)
+const ID_INSTALAR_ENLACE = 77  # el del botón derecho: bajar el comprimido y descomprimirlo en un cajón (tarea 82d)
 const ID_ENLACE_PESTANA = 66   # el del botón derecho: el enlace donde se pulsó, en una pestaña nueva (tarea 81c)
 const ID_EXTERNAS_PESTANA = 67 # menú Herramientas: las direcciones de otros programas (ARexx OPEN), en pestaña nueva
 const ID_BUSCAR = 68            # menú Navegar (Amiga-F): buscar en la página (lib/buscar.dash)
@@ -1194,7 +1195,9 @@ func abrir(w: Ventana, direccion: String)
         p = str_find(direccion, "?")
         if p >= 0
             q = str_find(direccion, "=")
-            if q > p
+            if q > p and direccion[p + 1:q] == "instalar"
+                descarga_instalar(w, descarga_de(str_to_int(direccion[q + 1:], 10)))
+            elif q > p
                 aviso = descargas_accion(direccion[p + 1:q], str_to_int(direccion[q + 1:], 10))
                 if aviso != ""
                     dw_estado(w, aviso)
@@ -1594,13 +1597,7 @@ func enlace_en_pestana(w: Ventana)
 end
 
 func guardar_enlace(w: Ventana)
-    destino = ""
-    if w.actual != nil and w.actual.pagina != nil
-        n = maqueta_nodo_bajo(w.actual.doc, w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
-        if n != nil
-            destino = documento_enlace(w.actual, n)
-        end
-    end
+    destino = enlace_pulsado(w)
     if destino == ""
         dw_estado(w, tr(163, "There's no link there"))
         return
@@ -1624,6 +1621,96 @@ func guardar_enlace(w: Ventana)
     else
         dw_estado(w, hueco(tr(164, "Can't save %1"), ruta))
     end
+end
+
+# El enlace donde se pulsó el botón derecho; "" si no había
+func enlace_pulsado(w: Ventana) -> String
+    if w.actual == nil or w.actual.pagina == nil
+        return ""
+    end
+    n = maqueta_nodo_bajo(w.actual.doc, w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
+    if n == nil
+        return ""
+    end
+    return documento_enlace(w.actual, n)
+end
+
+# === Instalar un comprimido (tarea 82d): bajarlo, descomprimirlo en un cajón y abrirlo en el Workbench ===
+
+# En qué cajón; "" si se cancela. Se recuerda
+func instalar_cajon(nombre: String) -> String
+    antes = preferencia(FICHERO_PREFERENCIAS, "cajon_instalar")
+    cajon = dialog_drawer(hueco(tr(564, "Install %1 in..."), nombre), antes)
+    if cajon != "" and cajon != antes
+        preferencia_poner(FICHERO_PREFERENCIAS, "cajon_instalar", cajon)
+    end
+    return cajon
+end
+
+# El enlace pulsado: primero dónde y después se baja a T:, para no tener que estar pendiente
+func instalar_enlace(w: Ventana)
+    destino = enlace_pulsado(w)
+    if destino == ""
+        dw_estado(w, tr(163, "There's no link there"))
+        return
+    end
+    nombre = descargas_nombre(destino)
+    if archivo_tipo(nombre) == "" or not (str_starts(destino, "http://") or str_starts(destino, "https://"))
+        dw_estado(w, tr(568, "That link isn't an archive (.lha, .lzx, .zip...)"))
+        return
+    end
+    cajon = instalar_cajon(nombre)
+    if cajon == ""
+        dw_estado(w, hueco(tr(113, "Download cancelled: %1"), nombre))
+        return
+    end
+    d = descargas_empezar(destino, "T:" + nombre, nombre)
+    d.instalar = cajon
+    dw_estado(w, hueco2(tr(569, "Downloading %1 to install it in %2"), nombre, cajon))
+    descargas_tic()
+    actualizar_giro(w)
+    programar()
+end
+
+# Una descarga ya hecha, desde su página
+func descarga_instalar(w: Ventana, d: Descarga)
+    if d == nil or d.estado != DESCARGA_HECHA or archivo_tipo(d.ruta) == ""
+        return
+    end
+    cajon = instalar_cajon(d.nombre)
+    if cajon != ""
+        descarga_instalar_en(w, d, cajon, false)
+    end
+end
+
+# temporal: lo bajado está en T: y sobra al acabar
+func descarga_instalar_en(w: Ventana, d: Descarga, cajon: String, temporal: Bool)
+    plan = archivo_plan(d.ruta, cajon)
+    if plan.error == "" and dir_read(plan.abrir) >= 0
+        if mui_request(w.v.window, "Tachyon", hueco(tr(565, "%1 already exists. Files with the same name will be replaced."), plan.abrir), tr(566, "_Continue|_Cancel")) != 1
+            dw_estado(w, tr(483, "Nothing was extracted."))
+            return
+        end
+    end
+    e = plan.error
+    if e == ""
+        dw_estado(w, hueco(tr(485, "Extracting %1..."), d.nombre))
+        e = archivo_extraer(d.ruta, plan.donde)
+    end
+    if e != ""
+        d.nota = hueco2(tr(486, "Couldn't extract %1: %2"), d.nombre, e)
+        dw_estado(w, d.nota)
+        return
+    end
+    d.nota = hueco(tr(567, "Installed in %1"), plan.abrir)
+    if temporal
+        # (su fila de la página de descargas se queda con el cajón nuevo)
+        file_delete(d.ruta)
+        d.ruta = archivo_junta(plan.abrir, "")
+        descargas_guardar()
+    end
+    dw_estado(w, d.nota)
+    wb_open(plan.abrir)
 end
 
 # El selector de ficheros y, si se elige uno, al gestor de descargas
@@ -1838,6 +1925,17 @@ func descargas_tic()
         for d in descargas
             if d.carga == nil and d.estado == DESCARGA_HECHA and d.bytes > 0 and time_ms() - d.empezada < 600000
                 versiones_estado(hueco(tr(137, "Download finished: %1"), d.nombre))
+                break
+            end
+        end
+    end
+    # (las de "Bajar e instalar...", con su cajón ya elegido)
+    if cambio
+        for d in descargas
+            if d.estado == DESCARGA_HECHA and d.instalar != ""
+                cajon = d.instalar
+                d.instalar = ""
+                descarga_instalar_en(activa(), d, cajon, true)
                 break
             end
         end
@@ -4565,6 +4663,9 @@ Main
             end
             if ev == ID_GUARDAR_ENLACE
                 guardar_enlace(w)
+            end
+            if ev == ID_INSTALAR_ENLACE
+                instalar_enlace(w)
             end
             if ev == ID_ENLACE_PESTANA
                 enlace_en_pestana(w)

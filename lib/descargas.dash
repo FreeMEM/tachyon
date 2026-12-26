@@ -8,6 +8,7 @@
 #   html = descargas_html()        # la página
 #   descargas_accion("parar", 3)   # parar, reintentar, quitar, abrir (por su número)
 
+import "archivos.dash"
 import "http.dash"
 import "idioma.dash"
 
@@ -28,6 +29,8 @@ struct Descarga
     bytes: Int = 0             # los que llegaron (con la acabada: su tamaño)
     total: Int = -1            # los que serán (-1: no se sabe)
     error: String = ""
+    instalar: String = ""      # al acabar, se instala en este cajón (tarea 82d; lo hace el programa, que pregunta)
+    nota: String = ""          # lo que pasó al instalarla, para su fila de la página
     abrir: Bool = false        # al acabar, se abre con el programa del sistema (un PDF; tarea 63h)
 end
 
@@ -137,7 +140,7 @@ func descargas_avanzar() -> Bool
     return cambio
 end
 
-func _descarga_de(id: Int) -> Descarga
+func descarga_de(id: Int) -> Descarga
     for d in descargas
         if d.id == id
             return d
@@ -149,7 +152,7 @@ end
 
 # parar, reintentar, quitar (de la lista; el fichero se queda), abrir (su cajón en el Workbench); "" o qué pasó
 func descargas_accion(accion: String, id: Int) -> String
-    d = _descarga_de(id)
+    d = descarga_de(id)
     if d == nil
         return ""
     end
@@ -280,6 +283,10 @@ func descargas_html() -> String
             if d.estado != DESCARGA_HECHA
                 h = h + "<a href=\"" + q + "reintentar=" + d.id + "\">" + tr(329, "retry") + "</a>"
             else
+                if archivo_tipo(d.ruta) != ""
+                    h = h + "<a href=\"" + q + "instalar=" + d.id + "\">" + tr(562, "install") + "</a> · "
+                    h = h + "<a href=\"" + _escapar(url_de_ruta(d.ruta)) + "\">" + tr(563, "see what's inside") + "</a> · "
+                end
                 h = h + "<a href=\"" + q + "abrir=" + d.id + "\">" + tr(330, "open the drawer") + "</a>"
             end
             h = h + " · <a href=\"" + q + "quitar=" + d.id + "\">" + tr(331, "remove") + "</a>"
@@ -307,7 +314,11 @@ func descargas_html() -> String
                 h = h + "<div class=barra><div class=lleno style=\"width:" + d.bytes * 100 / d.total + "%\"></div></div>"
             end
         elif d.estado == DESCARGA_HECHA
-            h = h + "<span class=ok>" + hueco(tr(334, "Done: %1"), _tamano(d.bytes)) + "</span></div>"
+            h = h + "<span class=ok>" + hueco(tr(334, "Done: %1"), _tamano(d.bytes)) + "</span>"
+            if d.nota != ""
+                h = h + " · " + _escapar(d.nota)
+            end
+            h = h + "</div>"
         elif d.estado == DESCARGA_PARADA
             h = h + tr(335, "Stopped") + "</div>"
         else

@@ -2730,7 +2730,29 @@ func _video_cartel(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1
         sh = d.alto
         sw = iw * d.alto / ih
     end
-    _rect_recortado(x, y, d.ancho, d.alto, x0, y0, x1, y1, _lapiz(0))
+    px = (d.ancho - sw) / 2
+    py = (d.alto - sh) / 2
+    ajuste = ""
+    if not cubrir and d.nodo.estilo != nil and d.nodo.estilo.has("object-fit")
+        ajuste = str_lower(str_trim(d.nodo.estilo["object-fit"]))
+    end
+    if ajuste != ""
+        # (con object-fit, como una imagen: donde no llega se ve el fondo de la página)
+        l = _objeto_lugar_de(im, d, src)
+        if l.length == 4
+            px = l[0]
+            py = l[1]
+            sw = l[2]
+            sh = l[3]
+        else
+            px = 0
+            py = 0
+            sw = d.ancho
+            sh = d.alto
+        end
+    else
+        _rect_recortado(x, y, d.ancho, d.alto, x0, y0, x1, y1, _lapiz(0))
+    end
     a = x0
     if x > a
         a = x
@@ -2749,9 +2771,12 @@ func _video_cartel(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1
     end
     escalada = imagenes_a_tamano(im, src, sw, sh)
     if escalada != 0 and a <= c and b <= e
-        _imagen_recortada(escalada, x + (d.ancho - sw) / 2, y + (d.alto - sh) / 2, sw, sh, a, b, c, e)
+        _imagen_recortada(escalada, x + px, y + py, sw, sh, a, b, c, e)
     end
-    videos_boton(pintor_videos, d.nodo, x, y, d.ancho, d.alto)
+    # (sin nada que reproducir, sin botón)
+    if d.nodo.nombre != "video" or dom_tiene_atributo(d.nodo, "src") or dom_buscar(d.nodo, "source") != nil or dom_tiene_atributo(d.nodo, "controls")
+        videos_boton(pintor_videos, d.nodo, x, y, d.ancho, d.alto)
+    end
     return true
 end
 
@@ -3068,6 +3093,10 @@ end
 
 # Dónde va una imagen con object-fit y object-position dentro de su caja, y lo que mide; vacío si la llena entera
 func _objeto_lugar(im: Imagenes, d: Dibujo) -> [Int]
+    return _objeto_lugar_de(im, d, d.texto)
+end
+
+func _objeto_lugar_de(im: Imagenes, d: Dibujo, src: String) -> [Int]
     var r: [Int] = []
     if d.nodo == nil or d.nodo.estilo == nil or not (d.nodo.estilo.has("object-fit") or d.nodo.estilo.has("object-position"))
         return r
@@ -3081,7 +3110,7 @@ func _objeto_lugar(im: Imagenes, d: Dibujo) -> [Int]
     if e.has("object-position")
         lugar = str_lower(str_trim(e["object-position"]))
     end
-    orig = imagenes_cargada(im, d.texto)
+    orig = imagenes_cargada(im, src)
     if orig == 0 or d.ancho <= 0 or d.alto <= 0
         return r
     end
@@ -3092,6 +3121,13 @@ func _objeto_lugar(im: Imagenes, d: Dibujo) -> [Int]
     end
     sw = d.ancho
     sh = d.alto
+    # (un SVG sin medidas cabe entero; si tampoco tiene proporción, llena la caja)
+    modo = imagenes_svg_modo(src)
+    if modo == 2
+        of = "fill"
+    elif modo == 1 and (of == "none" or of == "scale-down")
+        of = "contain"
+    end
     if of == "contain" or of == "cover" or of == "scale-down"
         sh = ih * d.ancho / iw
         if (of == "cover" and sh < d.alto) or (of != "cover" and sh > d.alto)

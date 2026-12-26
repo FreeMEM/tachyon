@@ -1347,6 +1347,14 @@ end
 # Las imágenes SVG sin todas sus medidas, por su src: 1, con proporción (viewBox) pero sin ancho ni alto; 2, sin proporción
 var _svg_modos: {String: Int} = nil
 
+# Un SVG sin medidas propias: 1 si tiene proporción (viewBox), 2 si no; 0, lo demás
+func imagenes_svg_modo(src: String) -> Int
+    if _svg_modos == nil or not _svg_modos.has(src)
+        return 0
+    end
+    return _svg_modos[src]
+end
+
 # background-size de una imagen de fondo: auto en un SVG sin ancho ni alto es contain si tiene proporción y, si no, toda
 # la caja (CSS Images 3, 4.3); a sus 300 px de repuesto, un icono de 24 en una caja de 40 solo enseñaba su esquina
 func imagenes_tamano_fondo(src: String, tam: String) -> String

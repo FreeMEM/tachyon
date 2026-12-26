@@ -1083,7 +1083,7 @@ func _alfa_letras(p: Pagina, d: Dibujo)
         if n.nombre != "html" and n.nombre != "body" and _val(e, "background-image", "none") != "none"
             var g: Dibujo = nil
             if _es_degradado(e["background-image"])
-                g = _degradado(e["background-image"], 0, 0, 100)
+                g = _degradado(_imagen_de(n, e["background-image"]), 0, 0, 100)
             end
             if g == nil
                 return
@@ -2783,7 +2783,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         _fondo_capas(m, n, e["background-capas"], x + ml + bl, y + mt + bt, interior + pl + pr, capas_llenas, capas_sitios)
     end
     if not capas and e.has("background-image") and _es_degradado(e["background-image"]) and con_fondo
-        degradado = _degradado(e["background-image"], x + ml, y + mt, interior + bl + br + pl + pr)
+        degradado = _degradado(_imagen_de(n, e["background-image"]), x + ml, y + mt, interior + bl + br + pl + pr)
         if degradado != nil
             degradado.nodo = n
             tam_fondo = str_trim(_val(e, "background-size", "auto"))
@@ -3595,7 +3595,7 @@ func _capa_leer(n: Nodo, v: String, capa: String, i: Int) -> CapaLeida
             continue
         end
         if _es_degradado(tl)
-            img = str_trim(t)
+            img = _imagen_de(n, str_trim(t))
             continue
         elif str_starts(tl, "url(")
             dir = css_url(str_trim(t))
@@ -3686,7 +3686,7 @@ func _borde_imagen(m: Maquetador, n: Nodo, i0: Int, x: Int, y: Int, w: Int, h: I
     d.estilo = 3
     d.texto = dir
     if dir == ""
-        d.relleno = _degradado_rico(fuente)
+        d.relleno = _degradado_rico(_imagen_de(n, fuente))
         if d.relleno == nil
             return
         end
@@ -3937,10 +3937,74 @@ func _es_longitud_css(t: String) -> Bool
     return ((c >= 48 and c <= 57) or c == 45 or c == 46) and (str_ends(t, "px") or str_ends(t, "em") or str_ends(t, "rem") or str_ends(t, "%"))
 end
 
+# Una imagen de CSS con lo que depende del elemento ya puesto: image(rojo) es un degradado de un color, y sus medidas en em,
+# calc() y sibling-index(), en px
+func _imagen_de(n: Nodo, v: String) -> String
+    con_hermanos = str_find(v, "sibling-") >= 0
+    if str_starts(v, "image(")
+        c = str_trim(v[6:v.length - 1])
+        return "linear-gradient(" + c + ", " + c + ")"
+    elif n == nil or not (con_hermanos or str_find(v, "em") >= 0 or str_find(v, "calc(") >= 0 or str_find(v, "ch") >= 0 or str_find(v, "lh") >= 0)
+        return v
+    end
+    a = str_find(v, "(")
+    if a < 0 or not str_ends(v, ")")
+        return v
+    end
+    r = v[a + 1:v.length - 1]
+    if con_hermanos and n.padre != nil
+        i = 0
+        t = 0
+        for h in n.padre.hijos
+            if h.tipo == DOM_ELEMENTO
+                t = t + 1
+                if h == n
+                    i = t
+                end
+            end
+        end
+        r = str_replace(str_replace(r, "sibling-index()", "" + i), "sibling-count()", "" + t)
+    end
+    em = estilo_px(_val(n.estilo, "font-size", "16px"), 16, 0)
+    nuevo = ""
+    for p in css_partir(r, 44)
+        if nuevo != ""
+            nuevo = nuevo + ", "
+        end
+        for t in css_partir(str_trim(p), 32)
+            tl = str_lower(str_trim(t))
+            if tl == ""
+                continue
+            end
+            c0 = str_code(tl, 0)
+            num = (c0 >= 48 and c0 <= 57) or c0 == 45 or c0 == 43 or c0 == 46
+            if (num and (str_ends(tl, "em") or str_ends(tl, "ch"))) or (str_starts(tl, "calc(") and str_find(tl, "%") < 0 and str_find(tl, "deg") < 0 and str_find(tl, "turn") < 0 and str_find(tl, "rad") < 0)
+                tl = "" + estilo_px(tl, em, 0) + "px"
+            elif num and str_ends(tl, "lh") and not str_ends(tl, "rlh")
+                var veces: Double = str_to_double(tl[:tl.length - 2])
+                una = em * 6 / 5
+                if _val(n.estilo, "line-height", "normal") != "normal"
+                    una = estilo_alto_linea(n.estilo["line-height"], em)
+                end
+                tl = "" + Int(veces * Double(una) + 0.5) + "px"
+            else
+                tl = str_trim(t)
+            end
+            if nuevo != "" and not str_ends(nuevo, " ")
+                nuevo = nuevo + " "
+            end
+            nuevo = nuevo + tl
+        end
+    end
+    return v[:a + 1] + nuevo + ")"
+end
+
 func _es_degradado(v: String) -> Bool
     l = str_lower(str_trim(v))
     if degradado_es_rico(l)
         return true
+    elif str_starts(l, "image(")
+        return css_color_opaco(str_trim(l[6:l.length - 1])) >= 0
     end
     return str_starts(l, "linear-gradient(") or str_starts(l, "-webkit-linear-gradient(") or str_starts(l, "-moz-linear-gradient(") or str_starts(l, "-o-linear-gradient(")
 end
@@ -4229,7 +4293,7 @@ func _rellenar_letras(m: Maquetador, n: Nodo, inicio: Int, x: Int, y: Int, w: In
             end
         end
         if caja == nil
-            caja = _degradado(a.estilo["background-image"], x, y, w)
+            caja = _degradado(_imagen_de(a, a.estilo["background-image"]), x, y, w)
             if caja == nil
                 continue
             end
@@ -4840,7 +4904,7 @@ func _dar_forma(m: Maquetador, n: Nodo, antes: Int, x: Int, y: Int, w: Int, h: I
         for k in ["mask-image", "-webkit-mask-image", "mask", "-webkit-mask"]
             if masc == nil and e.has(k) and _es_degradado(e[k])
                 uno = css_partir(css_partir(e[k], 44)[0], 32)[0]
-                masc = _degradado(uno, x, y, w)
+                masc = _degradado(_imagen_de(n, uno), x, y, w)
                 if masc != nil
                     masc.alto = h
                 end

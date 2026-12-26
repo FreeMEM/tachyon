@@ -10378,3 +10378,11 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
   solo las que se pintan.
 - WPT: css-images/parsing 664 → 2803 de 2836; css-backgrounds/parsing 415 → 816 de 832; css-backgrounds 78 → 97 de 110.
 - Test: `test_jsdom_estilo_fondos`.
+
+### 2026-12-26 — `image()`, las medidas de los degradados y `object-fit` en los vídeos
+
+- `image(color)` es un degradado de un color; las medidas en `em`, `lh`, `calc()` y `sibling-index()` de un degradado se
+  pasan a px con la letra de su elemento (`_imagen_de`, `lib/maqueta.dash`). Antes, 1em eran 16 px.
+- El cartel de un `<video>` sigue `object-fit` y `object-position`; sin nada que reproducir, no lleva botón.
+- Un SVG sin medidas propias, con `object-fit: none` o `scale-down`, cabe entero en su caja.
+- WPT: css-images 169 → 238 de 287. Falta: `object-view-box` (22), `cross-fade` (6), unidades de contenedor (4).

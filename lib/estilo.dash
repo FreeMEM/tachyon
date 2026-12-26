@@ -4324,7 +4324,7 @@ var _heredables_todas: {String: Int} = nil      # y las de las tablas (estilo_he
 func _se_hereda(p: String) -> Bool
     if _heredables == nil
         var h: {String: Int} = {}
-        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "list-style-position", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "font-variant", "-zoom", "-letra-fija"]
+        for k in ["color", "color-scheme", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "list-style-position", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "font-variant", "-zoom", "-letra-fija"]
             h[k] = 1
         end
         _heredables = h
@@ -5508,7 +5508,7 @@ func _estilo_baja_sencillo(n: Nodo, hojas: Hojas, d: {String: Int}, padre: {Stri
         return false
     end
     for k in d.keys()
-        if k == "font-size" or k == "-letra-fija" or g.has(k)
+        if k == "font-size" or k == "-letra-fija" or g.has(k) or (css_colores_vivos and (k == "color" or k == "color-scheme"))
             return false
         end
         # (un fondo currentColor ya es el color de antes en su estilo: _calcular)
@@ -6751,7 +6751,78 @@ func _calcular(ganadoras: {String: Candidata}, padre: {String: String}, padre_va
             e["background-color"] = e["color"]
         end
     end
+    if css_colores_vivos
+        _colores_vivos(e, padre)
+    end
     return e
+end
+
+# currentcolor dentro de otra función (color-mix(in srgb, currentcolor 20%, transparent)) y light-dark(claro, oscuro),
+# con el color y el color-scheme de este elemento
+func _colores_vivos(e: {String: String}, padre: {String: String})
+    oscuro = false
+    if e.has("color-scheme")
+        s = str_lower(e["color-scheme"])
+        oscuro = str_find(s, "dark") >= 0 and str_find(s, "light") < 0
+    end
+    color = "black"
+    if padre.has("color")
+        color = padre["color"]
+    end
+    if e.has("color")
+        e["color"] = _color_vivo(e["color"], color, oscuro)
+        color = e["color"]
+    end
+    for k in e.keys()
+        if k != "color"
+            v = e[k]
+            if v.length > 12 and str_find(v, "(") > 0
+                e[k] = _color_vivo(v, color, oscuro)
+            end
+        end
+    end
+end
+
+func _color_vivo(valor: String, color: String, oscuro: Bool) -> String
+    v = valor
+    if str_find(v, "(") < 0
+        return v
+    end
+    p = str_find(str_lower(v), "light-dark(")
+    while p >= 0
+        n = 0
+        i = p + 10
+        while i < v.length
+            c = str_code(v, i)
+            if c == 40
+                n = n + 1
+            elif c == 41
+                n = n - 1
+                if n == 0
+                    break
+                end
+            end
+            i = i + 1
+        end
+        partes = css_partir(v[p + 11:i], 44)
+        if partes.length != 2 or i >= v.length
+            return v
+        end
+        x = partes[0]
+        if oscuro
+            x = partes[1]
+        end
+        v = v[:p] + str_trim(x) + v[i + 1:]
+        p = str_find(str_lower(v), "light-dark(")
+    end
+    if str_find(v, "urrent") >= 0 and str_find(v, "url(") < 0
+        p = str_find(str_lower(v), "currentcolor")
+        while p >= 0 and str_lower(color) != "currentcolor"
+            v = v[:p] + color + v[p + 12:]
+            p = str_find_from(str_lower(v), "currentcolor", p + color.length)
+        end
+    end
+    return v
 end
 
 # Las --x registradas (@property) de las hojas que se están aplicando

@@ -1,0 +1,77 @@
+# Los colores con su espacio (lib/color5.dash): lo que da getComputedStyle, las mezclas, los relativos, los none, las
+# cuentas y los degradados que no se mezclan en sRGB
+# memcheck
+# expect-out: oklch 0.7 0.15 200 1
+# expect-out: lab 100 none 10 0.5
+# expect-out: srgb 0.4 0.2 0.6 1
+# expect-out: hsl none 50 50 1
+# expect-out: 7f007f 00ff00 8c53a2 ffa500/102
+# expect-out: mal: 1 1 1 1 1
+# expect-out: cuenta: 6da5ff
+# expect-out: 9 paradas, la de en medio rgb(140 83 162 / 1.0)
+# expect-out: 2 paradas
+# expect-out: vivo: color-mix(in srgb, #06c 25%, white) #300
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func texto(v: String) -> String
+    c = color5_leer(v)
+    if c == nil
+        return "mal"
+    end
+    # (con tres decimales: lo demás depende de la máquina)
+    s = ""
+    for t in str_split(color5_texto(c), " ")
+        if t != "" and str_code(t, 0) >= 45 and str_code(t, 0) <= 57
+            d = str_from_double(str_to_double(t), 3)
+            while str_ends(d, "0") and str_find(d, ".") >= 0
+                d = d[:d.length - 1]
+            end
+            if str_ends(d, ".")
+                d = d[:d.length - 1]
+            end
+            s = s + " " + d
+        else
+            s = s + " " + t
+        end
+    end
+    return str_trim(s)
+end
+
+func hex(c: Int) -> String
+    cifras = "0123456789abcdef"
+    r = ""
+    x = c
+    for i in (1..6)
+        r = cifras[x % 16:x % 16 + 1] + r
+        x = x / 16
+    end
+    return r
+end
+
+func mal(v: String) -> Int
+    if color5_leer(v) == nil
+        return 1
+    end
+    return 0
+end
+
+Main
+    Print texto("oklch(70% .15 200deg)")
+    Print texto("lab(140 none 10 / 50%)")
+    Print texto("rgb(from rebeccapurple r g b)")
+    Print texto("hsl(from hsl(none 50% 50%) h s l)")
+    Print hex(css_color("rgb(from color-mix(in srgb, red, blue) calc(r - 1) 0 calc(b - 1))")) + " " + hex(css_color("hsl(from red calc(h + 120) s l)")) + " " + hex(css_color("color-mix(in oklab, red, blue)")) + " " + hex(css_color_opaco("rgb(from orange r g b / .4)")) + "/" + css_alfa("rgb(from orange r g b / .4)")
+    Print "mal: " + mal("lab(1 2)") + " " + mal("rgb(1, 2, none)") + " " + mal("color-mix(in srgb longer hue, red, blue)") + " " + mal("lch(from red x c h)") + " " + mal("hwb(from red calc(h + 1%) w b)")
+    Print "cuenta: " + hex(css_color("oklch(from #36c calc(l + .2) c h)"))
+    p = color5_degradado(css_partir("to right in oklab, red, blue", 44))
+    Print "" + (p.length - 1) + " paradas, la de en medio " + p[5]
+    Print "" + color5_degradado(css_partir("red, blue", 44)).length + " paradas"
+    d = documento_html("http://a.b/", "<style>div{color:#06c;background-color:color-mix(in srgb, currentColor 25%, white)} p{color-scheme:dark;color:light-dark(#fdd, #300)}</style><div id=a>x</div><p id=b>y</p>")
+    documento_maquetar(d, 300)
+    a = dom_por_id(d.doc, "a").estilo
+    b = dom_por_id(d.doc, "b").estilo
+    Print "vivo: " + a["background-color"] + " " + b["color"]
+    documento_liberar(d)
+end

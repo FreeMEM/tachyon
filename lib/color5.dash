@@ -1,0 +1,1569 @@
+# Los colores de CSS Color 4 y 5 con su espacio y sin redondear: rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch(),
+# color(), color-mix(), los relativos (rgb(from ...)), alpha(), light-dark() y contrast-color(), con sus none y sus cuentas.
+# lib/colores.dash los pasa a 0xRRGGBB para pintar; lib/jsdom_preludio.js los escribe como getComputedStyle.
+
+import "css.dash"
+
+const E_SRGB = 0
+const E_SRGB_LINEAL = 1
+const E_P3 = 2
+const E_P3_LINEAL = 3
+const E_A98 = 4
+const E_PROPHOTO = 5
+const E_REC2020 = 6
+const E_XYZ50 = 7
+const E_XYZ65 = 8
+const E_LAB = 9
+const E_LCH = 10
+const E_OKLAB = 11
+const E_OKLCH = 12
+const E_HSL = 13
+const E_HWB = 14
+
+struct Color5
+    esp: Int
+    c: [Double]                # sus tres componentes, como se escriben (hsl y hwb, de 0 a 100; rgb, de 0 a 1)
+    alfa: Double
+    falta: Int = 0             # las que son none (1, 2 y 4; 8, la opacidad); valen 0
+    legado: Bool = false       # se escribe como rgb()
+end
+
+func _c5(esp: Int, a: Double, b: Double, c: Double, alfa: Double) -> Color5
+    var l: [Double] = []
+    l.push(a)
+    l.push(b)
+    l.push(c)
+    return Color5(esp, l, alfa)
+end
+
+func color5_espacio(n: String) -> Int
+    i = 0
+    for x in ["srgb", "srgb-linear", "display-p3", "display-p3-linear", "a98-rgb", "prophoto-rgb", "rec2020", "xyz-d50", "xyz-d65", "lab", "lch", "oklab", "oklch", "hsl", "hwb"]
+        if x == n
+            return i
+        end
+        i = i + 1
+    end
+    if n == "xyz"
+        return E_XYZ65
+    end
+    return -1
+end
+
+# === De un espacio a otro (las matrices, de CSS Color 4, 10 y 17) ===
+
+var _v0: Double = 0.0
+var _v1: Double = 0.0
+var _v2: Double = 0.0
+
+func _m3(a: Double, b: Double, c: Double, d: Double, e: Double, f: Double, g: Double, h: Double, i: Double)
+    x = _v0
+    y = _v1
+    z = _v2
+    _v0 = a * x + b * y + c * z
+    _v1 = d * x + e * y + f * z
+    _v2 = g * x + h * y + i * z
+end
+
+func _d_abs(x: Double) -> Double
+    if x < 0.0
+        return 0.0 - x
+    end
+    return x
+end
+
+func _d_min(a: Double, b: Double) -> Double
+    if a < b
+        return a
+    end
+    return b
+end
+
+func _d_max(a: Double, b: Double) -> Double
+    if a > b
+        return a
+    end
+    return b
+end
+
+# x elevado a e, con el signo de x
+func _d_pot(x: Double, e: Double) -> Double
+    if x == 0.0
+        return 0.0
+    elif x < 0.0
+        return 0.0 - pow(0.0 - x, e)
+    end
+    return pow(x, e)
+end
+
+func _d_mod(x: Double, m: Double) -> Double
+    return x - floor(x / m) * m
+end
+
+# Un canal con su gamma a luz lineal, y al revés
+func _d_lineal(x: Double, esp: Int) -> Double
+    a = _d_abs(x)
+    if esp == E_A98
+        return _d_pot(x, 2.19921875)
+    elif esp == E_PROPHOTO
+        if a <= 0.03125
+            return x / 16.0
+        end
+        return _d_pot(x, 1.8)
+    elif esp == E_REC2020
+        return _d_pot(x, 2.4)
+    end
+    if a <= 0.04045
+        return x / 12.92
+    end
+    r = pow((a + 0.055) / 1.055, 2.4)
+    if x < 0.0
+        r = 0.0 - r
+    end
+    return r
+end
+
+func _d_gamma(x: Double, esp: Int) -> Double
+    a = _d_abs(x)
+    if esp == E_A98
+        return _d_pot(x, 0.4547069271758437)
+    elif esp == E_PROPHOTO
+        if a < 0.001953125
+            return x * 16.0
+        end
+        return _d_pot(x, 0.5555555555555556)
+    elif esp == E_REC2020
+        return _d_pot(x, 0.4166666666666667)
+    end
+    if a <= 0.0031308
+        return x * 12.92
+    end
+    r = 1.055 * pow(a, 0.4166666666666667) - 0.055
+    if x < 0.0
+        r = 0.0 - r
+    end
+    return r
+end
+
+func _d_todos_lineal(esp: Int)
+    _v0 = _d_lineal(_v0, esp)
+    _v1 = _d_lineal(_v1, esp)
+    _v2 = _d_lineal(_v2, esp)
+end
+
+func _d_todos_gamma(esp: Int)
+    _v0 = _d_gamma(_v0, esp)
+    _v1 = _d_gamma(_v1, esp)
+    _v2 = _d_gamma(_v2, esp)
+end
+
+# De (a, b) a (croma, tono) en _v1 y _v2, y al revés
+func _d_a_polar()
+    a = _v1
+    b = _v2
+    _v1 = sqrt(a * a + b * b)
+    _v2 = _d_mod(atan2(b, a) * 57.29577951308232, 360.0)
+end
+
+func _d_de_polar()
+    c = _v1
+    h = _v2 / 57.29577951308232
+    _v1 = c * cos(h)
+    _v2 = c * sin(h)
+end
+
+func _d_lab_f(t: Double) -> Double
+    if t > 0.008856451679035631
+        return pow(t, 0.3333333333333333)
+    end
+    return (903.2962962962963 * t + 16.0) / 116.0
+end
+
+func _d_lab_i(t: Double) -> Double
+    c = t * t * t
+    if c > 0.008856451679035631
+        return c
+    end
+    return (116.0 * t - 16.0) / 903.2962962962963
+end
+
+# hsl y hwb (0-100) a sRGB, y al revés; en _v0, _v1 y _v2
+func _d_tono_f(n: Double, h: Double, s: Double, l: Double) -> Double
+    k = _d_mod(n + h / 30.0, 12.0)
+    a = s * _d_min(l, 1.0 - l)
+    return l - a * _d_max(-1.0, _d_min(_d_min(k - 3.0, 9.0 - k), 1.0))
+end
+
+func _d_hsl_rgb(h: Double, s: Double, l: Double)
+    _v0 = _d_tono_f(0.0, h, s, l)
+    _v1 = _d_tono_f(8.0, h, s, l)
+    _v2 = _d_tono_f(4.0, h, s, l)
+end
+
+func _d_hwb_rgb()
+    h = _v0
+    w = _v1 / 100.0
+    k = _v2 / 100.0
+    if w + k >= 1.0
+        _v0 = w / (w + k)
+        _v1 = _v0
+        _v2 = _v0
+        return
+    end
+    _d_hsl_rgb(h, 1.0, 0.5)
+    r = 1.0 - w - k
+    _v0 = _v0 * r + w
+    _v1 = _v1 * r + w
+    _v2 = _v2 * r + w
+end
+
+func _d_rgb_hsl(hwb: Bool)
+    r = _v0
+    g = _v1
+    b = _v2
+    alto = _d_max(_d_max(r, g), b)
+    bajo = _d_min(_d_min(r, g), b)
+    d = alto - bajo
+    l = (alto + bajo) / 2.0
+    var h: Double = 0.0
+    var s: Double = 0.0
+    if d > 0.0
+        if l != 0.0 and l != 1.0
+            s = (alto - l) / _d_min(l, 1.0 - l)
+        end
+        if alto == r
+            h = (g - b) / d
+            if g < b
+                h = h + 6.0
+            end
+        elif alto == g
+            h = (b - r) / d + 2.0
+        else
+            h = (r - g) / d + 4.0
+        end
+        h = h * 60.0
+    end
+    if hwb
+        _v0 = _d_mod(h, 360.0)
+        _v1 = bajo * 100.0
+        _v2 = (1.0 - alto) * 100.0
+        return
+    end
+    if s < 0.0
+        h = h + 180.0
+        s = 0.0 - s
+    end
+    _v0 = _d_mod(h, 360.0)
+    _v1 = s * 100.0
+    _v2 = l * 100.0
+end
+
+# _v0.._v2, de esp a XYZ (D65), y al revés
+func _d_a_xyz(esp: Int)
+    if esp == E_HSL
+        _d_hsl_rgb(_v0, _v1 / 100.0, _v2 / 100.0)
+    elif esp == E_HWB
+        _d_hwb_rgb()
+    end
+    if esp == E_SRGB or esp == E_HSL or esp == E_HWB or esp == E_SRGB_LINEAL
+        if esp != E_SRGB_LINEAL
+            _d_todos_lineal(E_SRGB)
+        end
+        _m3(0.41239079926595934, 0.357584339383878, 0.1804807884018343, 0.21263900587151027, 0.715168678767756, 0.07219231536073371, 0.01933081871559182, 0.11919477979462598, 0.9505321522496607)
+    elif esp == E_P3 or esp == E_P3_LINEAL
+        if esp == E_P3
+            _d_todos_lineal(E_SRGB)
+        end
+        _m3(0.4865709486482162, 0.26566769316909306, 0.1982172852343625, 0.2289745640697488, 0.6917385218365064, 0.079286914093745, 0.0, 0.04511338185890264, 1.043944368900976)
+    elif esp == E_A98
+        _d_todos_lineal(esp)
+        _m3(0.5766690429101305, 0.1855582379065463, 0.1882286462349947, 0.29734497525053605, 0.6273635662554661, 0.07529145849399788, 0.02703136138641234, 0.07068885253582723, 0.9913375368376388)
+    elif esp == E_REC2020
+        _d_todos_lineal(esp)
+        _m3(0.6369580483012914, 0.14461690358620832, 0.1688809751641721, 0.2627002120112671, 0.6779980715188708, 0.05930171646986196, 0.0, 0.028072693049087428, 1.060985057710791)
+    elif esp == E_PROPHOTO or esp == E_XYZ50 or esp == E_LAB or esp == E_LCH
+        if esp == E_PROPHOTO
+            _d_todos_lineal(esp)
+            _m3(0.7977666449006423, 0.13518129740053308, 0.0313477341283922, 0.2880748288194013, 0.711835234241873, 0.00008993693872564, 0.0, 0.0, 0.8251046025104602)
+        elif esp != E_XYZ50
+            if esp == E_LCH
+                _d_de_polar()
+            end
+            f1 = (_v0 + 16.0) / 116.0
+            f0 = _v1 / 500.0 + f1
+            f2 = f1 - _v2 / 200.0
+            _v0 = _d_lab_i(f0) * 0.9642956764295677
+            _v1 = _d_lab_i(f1)
+            _v2 = _d_lab_i(f2) * 0.8251046025104602
+        end
+        _m3(0.955473421488075, -0.02309845494876471, 0.06325924320057072, -0.0283697093338637, 1.0099953980813041, 0.021041441191917323, 0.012314014864481998, -0.020507649298898964, 1.330365926242124)
+    elif esp == E_OKLAB or esp == E_OKLCH
+        if esp == E_OKLCH
+            _d_de_polar()
+        end
+        _m3(1.0, 0.3963377773761749, 0.2158037573099136, 1.0, -0.1055613458156586, -0.0638541728258133, 1.0, -0.0894841775298119, -1.2914855480194092)
+        _v0 = _v0 * _v0 * _v0
+        _v1 = _v1 * _v1 * _v1
+        _v2 = _v2 * _v2 * _v2
+        _m3(1.2268798758459243, -0.5578149944602171, 0.2813910456659647, -0.0405757452148008, 1.112286803280317, -0.0717110580655164, -0.0763729366746601, -0.4214933324022432, 1.5869240198367816)
+    end
+end
+
+func _d_de_xyz(esp: Int)
+    if esp == E_SRGB or esp == E_HSL or esp == E_HWB or esp == E_SRGB_LINEAL
+        _m3(3.2409699419045226, -1.537383177570094, -0.4986107602930034, -0.9692436362808796, 1.8759675015077202, 0.04155505740717559, 0.05563007969699366, -0.20397695888897652, 1.0569715142428786)
+        if esp != E_SRGB_LINEAL
+            _d_todos_gamma(E_SRGB)
+        end
+        if esp == E_HSL or esp == E_HWB
+            _d_casi_gris()
+            _d_rgb_hsl(esp == E_HWB)
+        end
+    elif esp == E_P3 or esp == E_P3_LINEAL
+        _m3(2.493496911941425, -0.9313836179191239, -0.40271078445071684, -0.8294889695615747, 1.7626640603183463, 0.023624685841943577, 0.03584583024378447, -0.07617238926804182, 0.9568845240076872)
+        if esp == E_P3
+            _d_todos_gamma(E_SRGB)
+        end
+    elif esp == E_A98
+        _m3(2.0415879038107465, -0.5650069742788596, -0.34473135077832956, -0.9692436362808795, 1.8759675015077202, 0.04155505740717557, 0.013444280632031142, -0.11836239223101838, 1.0151749943912054)
+        _d_todos_gamma(esp)
+    elif esp == E_REC2020
+        _m3(1.7166511879712674, -0.35567078377639233, -0.25336628137365974, -0.6666843518324892, 1.6164812366349395, 0.01576854581391113, 0.017639857445310783, -0.042770613257808524, 0.9421031212354738)
+        _d_todos_gamma(esp)
+    elif esp == E_PROPHOTO or esp == E_XYZ50 or esp == E_LAB or esp == E_LCH
+        _m3(1.0479297925449969, 0.022946870601609652, -0.05019226628920524, 0.02962780877005599, 0.9904344267538799, -0.017073799063418826, -0.009243040646204504, 0.015055191490298152, 0.7518742814281371)
+        if esp == E_PROPHOTO
+            _m3(1.3457868816471583, -0.25557208737979464, -0.05110186497554526, -0.5446307051249019, 1.5082477428451468, 0.02052744743642139, 0.0, 0.0, 1.2119675456389452)
+            _d_todos_gamma(esp)
+        elif esp != E_XYZ50
+            f0 = _d_lab_f(_v0 / 0.9642956764295677)
+            f1 = _d_lab_f(_v1)
+            f2 = _d_lab_f(_v2 / 0.8251046025104602)
+            _v0 = 116.0 * f1 - 16.0
+            _v1 = 500.0 * (f0 - f1)
+            _v2 = 200.0 * (f1 - f2)
+            if esp == E_LCH
+                _d_a_polar()
+            end
+        end
+    elif esp == E_OKLAB or esp == E_OKLCH
+        _m3(0.819022437996703, 0.3619062600528904, -0.1288737815209879, 0.0329836539323885, 0.9292868615863434, 0.0361446663506424, 0.0481771893596242, 0.2642395317527308, 0.6335478284694309)
+        _v0 = _d_pot(_v0, 0.3333333333333333)
+        _v1 = _d_pot(_v1, 0.3333333333333333)
+        _v2 = _d_pot(_v2, 0.3333333333333333)
+        _m3(0.210454268309314, 0.7936177747023054, -0.0040720430116193, 1.9779985324311684, -2.42859224204858, 0.450593709617411, 0.0259040424655478, 0.7827717124575296, -0.8086757549230774)
+        if esp == E_OKLCH
+            _d_a_polar()
+        end
+    end
+end
+
+# (tres canales que solo se separan por el redondeo de las cuentas: un gris)
+func _d_casi_gris()
+    if _d_abs(_v0 - _v1) < 0.000000001 and _d_abs(_v1 - _v2) < 0.000000001
+        _v1 = _v0
+        _v2 = _v0
+    end
+end
+
+# Qué es cada componente, para que un none pase al que le corresponde (CSS Color 4, 12.2): 1 luminosidad, 2 y 3 a y b,
+# 4 croma o saturación, 5 tono, 6 y 7 blanco y negro, 8, 9 y 10 los tres canales
+func _c5_clase(esp: Int, i: Int) -> Int
+    if esp == E_LAB or esp == E_OKLAB
+        return i + 1
+    elif esp == E_LCH or esp == E_OKLCH
+        return [1, 4, 5][i]
+    elif esp == E_HSL
+        return [5, 4, 1][i]
+    elif esp == E_HWB
+        return [5, 6, 7][i]
+    end
+    return 8 + i
+end
+
+# ¿Es un gris lo que hay en _v0, _v1 y _v2? (CSS Color 4, "powerless")
+func _c5_gris(esp: Int) -> Bool
+    if esp == E_LCH
+        return _v1 <= 0.0015
+    elif esp == E_OKLCH
+        return _v1 <= 0.000004
+    elif esp == E_HSL
+        return _v1 <= 0.001
+    elif esp == E_HWB
+        return _v1 + _v2 >= 99.999
+    end
+    return false
+end
+
+func color5_a(o: Color5, esp: Int) -> Color5
+    if o.esp == esp
+        return o
+    end
+    _v0 = o.c[0]
+    _v1 = o.c[1]
+    _v2 = o.c[2]
+    # (un gris no tiene tono: ni el de partida ni el que sale)
+    gris = _c5_gris(o.esp)
+    if gris and o.esp == E_HWB and _v1 + _v2 < 100.0
+        _v2 = 100.0 - _v1
+    elif gris and o.esp != E_HWB
+        _v1 = 0.0
+    end
+    rgb = o.esp == E_SRGB or o.esp == E_HSL or o.esp == E_HWB
+    if rgb and (esp == E_SRGB or esp == E_HSL or esp == E_HWB)
+        if o.esp == E_HSL
+            _d_hsl_rgb(_v0, _v1 / 100.0, _v2 / 100.0)
+        elif o.esp == E_HWB
+            _d_hwb_rgb()
+        end
+        if esp != E_SRGB
+            _d_casi_gris()
+            _d_rgb_hsl(esp == E_HWB)
+        end
+    elif (o.esp == E_LAB and esp == E_LCH) or (o.esp == E_OKLAB and esp == E_OKLCH)
+        _d_a_polar()
+    elif (o.esp == E_LCH and esp == E_LAB) or (o.esp == E_OKLCH and esp == E_OKLAB)
+        _d_de_polar()
+    else
+        _d_a_xyz(o.esp)
+        _d_de_xyz(esp)
+    end
+    if gris and (esp == E_LCH or esp == E_OKLCH or esp == E_HSL)
+        _v1 = 0.0
+    end
+    r = _c5(esp, _v0, _v1, _v2, o.alfa)
+    if gris or _c5_gris(esp)
+        if esp == E_LCH or esp == E_OKLCH
+            r.falta = 4
+        elif esp == E_HSL or esp == E_HWB
+            r.falta = 1
+        end
+    end
+    tres = o.falta & 7
+    if tres == 7
+        r.falta = 7
+    elif tres != 0
+        hay = 0
+        for i in (0..2)
+            if tres & (1 << i) != 0
+                hay = hay | (1 << _c5_clase(o.esp, i))
+            end
+        end
+        # (a y b, como croma y tono; blanco y negro, como luminosidad y saturación)
+        if hay & 12 == 12 or hay & 48 == 48
+            hay = hay | 60
+        end
+        if hay & 192 == 192 or hay & 18 == 18
+            hay = hay | 210
+        end
+        for i in (0..2)
+            if hay & (1 << _c5_clase(esp, i)) != 0
+                r.falta = r.falta | (1 << i)
+            end
+        end
+    end
+    for i in (0..2)
+        if r.falta & (1 << i) != 0
+            r.c[i] = 0.0
+        end
+    end
+    r.falta = r.falta | (o.falta & 8)
+    return r
+end
+
+# === Las cuentas: un número con su clase (0 número, 1 %, 2 grados, 3 px) ===
+
+var _k_t: String = ""
+var _k_i: Int = 0
+var _k_mal: Bool = false
+var _k_clase: Int = 0
+# Los nombres de los componentes del color de partida (r, g, b... y alpha), con su valor
+var _k_nombres: [String] = nil
+var _k_valores: [Double] = nil
+
+func _k_blancos()
+    while _k_i < _k_t.length and str_code(_k_t, _k_i) <= 32
+        _k_i = _k_i + 1
+    end
+end
+
+func _k_suma() -> Double
+    r = _k_producto()
+    cl = _k_clase
+    while not _k_mal
+        _k_blancos()
+        if _k_i >= _k_t.length
+            break
+        end
+        op = str_code(_k_t, _k_i)
+        if op != 43 and op != 45
+            break
+        end
+        _k_i = _k_i + 1
+        x = _k_producto()
+        if _k_clase != cl
+            _k_mal = true
+        elif op == 43
+            r = r + x
+        else
+            r = r - x
+        end
+    end
+    _k_clase = cl
+    return r
+end
+
+func _k_producto() -> Double
+    r = _k_uno()
+    cl = _k_clase
+    while not _k_mal
+        _k_blancos()
+        if _k_i >= _k_t.length
+            break
+        end
+        op = str_code(_k_t, _k_i)
+        if op != 42 and op != 47
+            break
+        end
+        _k_i = _k_i + 1
+        x = _k_uno()
+        if op == 42
+            r = r * x
+            if cl == 0
+                cl = _k_clase
+            elif _k_clase != 0
+                _k_mal = true
+            end
+        else
+            r = r / x
+            if _k_clase == cl
+                cl = 0
+            elif _k_clase != 0
+                _k_mal = true
+            end
+        end
+    end
+    _k_clase = cl
+    return r
+end
+
+func _k_uno() -> Double
+    _k_blancos()
+    _k_clase = 0
+    n = _k_t.length
+    if _k_i >= n
+        _k_mal = true
+        return 0.0
+    end
+    c = str_code(_k_t, _k_i)
+    if c == 40
+        _k_i = _k_i + 1
+        r = _k_suma()
+        _k_cierra()
+        return r
+    end
+    signo = c == 43 or c == 45
+    if (c >= 48 and c <= 57) or c == 46 or (signo and _k_i + 1 < n and (str_code(_k_t, _k_i + 1) == 46 or (str_code(_k_t, _k_i + 1) >= 48 and str_code(_k_t, _k_i + 1) <= 57)))
+        return _k_numero()
+    end
+    j = _k_i
+    while j < n and (str_code(_k_t, j) == 45 or (str_code(_k_t, j) >= 97 and str_code(_k_t, j) <= 122) or (str_code(_k_t, j) >= 48 and str_code(_k_t, j) <= 57))
+        j = j + 1
+    end
+    p = _k_t[_k_i:j]
+    if p == ""
+        _k_mal = true
+        return 0.0
+    end
+    _k_i = j
+    if j < n and str_code(_k_t, j) == 40
+        _k_i = j + 1
+        return _k_funcion(p)
+    end
+    if _k_nombres != nil
+        for i in (0.._k_nombres.length - 1)
+            if _k_nombres[i] == p
+                return _k_valores[i]
+            end
+        end
+    end
+    if p == "pi"
+        return 3.141592653589793
+    elif p == "e"
+        return 2.718281828459045
+    elif p == "infinity"
+        return 1.0e30
+    elif p == "-infinity"
+        return -1.0e30
+    elif p != "nan"
+        _k_mal = true
+    end
+    return 0.0
+end
+
+func _k_cierra()
+    _k_blancos()
+    if _k_i < _k_t.length
+        if str_code(_k_t, _k_i) != 41
+            _k_mal = true
+        end
+        _k_i = _k_i + 1
+    end
+end
+
+func _k_numero() -> Double
+    n = _k_t.length
+    j = _k_i + 1
+    while j < n and (str_code(_k_t, j) == 46 or (str_code(_k_t, j) >= 48 and str_code(_k_t, j) <= 57))
+        j = j + 1
+    end
+    if j + 1 < n and str_code(_k_t, j) == 101
+        q = str_code(_k_t, j + 1)
+        if (q >= 48 and q <= 57) or ((q == 45 or q == 43) and j + 2 < n and str_code(_k_t, j + 2) >= 48 and str_code(_k_t, j + 2) <= 57)
+            j = j + 2
+            while j < n and str_code(_k_t, j) >= 48 and str_code(_k_t, j) <= 57
+                j = j + 1
+            end
+        end
+    end
+    s = _k_t[_k_i:j]
+    if str_starts(s, "+")
+        s = s[1:]
+    end
+    r = str_to_double(s)
+    _k_i = j
+    if j < n and str_code(_k_t, j) == 37
+        _k_i = j + 1
+        _k_clase = 1
+        return r
+    end
+    while j < n and str_code(_k_t, j) >= 97 and str_code(_k_t, j) <= 122
+        j = j + 1
+    end
+    u = _k_t[_k_i:j]
+    _k_i = j
+    if u == ""
+        return r
+    end
+    _k_clase = 2
+    if u == "deg"
+        return r
+    elif u == "grad"
+        return r * 0.9
+    elif u == "rad"
+        return r * 57.29577951308232
+    elif u == "turn"
+        return r * 360.0
+    end
+    _k_clase = 3
+    if u == "px"
+        return r
+    elif u == "em" or u == "rem" or u == "lh" or u == "rlh" or u == "pc"
+        return r * 16.0
+    elif u == "in"
+        return r * 96.0
+    elif u == "cm"
+        return r * 37.795275590551185
+    elif u == "mm"
+        return r * 3.7795275590551185
+    elif u == "pt"
+        return r * 1.3333333333333333
+    elif u == "ex" or u == "ch" or u == "vw" or u == "vh" or u == "cqw" or u == "cqh"
+        return r * 8.0
+    end
+    _k_mal = true
+    return 0.0
+end
+
+func _k_funcion(f: String) -> Double
+    if f == "sibling-index" or f == "sibling-count"
+        _k_cierra()
+        return 1.0
+    end
+    if f == "calc" or f == "-webkit-calc"
+        r = _k_suma()
+        _k_cierra()
+        return r
+    end
+    var a: [Double] = []
+    cl = 0
+    modo = "nearest"
+    if f == "round"
+        _k_blancos()
+        for m in ["nearest", "up", "down", "to-zero"]
+            if str_starts(_k_t[_k_i:], m)
+                modo = m
+                _k_i = _k_i + m.length
+                _k_blancos()
+                if _k_i < _k_t.length and str_code(_k_t, _k_i) == 44
+                    _k_i = _k_i + 1
+                else
+                    _k_mal = true
+                end
+                break
+            end
+        end
+    end
+    while not _k_mal
+        a.push(_k_suma())
+        if a.length == 1
+            cl = _k_clase
+        elif _k_clase != cl
+            _k_mal = true
+        end
+        _k_blancos()
+        if _k_i < _k_t.length and str_code(_k_t, _k_i) == 44
+            _k_i = _k_i + 1
+        else
+            break
+        end
+    end
+    _k_cierra()
+    _k_clase = cl
+    n = a.length
+    if _k_mal or n == 0
+        _k_mal = true
+        return 0.0
+    end
+    x = a[0]
+    if f == "min" or f == "max" or (f == "clamp" and n == 3)
+        if f == "clamp"
+            return _d_max(a[0], _d_min(a[1], a[2]))
+        end
+        for y in a
+            if f == "min"
+                x = _d_min(x, y)
+            else
+                x = _d_max(x, y)
+            end
+        end
+        return x
+    elif f == "abs"
+        return _d_abs(x)
+    elif (f == "mod" or f == "rem") and n == 2
+        if f == "rem" and x < 0.0
+            return 0.0 - _d_mod(0.0 - x, _d_abs(a[1]))
+        elif f == "rem"
+            return _d_mod(x, _d_abs(a[1]))
+        end
+        return _d_mod(x, a[1])
+    elif f == "round"
+        var paso: Double = 1.0
+        if n == 2
+            paso = _d_abs(a[1])
+        end
+        q = x / paso
+        if modo == "up"
+            return (0.0 - floor(0.0 - q)) * paso
+        elif modo == "down" or (modo == "to-zero" and q >= 0.0)
+            return floor(q) * paso
+        elif modo == "to-zero"
+            return (0.0 - floor(0.0 - q)) * paso
+        end
+        return floor(q + 0.5) * paso
+    elif f == "hypot"
+        var s: Double = 0.0
+        for y in a
+            s = s + y * y
+        end
+        return sqrt(s)
+    end
+    _k_clase = 0
+    if f == "sign"
+        if x > 0.0
+            return 1.0
+        elif x < 0.0
+            return -1.0
+        end
+        return 0.0
+    elif f == "sin" or f == "cos" or f == "tan"
+        if cl == 2
+            x = x / 57.29577951308232
+        end
+        if f == "sin"
+            return sin(x)
+        elif f == "cos"
+            return cos(x)
+        end
+        return sin(x) / cos(x)
+    elif cl != 0
+        _k_mal = true
+    elif f == "pow" and n == 2
+        return pow(x, a[1])
+    elif f == "sqrt"
+        return sqrt(x)
+    elif f == "exp"
+        return exp(x)
+    elif f == "log"
+        if n == 2
+            return log(x) / log(a[1])
+        end
+        return log(x)
+    elif f == "atan2" and n == 2
+        _k_clase = 2
+        return atan2(x, a[1]) * 57.29577951308232
+    elif f == "atan"
+        _k_clase = 2
+        return atan(x) * 57.29577951308232
+    else
+        _k_mal = true
+    end
+    return 0.0
+end
+
+# === Los nombres y los #color ===
+
+var _color_nombres: {String: Int} = nil   # nombre -> 0xRRGGBB (se llena la primera vez)
+var color_simple_alfa: Int = 255          # la opacidad (0-255) del último
+
+# 0xRRGGBB, o -1
+func color_simple(v: String) -> Int
+    color_simple_alfa = 255
+    if str_starts(v, "#")
+        return _color_hex(v[1:])
+    elif v == "transparent"
+        color_simple_alfa = 0
+        return 0
+    end
+    return _color_nombre(v)
+end
+
+# #rgb, #rgba, #rrggbb, #rrggbbaa
+func _color_hex(h: String) -> Int
+    for i in (0..h.length - 1)
+        c = str_code(h, i)
+        if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102))
+            return -1
+        end
+    end
+    if h.length == 3 or h.length == 4
+        r = str_to_int(h[0:1], 16)
+        g = str_to_int(h[1:2], 16)
+        b = str_to_int(h[2:3], 16)
+        if h.length == 4
+            color_simple_alfa = str_to_int(h[3:4], 16) * 17
+        end
+        return (r * 17) * 65536 + (g * 17) * 256 + b * 17
+    elif h.length == 6 or h.length == 8
+        if h.length == 8
+            color_simple_alfa = str_to_int(h[6:8], 16)
+        end
+        return str_to_int(h[0:6], 16)
+    end
+    return -1
+end
+
+func _color_nombre(v: String) -> Int
+    if _color_nombres == nil
+        var d: {String: Int} = {}
+        t = ""
+    t = t + "aliceblue f0f8ff antiquewhite faebd7 aqua 00ffff aquamarine 7fffd4 azure f0ffff beige f5f5dc bisque ffe4c4 black 000000 "
+    t = t + "blanchedalmond ffebcd blue 0000ff blueviolet 8a2be2 brown a52a2a burlywood deb887 cadetblue 5f9ea0 chartreuse 7fff00 chocolate d2691e "
+    t = t + "coral ff7f50 cornflowerblue 6495ed cornsilk fff8dc crimson dc143c cyan 00ffff darkblue 00008b darkcyan 008b8b darkgoldenrod b8860b "
+    t = t + "darkgray a9a9a9 darkgreen 006400 darkgrey a9a9a9 darkkhaki bdb76b darkmagenta 8b008b darkolivegreen 556b2f darkorange ff8c00 darkorchid 9932cc "
+    t = t + "darkred 8b0000 darksalmon e9967a darkseagreen 8fbc8f darkslateblue 483d8b darkslategray 2f4f4f darkslategrey 2f4f4f darkturquoise 00ced1 darkviolet 9400d3 "
+    t = t + "deeppink ff1493 deepskyblue 00bfff dimgray 696969 dimgrey 696969 dodgerblue 1e90ff firebrick b22222 floralwhite fffaf0 forestgreen 228b22 "
+    t = t + "fuchsia ff00ff gainsboro dcdcdc ghostwhite f8f8ff gold ffd700 goldenrod daa520 gray 808080 green 008000 greenyellow adff2f "
+    t = t + "grey 808080 honeydew f0fff0 hotpink ff69b4 indianred cd5c5c indigo 4b0082 ivory fffff0 khaki f0e68c lavender e6e6fa "
+    t = t + "lavenderblush fff0f5 lawngreen 7cfc00 lemonchiffon fffacd lightblue add8e6 lightcoral f08080 lightcyan e0ffff lightgoldenrodyellow fafad2 lightgray d3d3d3 "
+    t = t + "lightgreen 90ee90 lightgrey d3d3d3 lightpink ffb6c1 lightsalmon ffa07a lightseagreen 20b2aa lightskyblue 87cefa lightslategray 778899 lightslategrey 778899 "
+    t = t + "lightsteelblue b0c4de lightyellow ffffe0 lime 00ff00 limegreen 32cd32 linen faf0e6 magenta ff00ff maroon 800000 mediumaquamarine 66cdaa "
+    t = t + "mediumblue 0000cd mediumorchid ba55d3 mediumpurple 9370db mediumseagreen 3cb371 mediumslateblue 7b68ee mediumspringgreen 00fa9a mediumturquoise 48d1cc mediumvioletred c71585 "
+    t = t + "midnightblue 191970 mintcream f5fffa mistyrose ffe4e1 moccasin ffe4b5 navajowhite ffdead navy 000080 oldlace fdf5e6 olive 808000 "
+    t = t + "olivedrab 6b8e23 orange ffa500 orangered ff4500 orchid da70d6 palegoldenrod eee8aa palegreen 98fb98 paleturquoise afeeee palevioletred db7093 "
+    t = t + "papayawhip ffefd5 peachpuff ffdab9 peru cd853f pink ffc0cb plum dda0dd powderblue b0e0e6 purple 800080 rebeccapurple 663399 "
+    t = t + "red ff0000 rosybrown bc8f8f royalblue 4169e1 saddlebrown 8b4513 salmon fa8072 sandybrown f4a460 seagreen 2e8b57 seashell fff5ee "
+    t = t + "sienna a0522d silver c0c0c0 skyblue 87ceeb slateblue 6a5acd slategray 708090 slategrey 708090 snow fffafa springgreen 00ff7f "
+    t = t + "steelblue 4682b4 tan d2b48c teal 008080 thistle d8bfd8 tomato ff6347 turquoise 40e0d0 violet ee82ee wheat f5deb3 "
+    t = t + "white ffffff whitesmoke f5f5f5 yellow ffff00 yellowgreen 9acd32 canvas ffffff canvastext 000000 linktext 0000ee visitedtext 551a8b "
+    t = t + "activetext ff0000 buttonface efefef buttontext 000000 buttonborder 767676 field ffffff fieldtext 000000 graytext 808080 highlight 3399ff "
+    t = t + "highlighttext ffffff mark ffff00 marktext 000000 accentcolor 0075ff accentcolortext ffffff selecteditem 3399ff selecteditemtext ffffff "
+        partes = css_partir(t, 32)
+        i = 0
+        while i + 1 < partes.length
+            d[partes[i]] = str_to_int(partes[i + 1], 16)
+            i = i + 2
+        end
+        _color_nombres = d
+    end
+    if _color_nombres.has(v)
+        return _color_nombres[v]
+    end
+    return -1
+end
+
+# === Leer ===
+
+var _c5_none: Bool = false         # el último componente leído era none
+var _c5_faltan: Int = 0            # del color de partida (como Color5.falta)
+
+# Un componente: cien, lo que vale el 100 % (0: no admite %); clase 0, un número; 2, un tono
+func _c5_comp(t: String, cien: Double, clase: Int) -> Double
+    _c5_none = false
+    if t == "none"
+        _c5_none = true
+        return 0.0
+    end
+    if _k_nombres != nil
+        for i in (0.._k_nombres.length - 1)
+            if _k_nombres[i] == t
+                _c5_none = _c5_faltan & (1 << i) != 0
+                return _k_valores[i]
+            end
+        end
+    end
+    _k_t = t
+    _k_i = 0
+    c = str_code(t, 0)
+    if c == 40 or (c >= 97 and c <= 122 and str_find(t, "(") < 0)
+        _k_mal = true
+        return 0.0
+    end
+    r = _k_uno()
+    if _k_i < t.length
+        _k_mal = true
+    end
+    if r != r
+        r = 0.0
+    end
+    if _k_clase == 1
+        if cien == 0.0
+            _k_mal = true
+        end
+        return r * cien / 100.0
+    elif _k_clase != 0 and _k_clase != clase
+        _k_mal = true
+    end
+    return r
+end
+
+# Los trozos de dentro de una función: separados por blancos; la barra y las comas, sueltas
+func _c5_trozos(s: String) -> [String]
+    var r: [String] = []
+    prof = 0
+    desde = 0
+    n = s.length
+    i = 0
+    while i <= n
+        c = 32
+        if i < n
+            c = str_code(s, i)
+        end
+        if c == 40
+            prof = prof + 1
+        elif c == 41
+            prof = prof - 1
+        elif prof == 0 or i == n
+            if c <= 32 or c == 47 or c == 44
+                if i > desde
+                    r.push(s[desde:i])
+                end
+                if c > 32
+                    r.push(s[i:i + 1])
+                end
+                desde = i + 1
+            end
+        end
+        i = i + 1
+    end
+    return r
+end
+
+func _c5_limite(x: Double, bajo: Double, alto: Double) -> Double
+    return _d_max(bajo, _d_min(x, alto))
+end
+
+# Un color escrito en minúsculas; nil si está mal escrito
+func color5_leer(texto: String) -> Color5
+    var nada: Color5 = nil
+    v = str_trim(texto)
+    if v == ""
+        return nada
+    end
+    p = str_find(v, "(")
+    # (currentcolor y light-dark ya vienen resueltos en el estilo: lib/estilo.dash, _colores_vivos)
+    if v == "currentcolor"
+        r = _c5(E_SRGB, 0.0, 0.0, 0.0, 1.0)
+        r.legado = true
+        return r
+    end
+    if p <= 0
+        n = color_simple(v)
+        if n < 0
+            return nada
+        end
+        r = _c5(E_SRGB, Double(n / 65536) / 255.0, Double(n / 256 % 256) / 255.0, Double(n % 256) / 255.0, Double(color_simple_alfa) / 255.0)
+        r.legado = true
+        return r
+    end
+    if not str_ends(v, ")")
+        return nada
+    end
+    f = v[:p]
+    dentro = v[p + 1:v.length - 1]
+    if f == "color-mix"
+        return _c5_mezcla(dentro)
+    elif f == "light-dark"
+        partes = css_partir(dentro, 44)
+        if partes.length != 2
+            return nada
+        end
+        a = color5_leer(partes[0])
+        b = color5_leer(partes[1])
+        if a == nil or b == nil
+            return nada
+        end
+        return a
+    elif f == "contrast-color"
+        a = color5_leer(dentro)
+        if a == nil
+            return nada
+        end
+        # (blanco o negro: el que más contrasta; WCAG 2.1)
+        a = color5_a(a, E_XYZ65)
+        r = _c5(E_SRGB, 0.0, 0.0, 0.0, 1.0)
+        if a.c[1] < 0.17912878474779
+            r = _c5(E_SRGB, 1.0, 1.0, 1.0, 1.0)
+        end
+        r.legado = true
+        return r
+    end
+    # (los nombres de los componentes, los de este color: dentro de otro relativo hay otros)
+    nombres = _k_nombres
+    valores = _k_valores
+    faltan = _c5_faltan
+    mal = _k_mal
+    _k_nombres = nil
+    _k_mal = false
+    r = _c5_funcion(f, _c5_trozos(dentro))
+    if _k_mal
+        r = nil
+    end
+    _k_nombres = nombres
+    _k_valores = valores
+    _c5_faltan = faltan
+    _k_mal = mal
+    return r
+end
+
+func _c5_funcion(nombre: String, t: [String]) -> Color5
+    var nada: Color5 = nil
+    f = nombre
+    if f == "rgba"
+        f = "rgb"
+    elif f == "hsla"
+        f = "hsl"
+    end
+    i = 0
+    n = t.length
+    relativo = n > 1 and t[0] == "from"
+    var o: Color5 = nil
+    if relativo
+        o = color5_leer(t[1])
+        if o == nil
+            return nada
+        end
+        i = 2
+    end
+    if f == "alpha"
+        if not relativo or n != 4 or t[2] != "/"
+            return nada
+        end
+        r = _c5(o.esp, o.c[0], o.c[1], o.c[2], o.alfa)
+        r.falta = o.falta
+        _k_nombres = ["alpha"]
+        _k_valores = [o.alfa]
+        _c5_faltan = o.falta >> 3
+        r.alfa = _c5_limite(_c5_comp(t[3], 1.0, 0), 0.0, 1.0)
+        r.falta = o.falta & 7
+        if _c5_none
+            r.falta = r.falta | 8
+        end
+        if (r.esp == E_HSL or r.esp == E_HWB) and r.falta & 7 == 0
+            r = color5_a(r, E_SRGB)
+        end
+        return r
+    end
+    esp = E_SRGB
+    if f == "color"
+        if i >= n
+            return nada
+        end
+        esp = color5_espacio(t[i])
+        if esp < 0 or esp >= E_LAB
+            return nada
+        end
+        i = i + 1
+    elif f != "rgb"
+        esp = color5_espacio(f)
+        if esp < E_LAB
+            return nada
+        end
+    end
+    if relativo
+        o = color5_a(o, esp)
+        var vals: [Double] = [o.c[0], o.c[1], o.c[2], o.alfa]
+        if f == "rgb"
+            vals = [o.c[0] * 255.0, o.c[1] * 255.0, o.c[2] * 255.0, o.alfa]
+        end
+        _k_valores = vals
+        _c5_faltan = o.falta
+        if f == "hsl"
+            _k_nombres = ["h", "s", "l", "alpha"]
+        elif f == "hwb"
+            _k_nombres = ["h", "w", "b", "alpha"]
+        elif f == "lab" or f == "oklab"
+            _k_nombres = ["l", "a", "b", "alpha"]
+        elif f == "lch" or f == "oklch"
+            _k_nombres = ["l", "c", "h", "alpha"]
+        elif esp == E_XYZ50 or esp == E_XYZ65
+            _k_nombres = ["x", "y", "z", "alpha"]
+        else
+            _k_nombres = ["r", "g", "b", "alpha"]
+        end
+    end
+    comas = i + 1 < n and t[i + 1] == ","
+    var a: [String] = []
+    alfa = ""
+    if comas
+        # (la escritura de siempre: rgb(1, 2, 3, .5), con todo números o todo %, y sin none)
+        if relativo or (f != "rgb" and f != "hsl") or (n != 5 and n != 7)
+            return nada
+        end
+        pc = 0
+        for k in (0..n - 1)
+            if k % 2 == 1
+                if t[k] != ","
+                    return nada
+                end
+            elif t[k] == "none" or t[k] == "," or t[k] == "/"
+                return nada
+            elif k < 5
+                a.push(t[k])
+            else
+                alfa = t[k]
+            end
+        end
+        for k in (0..2)
+            _c5_comp(a[k], 1.0, 2)
+            if _k_clase == 1
+                pc = pc + 1
+            end
+        end
+        if (f == "rgb" and pc != 0 and pc != 3) or (f == "hsl" and pc != 2)
+            return nada
+        end
+    else
+        if n - i != 3 and n - i != 5
+            return nada
+        end
+        for k in (0..2)
+            a.push(t[i + k])
+        end
+        if n - i == 5
+            if t[i + 3] != "/"
+                return nada
+            end
+            alfa = t[i + 4]
+        end
+    end
+    # lo que vale el 100 % de cada componente
+    var c0: Double = 1.0
+    var c1: Double = 1.0
+    var c2: Double = 1.0
+    k0 = 0
+    k2 = 0
+    if f == "rgb"
+        c0 = 255.0
+        c1 = 255.0
+        c2 = 255.0
+    elif f == "hsl" or f == "hwb"
+        c0 = 0.0
+        c1 = 100.0
+        c2 = 100.0
+        k0 = 2
+    elif f == "lab"
+        c0 = 100.0
+        c1 = 125.0
+        c2 = 125.0
+    elif f == "oklab"
+        c1 = 0.4
+        c2 = 0.4
+    elif f == "lch" or f == "oklch"
+        c1 = 0.4
+        c2 = 0.0
+        k2 = 2
+        if f == "lch"
+            c0 = 100.0
+            c1 = 150.0
+        end
+    end
+    r = _c5(esp, _c5_comp(a[0], c0, k0), 0.0, 0.0, 1.0)
+    if _c5_none
+        r.falta = 1
+    end
+    r.c[1] = _c5_comp(a[1], c1, 0)
+    if _c5_none
+        r.falta = r.falta | 2
+    end
+    r.c[2] = _c5_comp(a[2], c2, k2)
+    if _c5_none
+        r.falta = r.falta | 4
+    end
+    if alfa != ""
+        r.alfa = _c5_limite(_c5_comp(alfa, 1.0, 0), 0.0, 1.0)
+        if _c5_none
+            r.falta = r.falta | 8
+        end
+    elif relativo
+        r.alfa = o.alfa
+        r.falta = r.falta | (o.falta & 8)
+    end
+    if f == "rgb"
+        for k in (0..2)
+            r.c[k] = r.c[k] / 255.0
+            if not relativo
+                r.c[k] = _c5_limite(r.c[k], 0.0, 1.0)
+            end
+        end
+    elif f == "hsl" or f == "hwb"
+        r.c[0] = _c5_tono(r.c[0])
+        if not relativo
+            # (con un none se queda como está: así se escribe lo que sale de una mezcla)
+            if r.falta & 7 == 0
+                r.c[1] = _d_max(r.c[1], 0.0)
+                r.c[2] = _d_max(r.c[2], 0.0)
+                if f == "hsl"
+                    r.c[1] = _d_min(r.c[1], 100.0)
+                    r.c[2] = _d_min(r.c[2], 100.0)
+                end
+            end
+        end
+    elif f == "lab" or f == "lch"
+        r.c[0] = _c5_limite(r.c[0], 0.0, 100.0)
+    elif f == "oklab" or f == "oklch"
+        r.c[0] = _c5_limite(r.c[0], 0.0, 1.0)
+    end
+    if f == "lch" or f == "oklch"
+        r.c[1] = _d_max(r.c[1], 0.0)
+        r.c[2] = _c5_tono(r.c[2])
+    end
+    if f == "rgb" or f == "hsl" or f == "hwb"
+        if relativo
+            if f != "rgb" and r.falta == 0
+                r = color5_a(r, E_SRGB)
+            end
+        else
+            r.legado = r.falta == 0
+        end
+    end
+    return r
+end
+
+func _c5_tono(h: Double) -> Double
+    if h > 1.0e15 or h < -1.0e15
+        return 0.0
+    end
+    return _d_mod(h, 360.0)
+end
+
+# color-mix([in <espacio> [<modo> hue],] <color> [<p>%], ...): con la opacidad ya multiplicada, de dos en dos
+func _c5_mezcla(dentro: String) -> Color5
+    var nada: Color5 = nil
+    partes = css_partir(dentro, 44)
+    esp = E_OKLAB
+    modo = "shorter"
+    i = 0
+    m = _c5_trozos(partes[0])
+    if m.length > 0 and m[0] == "in"
+        if m.length != 2 and m.length != 4
+            return nada
+        end
+        esp = color5_espacio(m[1])
+        if esp < 0
+            return nada
+        end
+        if m.length == 4
+            modo = m[2]
+            if m[3] != "hue" or not (esp == E_LCH or esp == E_OKLCH or esp == E_HSL or esp == E_HWB) or not (modo in ["shorter", "longer", "increasing", "decreasing"])
+                return nada
+            end
+        end
+        i = 1
+    end
+    if i >= partes.length
+        return nada
+    end
+    var cs: [Color5] = []
+    var ps: [Double] = []
+    var suma: Double = 0.0
+    sin = 0
+    while i < partes.length
+        t = _c5_trozos(partes[i])
+        if t.length != 1 and t.length != 2
+            return nada
+        end
+        color = t[0]
+        var peso: Double = -1.0
+        if t.length == 2
+            pt = t[1]
+            if _c5_es_peso(t[0])
+                pt = t[0]
+                color = t[1]
+            end
+            nombres = _k_nombres
+            mal = _k_mal
+            _k_nombres = nil
+            _k_mal = false
+            peso = _c5_comp(pt, 100.0, 0)
+            bien = not _k_mal and _k_clase == 1
+            _k_nombres = nombres
+            _k_mal = mal
+            if str_find(pt, "(") >= 0
+                peso = _c5_limite(peso, 0.0, 100.0)
+            end
+            if not bien or peso < 0.0 or peso > 100.0
+                return nada
+            end
+            suma = suma + peso
+        else
+            sin = sin + 1
+        end
+        c = color5_leer(color)
+        if c == nil
+            return nada
+        end
+        c = color5_a(c, esp)
+        cs.push(c)
+        ps.push(peso)
+        i = i + 1
+    end
+    if sin > 0
+        resto = _d_max(0.0, 100.0 - suma) / Double(sin)
+        for k in (0..ps.length - 1)
+            if ps[k] < 0.0
+                ps[k] = resto
+                suma = suma + resto
+            end
+        end
+    end
+    r = cs[0]
+    # (todos con un 0 %: a partes iguales, y transparente)
+    nada_de_todos = suma <= 0.0
+    if nada_de_todos
+        for k in (0..ps.length - 1)
+            ps[k] = 100.0 / Double(ps.length)
+        end
+    end
+    if cs.length > 0
+        acum = ps[0]
+        for k in (1..cs.length - 1)
+            if k >= cs.length or k < 1
+                break
+            end
+            acum = acum + ps[k]
+            if acum > 0.0
+                r = _c5_dos(r, cs[k], ps[k] / acum, modo)
+            end
+        end
+        if suma < 100.0
+            q = _c5(esp, r.c[0], r.c[1], r.c[2], r.alfa * suma / 100.0)
+            q.falta = r.falta
+            r = q
+        end
+    end
+    if (esp == E_HSL or esp == E_HWB) and r.falta == 0
+        return color5_a(r, E_SRGB)
+    end
+    if r.legado
+        r = _c5(esp, r.c[0], r.c[1], r.c[2], r.alfa)
+    end
+    return r
+end
+
+func _c5_es_peso(t: String) -> Bool
+    c = str_code(t, 0)
+    return str_ends(t, "%") or (c >= 48 and c <= 57) or c == 45 or c == 43 or c == 46 or str_starts(t, "calc(") or str_starts(t, "min(") or str_starts(t, "max(") or str_starts(t, "clamp(")
+end
+
+# a y b, en el mismo espacio, con p (0-1) de b
+func _c5_dos(a: Color5, b: Color5, p: Double, modo: String) -> Color5
+    q = 1.0 - p
+    r = _c5(a.esp, 0.0, 0.0, 0.0, 1.0)
+    r.falta = a.falta & b.falta
+    a1 = a.alfa
+    b1 = b.alfa
+    if a.falta & 8 != 0
+        a1 = b1
+    elif b.falta & 8 != 0
+        b1 = a1
+    end
+    if r.falta & 8 != 0
+        a1 = 1.0
+        b1 = 1.0
+    end
+    alfa = a1 * q + b1 * p
+    tono = -1
+    if a.esp == E_LCH or a.esp == E_OKLCH
+        tono = 2
+    elif a.esp == E_HSL or a.esp == E_HWB
+        tono = 0
+    end
+    for i in (0..2)
+        x = a.c[i]
+        y = b.c[i]
+        bit = 1 << i
+        if a.falta & bit != 0
+            x = y
+        elif b.falta & bit != 0
+            y = x
+        end
+        if i == tono
+            d = y - x
+            if modo == "shorter"
+                if d > 180.0
+                    x = x + 360.0
+                elif d < -180.0
+                    y = y + 360.0
+                end
+            elif modo == "longer"
+                if d > 0.0 and d < 180.0
+                    x = x + 360.0
+                elif d > -180.0 and d <= 0.0
+                    y = y + 360.0
+                end
+            elif modo == "increasing"
+                if d < 0.0
+                    y = y + 360.0
+                end
+            elif d > 0.0
+                x = x + 360.0
+            end
+            r.c[i] = _d_mod(x * q + y * p, 360.0)
+        else
+            z = x * a1 * q + y * b1 * p
+            if alfa > 0.0
+                z = z / alfa
+            end
+            r.c[i] = z
+        end
+        if r.falta & bit != 0
+            r.c[i] = 0.0
+        end
+    end
+    r.alfa = alfa
+    if r.falta & 8 != 0
+        r.alfa = 0.0
+    end
+    return r
+end
+
+# Los trozos de un degradado, con los colores intermedios que hacen falta para verlo como se mezcla en su espacio (el
+# pintor mezcla en sRGB): "in oklch" en el primero, u oklab si lleva algún color que no es de los de siempre
+const C5_PASOS = 8
+
+func color5_degradado(partes: [String]) -> [String]
+    esp = E_SRGB
+    modo = "shorter"
+    primera = str_trim(partes[0])
+    q = 0
+    if str_starts(primera, "in ")
+        q = 0
+    else
+        q = str_find(primera, " in ")
+    end
+    if q >= 0
+        t = _c5_trozos(str_lower(primera[q:]))
+        if t.length >= 2
+            esp = color5_espacio(t[1])
+            if esp < 0
+                return partes
+            end
+        end
+        if t.length >= 4 and t[3] == "hue"
+            modo = t[2]
+        end
+        primera = str_trim(primera[:q])
+    else
+        for p in partes
+            c = str_find(p, "(")
+            if c > 0
+                f = str_lower(str_trim(p[:c]))
+                if f == "oklch" or f == "oklab" or f == "lab" or f == "lch" or f == "color" or f == "color-mix"
+                    esp = E_OKLAB
+                end
+            end
+        end
+        if esp == E_SRGB
+            return partes
+        end
+    end
+    var r: [String] = []
+    var antes: Color5 = nil
+    i = 0
+    if q >= 0
+        if primera != ""
+            r.push(primera)
+        end
+        i = 1
+    end
+    while i < partes.length
+        # (el color de la parada, que puede llevar detrás uno o dos sitios)
+        texto = str_trim(partes[i])
+        var color: Color5 = nil
+        for t in css_partir(texto, 32)
+            if color == nil and t != "" and not (str_code(t, 0) >= 43 and str_code(t, 0) <= 57)
+                color = color5_leer(str_lower(t))
+            end
+        end
+        if color == nil
+            if i == 0
+                r.push(texto)
+                i = i + 1
+                continue
+            end
+            return partes
+        end
+        color = color5_a(color, esp)
+        if antes != nil and esp != E_SRGB
+            for k in (1..C5_PASOS - 1)
+                m = _c5_dos(antes, color, Double(k) / Double(C5_PASOS), modo)
+                n = color5_rgb(m)
+                r.push("rgb(" + n / 65536 + " " + n / 256 % 256 + " " + n % 256 + " / " + m.alfa + ")")
+            end
+        end
+        r.push(texto)
+        antes = color
+        i = i + 1
+    end
+    return r
+end
+
+# "nombre a b c opacidad" para el JavaScript (none, lo que falta); "" si se escribe como rgb()
+func color5_texto(c: Color5) -> String
+    if c.legado
+        return ""
+    end
+    s = ["srgb", "srgb-linear", "display-p3", "display-p3-linear", "a98-rgb", "prophoto-rgb", "rec2020", "xyz-d50", "xyz-d65", "lab", "lch", "oklab", "oklch", "hsl", "hwb"][c.esp]
+    for i in (0..2)
+        if c.falta & (1 << i) != 0
+            s = s + " none"
+        else
+            s = s + " " + c.c[i]
+        end
+    end
+    if c.falta & 8 != 0
+        return s + " none"
+    end
+    return s + " " + c.alfa
+end
+
+# A 0xRRGGBB, recortado a lo que da una pantalla
+func color5_rgb(c: Color5) -> Int
+    s = color5_a(c, E_SRGB)
+    r = 0
+    for i in (0..2)
+        r = r * 256 + Int(_c5_limite(s.c[i], 0.0, 1.0) * 255.0 + 0.5000001)
+    end
+    return r
+end

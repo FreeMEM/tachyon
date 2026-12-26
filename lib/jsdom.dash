@@ -1154,6 +1154,18 @@ end
     return css_color_opaco(v)
 end
 
+# El mismo color sin redondear y con su espacio, para getComputedStyle: "lab 50 none 10 0.5"; "" si se escribe como rgb()
+@export func jsdom_color_texto(v: String) -> String
+    if str_find(v, "(") < 0
+        return ""
+    end
+    c = color5_leer(str_lower(v))
+    if c == nil
+        return ""
+    end
+    return color5_texto(c)
+end
+
 @export func jsdom_alfa_css(v: String) -> Int
     return css_alfa(v)
 end

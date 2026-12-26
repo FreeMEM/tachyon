@@ -342,6 +342,9 @@ func _css_de_palabra(p: String, v: String) -> Bool
 end
 
 # Las declaraciones de un bloque (o del atributo style)
+# Alguna declaración lleva currentcolor o light-dark() dentro de otra función: el estilo los resuelve en cada elemento
+var css_colores_vivos: Bool = false
+
 func css_declaraciones(texto: String) -> [Declaracion]
     var r: [Declaracion] = []
     for trozo in css_partir(texto, 59)
@@ -368,6 +371,9 @@ func css_declaraciones(texto: String) -> [Declaracion]
                     importante = true
                     valor = str_trim(valor[:q])
                 end
+            end
+            if not css_colores_vivos and (str_find(valor, "(") >= 0 or str_starts(propiedad, "--")) and (str_find(valor, "ight-dark(") >= 0 or str_find(valor, "urrent") >= 0)
+                css_colores_vivos = true
             end
             # (las palabras clave, en minúsculas: "display: FLEX" o "text-align: CENTER" valen igual)
             if _css_de_palabra(propiedad, valor)
@@ -567,7 +573,7 @@ func _css_color_valido(v: String) -> Bool
         if str_ends(dentro, ")")
             dentro = dentro[:dentro.length - 1]
         end
-        if str_find(dentro, ",") >= 0 and (f == "hsl" or f == "hsla" or f == "rgb" or f == "rgba")
+        if str_find(dentro, ",") >= 0 and not str_starts(str_lower(str_trim(dentro)), "from ") and (f == "hsl" or f == "hsla" or f == "rgb" or f == "rgba")
             args = css_partir(dentro, 44)
             if args.length != 3 and args.length != 4
                 return false

@@ -1613,6 +1613,9 @@ static ULONG _lz_leer_color(const char *s, ULONG antes) {
     if (!strcmp(s, "transparent")) return 0;
     for (i = 0; i < (LONG)(sizeof(nombres) / sizeof(nombres[0])); i++)
         if (!strcmp(s, nombres[i].n)) return 0xFF000000UL | nombres[i].v;
+    /* (hsl(), oklch(), color-mix()...: lib/color5.dash) */
+    i = jsdom_color_css((STRPTR)s);
+    if (i >= 0) return ((ULONG)jsdom_alfa_css((STRPTR)s) << 24) | (ULONG)i;
     return antes;
 }
 
@@ -3782,13 +3785,20 @@ static JSValue _jsdom_calculado(JSContext *ctx, JSValueConst this_val, int argc,
     return v;
 }
 
-/* __dashweb_color(text): alpha * 2^24 + 0xRRGGBB, or -1 */
+/* __dashweb_color(text): alpha * 2^24 + 0xRRGGBB, or -1; a String with its space and components if it is not an rgb() */
 static JSValue _jsdom_color(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     char *a = _jsdom_arg(ctx, argc, argv, 0);
     LONG c;
     double r = -1;
     if (!a) return JS_EXCEPTION;
     c = jsdom_color_css((STRPTR)a);
+    if (c >= 0) {
+        STRPTR t = jsdom_color_texto((STRPTR)a);
+        if (t && ((const char *)t)[0]) {
+            _jsdom_soltar(a);
+            return _jsdom_cadena(ctx, t);
+        }
+    }
     if (c >= 0) r = (double)jsdom_alfa_css((STRPTR)a) * 16777216.0 + (double)c;
     _jsdom_soltar(a);
     return JS_NewFloat64(ctx, r);

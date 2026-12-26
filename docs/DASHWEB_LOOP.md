@@ -10309,3 +10309,20 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - WPT: css/selectors, 687 → 762 de 942.
 - Falta: Tab dentro de la página de un marco.
 - Test: `test_jsdom_teclado`.
+
+### 2026-12-26 — Los colores de CSS Color 4 y 5, enteros
+
+- **`lib/color5.dash`** (nuevo) lee todas las formas de color con su espacio y sin redondear: `rgb()`, `hsl()`, `hwb()`,
+  `lab()`, `lch()`, `oklab()`, `oklch()`, `color()` con sus nueve espacios, `color-mix()`, los relativos
+  (`oklch(from #36c calc(l + .2) c h)`), `alpha()` y `contrast-color()`, con `none` y cuentas. `lib/colores.dash` queda solo
+  para pasarlos a 0xRRGGBB; se fueron las cuentas en enteros de antes, que se iban en una unidad y mezclaban siempre en sRGB.
+- `currentcolor` dentro de otra función y `light-dark()` se resuelven en cada elemento, con su `color` y su `color-scheme`
+  (`_colores_vivos` en `lib/estilo.dash`), solo si alguna hoja los usa.
+- Los degradados se mezclan en su espacio (`linear-gradient(to right in oklab, ...)`, que antes no se pintaba): ocho pasos
+  entre cada dos paradas (`color5_degradado`).
+- `fillStyle` y `strokeStyle` de un `<canvas>` entienden todos los colores; `hsl()` salía negro.
+- `getComputedStyle` los da como los navegadores, y `style.color` los guarda como se escriben (`colDicho`).
+- WPT: css/css-color/parsing, 5879 → 11997 de 12156; css/css-color, 81 → 103 de 226.
+- Falta: en `style.color`, un `hsl()` dentro de otra función se guarda ya redondeado; los colores del sistema con
+  `color-scheme: dark`; los degradados radiales y cónicos, que no se pintan.
+- Tests: `test_color5`; `test_colores4`, con los valores exactos.

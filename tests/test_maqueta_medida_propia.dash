@@ -1,0 +1,81 @@
+# Test: lo que tiene tamaño propio (<img>, <svg>, <canvas>, <video>) se mide igual en una línea, en bloque, flotando y
+# en flex, con su borde y su relleno; y stretch, min-content, max-content y fit-content en anchos, altos y topes
+# expect-out: linea: 50x30 50x30 50x30
+# expect-out: bloque centrado: 75,50x30 75,50x30 75,50x30
+# expect-out: proporcion: 100x50 100x50 80x40
+# expect-out: atributos: 200x20 200x100
+# expect-out: alto en cien: 240x120
+# expect-out: flota: 40x25 a 160
+# expect-out: topes: 40x20 40x20 50x50
+# expect-out: encoge: 50 104
+# expect-out: stretch: 200 180 120
+# expect-out: contenido: 40 80 40
+# expect-out: alto por contenido: 16 16
+# expect-out: relleno en cien: 180
+# expect-out: sin atributos nuestros: true
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+import "../lib/dom.dash"
+
+const CANVAS = "<canvas width=40 height=20 "
+const SVG = "<svg width=40 height=20 "
+const IMG = "<img src=x.png width=40 height=20 "
+
+func caja(d: Documento, id: String) -> String
+    n = dom_por_id(d.doc, id)
+    return "" + n.caja_w + "x" + n.caja_h
+end
+
+func equis(d: Documento, id: String) -> String
+    n = dom_por_id(d.doc, id)
+    return "" + (n.caja_x - n.padre.caja_x) + "," + n.caja_w + "x" + n.caja_h
+end
+
+func ancho(d: Documento, id: String) -> Int
+    return dom_por_id(d.doc, id).caja_w
+end
+
+func en(estilo: String, dentro: String) -> String
+    return "<div style='position:relative;width:200px;height:120px;" + estilo + "'>" + dentro + "</div>"
+end
+
+Main
+    h = "<!DOCTYPE html><head><style>body{margin:0;font:8px/8px topaz}.b{border:3px solid #000;padding:2px}div{background:#fff}</style></head><body>"
+    h = h + en("", CANVAS + "id=l1 class=b></canvas>") + en("", SVG + "id=l2 class=b></svg>") + en("", IMG + "id=l3 class=b>")
+    c = " class=b style='display:block;margin:5px auto'"
+    h = h + en("", CANVAS + "id=c1" + c + "></canvas>") + en("", SVG + "id=c2" + c + "></svg>") + en("", IMG + "id=c3" + c + ">")
+    h = h + en("", CANVAS + "id=p1 style='width:100px'></canvas>") + en("", SVG + "id=p2 style='width:100px;height:auto'></svg>") + en("", "<svg viewBox='0 0 20 10' id=p3 style='width:80px'></svg>")
+    # (con el atributo height y sin height: auto, el alto no cambia; HTML 15.4.3)
+    h = h + en("", IMG + "id=a1 style='width:100%'>") + en("", IMG + "id=a2 style='width:100%;height:auto'>")
+    h = h + en("", CANVAS + "id=t1 style='height:100%'></canvas>")
+    h = h + en("", CANVAS + "id=f1 class=b style='float:right;width:30px'></canvas>")
+    h = h + en("", CANVAS + "id=o1 style='width:5px;min-width:min-content'></canvas>") + en("", CANVAS + "id=o2 style='width:90px;max-width:min-content'></canvas>") + en("", CANVAS + "id=o3 style='width:0;min-width:50px;aspect-ratio:1/1'></canvas>")
+    # (el blanco de detrás no ensancha la caja que encoge)
+    h = h + en("", "<div id=e1 style='float:left'><canvas width=50 height=20></canvas> </div>") + en("", "<div id=e2 style='float:left'><canvas width=50 height=20></canvas><canvas width=54 height=20></canvas> </div>")
+    h = h + en("", "<div id=s1 style='float:left;width:stretch'>x</div>") + en("", "<div id=s2 style='display:inline-block;width:stretch;margin:0 10px'>x</div>") + en("", "<div id=s3 style='height:stretch'>x</div>")
+    h = h + en("", "<div id=k1 style='width:min-content'>hola hola5</div>") + en("", "<div id=k2 style='float:left'><div style='width:max-content'>hola hola5</div></div>") + en("", "<div id=k3 style='float:left'><div style='width:min-content'>hola hola5</div></div>")
+    h = h + en("", "<div id=m1 style='width:40px;height:0;min-height:min-content'>hola hola5</div>") + en("", "<div id=m2 style='width:40px;height:90px;max-height:max-content'>hola hola5</div>")
+    h = h + "<div style='width:400px'><div id=r1 style='width:fit-content;padding-left:20%'><div style='float:left;width:50px;height:9px'></div><div style='float:left;width:50px;height:9px'></div></div></div>"
+    d = documento_html("http://x.es/", h + "</body>")
+    documento_maquetar(d, 600)
+    Print("linea: " + caja(d, "l1") + " " + caja(d, "l2") + " " + caja(d, "l3"))
+    Print("bloque centrado: " + equis(d, "c1") + " " + equis(d, "c2") + " " + equis(d, "c3"))
+    Print("proporcion: " + caja(d, "p1") + " " + caja(d, "p2") + " " + caja(d, "p3"))
+    Print("atributos: " + caja(d, "a1") + " " + caja(d, "a2"))
+    Print("alto en cien: " + caja(d, "t1"))
+    f = dom_por_id(d.doc, "f1")
+    Print("flota: " + caja(d, "f1") + " a " + (f.caja_x - f.padre.caja_x))
+    Print("topes: " + caja(d, "o1") + " " + caja(d, "o2") + " " + caja(d, "o3"))
+    Print("encoge: " + ancho(d, "e1") + " " + ancho(d, "e2"))
+    Print("stretch: " + ancho(d, "s1") + " " + ancho(d, "s2") + " " + dom_por_id(d.doc, "s3").caja_h)
+    Print("contenido: " + ancho(d, "k1") + " " + ancho(d, "k2") + " " + ancho(d, "k3"))
+    Print("alto por contenido: " + dom_por_id(d.doc, "m1").caja_h + " " + dom_por_id(d.doc, "m2").caja_h)
+    Print("relleno en cien: " + ancho(d, "r1"))
+    limpio = true
+    for a in dom_por_id(d.doc, "l2").atributos
+        if str_starts(a.nombre, "data-")
+            limpio = false
+        end
+    end
+    Print("sin atributos nuestros: " + limpio)
+end

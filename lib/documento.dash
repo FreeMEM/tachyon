@@ -1378,7 +1378,7 @@ func _documento_svgs(d: Documento, n: Nodo, r: [SvgAnimado])
         return
     end
     if n.tipo == DOM_ELEMENTO and n.nombre == "svg"
-        if dom_atributo(n, "data-dashweb-svg") != ""
+        if n.svg_fichero != ""
             var anims: [Animacion] = []
             _documento_svg_anims(d, n, anims)
             if anims.length > 0
@@ -1966,7 +1966,7 @@ func _documento_svgs_tocados(d: Documento, toques: [Toque]) -> [Nodo]
         while p != nil and p.tipo == DOM_ELEMENTO and p.nombre != "svg"
             p = p.padre
         end
-        if p != nil and p.tipo == DOM_ELEMENTO and p.nombre == "svg" and dom_tiene_atributo(p, "data-dashweb-svg")
+        if p != nil and p.tipo == DOM_ELEMENTO and p.nombre == "svg" and p.svg_fichero != ""
             ya = false
             for h in hechos
                 if h == p

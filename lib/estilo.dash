@@ -8008,6 +8008,19 @@ func _html_largo(v: String) -> String
     return x[:i] + "px"
 end
 
+# El width o el height de un <svg> como CSS: un número a secas son píxeles, y vale cualquier unidad
+func _svg_largo(v: String) -> String
+    x = str_trim(v)
+    if x == "" or not ((str_code(x, 0) >= 48 and str_code(x, 0) <= 57) or str_code(x, 0) == 46)
+        return ""
+    end
+    c = str_code(x, x.length - 1)
+    if (c >= 48 and c <= 57) or c == 46
+        return x + "px"
+    end
+    return str_lower(x)
+end
+
 # El width o el height (k) de una <img> en píxeles: el atributo; si uno de los dos es en % (width="50%", del ancho
 # del contenedor: los dos van como CSS, _pistas_html), el tamaño real de la imagen, que guarda imagenes.dash aparte;
 # 0 si no se sabe
@@ -8203,10 +8216,14 @@ func _pistas_html(n: Nodo) -> [Declaracion]
     if nombre == "table" or nombre == "td" or nombre == "th" or nombre == "tr" or nombre == "iframe" or nombre == "embed" or nombre == "object"
         _pista(r, "height", _html_largo(dom_atributo(n, "height")))
     end
-    # (<img width="50%">: del ancho del contenedor, como CSS; en píxeles los lee la maqueta; WPT inline-replaced-width-006)
-    if (nombre == "img" or dom_input_imagen(n)) and estilo_img_en_cien(n)
+    # (los de una imagen y un vídeo son CSS (HTML 15.4.3): con max-width: 100% y sin height: auto, el alto es el del
+    # atributo; WPT inline-replaced-width-006)
+    if nombre == "img" or nombre == "video" or dom_input_imagen(n)
         _pista(r, "width", _html_largo(dom_atributo(n, "width")))
         _pista(r, "height", _html_largo(dom_atributo(n, "height")))
+    elif nombre == "svg"
+        _pista(r, "width", _svg_largo(dom_atributo(n, "width")))
+        _pista(r, "height", _svg_largo(dom_atributo(n, "height")))
     end
     if nombre == "body" or nombre == "table" or nombre == "tr" or nombre == "td" or nombre == "th" or nombre == "thead" or nombre == "tbody" or nombre == "tfoot"
         _pista(r, "background-color", str_trim(dom_atributo(n, "bgcolor")))

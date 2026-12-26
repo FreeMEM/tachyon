@@ -1679,11 +1679,11 @@ end
 # Cada <svg> se vuelve a escribir como un fichero SVG (T:dashweb_svgN.svg) que decodifica nanosvg: con los nombres
 # en su caja (el HTML los pasa a minúsculas: viewBox, linearGradient...), currentColor con su color, el fill y el
 # stroke que le da el CSS de la página a cada elemento, y <use href="#icono"> cambiado por lo que nombra (un
-# <symbol> de un sprite, con su viewBox). Su dirección queda en el atributo data-dashweb-svg (la maqueta lo pone
+# <symbol> de un sprite, con su viewBox). Su dirección queda en Nodo.svg_fichero (la maqueta lo pone
 # como una imagen).
 
 func _imagenes_svg(im: Imagenes, n: Nodo)
-    if dom_tiene_atributo(n, "data-dashweb-svg") or _oculto_svg(n)
+    if n.svg_fichero != "" or _oculto_svg(n)
         return
     end
     raiz = n
@@ -1707,7 +1707,8 @@ func _imagenes_svg(im: Imagenes, n: Nodo)
     if im.svg_textos.has(texto)
         igual = im.svg_textos[texto]
         im.svg_usos[igual] = im.svg_usos[igual] + 1
-        _poner_atributo(n, "data-dashweb-svg", igual)
+        dom_tocar(n)
+        n.svg_fichero = igual
         return
     end
     fichero = temporal_nuevo("svg", ".svg")
@@ -1717,7 +1718,8 @@ func _imagenes_svg(im: Imagenes, n: Nodo)
     im.ficheros.push(fichero)
     im.svg_textos[texto] = fichero
     im.svg_usos[fichero] = 1
-    _poner_atributo(n, "data-dashweb-svg", fichero)
+    dom_tocar(n)
+    n.svg_fichero = fichero
     # (se rasteriza al pintarlo, _svg_al_verlo: amigatronics.com trae 32, casi todos en cajas cerradas, y en el Amiga eran
     # 0,8 s antes de enseñar la página)
     if not im.por_src.has(fichero)
@@ -1742,7 +1744,7 @@ end
 # Vuelve a escribir y rasterizar un <svg> ya puesto (un fotograma de las animaciones de lo de dentro, con sus
 # svg_sobre: tarea 37d4) y cambia su imagen por la nueva; false si no se pudo (se queda la que había)
 func imagenes_svg_rehacer(im: Imagenes, n: Nodo) -> Bool
-    fichero = dom_atributo(n, "data-dashweb-svg")
+    fichero = n.svg_fichero
     if fichero == "" or not im.por_src.has(fichero)
         return false
     end
@@ -1756,7 +1758,8 @@ func imagenes_svg_rehacer(im: Imagenes, n: Nodo) -> Bool
         im.svg_usos[fichero] = im.svg_usos[fichero] - 1
         im.svg_usos[suyo] = 1
         im.por_src[suyo] = imagen_cargar_a(suyo, IMAGEN_MAX_ANCHO, IMAGEN_MAX_ALTO)
-        _poner_atributo(n, "data-dashweb-svg", suyo)
+        dom_tocar(n)
+        n.svg_fichero = suyo
         fichero = suyo
     end
     raiz = n
@@ -1806,7 +1809,7 @@ end
 
 # Un <svg> rasterizado a otro tamaño que el que tiene en la página (width en %): otra vez, a ese (tarea 37h)
 func imagenes_svg_a_tamano(im: Imagenes, n: Nodo) -> Bool
-    fichero = dom_atributo(n, "data-dashweb-svg")
+    fichero = n.svg_fichero
     luego = im.svg_luego != nil and im.svg_luego.has(fichero)
     if fichero == "" or not im.por_src.has(fichero) or (im.por_src[fichero] == 0 and not luego)
         return false
@@ -2104,7 +2107,7 @@ func _svg_elemento(n: Nodo, raiz: Nodo, es_raiz: Bool, w: Int, h: Int) -> String
     estilo = ""
     opacidad_attr = ""
     for a in n.atributos
-        if es_raiz and (a.nombre == "width" or a.nombre == "height" or a.nombre == "data-dashweb-svg")
+        if es_raiz and (a.nombre == "width" or a.nombre == "height")
             continue
         end
         if a.nombre == "style"

@@ -9818,3 +9818,22 @@ mismos tiempos de maqueta.
 - WPT en Linux: css-values, nueva, 4157 de 5565 (antes de empezar, 346 de 1856 en los primeros 90 ficheros); cssom 4106 -> 4110.
 - Tests: `test_cuentas_css`, `test_pintor_zona_textos`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3
   igual; Amiga: cuentas, zona, `calc` y css sin fallos. Sin probar: Windows, ARM64, `--gcc` y los tiempos en el Amiga.
+
+### 2026-12-26 — lo que tiene tamaño propio y los tamaños por contenido
+
+- `<img>`, `<svg>`, `<canvas>` y `<video>` se miden por un solo camino (`_es_media`, `_media_natural`, `_media_medida` en
+  lib/maqueta.dash), en línea, en bloque, flotando, absolutos y en flex. Antes canvas y vídeo no miraban su borde, su relleno,
+  `min-`/`max-`, `aspect-ratio` ni los % de alto.
+- En bloque ocupan su medida y no toda la línea, y se centran con márgenes `auto`.
+- Los atributos `width` y `height` de `<img>`, `<video>`, `<svg>` e `<input type=image>` entran en la cascada como CSS
+  (`_pistas_html`). Por eso `<img width=40 height=20 style="width:100%">` conserva los 20 px de alto; con `height: auto` guarda la
+  proporción.
+- `stretch` (y `-webkit-fill-available`, `-moz-available`), `min-content`, `max-content` y `fit-content` en anchos, altos y topes.
+  El relleno en % de una caja `fit-content` se cuenta sobre su contenedor.
+- El blanco que sigue a un canvas o un vídeo ya no ensancha la caja que lo lleva.
+- El fichero de un `<svg>` rasterizado va en un campo del nodo (`svg_fichero`), no en un atributo que la página podía leer.
+- No se hace: un vídeo sin medidas guarda la proporción 2:1 hasta que carga; un `<iframe>` en línea no ocupa sitio.
+- WPT en Linux: css-sizing, nueva, 243 -> 528 de 658; flexbox 1587 -> 1610; css-tables 223/384, css-grid 154/186 y css-color
+  81/226, nuevas.
+- Tests: `test_maqueta_medida_propia`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual; Amiga:
+  maqueta, svg, estilo e imagen sin fallos, y gh_local en 2738 ms de maqueta (2675 antes). Sin probar: Windows, ARM64 y `--gcc`.

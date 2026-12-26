@@ -782,6 +782,11 @@ func _estilo_texto(e: {String: String}) -> Int
     return r
 end
 
+# width: stretch, y los nombres de antes
+func _estira(v: String) -> Bool
+    return v == "stretch" or v == "-webkit-fill-available" or v == "-moz-available"
+end
+
 func _px(e: {String: String}, prop: String, cien: Int) -> Int
     v = e.get(prop, "")
     if v == ""
@@ -791,6 +796,23 @@ func _px(e: {String: String}, prop: String, cien: Int) -> Int
     # llamadas a estilo_px de pre.opentimetrack.com; tarea 37a5)
     if _sin_letra(v)
         return estilo_px(v, 16, cien)
+    end
+    if _estira(v)
+        # (lo que queda del contenedor sin sus márgenes, y sin su borde y su relleno si la medida es la del contenido)
+        a = "left"
+        b = "right"
+        if str_ends(prop, "height")
+            a = "top"
+            b = "bottom"
+        end
+        v0 = cien - _px(e, "margin-" + a, cien) - _px(e, "margin-" + b, cien)
+        if _val(e, "box-sizing", "content-box") != "border-box"
+            v0 = v0 - _borde(e, a) - _borde(e, b) - _px(e, "padding-" + a, cien) - _px(e, "padding-" + b, cien)
+        end
+        if v0 < 0
+            v0 = 0
+        end
+        return v0
     end
     em = estilo_px(e["font-size"], 0, 0)
     if str_ends(v, "ex") and fuentes_web != nil
@@ -1122,7 +1144,7 @@ func _medida_puesta(v: String) -> Bool
     if c == 120 or (c >= 48 and c <= 57)
         return true
     end
-    if c == 37 or v == "stretch" or v == "-webkit-fill-available" or v == "-moz-available"
+    if c == 37 or _estira(v)
         return false
     end
     if c == 116 and (str_ends(v, "-content") or str_starts(v, "intrinsic"))
@@ -1148,7 +1170,7 @@ func _medida_en_cien(v: String) -> Bool
     if c == 120
         return false
     end
-    return c == 37 or v == "stretch" or v == "-webkit-fill-available" or v == "-moz-available" or str_find(v, "%") >= 0
+    return c == 37 or _estira(v) or str_find(v, "%") >= 0
 end
 
 # El height en % de e en px (el de su caja según box-sizing), con el alto de su contenedor; mas: borde y relleno
@@ -1352,8 +1374,8 @@ func _cajas_finales(m: Maquetador, doc: Nodo)
         dx1 = d.x + d.ancho
         dy0 = d.y
         dy1 = d.y + d.alto
-        if d.tipo == D_IMAGEN and n != nil and n.tipo == DOM_ELEMENTO and n.caja_bloque != pase and dom_es_imagen(n)
-            # (la caja de una <img> en la línea, con su borde y su relleno)
+        if (d.tipo == D_IMAGEN or d.tipo == D_LIENZO or d.tipo == D_VIDEO) and n != nil and n.tipo == DOM_ELEMENTO and n.caja_bloque != pase and _es_media(n)
+            # (la caja de una <img> o un <canvas> en la línea, con su borde y su relleno)
             mc = _img_marco(n.estilo, 0)
             if mc != nil
                 dx0 = dx0 - mc[3] - mc[7]
@@ -2078,10 +2100,27 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         mb = _margen_abajo(n, contenedor)
     end
     interior = ancho - ml - mr - bl - br - pl - pr
-    if e.has("width") and e["width"] != "auto"
+    sitio_ancho = interior
+    # una imagen, un <svg>, un <canvas> o un vídeo: su medida, sin ocupar toda la línea (CSS 2.1 10.3.4)
+    es_media = _es_media(n)
+    var media: [Int] = nil
+    if es_media
+        media = _media_medida(m, n, contenedor)
+        auto_i = e.has("margin-left") and e["margin-left"] == "auto"
+        auto_d = e.has("margin-right") and e["margin-right"] == "auto"
+        sobra = interior - media[0]
+        if sobra > 0 and auto_i and auto_d
+            ml = sobra / 2
+        elif (sobra > 0 and auto_i) or (not auto_d and _contenedor_rtl(n))
+            ml = ml + sobra
+        elif sobra > 0 and not auto_d
+            ml = ml + sobra * _mitades(n) / 2
+        end
+        interior = media[0]
+    elif e.has("width") and e["width"] != "auto"
         w = 0
         if str_ends(e["width"], "-content")
-            w = _ancho_por_contenido(m, n, e["width"], interior) - ml - mr
+            w = _ancho_por_contenido(m, n, e["width"], interior, contenedor) - ml - mr
             if not (e.has("box-sizing") and e["box-sizing"] == "border-box")
                 w = w - bl - br - pl - pr
             end
@@ -2125,7 +2164,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     # un <iframe> de bloque sin width: el suyo (el atributo o 300 px), no todo el ancho (CSS 2.1 10.3.4; WPT
     # block-replaced-height-004)
-    if n.nombre == "iframe" and _val(e, "width", "auto") == "auto"
+    if n.nombre == "iframe" and not es_media and _val(e, "width", "auto") == "auto"
         wi = Int(dom_atributo(n, "width"))
         if wi <= 0
             wi = 300
@@ -2153,13 +2192,13 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             interior = wt
         end
     end
-    if e.has("max-width") and e["max-width"] != "none"
+    if e.has("max-width") and e["max-width"] != "none" and not es_media
         mx = _px(e, "max-width", contenedor)
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             mx = mx - bl - br - pl - pr
         end
         if str_ends(e["max-width"], "-content")
-            mx = _tope_contenido(m, n, "max-width", interior)
+            mx = _tope_contenido(m, n, "max-width", sitio_ancho)
         end
         if mx > 0 and interior > mx
             if e.has("margin-left") and e.has("margin-right") and e["margin-left"] == "auto" and e["margin-right"] == "auto"
@@ -2172,9 +2211,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     # trasfondo.freemem.space, inline-block, salían juntas)
     mn = _min_ancho(e, contenedor, bl + br + pl + pr)
     if e.has("min-width") and str_ends(e["min-width"], "-content")
-        mn = _tope_contenido(m, n, "min-width", ancho - ml - mr - bl - br - pl - pr)
+        mn = _tope_contenido(m, n, "min-width", sitio_ancho)
     end
-    if mn > interior
+    if mn > interior and not es_media
         interior = mn
     end
     # (si los bordes y rellenos no caben, cero: la caja desborda; WPT blocks-011)
@@ -2386,7 +2425,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             alto = _flex(m, n, cx, cy, interior, alto_fijo, alto_min, alto_max)
         end
         _cat_atomica = cat_antes
-    elif n.nombre == "iframe"
+    elif n.nombre == "iframe" and not es_media
         # (su contenido no se pinta: el alto, el del atributo o 150 px, como en los navegadores; height="50%", del alto
         # fijo de su contenedor, y si no lo tiene, 150: WPT normal-flow block-replaced-height-007)
         ah = dom_atributo(n, "height")
@@ -2400,11 +2439,14 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if alto <= 0
             alto = 150
         end
-    elif dom_es_imagen(n) or n.nombre == "svg"
+    elif es_media
         # una imagen con display: block (la destacada de WordPress...): una línea con ella (un reemplazado de bloque se
         # pinta con los fondos de los bloques)
         _cat_fondo = true
+        _media_w = media[0]
+        _media_h = media[1]
         alto = _imagen_en_bloque(m, n, cx, cy, interior)
+        _media_w = -1
         _cat_fondo = false
     else
         ini_contenido = m.pagina.dibujos.length
@@ -2415,6 +2457,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         alto_contenido = alto
     end
     _alto_definido = antes_definido
+    alto_suyo = alto
     if alto_pct >= 0
         alto = alto_pct
     end
@@ -2442,23 +2485,32 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     # max-height y después min-height, que gana si chocan (CSS 2.1 10.7); en %, del alto del contenedor si es fijo
     # (_alto_definido, ya el suyo otra vez); si no, sin efecto (WPT normal-flow min-height-094, max-height-090)
-    if e.has("max-height") and (_medida_puesta(e["max-height"]) or (_alto_definido >= 0 and str_find(e["max-height"], "%") >= 0))
-        maximo = _px(e, "max-height", _alto_definido)
-        if e.has("box-sizing") and e["box-sizing"] == "border-box"
-            maximo = maximo - bt - bb - pt - pb
+    if e.has("max-height") and (_medida_puesta(e["max-height"]) or (_alto_definido >= 0 and _medida_en_cien(e["max-height"])) or _por_contenido(e, "max-height"))
+        maximo = alto_suyo
+        if not _por_contenido(e, "max-height")
+            maximo = _px(e, "max-height", _alto_definido)
+            if e.has("box-sizing") and e["box-sizing"] == "border-box"
+                maximo = maximo - bt - bb - pt - pb
+            end
         end
         if alto > maximo
             alto = maximo
         end
     end
-    if e.has("min-height") and (_medida_puesta(e["min-height"]) or (_alto_definido >= 0 and str_find(e["min-height"], "%") >= 0))
-        minimo = _px(e, "min-height", _alto_definido)
-        if e.has("box-sizing") and e["box-sizing"] == "border-box"
-            minimo = minimo - bt - bb - pt - pb
+    if e.has("min-height") and (_medida_puesta(e["min-height"]) or (_alto_definido >= 0 and _medida_en_cien(e["min-height"])) or _por_contenido(e, "min-height"))
+        minimo = alto_suyo
+        if not _por_contenido(e, "min-height")
+            minimo = _px(e, "min-height", _alto_definido)
+            if e.has("box-sizing") and e["box-sizing"] == "border-box"
+                minimo = minimo - bt - bb - pt - pb
+            end
         end
         if alto < minimo
             alto = minimo
         end
+    end
+    if es_media
+        alto = media[1]
     end
     if alto < 0
         alto = 0
@@ -4004,14 +4056,13 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         end
     end
     # una imagen o un <svg> (la curva de trainalong): a su tamaño (el del CSS o el suyo), en su sitio
-    if dom_es_imagen(n) or n.nombre == "svg"
+    if dom_es_imagen(n) or n.nombre == "svg" or n.nombre == "canvas" or n.nombre == "video"
         _absoluto_imagen(m, n, cx, cy, cw, ch, ax, pt)
         return
     end
     # un vídeo con position absolute (WordPress: el iframe de YouTube llena una caja con la proporción hecha en
-    # CSS): su recuadro sale de left/right/top/bottom y del width/height en % del contenedor; un <canvas>, igual
-    # (las estrellas de tachyon.freemem.space llenan su caja con inset: 0)
-    if dom_es_video(n) or n.nombre == "canvas"
+    # CSS): su recuadro sale de left/right/top/bottom y del width/height en % del contenedor
+    if dom_es_video(n)
         vy = cy
         vh = 0
         if tiene_t
@@ -4025,34 +4076,6 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         if tiene_l and tiene_r and e.has("width") and e["width"] != "auto"
             w = _px(e, "width", cw)
         end
-        if n.nombre == "canvas"
-            # (es un reemplazado: sin width ni height en el CSS, los de sus atributos aunque tenga los cuatro lados;
-            # CSS 2.1 10.3.8)
-            aw = Int(dom_atributo(n, "width"))
-            ah = Int(dom_atributo(n, "height"))
-            if aw <= 0
-                aw = 300
-            end
-            if ah <= 0
-                ah = 150
-            end
-            con_alto = e.has("height") and e["height"] != "auto"
-            if con_alto
-                vh = _px(e, "height", ch)
-            end
-            if _val(e, "width", "auto") == "auto"
-                w = aw
-                if con_alto
-                    w = vh * aw / ah
-                end
-                if not tiene_l and tiene_r
-                    ax = cx + cw - r - w
-                end
-            end
-            if not con_alto
-                vh = w * ah / aw
-            end
-        end
         if vh <= 0
             aw = Int(dom_atributo(n, "width"))
             ah = Int(dom_atributo(n, "height"))
@@ -4064,33 +4087,11 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         if not tiene_t and tiene_b
             vy = cy + ch - _px(e, "bottom", ch) - vh
         end
-        tipo_d = D_VIDEO
-        if n.nombre == "canvas"
-            tipo_d = D_LIENZO
-        end
-        vd = _dibujo(tipo_d, ax, vy, w, vh, 0)
-        if tipo_d == D_VIDEO
-            vd.texto = video_src(n)
-        elif e.has("background-color") and css_alfa(e["background-color"]) > 0
-            # (el pintor lo pone antes que el dibujo, que deja ver lo de detrás: uno más que el color, 0 si no hay)
-            vd.color = css_color_opaco(e["background-color"]) + 1
-        end
+        vd = _dibujo(D_VIDEO, ax, vy, w, vh, 0)
+        vd.texto = video_src(n)
         vd.nodo = n
-        # su z-index, como _absoluto_imagen; uno negativo (las estrellas de tachyon.freemem.space, -1, detrás de la
-        # portada) va sobre el fondo de su contexto y bajo todo lo demás de él (CSS 2.1 apéndice E): en la lista,
-        # justo tras el fondo de su antepasado posicionado, con los fondos de los bloques
         if _val(e, "z-index", "auto") != "auto"
-            z = Int(e["z-index"])
-            if z < 0
-                anc = n.padre
-                while anc != nil and anc.tipo == DOM_ELEMENTO and _val(anc.estilo, "position", "static") == "static" and _val(anc.estilo, "isolation", "auto") != "isolate"
-                    anc = anc.padre
-                end
-                vd.cat = 0
-                m.pagina.dibujos.insert(_tras_fondo_de(m, anc), vd)
-                return
-            end
-            vd.capa = z
+            vd.capa = Int(e["z-index"])
         end
         m.pagina.dibujos.push(vd)
         return
@@ -4294,43 +4295,25 @@ end
 func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int, ax: Int, pt: Int)
     e = n.estilo
     src = ""
-    iw = 0
-    ih = 0
     if n.nombre == "svg"
-        src = dom_atributo(n, "data-dashweb-svg")
-        iw = svg_ancho(n)
-        ih = svg_alto(n)
-    else
+        src = n.svg_fichero
+    elif n.nombre == "video"
+        src = video_src(n)
+    elif n.nombre != "canvas"
         src = dom_img_src(n)
-        w0 = estilo_img_dim(n, "width")
-        h0 = estilo_img_dim(n, "height")
-        if w0 <= 0
-            w0 = 16
-        end
-        if h0 <= 0
-            h0 = 16
-        end
-        previo = m.ancho_linea
-        m.ancho_linea = cw
-        if n.nat_modo == 1
-            lleno = cw - _px(e, "left", cw) - _px(e, "right", cw) - _px(e, "margin-left", cw) - _px(e, "margin-right", cw) - _borde(e, "left") - _borde(e, "right") - _px(e, "padding-left", cw) - _px(e, "padding-right", cw)
-            if lleno > 0
-                h0 = h0 * lleno / w0
-                w0 = lleno
-            end
-        end
-        medida = _img_medida(m, e, w0, h0, n.nat_modo == 2)
-        m.ancho_linea = previo
-        iw = medida[0]
-        ih = medida[1]
     end
-    # height en % del alto de la caja de referencia (su relleno): las tarjetas de xataka.com son un <a> de alto 0 con
-    # padding-top y su <img> absoluto al 100 %, object-fit: cover. Con top y bottom y sin height no se estira (CSS 2.1
+    # (height en % del alto de la caja de referencia, su relleno: las tarjetas de xataka.com son un <a> de alto 0 con
+    # padding-top y su <img> absoluto al 100 %, object-fit: cover. Con top y bottom y sin height no se estira: CSS 2.1
     # 10.6.5)
-    hh = _val(e, "height", "auto")
-    if str_ends(hh, "%") and ch > 0
-        ih = _px(e, "height", ch)
+    alto_antes = _alto_definido
+    _alto_definido = ch
+    if ch <= 0
+        _alto_definido = -1
     end
+    medida = _media_medida(m, n, cw)
+    _alto_definido = alto_antes
+    iw = medida[0]
+    ih = medida[1]
     # sus márgenes, sus bordes y su relleno
     var marco: [Int] = _img_marco(e, cw)
     fw = 0
@@ -4338,14 +4321,6 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
     if marco != nil
         fw = marco[1] + marco[3] + marco[5] + marco[7]
         fh = marco[0] + marco[2] + marco[4] + marco[6]
-        if _val(e, "box-sizing", "content-box") == "border-box"
-            if n.nombre == "svg" and _val(e, "width", "auto") != "auto"
-                iw = _sin_marco(iw, fw)
-            end
-            if hh != "auto" and (n.nombre == "svg" or str_ends(hh, "%"))
-                ih = _sin_marco(ih, fh)
-            end
-        end
     end
     # un <img> aún sin src: sin dibujo, pero con su caja (la que le dé el CSS, o 0x0), para el JavaScript. Las
     # miniaturas del YouTube de móvil se piden cuando su <img> vacío entra en la vista (IntersectionObserver): sin
@@ -4358,7 +4333,7 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
         if not (e.has("height") and e["height"] != "auto")
             ih = 0
         end
-    elif src == "" or iw <= 0 or ih <= 0
+    elif (src == "" and n.nombre != "canvas" and n.nombre != "video") or iw <= 0 or ih <= 0
         return
     end
     tw = iw + fw
@@ -4412,8 +4387,29 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
         end
     end
     d = _dibujo(D_IMAGEN, x, y, iw, ih, 0)
-    d.espera = _imagen_sin_medida(n)
-    d.radio = _radios_imagen(e, iw, ih)
+    if n.nombre == "canvas" or n.nombre == "video"
+        d.tipo = D_VIDEO
+        if n.nombre == "canvas"
+            d.tipo = D_LIENZO
+        end
+        # un z-index negativo (las estrellas de tachyon.freemem.space, -1, detrás de la portada) va sobre el fondo de su
+        # contexto y bajo todo lo demás de él (CSS 2.1 apéndice E): en la lista, justo tras el fondo de su antepasado
+        # posicionado, con los fondos de los bloques
+        if _val(e, "z-index", "auto") != "auto" and Int(e["z-index"]) < 0
+            anc = n.padre
+            while anc != nil and anc.tipo == DOM_ELEMENTO and _val(anc.estilo, "position", "static") == "static" and _val(anc.estilo, "isolation", "auto") != "isolate"
+                anc = anc.padre
+            end
+            d.texto = src
+            d.nodo = n
+            d.cat = 0
+            m.pagina.dibujos.insert(_tras_fondo_de(m, anc), d)
+            return
+        end
+    else
+        d.espera = _imagen_sin_medida(n)
+        d.radio = _radios_imagen(e, iw, ih)
+    end
     d.texto = src
     d.nodo = n
     if _val(e, "z-index", "auto") != "auto"
@@ -4464,6 +4460,8 @@ func _dentro_de(x: Nodo, anc: Nodo) -> Bool
     return false
 end
 
+var _media_w: Int = -1             # (y su medida, de _bloque_en; -1: hay que medirla)
+var _media_h: Int = -1
 var _imagen_sola: Bool = false     # maquetando una imagen que es un bloque (o flota): ancho_linea es ya su ancho
 
 func _imagen_en_bloque(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
@@ -4999,7 +4997,7 @@ var tabla_rapida: Bool = true
 const CELDA_EN_LINEA = " a b i u s font span strong em small big code tt br img strike sub sup nobr abbr cite "
 
 func _con_pc(e: {String: String}, prop: String) -> Bool
-    return e.has(prop) and str_ends(e[prop], "%")
+    return e.has(prop) and (str_ends(e[prop], "%") or _estira(e[prop]))
 end
 
 # (también dentro de min(), max(), clamp() o calc(): width: min(15rem, 60%))
@@ -5325,7 +5323,7 @@ func _ancho_flex(m: Maquetador, h: Nodo, ancho: Int) -> Int
             _flex_base(m, it, true, ancho, -1, false, -1)
             # (en % del sitio de mentira: lo de su contenido)
             en_pc = _con_pc(c.estilo, "flex-basis") or (_con_pc(c.estilo, "width") and _val(c.estilo, "flex-basis", "auto") == "auto")
-            if en_pc and not dom_es_imagen(c)
+            if en_pc and not _es_media(c)
                 it.base = _flex_contenido_ancho(m, it, true) - it.mi - it.mf - it.bp
                 it.fijo = false
                 if it.minimo == -2
@@ -5334,7 +5332,7 @@ func _ancho_flex(m: Maquetador, h: Nodo, ancho: Int) -> Int
             end
             if ancho <= 1
                 # (su contenido más estrecho, no su mínimo: con min-width: 0 también cuenta; CSS Flexbox 9.9.1)
-                if dom_es_imagen(c)
+                if _es_media(c)
                     return -1
                 end
                 w = _flex_contenido_ancho(m, it, false) - it.mi - it.mf - it.bp
@@ -5395,6 +5393,13 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
         return pz.ancho + extra
     end
     caja = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
+    if _es_media(h)
+        return _media_medida(m, h, ancho)[0] + caja + extra
+    end
+    # (width: min-content o max-content: el que sea, mida lo que mida el sitio; fit-content, como auto)
+    if _por_contenido(e, "width") and e["width"] != "fit-content"
+        return _ancho_por_contenido(m, h, e["width"], ancho - caja - extra, ancho)
+    end
     # (con min-width, nunca menos: en el contenido, sin la caja)
     mn = _min_ancho(e, ancho, caja)
     if e.has("min-width") and str_ends(e["min-width"], "-content")
@@ -5402,7 +5407,7 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     end
     # (un ancho en % al medir lo mínimo o lo máximo del contenido, con un sitio de mentira de 1 o FLEX_GRANDE, es auto,
     # como en CSS con el contenedor sin ancho: una tabla con width=100% medía 1 y su columna no crecía; tarea 66)
-    medir_pc = e.has("width") and str_ends(e["width"], "%") and (ancho <= 1 or ancho >= FLEX_GRANDE)
+    medir_pc = _con_pc(e, "width") and (ancho <= 1 or ancho >= FLEX_GRANDE)
     if e.has("width") and e["width"] != "auto" and not medir_pc
         w = _px(e, "width", ancho)
         es_tabla = e["display"] == "table" or e["display"] == "inline-table"
@@ -6090,7 +6095,7 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             continue
         end
         # un vídeo (<video>, el <iframe> de YouTube) o un <canvas> va como una pieza aunque su CSS diga display: block
-        bloque = _es_bloque(h) and not dom_es_video(h) and h.nombre != "canvas"
+        bloque = _es_bloque(h)
         # el texto que sigue a los flotantes los rodea (sus líneas, al lado; tarea 41a2); un bloque normal les pasa por
         # debajo y son sus líneas las que los rodean (CSS 2.1 9.5); uno con clear, o que es un contexto aparte
         # (overflow, flex, grid, tabla, una imagen...), o tras un inline-block que va como flotante, va debajo
@@ -6467,7 +6472,7 @@ func _franja_libre(m: Maquetador, h: Nodo, flotantes: [Flotante], x: Int, y: Int
     var nada: [Int] = nil
     e = h.estilo
     d = _val(e, "display", "block")
-    if (d != "block" and d != "list-item" and d != "flow-root" and d != "flex" and d != "grid" and d != "table") or _reemplazado(h) or dom_es_video(h) or h.nombre == "canvas"
+    if (d != "block" and d != "list-item" and d != "flow-root" and d != "flex" and d != "grid" and d != "table") or _reemplazado(h)
         return nada
     end
     izq = x
@@ -6612,7 +6617,7 @@ func _hijo_margen_mirar(n: Nodo, h: Nodo) -> Int
         # (un flotante de verdad no está en el flujo: los márgenes de antes y de después se juntan; 8.3.1)
         return 0
     end
-    if fl != "" or not _es_bloque(h) or dom_es_video(h) or h.nombre == "canvas"
+    if fl != "" or not _es_bloque(h)
         if fl == "" and _linea_vacia(n, h)
             return 0
         end
@@ -7047,30 +7052,11 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         piezas.push(sal)
         return
     end
-    if dom_es_imagen(n)
-        w = estilo_img_dim(n, "width")
-        h = estilo_img_dim(n, "height")
-        if w <= 0
-            w = 16
-        end
-        if h <= 0
-            h = 16
-        end
-        if n.nat_modo == 1 and _midiendo == 0 and m.ancho_linea > 0 and m.ancho_linea < FLEX_GRANDE
-            # (un SVG sin ancho propio: el de la línea, y el alto con su proporción; CSS 2.1 10.3.2)
-            lleno = m.ancho_linea
-            if not _imagen_sola
-                lleno = lleno - _px(e, "margin-left", m.ancho_linea) - _px(e, "margin-right", m.ancho_linea) - _borde(e, "left") - _borde(e, "right") - _px(e, "padding-left", m.ancho_linea) - _px(e, "padding-right", m.ancho_linea)
-            end
-            if lleno > 0
-                h = h * lleno / w
-                w = lleno
-            end
-        end
-        medida = _img_medida(m, e, w, h, n.nat_modo == 2)
+    if _es_media(n)
+        medida = _media_medida(m, n, m.ancho_linea)
         w = medida[0]
         h = medida[1]
-        # (con relleno o borde, la pieza los lleva alrededor de la imagen: _img_marco)
+        # (con relleno o borde, la pieza los lleva alrededor: _img_marco)
         mc = _img_marco(e, m.ancho_linea)
         if mc != nil
             w = w + mc[1] + mc[3] + mc[5] + mc[7]
@@ -7090,159 +7076,31 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
             piezas.push(hi)
             m.blanco = 0
         end
-        img = Pieza(dom_img_src(n), w, h, h, 0, 0, 0, false, enlace, m.blanco, false, true)
-        img.nodo = n
-        img.pegada = mi != 0
-        img.va = _va_extremo(e)
-        _margenes_imagen(m, img, e)
-        img.base = _base_de_imagen(n, e, img.alto)
-        piezas.push(img)
-        if md != 0
-            hd = Pieza("", md, 0, 0, 0, 0, 0, false, enlace, 0, false, false)
-            hd.nodo = n
-            hd.pegada = true
-            piezas.push(hd)
-        end
-        m.blanco = 0
-        return
-    end
-    if n.nombre == "svg"
-        # SVG dentro de la página: una imagen (lib/imagenes.dash lo escribe en un fichero), a su tamaño
-        sw = svg_ancho(n)
-        sh = svg_alto(n)
-        # (width en %: del ancho de la línea, y el alto con la proporción del viewBox; el esquema de "Ficha desde
-        # donde ya trabaja tu gente" en pre.opentimetrack.com es w-full; tarea 37h)
-        if e.has("width") and str_ends(e["width"], "%") and m.ancho_linea > 0
-            pw = _px(e, "width", m.ancho_linea)
-            if pw > 0
-                if _val(e, "height", "auto") == "auto" and dom_atributo(n, "height") == "" and sw > 0
-                    sh = sh * pw / sw
-                end
-                sw = pw
-            end
-        end
-        # sin ancho (ni CSS ni atributo) y con viewBox, como los navegadores (CSS 2.1 10.3.2): con alto, el ancho en
-        # proporción; sin él, el ancho de la línea (el icono de aplicaciones de Google, un <svg> sin tamaño en una caja
-        # de 24 px, salía a 300 y sus puntos, enormes). Al medir una caja que encoge, el de siempre
-        vb = css_partir(str_trim(str_replace(svg_viewbox(n), ",", " ")), 32)
-        sin_ancho = _val(e, "width", "auto") == "auto" and dom_atributo(n, "width") == ""
-        if sin_ancho and vb.length == 4 and Int(vb[2]) > 0 and Int(vb[3]) > 0
-            con_alto = (_alto_puesto(e)) or (dom_atributo(n, "height") != "" and not str_ends(dom_atributo(n, "height"), "%"))
-            if con_alto
-                sw = sh * Int(vb[2]) / Int(vb[3])
-            elif _midiendo == 0 and m.ancho_linea > 0
-                sw = m.ancho_linea
-                sh = sw * Int(vb[3]) / Int(vb[2])
-            end
-        end
-        # (con relleno, borde o fondo, como una <img>: los iconos sociales de amigatronics.com son <svg> con padding,
-        # fondo blanco y border-radius 50 %; no se veían; tarea 55)
-        # (con box-sizing: border-box, el width y el height del CSS ya los llevan)
-        mc = _img_marco(e, m.ancho_linea)
-        if mc != nil
-            caja_b = _val(e, "box-sizing", "content-box") == "border-box"
-            if not (caja_b and _val(e, "width", "auto") != "auto")
-                sw = sw + mc[1] + mc[3] + mc[5] + mc[7]
-            end
-            if not (caja_b and _val(e, "height", "auto") != "auto")
-                sh = sh + mc[0] + mc[2] + mc[4] + mc[6]
-            end
-        end
-        # (sus márgenes a los lados, como los de una <img>)
-        mi = 0
-        md = 0
-        if not _imagen_sola and (e.has("margin-left") or e.has("margin-right"))
-            mi = _px(e, "margin-left", m.ancho_linea)
-            md = _px(e, "margin-right", m.ancho_linea)
-        end
-        if mi != 0
-            hi = Pieza("", mi, 0, 0, 0, 0, 0, false, enlace, m.blanco, false, false)
-            hi.nodo = n
-            piezas.push(hi)
-            m.blanco = 0
-        end
-        img = Pieza(dom_atributo(n, "data-dashweb-svg"), sw, sh, sh, 0, 0, 0, false, enlace, m.blanco, false, true)
-        img.nodo = n
-        img.pegada = mi != 0
-        img.va = _va_extremo(e)
-        _margenes_imagen(m, img, e)
-        img.base = _base_de_imagen(n, e, img.alto)
-        piezas.push(img)
-        if md != 0
-            hd = Pieza("", md, 0, 0, 0, 0, 0, false, enlace, 0, false, false)
-            hd.nodo = n
-            hd.pegada = true
-            piezas.push(hd)
-        end
-        m.blanco = 0
-        return
-    end
-    if dom_es_video(n) or n.nombre == "canvas"
-        # como en los navegadores: 300x150 si no dice más (también un <canvas>); width en px o en % (del ancho de la línea) y el
-        # alto con la proporción de sus atributos
-        w = Int(dom_atributo(n, "width"))
-        h = Int(dom_atributo(n, "height"))
-        if w <= 0
-            w = 300
-        end
-        if h <= 0
-            h = w / 2
-        end
-        if e.has("width") and e["width"] != "auto"
-            cw = _px(e, "width", m.ancho_linea)
-            if cw > 0
-                h = h * cw / w
-                w = cw
-            end
-        end
-        if _alto_puesto(e)
-            ch = _px(e, "height", 0)
-            if ch > 0
-                h = ch
-            end
-        elif _alto_definido >= 0 and _alto_en_cien(e)
-            # (en %, del alto de su contenedor si es fijo: el reproductor de YouTube, height: 100 %, salía con la
-            # proporción de 300x150 y tapaba el título y la barra de controles)
-            ch = _px(e, "height", _alto_definido)
-            if ch > 0
-                h = ch
-            end
-        elif _val(e, "aspect-ratio", "auto") != "auto" and not str_starts(e["aspect-ratio"], "auto")
-            # aspect-ratio sin alto: el que da con el ancho (la bola Boing de dash.freemem.space, 4/3; "auto 4/3" se
-            # queda con la de sus atributos)
-            pr = _proporcion(e["aspect-ratio"])
-            if pr > 0
-                h = w * 1000 / pr
-            end
-        end
-        # max-width (WordPress: 100 %) y nunca más ancho que la línea, con la misma proporción
-        mx = m.ancho_linea
-        if e.has("max-width") and e["max-width"] != "none"
-            mw = _px(e, "max-width", m.ancho_linea)
-            if mw > 0 and mw < mx
-                mx = mw
-            end
-        end
-        if mx > 0 and w > mx
-            h = h * mx / w
-            w = mx
-        end
         src = ""
-        if n.nombre != "canvas"
-            src = video_src(n)
+        es_video = false
+        if dom_es_imagen(n)
+            src = dom_img_src(n)
+        elif n.nombre == "svg"
+            src = n.svg_fichero
+        else
+            es_video = true
+            if n.nombre != "canvas"
+                src = video_src(n)
+            end
         end
-        vid = Pieza(src, w, h, h, 0, 0, 0, false, enlace, m.blanco, false, false)
-        vid.video = true
-        vid.nodo = n
-        # (con display: block, en su propia línea)
-        solo = _val(e, "display", "inline") == "block" and not _imagen_sola
-        if solo and piezas.length > 0 and not piezas[piezas.length - 1].salto
-            piezas.push(Pieza("", 0, 0, 0, 0, 0, 0, false, enlace, 0, true, false))
-        end
-        piezas.push(vid)
-        if solo
-            vid.espacio = 0
-            piezas.push(Pieza("", 0, 0, 0, 0, 0, 0, false, enlace, 0, true, false))
+        img = Pieza(src, w, h, h, 0, 0, 0, false, enlace, m.blanco, false, not es_video)
+        img.video = es_video
+        img.nodo = n
+        img.pegada = mi != 0
+        img.va = _va_extremo(e)
+        _margenes_imagen(m, img, e)
+        img.base = _base_de_imagen(n, e, img.alto)
+        piezas.push(img)
+        if md != 0
+            hd = Pieza("", md, 0, 0, 0, 0, 0, false, enlace, 0, false, false)
+            hd.nodo = n
+            hd.pegada = true
+            piezas.push(hd)
         end
         m.blanco = 0
         return
@@ -8167,6 +8025,95 @@ func _img_marco(e: {String: String}, contenedor: Int) -> [Int]
     return r
 end
 
+# ¿Lo que se ve en n es de su tamaño y no de una caja con hijos? (imagen, <svg>, <canvas> o vídeo)
+func _es_media(n: Nodo) -> Bool
+    return n.nombre == "svg" or n.nombre == "canvas" or dom_es_imagen(n) or dom_es_video(n)
+end
+
+# El tamaño natural de n (_es_media), sin CSS: [ancho, alto, sin proporción (1)]. ancho: el de la línea
+func _media_natural(n: Nodo, e: {String: String}, ancho: Int) -> [Int]
+    w = Int(dom_atributo(n, "width"))
+    h = Int(dom_atributo(n, "height"))
+    if dom_es_imagen(n)
+        if n.nat_w > 0 and n.nat_h > 0
+            w = n.nat_w
+            h = n.nat_h
+        else
+            w = estilo_img_dim(n, "width")
+            h = estilo_img_dim(n, "height")
+        end
+        if w <= 0
+            w = 16
+        end
+        if h <= 0
+            h = 16
+        end
+        if n.nat_modo == 2
+            return [w, h, 1]
+        end
+        if n.nat_modo != 1
+            return [w, h, 0]
+        end
+    elif n.nombre == "svg"
+        vb = css_partir(str_trim(str_replace(svg_viewbox(n), ",", " ")), 32)
+        if vb.length == 4 and Int(vb[2]) > 0 and Int(vb[3]) > 0
+            w = Int(vb[2])
+            h = Int(vb[3])
+        else
+            if w > 0 and h > 0 and not str_ends(dom_atributo(n, "width"), "%") and not str_ends(dom_atributo(n, "height"), "%")
+                return [w, h, 0]
+            end
+            return [300, 150, 1]
+        end
+    else
+        # (300x150 si no dice más; un vídeo sin medidas, con esa proporción)
+        if w <= 0
+            w = 300
+        end
+        if h <= 0
+            h = 150
+            if n.nombre != "canvas"
+                h = w / 2
+            end
+        end
+        return [w, h, 0]
+    end
+    # un SVG con proporción y sin ancho propio: el que haya (CSS 2.1 10.3.2). Al medir una caja que encoge, 300
+    lleno = 300
+    if _midiendo == 0 and ancho > 0 and ancho < FLEX_GRANDE
+        lleno = ancho - _px(e, "margin-left", ancho) - _px(e, "margin-right", ancho) - _borde(e, "left") - _borde(e, "right") - _px(e, "padding-left", ancho) - _px(e, "padding-right", ancho)
+        pos = _val(e, "position", "static")
+        if pos == "absolute" or pos == "fixed"
+            lleno = lleno - _px(e, "left", ancho) - _px(e, "right", ancho)
+        end
+    end
+    if lleno > 0
+        h = h * lleno / w
+        w = lleno
+    end
+    return [w, h, 0]
+end
+
+# El tamaño del contenido de n (_es_media) en una línea o un contenedor de ese ancho
+func _media_medida(m: Maquetador, n: Nodo, ancho: Int) -> [Int]
+    # (la que es un bloque ya viene medida: _bloque_en)
+    if _imagen_sola and _media_w >= 0
+        return [_media_w, _media_h]
+    end
+    e = n.estilo
+    nat = _media_natural(n, e, ancho)
+    antes = m.ancho_linea
+    m.ancho_linea = ancho
+    r = _img_medida(m, e, nat[0], nat[1], nat[2] == 1)
+    m.ancho_linea = antes
+    return r
+end
+
+# ¿Un tamaño que sale del contenido (min-content, max-content, fit-content)?
+func _por_contenido(e: {String: String}, p: String) -> Bool
+    return e.has(p) and str_ends(e[p], "-content")
+end
+
 func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: Bool) -> [Int]
     w = w0
     h = h0
@@ -8189,10 +8136,22 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: B
         qw = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", m.ancho_linea) + _px(e, "padding-right", m.ancho_linea)
         qh = _borde(e, "top") + _borde(e, "bottom") + _px(e, "padding-top", m.ancho_linea) + _px(e, "padding-bottom", m.ancho_linea)
     end
+    # (aspect-ratio: su proporción en vez de la natural; con auto delante, la natural)
+    if e.has("aspect-ratio") and not str_starts(e["aspect-ratio"], "auto")
+        pr = _proporcion(e["aspect-ratio"])
+        if pr > 0
+            h = w * 1000 / pr
+            suelta = false
+        end
+    end
     cw = 0
     ch = 0
-    if e.has("width") and e["width"] != "auto"
+    con_cw = false
+    con_ch = false
+    # (un % sin contenedor que lo diga, midiendo lo más ancho, es auto)
+    if e.has("width") and e["width"] != "auto" and not _por_contenido(e, "width") and not (m.ancho_linea >= FLEX_GRANDE and (_con_algun_pc(e, "width") or _estira(e["width"])))
         cw = _px(e, "width", m.ancho_linea)
+        con_cw = cw > 0 or (cw == 0 and (_es_cero(e["width"]) or _es_cuenta(e["width"]) or _con_algun_pc(e, "width")))
         if _imagen_sola and _con_algun_pc(e, "width")
             cw = m.ancho_linea
         elif cw > 0
@@ -8201,6 +8160,14 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: B
     end
     if _alto_puesto(e)
         ch = _px(e, "height", 0)
+        con_ch = ch > 0 or (ch == 0 and (_es_cero(e["height"]) or _es_cuenta(e["height"])))
+        if ch > 0
+            ch = _sin_marco(ch, qh)
+        end
+    elif _alto_definido >= 0 and not _imagen_sola and _alto_en_cien(e)
+        # (en %, del alto de su contenedor si es fijo)
+        ch = _px(e, "height", _alto_definido)
+        con_ch = ch >= 0
         if ch > 0
             ch = _sin_marco(ch, qh)
         end
@@ -8228,33 +8195,58 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: B
     end
     mnw = 0
     mnh = 0
-    if e.has("min-width") and e["min-width"] != "auto" and not (_imagen_sola and _con_algun_pc(e, "min-width"))
+    # (min-content y compañía: el ancho o el alto que tendría con la otra medida)
+    if _por_contenido(e, "max-width") or _por_contenido(e, "min-width")
+        suyo = w
+        if con_ch and not suelta
+            suyo = w * ch / h
+        end
+        if _por_contenido(e, "max-width")
+            mxw = suyo
+        end
+        if _por_contenido(e, "min-width")
+            mnw = suyo
+        end
+    end
+    if _por_contenido(e, "max-height") or _por_contenido(e, "min-height")
+        suyo = h
+        if con_cw and not suelta
+            suyo = h * cw / w
+        end
+        if _por_contenido(e, "max-height")
+            mxh = suyo
+        end
+        if _por_contenido(e, "min-height")
+            mnh = suyo
+        end
+    end
+    if e.has("min-width") and e["min-width"] != "auto" and not _por_contenido(e, "min-width") and not (_imagen_sola and _con_algun_pc(e, "min-width"))
         mnw = _px(e, "min-width", m.ancho_linea) - qw
     end
-    if e.has("min-height") and e["min-height"] != "auto" and not str_ends(e["min-height"], "%")
+    if e.has("min-height") and e["min-height"] != "auto" and not str_ends(e["min-height"], "%") and not _por_contenido(e, "min-height")
         mnh = _px(e, "min-height", 0) - qh
     end
-    if cw > 0 or ch > 0
+    if con_cw or con_ch
         # (con una medida puesta, la otra sale de la proporción de la que queda)
-        if cw > 0
+        if con_cw
             cw = _entre(cw, mnw, mxw)
         end
-        if ch > 0
+        if con_ch
             ch = _entre(ch, mnh, mxh)
         end
-        if cw > 0 and ch > 0
+        if con_cw and con_ch
             w = cw
             h = ch
         elif suelta
             # (sin proporción: la que falta, la natural)
-            if cw > 0
+            if con_cw
                 w = cw
                 h = _entre(h, mnh, mxh)
             else
                 w = _entre(w, mnw, mxw)
                 h = ch
             end
-        elif cw > 0
+        elif con_cw
             h = _entre(h * cw / w, mnh, mxh)
             w = cw
         else
@@ -8306,7 +8298,8 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: B
             w = _entre(mnh * n_ancha / n_alta, 0, mxw)
         end
     end
-    if w < 1
+    # (al medir, 0 es 0: un <canvas> de width 50% no ensancha la caja que encoge. Un dibujo, al menos de 1)
+    if w < 1 and not (m.ancho_linea <= 1 and con_cw)
         w = 1
     end
     if h < 1
@@ -8850,7 +8843,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         if not hubo_blanco and piezas.length > 0 and blancos[k] != 2
             anterior = piezas[piezas.length - 1]
             # (tras una imagen, un control o un inline-block se puede cortar: WPT inline-block-width-002b)
-            pz.pegada = not anterior.salto and not anterior.imagen and not anterior.control and anterior.caja == nil and not str_ends(anterior.texto, " ")
+            pz.pegada = not anterior.salto and not anterior.imagen and not anterior.video and not anterior.control and anterior.caja == nil and not str_ends(anterior.texto, " ")
         end
         if blancos[k] == 3
             pz.pegada = true
@@ -8866,7 +8859,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     if hubo_blanco and piezas.length > 0
         # el blanco final se nota en la siguiente palabra (de otro elemento)
         ultima = piezas[piezas.length - 1]
-        if ultima.imagen or ultima.control or ultima.caja != nil or ultima.chica > 0 or _solo_hueco(ultima)
+        if ultima.imagen or ultima.video or ultima.control or ultima.caja != nil or ultima.chica > 0 or _solo_hueco(ultima)
             # (tras una imagen, un control o un inline-block, el blanco va delante de lo siguiente: pegado a la caja
             # la ensanchaba y, al final de la línea, la última del menú de freemem.space bajaba a otra; tras el hueco
             # del borde de un elemento en línea, igual: pegado a él no se quitaba al principio de la línea, WPT
@@ -9603,19 +9596,27 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
         elif p.control
             _control_dibujar(m, p.nodo, p.fuente, p.enlace, cx, y + base - pbase + uno + p.mar_a, p.ancho, p.alto - p.mar_a - p.mar_b, ancho)
             actual = nil
-        elif p.video and p.nodo != nil and p.nodo.nombre == "canvas"
-            # (lo transparente deja ver lo de detrás: primero, su fondo)
-            mb = _img_marco(p.nodo.estilo, ancho)
-            if mb != nil and not _invisible(p.nodo)
-                _caja_de_pieza(m, p.nodo, mb, cx, y + base - pbase + uno, p.ancho, p.alto)
-            end
-            vd = _dibujo(D_LIENZO, cx, y + base - pbase + uno, p.ancho, p.alto, 0)
-            vd.enlace = p.enlace
-            vd.nodo = p.nodo
-            m.pagina.dibujos.push(vd)
-            actual = nil
         elif p.video
-            vd = _dibujo(D_VIDEO, cx, y + base - pbase + uno, p.ancho, p.alto, 0)
+            ix = cx
+            iy = y + base - pbase + uno + p.mar_a
+            iw = p.ancho
+            ih = p.alto - p.mar_a - p.mar_b
+            # (lo transparente de un <canvas> deja ver lo de detrás: primero, su fondo)
+            mb = _img_marco(p.nodo.estilo, ancho)
+            if mb != nil
+                if not _invisible(p.nodo)
+                    _caja_de_pieza(m, p.nodo, mb, ix, iy, iw, ih)
+                end
+                ix = ix + mb[3] + mb[7]
+                iy = iy + mb[0] + mb[4]
+                iw = iw - mb[1] - mb[3] - mb[5] - mb[7]
+                ih = ih - mb[0] - mb[2] - mb[4] - mb[6]
+            end
+            tipo_d = D_VIDEO
+            if p.nodo.nombre == "canvas"
+                tipo_d = D_LIENZO
+            end
+            vd = _dibujo(tipo_d, ix, iy, iw, ih, 0)
             vd.texto = p.texto
             vd.enlace = p.enlace
             vd.nodo = p.nodo
@@ -12710,7 +12711,10 @@ end
 # Un tamaño de contenido de una propiedad (width, flex-basis...) con box-sizing; -1 si es auto o no se sabe
 func _flex_tam(e: {String: String}, p: String, cien: Int, bp: Int) -> Int
     v = _val(e, p, "auto")
-    if v == "auto" or v == "none" or v == "content" or v == "max-content" or v == "min-content" or v == "fit-content" or v == "stretch" or v == "-webkit-fill-available"
+    if v == "auto" or v == "none" or v == "content" or v == "max-content" or v == "min-content" or v == "fit-content"
+        return -1
+    end
+    if (cien < 0 or cien >= FLEX_GRANDE) and _estira(v)
         return -1
     end
     if cien < 0 and str_find(v, "%") >= 0
@@ -12739,23 +12743,29 @@ end
 
 # Mide el elemento: márgenes, bordes y rellenos del eje principal, tamaño base e hipotético, mínimo y máximo
 # El ancho exterior de n con width: min-content, max-content o fit-content (hasta sitio, el de su contenido)
-func _ancho_por_contenido(m: Maquetador, n: Nodo, v: String, sitio: Int) -> Int
+func _ancho_por_contenido(m: Maquetador, n: Nodo, v: String, sitio: Int, contenedor: Int) -> Int
+    e = n.estilo
+    marco = _marco_ancho(e, contenedor)
+    # (lo medido trae sus rellenos en % del sitio de mentira: fuera, y los suyos)
     if v == "min-content" or v == "-webkit-min-content" or v == "-moz-min-content"
-        return _contenido_ancho(m, n, false)
+        return _contenido_ancho(m, n, false) - _marco_ancho(e, 1) + marco
     end
-    w = _contenido_ancho(m, n, true)
+    w = _contenido_ancho(m, n, true) - _marco_ancho(e, FLEX_GRANDE) + marco
     if v == "max-content" or v == "-webkit-max-content" or v == "-moz-max-content"
         return w
     end
-    e = n.estilo
-    sitio = sitio + _px(e, "margin-left", sitio) + _px(e, "margin-right", sitio) + _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", sitio) + _px(e, "padding-right", sitio)
-    if w > sitio
-        w = _contenido_ancho(m, n, false)
-        if w < sitio
-            w = sitio
+    if w > sitio + marco
+        w = _contenido_ancho(m, n, false) - _marco_ancho(e, 1) + marco
+        if w < sitio + marco
+            w = sitio + marco
         end
     end
     return w
+end
+
+# Los márgenes, los bordes y el relleno a los lados
+func _marco_ancho(e: {String: String}, cien: Int) -> Int
+    return _px(e, "margin-left", cien) + _px(e, "margin-right", cien) + _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", cien) + _px(e, "padding-right", cien)
 end
 
 # Un min-width o un max-width de min-content, max-content o fit-content: el ancho de su contenido, sin su caja (-1: no lo es)
@@ -12795,7 +12805,7 @@ func _tope_contenido(m: Maquetador, n: Nodo, que: String, sitio: Int) -> Int
     e["max-width"] = "none"
     n.af_pase = 0
     caja = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", sitio) + _px(e, "padding-right", sitio)
-    r = _ancho_por_contenido(m, n, v, sitio) - caja - _px(e, "margin-left", sitio) - _px(e, "margin-right", sitio)
+    r = _ancho_por_contenido(m, n, v, sitio, sitio) - caja - _px(e, "margin-left", sitio) - _px(e, "margin-right", sitio)
     e["min-width"] = mn
     e["max-width"] = mx
     if not con_mn
@@ -12846,24 +12856,13 @@ end
 func _flex_base_imagen(it: FlexHijo, fila: Bool, ancho: Int, alto_fijo: Int, cruz_def: Int)
     n = it.nodo
     e = n.estilo
-    iw = estilo_img_dim(n, "width")
-    ih = estilo_img_dim(n, "height")
-    if iw <= 0
-        iw = 16
-    end
-    if ih <= 0
-        ih = 16
-    end
+    nat = _media_natural(n, e, ancho)
+    iw = nat[0]
+    ih = nat[1]
     bph = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
     bpv = _borde(e, "top") + _borde(e, "bottom") + _px(e, "padding-top", ancho) + _px(e, "padding-bottom", ancho)
     w = _flex_tam(e, "width", ancho, bph)
     h = _flex_tam(e, "height", alto_fijo, bpv)
-    if not e.has("width") and Int(dom_atributo(n, "width")) > 0 and not estilo_img_en_cien(n)
-        w = Int(dom_atributo(n, "width"))
-    end
-    if not e.has("height") and Int(dom_atributo(n, "height")) > 0 and not estilo_img_en_cien(n)
-        h = Int(dom_atributo(n, "height"))
-    end
     # del eje principal (p) y del cruzado (c): lo que pide, su tamaño natural, y el mínimo y el máximo del cruzado
     p = w
     c = h
@@ -12893,7 +12892,10 @@ func _flex_base_imagen(it: FlexHijo, fila: Bool, ancho: Int, alto_fijo: Int, cru
         end
     end
     contenido = np
-    if c >= 0
+    if nat[2] == 1
+        # (sin proporción: su tamaño natural)
+        contenido = np
+    elif c >= 0
         contenido = c * np / nc
     elif cmax >= 0 and nc > cmax
         contenido = np * cmax / nc
@@ -12935,17 +12937,19 @@ func _flex_cruz_imagen(it: FlexHijo, fila: Bool, ancho: Int, alto_fijo: Int) -> 
     end
     n = it.nodo
     e = n.estilo
-    iw = estilo_img_dim(n, "width")
-    ih = estilo_img_dim(n, "height")
-    if iw <= 0
-        iw = 16
-    end
-    if ih <= 0
-        ih = 16
-    end
+    nat = _media_natural(n, e, ancho)
+    iw = nat[0]
+    ih = nat[1]
     c = 0
     cmin = 0
     cmax = 0
+    if nat[2] == 1
+        c = iw
+        if fila
+            c = ih
+        end
+        return c
+    end
     if fila
         c = it.meta * ih / iw
         cmin = _flex_tam(e, "min-height", alto_fijo, 0)
@@ -13003,7 +13007,7 @@ func _flex_base(m: Maquetador, it: FlexHijo, fila: Bool, ancho: Int, alto_fijo: 
     if it.auto_f
         it.mf = 0
     end
-    if dom_es_imagen(it.nodo)
+    if _es_media(it.nodo)
         c = -1
         if estirar and not it.auto_ci and not it.auto_cf and cruz_def >= 0
             if fila
@@ -13056,6 +13060,12 @@ func _flex_base(m: Maquetador, it: FlexHijo, fila: Bool, ancho: Int, alto_fijo: 
     it.base = base
     it.maximo = _flex_tam(e, "max-" + prop, cien, it.bp)
     minimo = _flex_tam(e, "min-" + prop, cien, it.bp)
+    if _por_contenido(e, "max-" + prop)
+        it.maximo = _flex_tope(m, it, fila, "max-" + prop, ancho)
+    end
+    if _por_contenido(e, "min-" + prop)
+        minimo = _flex_tope(m, it, fila, "min-" + prop, ancho)
+    end
     if minimo < 0
         minimo = 0
         # mínimo automático (4.5): lo menos que ocupa su contenido (sin pasar de su width o su height)
@@ -13072,6 +13082,18 @@ func _flex_base(m: Maquetador, it: FlexHijo, fila: Bool, ancho: Int, alto_fijo: 
             it.hip = it.maximo
         end
     end
+end
+
+# Un mínimo o un máximo de min-content, max-content o fit-content en el eje principal: el de su contenido
+func _flex_tope(m: Maquetador, it: FlexHijo, fila: Bool, que: String, ancho: Int) -> Int
+    if fila
+        return _tope_contenido(m, it.nodo, que, ancho - it.bp - it.mi - it.mf)
+    end
+    if it.ancho_usado == 0
+        it.ancho_usado = _flex_ancho_columna(m, it, ancho, it.estira)
+    end
+    it.medido = _flex_maquetar(m, it, it.ancho_usado, ancho, -1, -2) - it.mi - it.mf - it.bp
+    return it.medido
 end
 
 # El mínimo automático, cuando hace falta (al encoger, o con flex-basis fijado): el contenido más estrecho posible o, en
@@ -13492,7 +13514,7 @@ func _flex(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, alto_fijo: Int, a
     end
     # maquetados a su tamaño principal: su tamaño cruzado
     for it in items
-        if dom_es_imagen(it.nodo)
+        if _es_media(it.nodo)
             it.cruz = _flex_maquetar_imagen(m, it, fila, ancho, _flex_cruz_imagen(it, fila, ancho, alto_fijo))
             it.ancho_usado = it.cruz
         elif fila
@@ -13600,7 +13622,7 @@ func _flex(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, alto_fijo: Int, a
         if _flex_alineacion(it.nodo, e) != "stretch" or it.auto_ci or it.auto_cf
             continue
         end
-        if dom_es_imagen(it.nodo)
+        if _es_media(it.nodo)
             _flex_estirar_imagen(m, it, fila, ancho, l.cruz)
             continue
         end

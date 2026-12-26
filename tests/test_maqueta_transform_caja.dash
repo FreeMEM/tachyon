@@ -1,0 +1,84 @@
+# Test: un transform sin fondo ni borde cuenta desde la caja, no desde el texto que lleva dentro; y lo que ve de él un script
+# (getBoundingClientRect con la matriz de los de fuera, offsetLeft y offsetParent sin ella, scrollWidth con scale).
+# expect-out: 200 50
+# expect-out: 20,10,100,50|-50,25,200,100|25,75,50,100|30,219,50,25|30,219,5,5
+# expect-out: 0,0,100|0,50,100|0,0,10 e
+# expect-out: 120 100 | 100 100
+
+import "../lib/documento.dash"
+import "../lib/lectura.dash"
+
+func buscar(n: Nodo, id: String) -> Nodo
+    if n.tipo == DOM_ELEMENTO and dom_atributo(n, "id") == id
+        return n
+    end
+    for h in n.hijos
+        x = buscar(h, id)
+        if x != nil
+            return x
+        end
+    end
+    if n.sombra != nil
+        for h in n.sombra.hijos
+            x = buscar(h, id)
+            if x != nil
+                return x
+            end
+        end
+    end
+    var nada: Nodo = nil
+    return nada
+end
+
+func ev(d: Documento, codigo: String) -> String
+    r = js_evaluar(d.js, codigo, "t.js")
+    if js_error(d.js) != ""
+        Print "JS: " + js_error(d.js)
+    end
+    return r
+end
+
+func muchos() -> String
+    r = ""
+    i = 0
+    while i < 40
+        r = r + "<i>r</i>"
+        i = i + 1
+    end
+    return r
+end
+
+func ml(n: Nodo) -> String
+    if n.estilo.has("margin-left")
+        return n.estilo["margin-left"]
+    end
+    return "0"
+end
+
+func pintado(d: Documento, n: Nodo) -> String
+    if n.caja_pase == d.doc.caja_pase and n.caja_w > 0
+        return "si"
+    end
+    return "no"
+end
+
+Main
+    h = "<!DOCTYPE html><html><head><style>body{margin:0}.c{width:100px;height:50px;background:red}i{display:block;width:10px;height:10px}</style></head><body>"
+    h = h + "<div class=c id=a style='transform:translate(20px,10px)'></div><div class=c id=b style='transform:scale(2)'></div><div class=c id=c style='transform:rotate(90deg)'></div><div class=c></div>"
+    h = h + "<div class=c id=e style='translate:5px 6px;scale:.5'><i id=ei></i></div>"
+    h = h + "<div id=m style='position:absolute;left:300px;top:100px;width:200px;height:100px;transform:translate(-50%,-50%)'>uno</div>"
+    h = h + "<div id=s style='overflow:hidden;width:100px;height:100px'><div style='width:100px;height:50px;background:blue;transform:scale(1.4)'></div></div><div id=k style='overflow:clip;width:100px;height:100px;padding:0'><div style='width:50px;height:50px;margin-right:900px'></div></div>"
+    h = h + "<script>function q(i){return document.getElementById(i)} function b(i){var r=q(i).getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join(',')}</script></body></html>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    m = buscar(d.doc, "m")
+    for x in d.pagina.dibujos
+        if x.tipo == D_TEXTO and x.texto == "uno"
+            Print "" + x.x + " " + (x.y / 10 * 10)
+        end
+    end
+    Print ev(d, "['a','b','c','e','ei'].map(b).join('|')")
+    Print ev(d, "['a','b'].map(function(i){i=q(i);return [i.offsetLeft,i.offsetTop,i.offsetWidth].join(',')}).join('|') + '|' + [q('ei').offsetLeft,q('ei').offsetTop,q('ei').offsetWidth].join(',') + ' ' + q('ei').offsetParent.id")
+    Print ev(d, "q('s').scrollWidth + ' ' + q('s').scrollHeight + ' | ' + q('k').scrollWidth + ' ' + q('k').scrollHeight")
+    documento_liberar(d)
+end

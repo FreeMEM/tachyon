@@ -273,7 +273,7 @@ end
         end
     end
     _desborde_de = nil
-    if _documento_recorta(n)
+    if _documento_recorta(n) and _val_estilo(n.estilo, "overflow", "") != "clip"
         _desborde_de = n
         _desborde_lado = "right"
         if lado == 1 and _desborde_atras
@@ -361,12 +361,38 @@ func _documento_desborde_en(doc: Nodo, n: Nodo, lado: Int)
                 continue
             end
             if h.caja_pase == doc.caja_pase
-                fin = _desborde_hasta(h.caja_x, h.caja_w)
+                # (con scale, lo que se ve de él)
+                ancho = h.caja_w
+                alto = h.caja_h
+                if h.caja_mov != nil and maqueta_girado(h) == h
+                    esc = maqueta_escala_de(h.estilo)
+                    ancho = ancho * esc[0] / 1000
+                    alto = alto * esc[1] / 1000
+                end
+                fin = _desborde_hasta(h.caja_x, ancho)
                 if lado == 1
-                    fin = _desborde_hasta(h.caja_y, h.caja_h)
+                    fin = _desborde_hasta(h.caja_y, alto)
                 end
                 if n == _desborde_de and pos != "absolute" and _val_estilo(h.estilo, "display", "inline") != "inline"
-                    fin = fin + maqueta_margen(h.estilo, _desborde_lado, n.caja_w) + _desborde_relleno
+                    movida = maqueta_movida(h.estilo, lado, n.caja_w, n.caja_h)
+                    if h.caja_mov != nil
+                        # (los transform no cuentan para el relleno)
+                        visto = fin
+                        fin = _desborde_hasta(h.caja_mov[0], h.caja_w)
+                        if lado == 1
+                            fin = _desborde_hasta(h.caja_mov[1], h.caja_h)
+                        end
+                        if visto > _desborde_max
+                            _desborde_max = visto
+                        end
+                    end
+                    if _desborde_atras
+                        movida = -movida
+                    end
+                    sitio = fin - movida + maqueta_margen(h.estilo, _desborde_lado, n.caja_w) + _desborde_relleno
+                    if sitio > fin or movida == 0
+                        fin = sitio
+                    end
                 end
                 if fin > _desborde_max
                     _desborde_max = fin
@@ -2773,6 +2799,10 @@ func _documento_mover_cajas(doc: Nodo, n: Nodo, dx: Int, dy: Int)
     if n.caja_pase == doc.caja_pase
         n.caja_x = n.caja_x + dx
         n.caja_y = n.caja_y + dy
+        if n.caja_mov != nil
+            n.caja_mov[0] = n.caja_mov[0] + dx
+            n.caja_mov[1] = n.caja_mov[1] + dy
+        end
     end
     for h in n.hijos
         _documento_mover_cajas(doc, h, dx, dy)

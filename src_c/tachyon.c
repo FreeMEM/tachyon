@@ -3370,7 +3370,7 @@ static JSValue _jsdom_tamano(JSContext *ctx, JSValueConst this_val, int magic) {
     _JSDOM_ESTE;
     doc = _jsdom_caja_al_dia(ctx, n);
     if (n->tipo != DOM_ELEMENTO) return JS_NewInt32(ctx, 0);
-    if (jsdom_caja_valida(n, doc)) return JS_NewInt32(ctx, magic ? n->caja_h : n->caja_w);
+    if (jsdom_caja_valida(n, doc)) return JS_NewInt32(ctx, jsdom_caja_libre(n, magic ? 3 : 2));
     if (doc->caja_pase || !jsdom_visible(n)) return JS_NewInt32(ctx, 0);
     return JS_NewInt32(ctx, magic ? 16 : 100);
 }
@@ -3411,10 +3411,10 @@ static JSValue _jsdom_caja(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     JSValue a;
     if (!n || !jsdom_caja_valida(n, doc)) return JS_NULL;
     a = JS_NewArray(ctx);
-    JS_SetPropertyUint32(ctx, a, 0, JS_NewInt32(ctx, n->caja_x));
-    JS_SetPropertyUint32(ctx, a, 1, JS_NewInt32(ctx, n->caja_y));
-    JS_SetPropertyUint32(ctx, a, 2, JS_NewInt32(ctx, n->caja_w));
-    JS_SetPropertyUint32(ctx, a, 3, JS_NewInt32(ctx, n->caja_h));
+    JS_SetPropertyUint32(ctx, a, 0, JS_NewInt32(ctx, jsdom_caja_libre(n, 0)));
+    JS_SetPropertyUint32(ctx, a, 1, JS_NewInt32(ctx, jsdom_caja_libre(n, 1)));
+    JS_SetPropertyUint32(ctx, a, 2, JS_NewInt32(ctx, jsdom_caja_libre(n, 2)));
+    JS_SetPropertyUint32(ctx, a, 3, JS_NewInt32(ctx, jsdom_caja_libre(n, 3)));
     JS_SetPropertyUint32(ctx, a, 4, JS_NewBool(ctx, n->caja_fija));
     {
         /* el sticky más cercano hacia fuera (él incluido): [5..7] = su sitio, su top y lo más abajo que va */
@@ -3425,6 +3425,17 @@ static JSValue _jsdom_caja(JSContext *ctx, JSValueConst this_val, int argc, JSVa
             JS_SetPropertyUint32(ctx, a, 5, JS_NewInt32(ctx, p->pg_y0));
             JS_SetPropertyUint32(ctx, a, 6, JS_NewInt32(ctx, p->pg_top));
             JS_SetPropertyUint32(ctx, a, 7, JS_NewInt32(ctx, p->pg_fin));
+        }
+        /* [8]: los que llevan transform, de el hacia fuera (getBoundingClientRect les aplica la matriz) */
+        p = jsdom_girado(n);
+        if (p) {
+            JSValue g = JS_NewArray(ctx);
+            uint32_t i = 0;
+            while (p) {
+                JS_SetPropertyUint32(ctx, g, i++, _jsdom_objeto(ctx, p));
+                p = p->padre ? jsdom_girado(p->padre) : NULL;
+            }
+            JS_SetPropertyUint32(ctx, a, 8, g);
         }
     }
     return a;

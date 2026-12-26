@@ -10493,3 +10493,15 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - `@keyframes` de dentro de una sombra: se buscan en el árbol del elemento y en los de fuera (`estilo_cuadros`); antes, solo en
   los del documento y no se movía nada. `el.part`, `:host` en `matches()` y `querySelector()` de dentro, `:host()` mal escrito.
 - Test: `test_jsdom_part`. WPT: css-shadow 93 → 146 de 197, css-shadow/part 75 → 140 de 180.
+
+### 2026-12-26 — transform cuenta desde la caja, y los scripts ven dónde queda cada cosa
+
+- `_transformar` sacaba el centro y los `%` de lo dibujado: un bloque sin fondo ni borde centrado con `translate(-50%, -50%)`
+  (diálogos, portadas) salía corrido. Ahora, de la caja del bloque (`_tc`). Un `translate` detrás de un `rotate` va por los ejes
+  girados. En Amigatronics, la lupa del menú queda a la altura de los enlaces.
+- `getBoundingClientRect()` da la caja transformada (sus cuatro esquinas por la matriz de cada antepasado, `girada`), y
+  `offsetLeft`, `offsetWidth` y los `%` usan la de antes de los transform (`Nodo.caja_mov`, `Dibujo.mov`). `__dashweb_caja` da en
+  [8] los que transforman; `offsetParent` y `scrollIntoView` los tienen en cuenta.
+- `scrollWidth` y `scrollHeight`: cajas de ancho o alto 0, `overflow: clip` sin relleno, `scale`, y lo movido con `position:
+  relative` cuenta el relleno desde donde iba.
+- Test: `test_maqueta_transform_caja`. WPT: css-overflow (scrollable) 147 → 219 de 274; dibujos de css-transforms 246 → 252 de 370.

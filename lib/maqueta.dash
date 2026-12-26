@@ -144,6 +144,7 @@ struct Dibujo
     salvo: Dibujo = nil     # un borde que solo se pinta si no se puede este otro (border-image, sin su imagen)
     mosaico: [String] = nil # un fondo de una capa: su background-size, -position, -repeat, -origin, -clip y -attachment
     sobra: [Int] = nil      # y lo que se ve por fuera de la caja donde se coloca: arriba, derecha, abajo e izquierda
+    mov: [Int] = nil     # lo que lo han movido los transform (x, y) y lo que medía antes de ellos (ancho, alto)
     giro: Giro = nil     # D_GIRADO, y los dibujos que van dentro (no se pintan si giro.listo)
     color0: Int = -1     # el color de un texto (o de su subrayado) sin la opacity de fuera; -1: sin ella (_opacar)
 end
@@ -365,6 +366,24 @@ struct CajaNodo
     y: Int
     w: Int
     h: Int
+    mx: Int = 0         # lo que ya habían movido a ref los transform de dentro al apuntarla
+    my: Int = 0
+end
+
+# La caja del último bloque maquetado (de borde a borde), para su transform: por lo que dibuja no se sabe si no tiene
+# fondo ni borde (un diálogo centrado con translate(-50%, -50%) salía corrido)
+var _tc_nodo: Nodo = nil
+var _tc: [Int] = [0, 0, 0, 0]
+
+# ¿Se ha visto algún transform? (si no, el JavaScript no busca los de los antepasados)
+var maqueta_hay_transform: Bool = false
+
+func _con_mov(c: CajaNodo) -> CajaNodo
+    if c.ref != nil and c.ref.mov != nil
+        c.mx = c.ref.mov[0]
+        c.my = c.ref.mov[1]
+    end
+    return c
 end
 
 struct Maquetador
@@ -1835,6 +1854,53 @@ end
 
 # Las cajas de los elementos (tarea 37b): la de cada bloque, movida con su dibujo de referencia; la de lo que va en
 # línea (a, span...), la unión de lo que dibujan él y lo de dentro. El documento guarda el número de esta maqueta.
+# El rectángulo de d (de x0, y0 a x1, y1) sin lo que lo mueven los transform: x, y, ancho y alto
+func _sin_mover(d: Dibujo, x0: Int, y0: Int, x1: Int, y1: Int) -> [Int]
+    if d.mov == nil
+        return [x0, y0, x1 - x0, y1 - y0]
+    end
+    return [x0 - d.mov[0], y0 - d.mov[1], x1 - x0 - d.ancho + d.mov[2], y1 - y0 - d.alto + d.mov[3]]
+end
+
+func _caja_unir(a: [Int], b: [Int])
+    for k in (0..1)
+        fin = _el_mayor(a[k] + a[k + 2], b[k] + b[k + 2])
+        a[k] = _el_menor(a[k], b[k])
+        a[k + 2] = fin - a[k]
+    end
+end
+
+# La caja de n sin transform (k: 0, x; 1, y; 2, ancho; 3, alto): offsetLeft, offsetWidth y de donde sale su matriz
+func maqueta_caja_libre(n: Nodo, k: Int) -> Int
+    if n.caja_mov != nil
+        return n.caja_mov[k]
+    end
+    if k == 0
+        return n.caja_x
+    elif k == 1
+        return n.caja_y
+    elif k == 2
+        return n.caja_w
+    end
+    return n.caja_h
+end
+
+# n o el primero de fuera que lleva transform, translate, rotate o scale; nil si ninguno
+func maqueta_girado(n: Nodo) -> Nodo
+    var nada: Nodo = nil
+    if not maqueta_hay_transform
+        return nada
+    end
+    p = n
+    while p != nil
+        if p.tipo == DOM_ELEMENTO and p.estilo != nil and _con_transform(p.estilo)
+            return p
+        end
+        p = dom_padre_pintado(p)
+    end
+    return nada
+end
+
 func _cajas_finales(m: Maquetador, doc: Nodo)
     pase = _maqueta_pase
     doc.caja_pase = pase
@@ -1852,6 +1918,10 @@ func _cajas_finales(m: Maquetador, doc: Nodo)
         n.caja_y = c.y + dy
         n.caja_w = c.w
         n.caja_h = c.h
+        n.caja_mov = nil
+        if c.ref != nil and c.ref.mov != nil
+            n.caja_mov = [n.caja_x - c.ref.mov[0] + c.mx, n.caja_y - c.ref.mov[1] + c.my, c.w, c.h]
+        end
         if c.ref != nil
             n.caja_fija = c.ref.fijo
         else
@@ -1895,11 +1965,21 @@ func _cajas_finales(m: Maquetador, doc: Nodo)
             if n.caja_pase != pase
                 n.caja_pase = pase
                 n.caja_fija = d.fijo
+                n.caja_mov = nil
+                if d.mov != nil
+                    n.caja_mov = _sin_mover(d, dx0, dy0, dx1, dy1)
+                end
                 n.caja_x = dx0
                 n.caja_y = dy0
                 n.caja_w = dx1 - dx0
                 n.caja_h = dy1 - dy0
             else
+                if d.mov != nil or n.caja_mov != nil
+                    if n.caja_mov == nil
+                        n.caja_mov = [n.caja_x, n.caja_y, n.caja_w, n.caja_h]
+                    end
+                    _caja_unir(n.caja_mov, _sin_mover(d, dx0, dy0, dx1, dy1))
+                end
                 x1 = n.caja_x + n.caja_w
                 y1 = n.caja_y + n.caja_h
                 if dx0 < n.caja_x
@@ -3331,6 +3411,13 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         _recortar(m, n, inicio, x + ml, y + mt, x + ml + interior + bl + br + pl + pr - 1, y + mt + alto_caja + cap_a + cap_b - 1)
     end
     # su caja para el JavaScript (no al medir: _ancho_flotante maqueta en 0,0 para saber el ancho)
+    if _midiendo == 0
+        _tc_nodo = n
+        _tc[0] = x + ml
+        _tc[1] = y + mt
+        _tc[2] = interior + bl + br + pl + pr
+        _tc[3] = alto_caja + cap_a + cap_b
+    end
     if _midiendo == 0 and m.cajas != nil
         var ref: Dibujo = nil
         rx = 0
@@ -3340,7 +3427,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             rx = ref.x
             ry = ref.y
         end
-        m.cajas.push(CajaNodo(n, ref, rx, ry, x + ml, y + mt, interior + bl + br + pl + pr, alto_caja + cap_a + cap_b))
+        m.cajas.push(_con_mov(CajaNodo(n, ref, rx, ry, x + ml, y + mt, interior + bl + br + pl + pr, alto_caja + cap_a + cap_b)))
     end
     return mt + alto_caja + cap_a + cap_b + mb
 end
@@ -4390,6 +4477,7 @@ func _girar_caja(m: Maquetador, n: Nodo, t: String, antes: Int)
         end
     end
     if t != ""
+        maqueta_hay_transform = true
         _transformar(m, n, t, antes)
     end
 end
@@ -4470,6 +4558,13 @@ func _de_espaldas(n: Nodo) -> Bool
     return cara < 0
 end
 
+func _al_entero(x: Double) -> Int
+    if x < 0.0
+        return 0 - Int(0.5 - x)
+    end
+    return Int(x + 0.5)
+end
+
 func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
     total = m.pagina.dibujos.length - antes
     if total <= 0
@@ -4507,6 +4602,12 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
             y2 = d.y + d.alto
         end
         i = i + 1
+    end
+    if _tc_nodo == n
+        x1 = _tc[0]
+        y1 = _tc[1]
+        x2 = x1 + _tc[2]
+        y2 = y1 + _tc[3]
     end
     em = estilo_px(_val(n.estilo, "font-size", "16px"), 0, 0)
     w = x2 - x1
@@ -4619,8 +4720,19 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
                 end
             end
         end
-        dx = dx + tx * sx / 1000
-        dy = dy + ty * sy / 1000
+        tx = tx * sx / 1000
+        ty = ty * sy / 1000
+        if fino % 360000 != 0 and (tx != 0 or ty != 0)
+            # (detrás de un rotate: se mueve por los ejes ya girados)
+            rad = Double(fino % 360000) * 3.14159265358979 / 180000.0
+            co = cos(rad)
+            se = sin(rad)
+            dx = dx + _al_entero(Double(tx) * co - Double(ty) * se)
+            dy = dy + _al_entero(Double(tx) * se + Double(ty) * co)
+        else
+            dx = dx + tx
+            dy = dy + ty
+        end
     end
     if sx == 0 or sy == 0
         # scale(0): no se ve
@@ -4662,6 +4774,11 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
     i = antes
     while i < m.pagina.dibujos.length
         d = m.pagina.dibujos[i]
+        if d.mov == nil
+            d.mov = [0, 0, d.ancho, d.alto]
+        end
+        d.mov[0] = d.mov[0] - d.x
+        d.mov[1] = d.mov[1] - d.y
         texto = d.tipo == D_TEXTO or d.tipo == D_ICONO or d.tipo == D_CONTROL or d.tipo == D_LINEA
         if texto and sx != 1000 and sx > 0 and sy > 0 and (d.tipo == D_TEXTO or d.tipo == D_LINEA)
             _letra_escalar(m, d, n, sx, sy)
@@ -4698,6 +4815,8 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
         end
         d.x = nx
         d.y = ny
+        d.mov[0] = d.mov[0] + nx
+        d.mov[1] = d.mov[1] + ny
         if d.recorte
             rx0 = ox + dx + (d.rx0 - ox) * sx / 1000
             rx1 = ox + dx + (d.rx1 - ox) * sx / 1000
@@ -5391,6 +5510,10 @@ func maqueta_desplazamiento(t: String, ancho: Int, alto: Int, em: Int) -> [Int]
 end
 
 # La escala de un transform (scale, scaleX, scaleY, scale3d), [x, y] en milésimas (1000: ninguna)
+func maqueta_escala_de(e: {String: String}) -> [Int]
+    return maqueta_escala(_transformacion(e))
+end
+
 func maqueta_escala(t: String) -> [Int]
     sx = 1000
     sy = 1000
@@ -6025,6 +6148,28 @@ func _alinear_solo(como: String, sobra: Int, rtl: Bool) -> Int
 end
 
 # (top y bottom en %: del alto de su contenedor si es fijo (alto_c; -1, no lo es y no mueven; CSS 2.1 9.3.2)
+# Lo que mueve a n su position: relative (0, en horizontal; 1, en vertical), en px: para scrollWidth y scrollHeight, que
+# cuentan el relleno del que se desplaza desde donde iba la caja y no desde donde se ve (CSS Overflow, 2.2)
+func maqueta_movida(e: {String: String}, lado: Int, ancho: Int, alto: Int) -> Int
+    if _val(e, "position", "static") != "relative"
+        return 0
+    end
+    if lado == 0
+        if _val(e, "left", "auto") != "auto"
+            return _px(e, "left", ancho)
+        elif _val(e, "right", "auto") != "auto"
+            return -_px(e, "right", ancho)
+        end
+        return 0
+    end
+    if _val(e, "top", "auto") != "auto"
+        return _px(e, "top", alto)
+    elif _val(e, "bottom", "auto") != "auto"
+        return -_px(e, "bottom", alto)
+    end
+    return 0
+end
+
 func _relativo(m: Maquetador, n: Nodo, antes: Int, contenedor: Int, alto_c: Int, cajas0: Int)
     e = n.estilo
     rx = 0
@@ -13455,7 +13600,7 @@ func _celda_rapida(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int) -> Int
             rx = ref.x
             ry = ref.y
         end
-        m.cajas.push(CajaNodo(n, ref, rx, ry, 0, 0, interior + bl + br + pl + pr, alto))
+        m.cajas.push(_con_mov(CajaNodo(n, ref, rx, ry, 0, 0, interior + bl + br + pl + pr, alto)))
         fh.caj1 = m.cajas.length
     end
     var suyos: [Dibujo] = []
@@ -19287,6 +19432,9 @@ func _correr_cajas(doc: Nodo, b: Nodo, n: Nodo, dy: Int)
     end
     if n.caja_pase == doc.caja_pase and not n.caja_fija
         n.caja_y = n.caja_y + dy
+        if n.caja_mov != nil
+            n.caja_mov[1] = n.caja_mov[1] + dy
+        end
     end
     for h in _vistos(n)
         _correr_cajas(doc, b, h, dy)

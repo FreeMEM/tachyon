@@ -7985,8 +7985,9 @@ func _pasa_por_debajo(h: Nodo) -> Bool
         return false
     end
     for k in ["overflow", "overflow-x", "overflow-y"]
+        # (clip recorta sin hacer un contexto aparte: CSS Overflow 3)
         o = _val(e, k, "visible")
-        if o != "visible" and o != ""
+        if o != "visible" and o != "" and o != "clip"
             return false
         end
     end
@@ -8039,8 +8040,9 @@ func _junta_hijos_mirar(n: Nodo) -> Bool
         return false
     end
     for k in ["overflow", "overflow-x", "overflow-y"]
+        # (clip recorta sin hacer un contexto aparte: CSS Overflow 3)
         o = _val(e, k, "visible")
-        if o != "visible" and o != ""
+        if o != "visible" and o != "" and o != "clip"
             return false
         end
     end

@@ -10306,7 +10306,7 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - Lo que tiene el foco lleva su contorno de fábrica (`:focus-visible`) en Linux y Windows; en el Amiga, solo el que ponga la
   página (`estilo_anillo`).
 - **`:user-valid` y `:user-invalid`**: después de tocar el campo o de intentar enviar.
-- WPT: css/selectors, 687 → 762 de 942.
+- WPT: css/selectors, 687 → 778 de 942.
 - Falta: Tab dentro de la página de un marco.
 - Test: `test_jsdom_teclado`.
 
@@ -10326,3 +10326,5 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - Falta: en `style.color`, un `hsl()` dentro de otra función se guarda ya redondeado; los colores del sistema con
   `color-scheme: dark`; los degradados radiales y cónicos, que no se pintan.
 - Tests: `test_color5`; `test_colores4`, con los valores exactos.
+- `overflow: clip` recorta sin hacer un contexto aparte: junta los márgenes con los de dentro y deja pasar los flotantes
+  (`margin-collapsing-dynamic`, que fallaba al pintarse ya los `outline`).

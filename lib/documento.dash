@@ -399,6 +399,11 @@ end
 
 @extern("documento") func _documento_enganchar()
 
+# ¿Le hace falta el JavaScript? Con algún <script>, y con marcos: el preludio es quien los carga
+func _documento_quiere_js(doc: Nodo) -> Bool
+    return dom_buscar(doc, "script") != nil or dom_buscar(doc, "frameset") != nil or dom_buscar(doc, "iframe") != nil
+end
+
 func _documento_con_js(d: Documento)
     _documento_enganchar()
     _documentos_js.push(d)
@@ -514,7 +519,7 @@ end
 # Lo mismo con algo de un <iframe> que se pinta: si cambió, su estilo y su maqueta ya, con las mismas 4 seguidas como
 # mucho (reCAPTCHA mete el texto de su prueba, lo mide y lo centra en el mismo momento)
 func _marco_por_js(m: Marco, n: Nodo) -> Bool
-    raiz = dom_raiz(m.el)
+    raiz = dom_raiz_pagina(m.el)
     for d in _documentos_js
         if d.doc == raiz
             exacto = _documento_exacto_ya()
@@ -1002,7 +1007,7 @@ func documento_avanzar(d: Documento) -> Bool
         imagenes_pronto(d.im, d.doc, documento_base(d))
         d.im_pronto = true
     end
-    con_js = dom_buscar(d.doc, "script") != nil
+    con_js = _documento_quiere_js(d.doc)
     antes = documento_pintar_antes and con_js
     if faltan > 0 and (not antes or recursos_faltan_hojas(d.recursos))
         return false
@@ -1203,7 +1208,7 @@ func documento_desde_html(d: Documento, texto: String, t0: Int) -> Documento
     else
         d.doc = dom_desde_html5(texto)
     end
-    if dom_buscar(d.doc, "script") != nil
+    if _documento_quiere_js(d.doc)
         d.js = js_nuevo()
         _documento_con_js(d)
         jsdom_preparar(d.js, d.doc)
@@ -1607,7 +1612,16 @@ end
 # El hueco de ese <iframe> en la maqueta de la página, o nil si no se ve
 func _marco_hueco(d: Documento, m: Marco) -> Dibujo
     var nada: Dibujo = nil
-    for dib in d.pagina.dibujos
+    p = d.pagina
+    # (un marco dentro de otro: en la página del de fuera)
+    fuera = dom_marco_de_doc(dom_raiz(m.el))
+    if fuera != nil
+        p = marco_pagina(fuera.el)
+    end
+    if p == nil
+        return nada
+    end
+    for dib in p.dibujos
         if dib.tipo == D_MARCO and dib.nodo == m.el
             if dib.ancho <= 0 or dib.alto <= 0
                 return nada
@@ -1629,8 +1643,12 @@ func documento_marcos(d: Documento) -> Bool
     end
     cambia = false
     for m in dom_marcos
-        if dom_raiz(m.el) != d.doc
+        if dom_raiz_pagina(m.el) != d.doc
             continue
+        end
+        if m.movido
+            m.movido = false
+            cambia = true
         end
         hueco = _marco_hueco(d, m)
         if hueco == nil
@@ -2843,7 +2861,7 @@ func documento_imagenes(d: Documento) -> Bool
     if avisos != nil and d.js != 0 and d.doc != nil
         _documento_avisar_imagenes(d, d.doc, avisos)
         for m in dom_marcos
-            if dom_raiz(m.el) == d.doc
+            if dom_raiz_pagina(m.el) == d.doc
                 _documento_avisar_imagenes(d, m.doc, avisos)
             end
         end
@@ -2912,7 +2930,7 @@ func documento_imagenes(d: Documento) -> Bool
     end
     # (las de un <iframe>: su página, otra vez)
     for m in dom_marcos
-        if dom_raiz(m.el) == d.doc
+        if dom_raiz_pagina(m.el) == d.doc
             m.sucio = true
             d.remaquetada = true
         end
@@ -3001,7 +3019,19 @@ func documento_enlace(d: Documento, n: Nodo) -> String
             if str_starts(str_lower(href), "javascript:")
                 return ""
             end
-            return url_text(url_resolve(url_parse(documento_base(d)), href))
+            base = documento_base(d)
+            if dom_marcos.length > 0
+                # (el de la página de un marco, desde la dirección de esa página)
+                marco = dom_marco_de_doc(dom_raiz(p))
+                if marco != nil
+                    base = marco.base
+                    b = dom_base_href(marco.doc)
+                    if b != ""
+                        base = url_text(url_resolve(url_parse(marco.base), b))
+                    end
+                end
+            end
+            return url_text(url_resolve(url_parse(base), href))
         end
         p = p.padre
     end

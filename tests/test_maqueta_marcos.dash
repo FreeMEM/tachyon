@@ -1,0 +1,76 @@
+# Una página de marcos (<frameset>; lib/maqueta.dash, _marcos_repartir): el reparto de cols y rows, las rayas, un frameset
+# dentro de otro y lo que no se pinta (<noframes>)
+# memcheck
+# expect-out: a 0,0 180x400
+# expect-out: b 184,0 416x80
+# expect-out: c 184,84 416x276
+# expect-out: d 184,364 416x36
+# expect-out: huecos 4 rayas 9 alto 400 textos 0
+# expect-out: tantos por ciento: 150 450
+# expect-out: no caben: 200 400
+# expect-out: sin asterisco: 200 400
+# expect-out: repartidos: 100 166 334
+# expect-out: sin rayas: 300 300 rayas 0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/dom.dash"
+import "../lib/html5.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+
+func de(html: String) -> Nodo
+    doc = dom_desde_html5(html)
+    estilo_aplicar(doc, estilo_hojas(doc, "http://ej.org/x.html"))
+    return doc
+end
+
+func caja(doc: Nodo, id: String)
+    n = dom_por_id(doc, id)
+    Print id + " " + n.caja_x + "," + n.caja_y + " " + n.caja_w + "x" + n.caja_h
+end
+
+func anchos(que: String, cols: String, mas: String)
+    doc = de("<html><frameset border=0 cols='" + cols + "' " + mas + "><frame><frame><frame></frameset></html>")
+    p = maquetar(doc, 600)
+    s = que + ":"
+    rayas = 0
+    for d in p.dibujos
+        if d.tipo == D_MARCO
+            s = s + " " + d.ancho
+        else
+            rayas = rayas + 1
+        end
+    end
+    if mas != ""
+        s = s + " rayas " + rayas
+    end
+    Print s
+end
+
+Main
+    estilo_vw = 600
+    estilo_vh = 400
+    doc = de("<html><head><title>x</title></head><frameset cols='180,*' border=4><frame id=a><frameset rows='80,*,36'><frame id=b><frame id=c><frame id=d></frameset></frameset><noframes>Hacen falta marcos</noframes></html>")
+    p = maquetar(doc, 600)
+    for id in ["a", "b", "c", "d"]
+        caja(doc, id)
+    end
+    huecos = 0
+    rayas = 0
+    textos = 0
+    for d in p.dibujos
+        if d.tipo == D_MARCO
+            huecos = huecos + 1
+        elif d.tipo == D_RECT
+            rayas = rayas + 1
+        elif d.tipo == D_TEXTO
+            textos = textos + 1
+        end
+    end
+    Print "huecos " + huecos + " rayas " + rayas + " alto " + p.alto + " textos " + textos
+    anchos("tantos por ciento", "25%,*", "")
+    anchos("no caben", "400,800", "")
+    anchos("sin asterisco", "100,200", "")
+    anchos("repartidos", "100,*,2*", "")
+    anchos("sin rayas", "50%,50%", "frameborder=no bordercolor=red")
+end

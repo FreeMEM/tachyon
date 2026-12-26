@@ -1001,6 +1001,18 @@ end
     dom_marco_poner(el, doc, base)
 end
 
+# Lo que se ha bajado dentro de un marco; con y >= 0, lo pone (__dashweb_marco_desde)
+@export func jsdom_marco_desde(el: Nodo, y: Int) -> Int
+    m = dom_marco_de_el(el)
+    if m == nil
+        return 0
+    end
+    if y >= 0
+        marco_desplazar(m, marco_pagina(el), y)
+    end
+    return m.desde
+end
+
 # El estilo de un documento aparte (el de un <iframe> u <object>, el de createHTMLDocument), que no tiene hojas
 # apuntadas ni maqueta: se calcula entero con sus <style> cuando cambió algo o aún no se calculó. Acid3 mete en el
 # documento de su iframe un <style> con cada selector y mira el z-index de lo de dentro (tarea 41c).

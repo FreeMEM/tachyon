@@ -1373,7 +1373,15 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
             p.fondo = css_color(raiz.estilo["background-color"])
         end
     end
-    p.alto = _bloque(m, html, 0, 0, ancho)
+    marcos = _frameset_de(html)
+    if marcos != nil
+        _marcos_repartir(m, marcos, 0, 0, ancho, estilo_vh, 6, "")
+        var sin: Dibujo = nil
+        m.cajas.push(CajaNodo(html, sin, 0, 0, 0, 0, ancho, estilo_vh))
+        p.alto = estilo_vh
+    else
+        p.alto = _bloque(m, html, 0, 0, ancho)
+    end
     p.alto_flujo = p.alto
     _cajas_finales(m, doc)
     _pegajosos(m)
@@ -1385,6 +1393,204 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     _letras_de = nil
     _sencillos = nil
     return p
+end
+
+# El <frameset> de una página de marcos, o nil
+func _frameset_de(html: Nodo) -> Nodo
+    for h in html.hijos
+        if h.nombre == "frameset" and h.estilo != nil and _val(h.estilo, "display", "block") != "none"
+            return h
+        end
+    end
+    var nada: Nodo = nil
+    return nada
+end
+
+# Las medidas de cols o rows ("150,*,20%,2*") en total píxeles: primero los píxeles, luego los tantos por ciento y lo que
+# queda, para los asteriscos; si no hay asteriscos, todos crecen en proporción. Lo que sobra al redondear, al último
+func _marcos_medidas(lista: String, total: Int) -> [Int]
+    var r: [Int] = []
+    var tipos: [Int] = []
+    var valores: [Int] = []
+    var sumas: [Int] = [0, 0, 0]
+    if str_trim(lista) == ""
+        r.push(total)
+        return r
+    end
+    trozos = str_split(lista, ",")
+    while trozos.length > 1 and str_trim(trozos[trozos.length - 1]) == ""
+        trozos.pop()
+    end
+    for t0 in trozos
+        t = str_trim(t0)
+        tipo = 0
+        v = Int(t)
+        if str_ends(t, "*") or t == ""
+            tipo = 2
+            if v < 1
+                v = 1
+            end
+        elif str_ends(t, "%")
+            tipo = 1
+        end
+        if v < 0
+            v = 0
+        end
+        if v > 100000
+            v = 100000
+        end
+        tipos.push(tipo)
+        valores.push(v)
+        sumas[tipo] = sumas[tipo] + v
+        r.push(0)
+    end
+    queda = total
+    if queda < 0
+        queda = 0
+    end
+    # (los píxeles: si no caben, en proporción)
+    dado = 0
+    for i in (0..r.length - 1)
+        if tipos[i] == 0
+            r[i] = valores[i]
+            if sumas[0] > queda
+                r[i] = valores[i] * queda / sumas[0]
+            end
+            dado = dado + r[i]
+        end
+    end
+    resto = queda - dado
+    dado = 0
+    for i in (0..r.length - 1)
+        if tipos[i] == 1
+            r[i] = valores[i] * queda / 100
+            if sumas[1] * queda / 100 > resto
+                r[i] = valores[i] * resto / sumas[1]
+            end
+            dado = dado + r[i]
+        end
+    end
+    resto = resto - dado
+    if resto > 0
+        cual = 2
+        if sumas[2] == 0
+            cual = 1
+            if sumas[1] == 0
+                cual = 0
+            end
+        end
+        dado = 0
+        ultimo = r.length - 1
+        for i in (0..r.length - 1)
+            if tipos[i] == cual and sumas[cual] > 0
+                mas = valores[i] * resto / sumas[cual]
+                r[i] = r[i] + mas
+                dado = dado + mas
+                ultimo = i
+            end
+        end
+        r[ultimo] = r[ultimo] + resto - dado
+    end
+    return r
+end
+
+# Un <frameset> en su sitio: sus <frame> (y los <frameset> de dentro) por filas, y las rayas entre ellos. grueso y color:
+# los del de fuera, que valen si el suyo no dice otra cosa (border, frameborder, bordercolor)
+func _marcos_repartir(m: Maquetador, n: Nodo, x: Int, y: Int, w: Int, h: Int, grueso: Int, color: String)
+    var sin: Dibujo = nil
+    m.cajas.push(CajaNodo(n, sin, 0, 0, x, y, w, h))
+    g = grueso
+    if dom_tiene_atributo(n, "border")
+        g = Int(dom_atributo(n, "border"))
+    end
+    fb = str_lower(str_trim(dom_atributo(n, "frameborder")))
+    if fb == "0" or fb == "no"
+        g = 0
+    elif fb != "" and g == 0 and not dom_tiene_atributo(n, "border")
+        g = 6
+    end
+    if g < 0
+        g = 0
+    end
+    if g > 100
+        g = 100
+    end
+    c = color
+    if dom_atributo(n, "bordercolor") != ""
+        c = dom_atributo(n, "bordercolor")
+    end
+    var hijos: [Nodo] = []
+    rayas = false
+    for k in n.hijos
+        if k.tipo == DOM_ELEMENTO and (k.nombre == "frame" or k.nombre == "frameset")
+            hijos.push(k)
+            fk = str_lower(str_trim(dom_atributo(k, "frameborder")))
+            if fk != "0" and fk != "no"
+                rayas = true
+            end
+        end
+    end
+    nc = str_split(dom_atributo(n, "cols"), ",").length
+    nf = str_split(dom_atributo(n, "rows"), ",").length
+    anchos = _marcos_medidas(dom_atributo(n, "cols"), w - g * (nc - 1))
+    altos = _marcos_medidas(dom_atributo(n, "rows"), h - g * (nf - 1))
+    i = 0
+    yy = y
+    for f in (0..altos.length - 1)
+        xx = x
+        for k in (0..anchos.length - 1)
+            if i < hijos.length
+                hijo = hijos[i]
+                if hijo.nombre == "frameset"
+                    _marcos_repartir(m, hijo, xx, yy, anchos[k], altos[f], g, c)
+                else
+                    m.cajas.push(CajaNodo(hijo, sin, 0, 0, xx, yy, anchos[k], altos[f]))
+                    hueco = _dibujo(D_MARCO, xx, yy, anchos[k], altos[f], 0)
+                    hueco.nodo = hijo
+                    m.pagina.dibujos.push(hueco)
+                end
+            end
+            i = i + 1
+            xx = xx + anchos[k]
+            if f == 0 and k < anchos.length - 1 and g > 0
+                if rayas
+                    _marcos_raya(m, n, xx, y, g, h, true, c)
+                end
+            end
+            xx = xx + g
+        end
+        yy = yy + altos[f]
+        if f < altos.length - 1 and g > 0 and rayas
+            _marcos_raya(m, n, x, yy, w, g, false, c)
+        end
+        yy = yy + g
+    end
+end
+
+# La raya entre dos marcos: gris, con su relieve si tiene sitio
+func _marcos_raya(m: Maquetador, n: Nodo, x: Int, y: Int, w: Int, h: Int, vertical: Bool, color: String)
+    relleno = 0xD0D0D0
+    if color != "" and css_color(color) >= 0
+        relleno = css_color(color)
+    end
+    d = _dibujo(D_RECT, x, y, w, h, relleno)
+    d.nodo = n
+    m.pagina.dibujos.push(d)
+    if vertical and w >= 3
+        a = _dibujo(D_RECT, x, y, 1, h, 0xAAAAAA)
+        b = _dibujo(D_RECT, x + w - 1, y, 1, h, 0)
+        a.nodo = n
+        b.nodo = n
+        m.pagina.dibujos.push(a)
+        m.pagina.dibujos.push(b)
+    elif not vertical and h >= 3
+        a = _dibujo(D_RECT, x, y, w, 1, 0xAAAAAA)
+        b = _dibujo(D_RECT, x, y + h - 1, w, 1, 0)
+        a.nodo = n
+        b.nodo = n
+        m.pagina.dibujos.push(a)
+        m.pagina.dibujos.push(b)
+    end
 end
 
 # Lo que está fuera del flujo (position: absolute) también alarga la página, como en los navegadores (su "scrollable
@@ -14499,6 +14705,16 @@ end
 
 var _marco_paginas: [MarcoPagina] = []
 
+# Lo que se ha bajado dentro de ese <iframe> o <frame>
+func marco_desde(el: Nodo) -> Int
+    for mp in _marco_paginas
+        if mp.marco.el == el
+            return mp.marco.desde
+        end
+    end
+    return 0
+end
+
 # La de ese <iframe>, o nil
 func marco_pagina(el: Nodo) -> Pagina
     for mp in _marco_paginas
@@ -14510,12 +14726,139 @@ func marco_pagina(el: Nodo) -> Pagina
     return nada
 end
 
+# El ancho de la barra de desplazamiento de un marco
+const MARCO_BARRA = 14
+
+# ¿Deja que se baje dentro? (scrolling=no, o el overflow de su página)
+func _marco_se_desplaza(m: Marco) -> Bool
+    s = str_lower(str_trim(dom_atributo(m.el, "scrolling")))
+    if s == "no" or s == "off" or s == "noscroll"
+        return false
+    end
+    html = dom_buscar(m.doc, "html")
+    if html == nil or _frameset_de(html) != nil
+        return false
+    end
+    for n in [html, dom_buscar(html, "body")]
+        if n != nil and n.estilo != nil
+            o = _val(n.estilo, "overflow-y", _val(n.estilo, "overflow", "visible"))
+            if o == "hidden" or o == "clip"
+                return false
+            end
+        end
+    end
+    return true
+end
+
+# Pone lo de arriba de un marco en desde (dentro de lo que hay); true si cambia
+func marco_desplazar(m: Marco, p: Pagina, desde: Int) -> Bool
+    y = desde
+    if p == nil
+        return false
+    end
+    if y > p.alto - m.alto
+        y = p.alto - m.alto
+    end
+    if y < 0
+        y = 0
+    end
+    if y == m.desde
+        return false
+    end
+    m.desde = y
+    m.movido = true
+    return true
+end
+
+# El marco que se puede bajar en x, y de la vista (el de más dentro), con su sitio en la vista; nil si no hay
+struct MarcoEn
+    marco: Marco
+    pagina: Pagina
+    x: Int
+    y: Int
+end
+
+func maqueta_marco_en(p: Pagina, x: Int, y: Int, desde: Int) -> MarcoEn
+    var nada: MarcoEn = nil
+    if p == nil or _marco_paginas.length == 0
+        return nada
+    end
+    for d in p.dibujos
+        if d.tipo == D_MARCO
+            dy = d.y - desde
+            if d.fijo
+                dy = d.y
+            end
+            if x >= d.x and x < d.x + d.ancho and y >= dy and y < dy + d.alto
+                for mp in _marco_paginas
+                    if mp.marco.el == d.nodo
+                        dentro = maqueta_marco_en(mp.pagina, x - d.x, y - dy, mp.marco.desde)
+                        if dentro != nil
+                            dentro.x = dentro.x + d.x
+                            dentro.y = dentro.y + dy
+                            return dentro
+                        end
+                        if mp.marco.barra
+                            return MarcoEn(mp.marco, mp.pagina, d.x, dy)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nada
+end
+
+# El marco más grande de una página de marcos que se puede bajar (para las teclas), o nil
+func maqueta_marco_mayor(doc: Nodo) -> MarcoEn
+    var mejor: MarcoEn = nil
+    for mp in _marco_paginas
+        if mp.marco.barra and mp.marco.el.nombre == "frame" and dom_raiz_pagina(mp.marco.el) == doc
+            if mejor == nil or mp.marco.ancho * mp.marco.alto > mejor.marco.ancho * mejor.marco.alto
+                mejor = MarcoEn(mp.marco, mp.pagina, 0, 0)
+            end
+        end
+    end
+    return mejor
+end
+
+# El tirador de la barra de un marco: dónde empieza y cuánto mide
+func marco_tirador(m: Marco, p: Pagina) -> [Int]
+    alto = m.alto
+    if p.alto > m.alto
+        alto = m.alto * m.alto / p.alto
+    end
+    if alto < 16
+        alto = 16
+    end
+    y = 0
+    if p.alto > m.alto
+        y = (m.alto - alto) * m.desde / (p.alto - m.alto)
+    end
+    return [y, alto]
+end
+
 # Maqueta el documento de m (ya con su estilo) en su hueco
 func marco_maquetar(m: Marco)
     vw = estilo_vw
     vh = estilo_vh
     estilo_vh = m.alto
-    p = maquetar(m.doc, m.ancho)
+    ancho = m.ancho
+    if m.barra
+        ancho = m.ancho - MARCO_BARRA
+    end
+    p = maquetar(m.doc, ancho)
+    # (la barra, solo si no cabe: con ella hay menos ancho, y se maqueta otra vez)
+    hace_falta = p.alto > m.alto and m.ancho > MARCO_BARRA * 3 and m.alto > MARCO_BARRA * 2 and _marco_se_desplaza(m)
+    if hace_falta != m.barra
+        m.barra = hace_falta
+        ancho = m.ancho
+        if m.barra
+            ancho = m.ancho - MARCO_BARRA
+        end
+        p = maquetar(m.doc, ancho)
+    end
+    marco_desplazar(m, p, m.desde)
     estilo_vw = vw
     estilo_vh = vh
     for mp in _marco_paginas
@@ -14530,14 +14873,13 @@ end
 
 # Fuera las de la página doc
 func marco_paginas_soltar(doc: Nodo)
-    i = 0
-    while i < _marco_paginas.length
-        if dom_raiz(_marco_paginas[i].marco.el) == doc
-            _marco_paginas.remove(i)
-        else
-            i = i + 1
+    var quedan: [MarcoPagina] = []
+    for mp in _marco_paginas
+        if dom_raiz_pagina(mp.marco.el) != doc
+            quedan.push(mp)
         end
     end
+    _marco_paginas = quedan
 end
 
 # El elemento que hay en el punto x, y de la página (lo último que se pintó allí: un texto, una
@@ -14559,7 +14901,7 @@ func maqueta_nodo_en_vista(p: Pagina, x: Int, y: Int, desde: Int) -> Nodo
             if d.tipo == D_MARCO
                 dentro = marco_pagina(d.nodo)
                 if dentro != nil
-                    n = maqueta_nodo_en_vista(dentro, x - d.x, yy - d.y, 0)
+                    n = maqueta_nodo_en_vista(dentro, x - d.x, yy - d.y, marco_desde(d.nodo))
                     if n != nil
                         return n
                     end
@@ -14591,7 +14933,18 @@ func maqueta_nodo_bajo(doc: Nodo, p: Pagina, x: Int, y: Int, desde: Int) -> Nodo
             continue
         end
         if d.tipo == D_MARCO
-            return maqueta_nodo_en_vista(p, x, y, desde)
+            for mp in _marco_paginas
+                if mp.marco.el == d.nodo and mp.pagina != nil
+                    dentro = maqueta_nodo_bajo(mp.marco.doc, mp.pagina, x - d.x, yy - d.y, mp.marco.desde)
+                    if dentro == nil
+                        dentro = dom_buscar(mp.marco.doc, "html")
+                    end
+                    if dentro != nil
+                        return dentro
+                    end
+                end
+            end
+            return d.nodo
         elif d.tipo == D_TEXTO or d.nodo.tipo != DOM_ELEMENTO or d.nodo.caja_pase != doc.caja_pase
             return d.nodo
         end

@@ -2862,6 +2862,9 @@ func clic(w: Ventana)
     if insp_clic_pagina(w)
         return
     end
+    if marco_barra_clic(w, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina))
+        return
+    end
     n = maqueta_nodo_bajo(w.actual.doc, w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
     while n != nil and str_starts(n.nombre, "::")
         n = n.padre
@@ -3676,6 +3679,13 @@ func nodo_en_documento(doc: Nodo, n: Nodo) -> Bool
         if m == doc
             return true
         end
+        # (lo de dentro de un marco de la página también está en ella)
+        if m.padre == nil and dom_marcos.length > 0
+            marco = dom_marco_de_doc(m)
+            if marco != nil
+                m = marco.el
+            end
+        end
         m = m.padre
     end
     return false
@@ -3790,7 +3800,57 @@ end
 
 # Desplaza la página n píxeles (la barra avisa con ID_SCROLL y se repinta)
 func desplazar(w: Ventana, n: Int)
+    if w.actual != nil and w.actual.pagina != nil and dom_marcos.length > 0 and w.actual.pagina.alto <= mui_height(w.v.pagina)
+        # (una página de marcos no se mueve: baja el mayor)
+        en = maqueta_marco_mayor(w.actual.doc)
+        if en != nil
+            marco_mover(w, en, en.marco.desde + n)
+            return
+        end
+    end
     mui_set_value(w.v.barra, mui_get_value(w.v.barra) + n)
+end
+
+func marco_mover(w: Ventana, en: MarcoEn, y: Int) -> Bool
+    if not marco_desplazar(en.marco, en.pagina, y)
+        return false
+    end
+    en.marco.movido = false
+    if w.actual.js != 0
+        jsdom_evento(w.actual.js, en.marco.el, "marco:desplazado")
+        temporizadores(w)
+    end
+    mui_canvas_redraw(w.v.pagina)
+    return true
+end
+
+# La rueda sobre un marco que no cabe lo mueve a él; false: a la página
+func marco_rueda(w: Ventana, n: Int) -> Bool
+    if w.actual == nil or w.actual.pagina == nil or dom_marcos.length == 0 or not mui_canvas_pointer_inside(w.v.pagina)
+        return false
+    end
+    en = maqueta_marco_en(w.actual.pagina, mui_canvas_pointer_x(w.v.pagina), mui_canvas_pointer_y(w.v.pagina), w.desde)
+    if en == nil
+        return false
+    end
+    return marco_mover(w, en, en.marco.desde + n) or en.marco.el.nombre == "frame"
+end
+
+# Un clic en la barra de un marco: el tirador va allí
+func marco_barra_clic(w: Ventana, x: Int, y: Int) -> Bool
+    if dom_marcos.length == 0
+        return false
+    end
+    en = maqueta_marco_en(w.actual.pagina, x, y, w.desde)
+    if en == nil or x < en.x + en.marco.ancho - MARCO_BARRA
+        return false
+    end
+    t = marco_tirador(en.marco, en.pagina)
+    hueco = en.marco.alto - t[1]
+    if hueco > 0
+        marco_mover(w, en, (y - en.y - t[1] / 2) * (en.pagina.alto - en.marco.alto) / hueco)
+    end
+    return true
 end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
@@ -5024,7 +5084,9 @@ Main
                 elif w.lista != nil and lista_vale(w) and tecla >= 0
                     lista_tecla(w, tecla)
                 elif rueda != 0
-                    desplazar(w, 0 - rueda * 30)
+                    if not marco_rueda(w, 0 - rueda * 30)
+                        desplazar(w, 0 - rueda * 30)
+                    end
                 elif tecla >= 0 and not js_tecla(w, "tecla", tecla)
                     # (la canceló el JavaScript de la página)
                     js_tecla(w, "suelta", tecla)

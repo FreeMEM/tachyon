@@ -170,6 +170,22 @@ func pintar(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: Int, a
     _pintar_en(p, im, desde, x0, y0, ancho, alto, x0, y0, x0 + ancho - 1, y0 + alto - 1)
 end
 
+func _barra_trozo(ax: Int, ay: Int, bx: Int, by: Int, x0: Int, y0: Int, x1: Int, y1: Int, color: Int)
+    a = _mayor(ax, x0)
+    b = _mayor(ay, y0)
+    c = _menor(bx, x1)
+    e = _menor(by, y1)
+    if pintor_zona
+        a = _mayor(a, pintor_zx0)
+        b = _mayor(b, pintor_zy0)
+        c = _menor(c, pintor_zx1)
+        e = _menor(e, pintor_zy1)
+    end
+    if a <= c and b <= e
+        _llenar(a, b, c, e, _lleno(color))
+    end
+end
+
 # La página de dentro de un <iframe>, en su hueco (x, y, d.ancho x d.alto) y recortada a lo que se ve de él
 func _marco_pintar(d: Dibujo, im: Imagenes, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int)
     p = marco_pagina(d.nodo)
@@ -180,7 +196,23 @@ func _marco_pintar(d: Dibujo, im: Imagenes, x: Int, y: Int, x0: Int, y0: Int, x1
     vy = _pintor_vy
     vw = _pintor_vw
     vh = _pintor_vh
-    _pintar_en(p, im, 0, x, y, d.ancho, d.alto, _mayor(x0, x), _mayor(y0, y), _menor(x1, x + d.ancho - 1), _menor(y1, y + d.alto - 1))
+    ancho = d.ancho
+    marco = dom_marco_de_el(d.nodo)
+    desde = 0
+    if marco != nil
+        desde = marco.desde
+        if marco.barra
+            ancho = ancho - MARCO_BARRA
+        end
+    end
+    _pintar_en(p, im, desde, x, y, ancho, d.alto, _mayor(x0, x), _mayor(y0, y), _menor(x1, x + ancho - 1), _menor(y1, y + d.alto - 1))
+    if marco != nil and marco.barra
+        t = marco_tirador(marco, p)
+        gfx_mode(0)
+        _barra_trozo(x + ancho, y, x + d.ancho - 1, y + d.alto - 1, x0, y0, x1, y1, 0xE4E4E4)
+        _barra_trozo(x + ancho, y, x + ancho, y + d.alto - 1, x0, y0, x1, y1, 0xB0B0B0)
+        _barra_trozo(x + ancho + 3, y + t[0] + 1, x + d.ancho - 3, y + t[0] + t[1] - 2, x0, y0, x1, y1, 0x8C8C8C)
+    end
     _pintor_vx = vx
     _pintor_vy = vy
     _pintor_vw = vw

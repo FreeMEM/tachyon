@@ -10272,3 +10272,23 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - WPT: `html/semantics/popovers` 3 de 2813 → 3453 de 3668; `the-dialog-element` 332 de 445 (antes no acababa).
 - Falta: lo de pantalla completa (`requestFullscreen`), `overlay`, la colocación con anclas y el centrado en un marco.
 - Test: `test_jsdom_dialogo`.
+
+### 2026-12-26 — Las páginas de marcos (`<frameset>`)
+
+- Salían en blanco, con el texto de `<noframes>`. Muchas webs de los noventa son así.
+- **La maqueta** (`lib/maqueta.dash`, `_marcos_repartir`): `cols` y `rows` en píxeles, tantos por ciento y asteriscos, un
+  `<frameset>` dentro de otro, y las rayas con `border`, `frameborder` y `bordercolor`.
+- **Cada `<frame>`** se carga y se pinta como un `<iframe>`, también uno dentro de otro. Sus márgenes, los de
+  `marginwidth` y `marginheight`. Una página con marcos pone en marcha el JavaScript aunque no tenga scripts: el preludio
+  es quien los carga.
+- **Se baja dentro de un marco** (y de un `<iframe>`): su barra, la rueda, las teclas (el mayor), `#nombre`, `scrollTo`,
+  `scrollBy` y `scrollY`. `scrolling=no` y `overflow: hidden` se respetan. Con la barra puesta, su página tiene 14 px menos.
+- **Los enlaces**: a otro marco por su nombre, `_top`, `<base target>`; el que sale se resuelve desde la página de su marco.
+- **Atrás y Adelante** pasan por las páginas de cada marco (`marcoApuntar`, en el preludio).
+- La página de un marco que no dice su juego de caracteres, si no es UTF-8, se lee como windows-1252.
+- Un `<frame>` de otro origen enseña su enlace, para abrirlo entero: traerlo dejaría que la página lo leyera. Los de un
+  fichero del disco, lo mismo.
+- **Los `<iframe>`** con `srcdoc`, los que la página escribe con `document.write` y los de `sandbox` también se ven. Llevan
+  su borde de 2 px, que `frameborder=0` quita.
+- Falta: mover las rayas con el ratón y arrastrar el tirador de la barra (un clic lo lleva allí).
+- Test: `test_maqueta_marcos`.

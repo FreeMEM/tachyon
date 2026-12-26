@@ -279,7 +279,7 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "mark { background-color: yellow; color: black } "
     # (noscript: dashweb ejecuta el JavaScript, y con él el HTML pide esconderlo; su contenido es texto crudo: el
     # <iframe> de Google Tag Manager de eldiario.es salía escrito arriba)
-    c = c + "head, script, style, title, meta, link, base, template, noscript, [hidden] { display: none } "
+    c = c + "head, script, style, title, meta, link, base, template, noscript, noframes, [hidden] { display: none } frameset, frame { display: block } iframe { border: 2px inset #eee } "
     # (la marca de <summary>, dentro de su línea; un <input type=file>, sin marco: su botón y su texto)
     c = c + "details > summary:first-of-type { display: list-item; list-style: disclosure-closed inside } details[open] > summary:first-of-type { list-style-type: disclosure-open } "
     c = c + "abbr[title], acronym[title] { text-decoration: underline dotted } input[type=file] { padding: 0; border: 0 none } "
@@ -8403,7 +8403,7 @@ var _hay_link: Bool = false
 
 func _pistas_html(n: Nodo) -> [Declaracion]
     var r: [Declaracion] = []
-    if n.atributos.length == 0 and n.nombre != "td" and n.nombre != "th" and n.nombre != "thead" and n.nombre != "tbody" and n.nombre != "tfoot" and n.nombre != "colgroup" and not (estilo_raro and (n.nombre == "form" or n.nombre == "input" or n.nombre == "textarea"))
+    if n.atributos.length == 0 and not (n.nombre == "body" and dom_marcos.length > 0) and n.nombre != "td" and n.nombre != "th" and n.nombre != "thead" and n.nombre != "tbody" and n.nombre != "tfoot" and n.nombre != "colgroup" and not (estilo_raro and (n.nombre == "form" or n.nombre == "input" or n.nombre == "textarea"))
         return r
     end
     nombre = n.nombre
@@ -8457,12 +8457,28 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         _pista(r, "width", _html_largo(dom_atributo(n, "width")))
         _pista(r, "height", _html_largo(dom_atributo(n, "height")))
     end
+    if nombre == "iframe" and dom_tiene_atributo(n, "frameborder")
+        fb = str_lower(str_trim(dom_atributo(n, "frameborder")))
+        if Int(fb) == 0 and fb != "yes"
+            _pista(r, "border-width", "0")
+        end
+    end
     if nombre == "body"
         _pista(r, "color", str_trim(dom_atributo(n, "text")))
         # (los márgenes de antes de CSS: los de IE y los de Netscape, cada uno para los dos lados)
         for par in [["marginwidth", "left", "right"], ["leftmargin", "left", "right"], ["marginheight", "top", "bottom"], ["topmargin", "top", "bottom"]]
             _pista(r, "margin-" + par[1], _html_largo(dom_atributo(n, par[0])))
             _pista(r, "margin-" + par[2], _html_largo(dom_atributo(n, par[0])))
+        end
+        if dom_marcos.length > 0
+            # (los de su <frame> o su <iframe> mandan: HTML, "The page")
+            marco = dom_marco_de_doc(dom_raiz(n))
+            if marco != nil
+                for par in [["marginwidth", "left", "right"], ["marginheight", "top", "bottom"]]
+                    _pista(r, "margin-" + par[1], _html_largo(dom_atributo(marco.el, par[0])))
+                    _pista(r, "margin-" + par[2], _html_largo(dom_atributo(marco.el, par[0])))
+                end
+            end
         end
         if dom_atributo(n, "link") != ""
             _hay_link = true

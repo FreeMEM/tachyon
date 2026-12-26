@@ -1440,13 +1440,16 @@ struct Marco
     sucio: Bool = true       # hay que calcular su estilo y maquetarlo otra vez
     ancho: Int = -1          # su hueco cuando se maquetó
     alto: Int = -1
+    desde: Int = 0           # lo que se ha bajado dentro de él
+    movido: Bool = false     # se ha desplazado: hay que pintarlo
+    barra: Bool = false      # lleva barra de desplazamiento (su página no cabe)
 end
 
 var dom_marcos: [Marco] = []
 
 # ¿Es un <iframe> que se pinta?
 func dom_con_marco(el: Nodo) -> Bool
-    if el.nombre != "iframe"
+    if el.nombre != "iframe" and el.nombre != "frame"
         return false
     end
     for m in dom_marcos
@@ -1463,6 +1466,12 @@ func dom_marco_poner(el: Nodo, doc: Nodo, base: String)
     i = 0
     while i < dom_marcos.length
         if dom_marcos[i].el == el
+            if dom_marcos[i].doc == doc
+                # (el mismo, con más cosas escritas)
+                dom_marcos[i].base = base
+                dom_marcos[i].sucio = true
+                return
+            end
             dom_marcos[i] = m
             return
         end
@@ -1474,6 +1483,16 @@ func dom_marco_poner(el: Nodo, doc: Nodo, base: String)
 end
 
 # El marco con ese documento, o nil
+func dom_marco_de_el(el: Nodo) -> Marco
+    for m in dom_marcos
+        if m.el == el
+            return m
+        end
+    end
+    var nada: Marco = nil
+    return nada
+end
+
 func dom_marco_de_doc(doc: Nodo) -> Marco
     for m in dom_marcos
         if m.doc == doc
@@ -1492,16 +1511,30 @@ func dom_raiz(n: Nodo) -> Nodo
     return r
 end
 
+# El documento de la página que se ve: el de n o, si está dentro de un marco (o de uno dentro de otro), el de fuera
+func dom_raiz_pagina(n: Nodo) -> Nodo
+    r = dom_raiz(n)
+    vueltas = 0
+    while vueltas < 20
+        m = dom_marco_de_doc(r)
+        if m == nil
+            return r
+        end
+        r = dom_raiz(m.el)
+        vueltas = vueltas + 1
+    end
+    return r
+end
+
 # Fuera los de la página doc (su JavaScript se suelta)
 func dom_marcos_soltar(doc: Nodo)
-    i = 0
-    while i < dom_marcos.length
-        if dom_raiz(dom_marcos[i].el) == doc
-            dom_marcos.remove(i)
-        else
-            i = i + 1
+    var quedan: [Marco] = []
+    for m in dom_marcos
+        if dom_raiz_pagina(m.el) != doc
+            quedan.push(m)
         end
     end
+    dom_marcos = quedan
 end
 
 # La página de un vídeo de YouTube pone su propio <video> (video-stream html5-main-video) sin dirección, con una

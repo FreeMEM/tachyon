@@ -3831,6 +3831,15 @@ static JSValue _jsdom_alta(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_NewInt32(ctx, que);
 }
 
+/* __dashweb_marco_desde(el[, y]): how far a painted frame is scrolled; with y, scrolls it */
+static JSValue _jsdom_marco_desde(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _Dash_Nodo *n = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
+    int32_t y = -1;
+    if (!n) return JS_NewInt32(ctx, 0);
+    if (argc > 1 && JS_ToInt32(ctx, &y, argv[1])) return JS_EXCEPTION;
+    return JS_NewInt32(ctx, (int32_t)jsdom_marco_desde(n, (LONG)y));
+}
+
 /* __dashweb_soporta(condition): CSS.supports; __dashweb_css_vale(property, value) */
 static JSValue _jsdom_soporta(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv, int magic) {
     char *a = _jsdom_arg(ctx, argc, argv, 0), *b = NULL;
@@ -4542,6 +4551,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_color", JS_NewCFunction(m->ctx, _jsdom_color, "__dashweb_color", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_en_punto", JS_NewCFunction(m->ctx, _jsdom_en_punto, "__dashweb_en_punto", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_selector_vale", JS_NewCFunction(m->ctx, _jsdom_selector_vale, "__dashweb_selector_vale", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_marco_desde", JS_NewCFunction(m->ctx, _jsdom_marco_desde, "__dashweb_marco_desde", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_alta", JS_NewCFunction(m->ctx, _jsdom_alta, "__dashweb_alta", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_foco", JS_NewCFunction(m->ctx, _jsdom_foco, "__dashweb_foco", 3));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_soporta", JS_NewCFunctionMagic(m->ctx, _jsdom_soporta, "__dashweb_soporta", 1, JS_CFUNC_generic_magic, 0));

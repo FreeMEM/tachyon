@@ -819,6 +819,10 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
     else
         d.doc = dom_desde_html5(texto)
     end
+    # (con qué juego de caracteres vino: document.characterSet y el de los formularios)
+    if r.error == "" and r.juego != "" and str_lower(r.juego) != "utf-8"
+        d.doc.atributos.push(Atributo("juego", r.juego))
+    end
     d.t_html = time_ms() - t0
     d.recursos = recursos_nuevos()
     imagenes_vivas(d.im)

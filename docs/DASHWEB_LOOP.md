@@ -10231,5 +10231,24 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - `Object.prototype.toString.call(elemento)` da el nombre de su interfaz.
 - WPT, `html/semantics/forms`, subpruebas antes y ahora: form 20 → 112 de 124, option 41 → 101 de 108, select 42 → 119 de
   154, meter 0 → 62 de 62, resetting-a-form 4 → 15 de 15, textfieldselection 315 → 498 de 525, textarea 24 → 33 de 42.
-- Faltan: enviar a un `<iframe>` (form-submission-target), activar botones con el teclado desde WebDriver y `dirname`.
 - Tests: `test_formularios_tabla` y `test_jsdom_form_nombres` (este, con lo que responde Chrome).
+
+### 2026-12-26 — El envío de los formularios, entero
+
+- **Juego de caracteres**: un formulario se manda en el de su página, o en el de `accept-charset`; lo que no tiene va como
+  `&#N;`. Antes iba siempre en UTF-8, y en un foro en ISO-8859-1 (EAB; amiga-news y PPA usan otros parecidos) los acentos
+  llegaban mal. El juego va en el atributo `juego` del documento; `texto_desde_utf8` (`lib/texto.dash`) hace la vuelta.
+  `document.characterSet` ya no dice siempre UTF-8.
+- **Con JavaScript** el envío lo prepara `enviarForm` (`lib/jsdom_preludio.js`): comprueba lo que falta, lanza `submit` con
+  su botón y `formdata`, y aplica `formaction`, `formmethod`, `formenctype` y `formtarget`. Return cuenta como pulsar el
+  botón de enviar, y su nombre y valor van con los datos. Si falta un campo, el aviso sale en la barra de estado.
+- **Marcos**: `target="nombre"` lleva el envío o el enlace a su `<iframe>`; lo de dentro de un marco se queda en él, y
+  `iframe.contentWindow.location = ...` lo cambia de página. El `load` de un marco vacío sale al ponerlo.
+- **Ficheros**: `multipart/form-data` y `text/plain`, con los bytes tal cual (antes un `Blob` pasaba por texto y se rompía,
+  también con `fetch`). `DataTransfer` y `input.files`, que puede poner la página; elegir uno del disco, pendiente.
+- Sin JavaScript valen también `formaction`, `formmethod` y el juego de caracteres (`lib/formularios.dash`).
+- `tools/preludio.py` se para si dos funciones del preludio se llaman igual: es una sola función, y la de abajo pisaba a
+  la otra sin avisar.
+- WPT, `form-submission-0`: 34 → 326 de 349; `the-form-element` 119 de 124; `the-button-element` 60 de 112.
+- Falta: `<dialog>` (`method=dialog` no tiene a quién cerrar) y `window.open` para `target=_blank`.
+- Tests: `test_formularios_juego` y `test_jsdom_form_envio`.

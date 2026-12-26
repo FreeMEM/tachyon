@@ -2271,7 +2271,7 @@ func jsdom_preparar(js: Int, doc: Nodo)
     if dom_atributo(doc, "modo") == "quirks"
         modo = "BackCompat"
     end
-    js_evaluar(js, "var __dashweb_pantalla = [" + rtg_get_width() + ", " + rtg_get_height() + ", " + rtg_get_depth() + "], __dashweb_idioma = '" + jsdom_idioma + "', __dashweb_agente = '" + http_agente + "', __dashweb_modo = '" + modo + "';", "dashweb")
+    js_evaluar(js, "var __dashweb_pantalla = [" + rtg_get_width() + ", " + rtg_get_height() + ", " + rtg_get_depth() + "], __dashweb_idioma = '" + jsdom_idioma + "', __dashweb_agente = '" + http_agente + "', __dashweb_modo = '" + modo + "', __dashweb_juego = '" + str_replace(str_replace(dom_atributo(doc, "juego"), "'", ""), "\\", "") + "';", "dashweb")
     t1 = time_ms()
     js_preludio(js)
     e = js_error(js)

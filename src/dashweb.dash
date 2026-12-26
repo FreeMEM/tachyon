@@ -1504,7 +1504,7 @@ func abrir(w: Ventana, direccion: String)
             if dw_informe == ""
                 dw_informe = informe_texto(DASHWEB_VERSION, http_idiomas, dw_ultima_pagina)
             end
-            abrir_post(w, INFORME_DIRECCION, "informe=" + url_codificar(dw_informe))
+            abrir_post(w, INFORME_DIRECCION, "informe=" + url_codificar(dw_informe), "")
             return
         end
         dw_informe = informe_texto(DASHWEB_VERSION, http_idiomas, dw_ultima_pagina)
@@ -1516,12 +1516,13 @@ func abrir(w: Ventana, direccion: String)
 end
 
 # POST: como abrir, pero la carga manda el cuerpo
-func abrir_post(w: Ventana, direccion: String, cuerpo: String)
+# (con tipo, el del cuerpo, que viene del JavaScript y puede llevar cualquier byte: http_con_binario)
+func abrir_post(w: Ventana, direccion: String, cuerpo: String, tipo: String)
     parar_carga(w)
     dw_estado(w, hueco(tr(106, "Sending to %1..."), direccion))
     mui_set_value(w.v.progreso, 5)
     url_poner(w, direccion_de_control(direccion))
-    w.carga = http_empezar_post(direccion, cuerpo, "", 20000)
+    w.carga = http_con_binario(http_empezar_post(direccion, cuerpo, tipo, 20000), tipo != "")
     w.carga_dir = direccion
     modo_carga(w, true)
     actualizar_giro(w)
@@ -2949,7 +2950,14 @@ func enviar(w: Ventana, desde: Nodo)
     if form == nil
         return
     end
-    if w.actual.js != 0 and not jsdom_evento(w.actual.js, form, "submit")
+    if w.actual.js != 0
+        # (con JavaScript lo prepara él: los eventos submit y formdata, lo que falta por rellenar, el botón y el marco)
+        jsdom_evento(w.actual.js, desde, "enviar")
+        falta = js_evaluar(w.actual.js, "__dashweb_envio_dato(4)", "dashweb")
+        if falta != ""
+            dw_estado(w, falta)
+        end
+        envio_del_js(w)
         return
     end
     enviar_formulario(w, desde)
@@ -2958,7 +2966,7 @@ end
 func enviar_formulario(w: Ventana, desde: Nodo)
     e = formulario_envio(desde, w.actual.direccion)
     if e.metodo == "POST"
-        abrir_post(w, e.direccion, e.cuerpo)
+        abrir_post(w, e.direccion, e.cuerpo, "")
         apuntar(w, e.direccion)
     elif e.direccion != ""
         navegar(w, e.direccion)
@@ -2970,9 +2978,16 @@ func envio_del_js(w: Ventana)
     if w.actual == nil or w.actual.js == 0
         return
     end
-    f = jsdom_envio(w.actual.js)
-    if f != nil
-        enviar_formulario(w, f)
+    js = w.actual.js
+    if jsdom_envio(js) == nil
+        return
+    end
+    direccion = js_evaluar(js, "__dashweb_envio_dato(1)", "dashweb")
+    if js_evaluar(js, "__dashweb_envio_dato(0)", "dashweb") == "POST"
+        abrir_post(w, direccion, js_evaluar(js, "__dashweb_envio_dato(3)", "dashweb"), js_evaluar(js, "__dashweb_envio_dato(2)", "dashweb"))
+        apuntar(w, direccion)
+    elif direccion != ""
+        navegar(w, direccion)
     end
 end
 

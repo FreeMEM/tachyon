@@ -10,6 +10,7 @@ Se hace en el PC con su propio QuickJS (cc, o CC_PC): el Amiga ni lo compila (va
 vez) ni lleva su texto. Solo se rehace si cambia el JS, QuickJS o esto."""
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,12 @@ Q = ROOT / "third_party" / "quickjs"
 
 
 def texto() -> str:
+    # (todo el preludio es una sola función: con dos de arriba del mismo nombre, la última pisa a la otra sin avisar)
+    vistas = set()
+    for n in re.findall(r"^    function ([\w$]+)", FUENTE.read_text(encoding="utf-8"), re.M):
+        if n in vistas:
+            sys.exit(f"lib/jsdom_preludio.js: la función {n} está dos veces")
+        vistas.add(n)
     lineas = []
     for l in FUENTE.read_text(encoding="utf-8").splitlines():
         l = l.strip()

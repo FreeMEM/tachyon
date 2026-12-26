@@ -5,7 +5,7 @@
 # expect-out: POST /eco HTTP/1.1 | a=1&b=dos+tres
 # expect-out: tras 303: 200 GET /eco?visto=1 HTTP/1.1
 # expect-out: textarea: [hola|dos]
-# expect-out: POST http://ej.org/enviar [nota=hola%0Ados&acepto=on&campo=v&s=a]
+# expect-out: POST http://ej.org/enviar [nota=hola%0D%0Ados&acepto=on&campo=v&s=a]
 # expect-out: js: [x] [b] [] [hola|dos] [x b false]
 # expect-out: onsubmit: false
 # expect-out: submit(): form, después: nil
@@ -37,7 +37,7 @@ Main
     Print str_replace(str_trim(r.cuerpo), "\r\n", " | ")
     r = traer(http_empezar_post(base + "/tras_post", "x=1", "", 10000))
     Print "tras 303: " + r.estado + " " + str_trim(r.cuerpo)
-    h = "<body><form method=post action=enviar><textarea name=nota></textarea><input type=checkbox name=acepto checked>"
+    h = "<body><form method=post action=http://ej.org/enviar><textarea name=nota></textarea><input type=checkbox name=acepto checked>"
     h = h + "<input name=campo value=v><select name=s><option value=a>A<option value=b>B</select><button>Ir</button></form></body>"
     doc = dom_desde_html(h)
     nota = dom_buscar(doc, "textarea")

@@ -469,11 +469,35 @@ end
 
 # El valor de un campo para enviarlo
 func _form_codificado(n: Nodo, latin1: String) -> String
+    # (los saltos de línea van como CR y LF)
     u = formulario_valor_unicode(n)
     if u != ""
-        return url_codificar_utf8(u)
+        return url_codificar_utf8(texto_desde_utf8(str_replace(str_replace(u, "\r\n", "\n"), "\n", "\r\n"), _form_juego))
     end
-    return url_codificar(latin1)
+    return _form_url(str_replace(str_replace(latin1, "\r\n", "\n"), "\n", "\r\n"))
+end
+
+# El juego de caracteres del formulario que se está enviando: el de accept-charset o el de la página
+var _form_juego: String = ""
+
+func _form_url(latin1: String) -> String
+    if _form_juego == ""
+        return url_codificar(latin1)
+    end
+    return url_codificar_utf8(texto_desde_utf8(texto_occidental_a_utf8(latin1, "iso-8859-1"), _form_juego))
+end
+
+func _form_juego_de(form: Nodo) -> String
+    for j in str_split(str_replace(dom_atributo(form, "accept-charset"), ",", " "), " ")
+        if j != ""
+            return texto_juego_de_envio(j)
+        end
+    end
+    r = form
+    while r.padre != nil
+        r = r.padre
+    end
+    return texto_juego_de_envio(dom_atributo(r, "juego"))
 end
 
 func formulario_poner_valor(n: Nodo, v: String)
@@ -594,6 +618,7 @@ end
 # envía cuenta si tiene nombre
 func formulario_datos(form: Nodo, enviado_por: Nodo) -> String
     var partes: [String] = []
+    _form_juego = _form_juego_de(form)
     for c in formulario_campos(form)
         if not _form_apagado(c)
             _form_recoger(c, enviado_por, partes)
@@ -632,7 +657,7 @@ func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
         # (un botón con imagen manda dónde se ha pulsado, no su value; aquí, siempre su esquina)
         pre = ""
         if nombre != ""
-            pre = url_codificar(nombre) + "."
+            pre = _form_url(nombre) + "."
         end
         partes.push(pre + "x=0")
         partes.push(pre + "y=0")
@@ -646,32 +671,32 @@ func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
                     if dom_tiene_atributo(n, "value")
                         v = dom_atributo(n, "value")
                     end
-                    partes.push(url_codificar(nombre) + "=" + url_codificar(v))
+                    partes.push(_form_url(nombre) + "=" + _form_url(v))
                 end
             elif t == "image"
                 # (ya está)
                 nombre = ""
             elif t == "submit" or t == "button" or t == "reset"
                 if n == enviado_por
-                    partes.push(url_codificar(nombre) + "=" + url_codificar(formulario_etiqueta(n)))
+                    partes.push(_form_url(nombre) + "=" + _form_url(formulario_etiqueta(n)))
                 end
             else
-                partes.push(url_codificar(nombre) + "=" + _form_codificado(n, dom_valor_campo(n)))
+                partes.push(_form_url(nombre) + "=" + _form_codificado(n, dom_valor_campo(n)))
             end
         elif n.nombre == "button"
             if n == enviado_por
-                partes.push(url_codificar(nombre) + "=" + _form_codificado(n, dom_atributo(n, "value")))
+                partes.push(_form_url(nombre) + "=" + _form_codificado(n, dom_atributo(n, "value")))
             end
         elif n.nombre == "select"
             unica = formulario_opcion(n)
             for o in formulario_opciones(n)
                 # (de una lista, todas las elegidas)
                 if not formulario_fila_apagada(o) and (o == unica or (dom_marcado(o) and dom_tiene_atributo(n, "multiple")))
-                    partes.push(url_codificar(nombre) + "=" + _form_codificado(o, formulario_opcion_valor(o)))
+                    partes.push(_form_url(nombre) + "=" + _form_codificado(o, formulario_opcion_valor(o)))
                 end
             end
         elif n.nombre == "textarea"
-            partes.push(url_codificar(nombre) + "=" + _form_codificado(n, formulario_valor(n)))
+            partes.push(_form_url(nombre) + "=" + _form_codificado(n, formulario_valor(n)))
         end
     end
 end
@@ -683,7 +708,7 @@ func formulario_destino(desde: Nodo, base: String) -> String
     if form == nil
         return ""
     end
-    accion = str_trim(dom_atributo(form, "action"))
+    accion = str_trim(_form_dato(desde, form, "action"))
     u = url_parse(base)
     if accion != ""
         u = url_resolve(_formulario_base(form, u), accion)
@@ -703,6 +728,14 @@ func formulario_destino(desde: Nodo, base: String) -> String
         enviado_por = nadie
     end
     return destino + "?" + formulario_datos(form, enviado_por)
+end
+
+# El action o el method del envío: los del botón (formaction, formmethod) si los trae
+func _form_dato(desde: Nodo, form: Nodo, que: String) -> String
+    if (desde.nombre == "button" or desde.nombre == "input") and dom_tiene_atributo(desde, "form" + que)
+        return dom_atributo(desde, "form" + que)
+    end
+    return dom_atributo(form, que)
 end
 
 struct Envio
@@ -730,10 +763,10 @@ func formulario_envio(desde: Nodo, base: String) -> Envio
     if form == nil
         return Envio("GET", "", "")
     end
-    if str_lower(str_trim(dom_atributo(form, "method"))) != "post"
+    if str_lower(str_trim(_form_dato(desde, form, "method"))) != "post"
         return Envio("GET", formulario_destino(desde, base), "")
     end
-    accion = str_trim(dom_atributo(form, "action"))
+    accion = str_trim(_form_dato(desde, form, "action"))
     u = url_parse(base)
     if accion != ""
         u = url_resolve(_formulario_base(form, u), accion)

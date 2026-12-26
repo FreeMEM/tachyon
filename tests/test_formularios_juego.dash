@@ -1,0 +1,38 @@
+# El envío en el juego de caracteres de la página (o el de accept-charset): lo que no cabe va como &#N;. Antes, siempre en
+# UTF-8, y un foro en ISO-8859-1 leía "Ã±". Y formaction, formmethod y los saltos de línea
+# expect-out: utf-8: q=%C3%B1&t=a%0D%0Ab
+# expect-out: iso-8859-1: q=%F1&t=a%0D%0Ab
+# expect-out: iso-8859-15: q=%F1&t=a%0D%0Ab
+# expect-out: iso-8859-2: q=%26%23241%3B&t=a%0D%0Ab
+# expect-out: koi8-r: q=%26%23241%3B&t=a%0D%0Ab
+# expect-out: euro: %80 %A4 %26%238364%3B %E2%82%AC
+# expect-out: checo: %E8 %26%23269%3B
+# expect-out: accept-charset: n=%F1
+# expect-out: del botón: POST http://a/otra q=%F1&t=a%0D%0Ab&b=1
+
+import "../lib/html5.dash"
+import "../lib/formularios.dash"
+
+func con(juego: String) -> Nodo
+    d = dom_desde_html5("<form action=/x><input name=q value='&ntilde;'><textarea name=t>a\nb</textarea><button id=b name=b value=1 formaction=/otra formmethod=post>x</button></form><form id=l accept-charset='latin1'><input name=n value='&ntilde;'></form>")
+    d.atributos.push(Atributo("juego", juego))
+    return d
+end
+
+Main
+    var nadie: Nodo = nil
+    for j in ["utf-8", "iso-8859-1", "iso-8859-15", "iso-8859-2", "koi8-r"]
+        d = con(j)
+        Print j + ": " + formulario_datos(dom_buscar(d, "form"), nadie)
+    end
+    euro = str_char(226) + str_char(130) + str_char(172)
+    c = str_char(196) + str_char(141)
+    Print "euro: " + url_codificar_utf8(texto_desde_utf8(euro, "windows-1252")) + " " + url_codificar_utf8(texto_desde_utf8(euro, "iso-8859-15")) + " " + url_codificar_utf8(texto_desde_utf8(euro, "iso-8859-2")) + " " + url_codificar_utf8(texto_desde_utf8(euro, ""))
+    Print "checo: " + url_codificar_utf8(texto_desde_utf8(c, "iso-8859-2")) + " " + url_codificar_utf8(texto_desde_utf8(c, "windows-1252"))
+    d = con("utf-8")
+    n = dom_por_id(d, "l")
+    Print "accept-charset: " + formulario_datos(n, nadie)
+    d = con("iso-8859-1")
+    e = formulario_envio(dom_por_id(d, "b"), "http://a/")
+    Print "del botón: " + e.metodo + " " + e.direccion + " " + e.cuerpo
+end

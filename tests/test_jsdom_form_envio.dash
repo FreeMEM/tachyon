@@ -1,0 +1,39 @@
+# El envío de un formulario con JavaScript (enviarForm, en lib/jsdom_preludio.js): el botón y su formaction, formmethod y
+# formenctype; el evento formdata; lo que falta por rellenar; multipart con un fichero; y el juego de la página
+# memcheck
+# expect-out: botón: POST http://a.b/otra [q=%F1&ir=si&de=formdata]
+# expect-out: Return: GET http://a.b/x?q=%F1&ir=si&de=formdata []
+# expect-out: falta: [Please fill out this field.] nada
+# expect-out: cancelado: nada
+# expect-out: partes: true true true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+func pide(js: Int, desde: Nodo) -> String
+    jsdom_evento(js, desde, "enviar")
+    if jsdom_envio(js) == nil
+        return "nada"
+    end
+    return js_evaluar(js, "__dashweb_envio_dato(0) + ' ' + __dashweb_envio_dato(1) + ' [' + __dashweb_envio_dato(3) + ']'", "t")
+end
+
+Main
+    doc = dom_desde_html5("<body><form id=f action='http://a.b/x'><input id=q name=q value='&ntilde;' required><button type=button>no</button><button id=ir name=ir value=si>Ir</button></form><button id=o form=f name=ir value=si formaction='http://a.b/otra' formmethod=post>Otra</button>")
+    doc.atributos.push(Atributo("juego", "iso-8859-1"))
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    js_evaluar(js, "var f = document.getElementById('f'); f.addEventListener('formdata', function (e) { e.formData.append('de', 'formdata'); });", "t")
+    Print "botón: " + pide(js, dom_por_id(doc, "o"))
+    Print "Return: " + pide(js, dom_por_id(doc, "q"))
+    js_evaluar(js, "q.value = ''", "t")
+    r = pide(js, dom_por_id(doc, "ir"))
+    Print "falta: [" + js_evaluar(js, "__dashweb_envio_dato(4)", "t") + "] " + r
+    js_evaluar(js, "q.value = 'x'; f.onsubmit = function () { return false; }", "t")
+    Print "cancelado: " + pide(js, dom_por_id(doc, "ir"))
+    js_evaluar(js, "f.onsubmit = null; f.method = 'post'; f.enctype = 'multipart/form-data'; var i = document.createElement('input'); i.type = 'file'; i.name = 'fich'; var dt = new DataTransfer(); dt.items.add(new File([new Uint8Array([0, 1, 200])], 'a.bin', {type: 'x/y'})); i.files = dt.files; f.appendChild(i);", "t")
+    pide(js, dom_por_id(doc, "ir"))
+    Print "partes: " + js_evaluar(js, "var c = __dashweb_envio_dato(3); [/^multipart.form-data; boundary=/.test(__dashweb_envio_dato(2)), c.indexOf('name=\"fich\"; filename=\"a.bin\"\\r\\nContent-Type: x/y\\r\\n\\r\\n\\x01\\x02\\x01\\x01\\xc8\\r\\n') > 0, i.value == 'C:\\\\fakepath\\\\a.bin'].join(' ')", "t")
+    js_liberar(js)
+end

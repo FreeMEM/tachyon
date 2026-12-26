@@ -711,6 +711,70 @@ func texto_letras_de(juego: String) -> String
     return ""
 end
 
+# El juego de caracteres con el que se manda un formulario de una página: "" si es UTF-8 (o uno que no se sabe escribir)
+func texto_juego_de_envio(juego: String) -> String
+    j = str_lower(str_trim(juego))
+    if not texto_es_utf8(j) or texto_letras_de(j) != ""
+        return j
+    end
+    return ""
+end
+
+# Un texto UTF-8 en los bytes de ese juego; lo que no tiene va como &#N;, como en los navegadores
+func texto_desde_utf8(s: String, juego: String) -> String
+    if juego == "" or _solo_ascii(s)
+        return s
+    end
+    letras = texto_letras_de(juego)
+    latin9 = texto_es_latin9(juego)
+    r = ""
+    i = 0
+    n = s.length
+    while i < n
+        c = str_code(s, i)
+        sigue = 0
+        if c >= 240
+            sigue = 3
+            c = c - 240
+        elif c >= 224
+            sigue = 2
+            c = c - 224
+        elif c >= 192
+            sigue = 1
+            c = c - 192
+        end
+        i = i + 1
+        while sigue > 0 and i < n
+            c = c * 64 + str_code(s, i) - 128
+            i = i + 1
+            sigue = sigue - 1
+        end
+        if c < 128
+            r = r + str_char(c)
+        else
+            b = 128
+            while b < 256
+                v = 0
+                if letras != ""
+                    v = _hex_de(letras[(b - 128) * 4:(b - 128) * 4 + 4])
+                else
+                    v = _occidental(b, latin9)
+                end
+                if v == c
+                    break
+                end
+                b = b + 1
+            end
+            if b < 256
+                r = r + str_char(b)
+            else
+                r = r + "&#" + c + ";"
+            end
+        end
+    end
+    return r
+end
+
 # Código de una entidad con nombre ("amp" -> 38), o -1 si no se conoce
 func entidad_codigo(nombre: String) -> Int
     a = 0

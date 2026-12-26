@@ -2239,6 +2239,15 @@ func _giro_preparar(im: Imagenes, g: Giro)
             end
         elif c.tipo == D_DEGRADADO
             _capa_tonos(derecho, g.w, g.h, c)
+        elif c.sombra
+            capa_dentro(c.cx, c.cy, c.cw, c.ch, c.radio)
+            capa_sombra(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, c.radio, c.difuso, c.color, _alfa_de(c))
+        elif c.tipo == D_TEXTO
+            if capa_texto(derecho, g.w, g.h, c.fuente, c.estilo, c.texto, c.x, c.y, c.color, c.espaciado) == 0
+                bien = false
+            end
+        elif c.tipo == D_LINEA
+            capa_caja(derecho, g.w, g.h, c.x, c.y, c.ancho, _mayor(c.alto, 1), 0, 0, c.color, 255)
         elif c.tipo == D_ELIPSE
             capa_elipse(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, c.estilo, c.color, _alfa_de(c))
         else

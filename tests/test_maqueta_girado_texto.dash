@@ -1,0 +1,71 @@
+# Test: los textos, sus subrayados y la sombra giran con su caja (D_GIRADO), y capa_texto lee las letras de la fuente
+# expect-out: caja con texto: 1 grupo, texto 1, sombra 0, línea 0
+# expect-out: con sombra y enlace: 1 grupo, texto 1, sombra 1, línea 1
+# expect-out: sin giro: 0 grupos
+# expect-out: campo: 0 grupos
+# expect-out: letras: 1, con puntos, desplazadas igual
+# expect-out: sin fuente: 0
+import "../lib/documento.dash"
+
+func grupos(titulo: String, css: String, dentro: String)
+    d = documento_html("http://a/", "<!DOCTYPE html><style>body{margin:40px}</style><div style='width:100px;background:#ff0;" + css + "'>" + dentro + "</div>")
+    documento_maquetar(d, 400)
+    n = 0
+    t = 0
+    s = 0
+    l = 0
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_GIRADO
+            n = n + 1
+            for c in dib.giro.dibujos
+                if c.sombra
+                    s = s + 1
+                elif c.tipo == D_TEXTO
+                    t = t + 1
+                elif c.tipo == D_LINEA
+                    l = l + 1
+                end
+            end
+        end
+    end
+    if n == 0
+        Print titulo + ": 0 grupos"
+    else
+        Print titulo + ": " + n + " grupo, texto " + t + ", sombra " + s + ", línea " + l
+    end
+end
+
+# Cuántos puntos tiene pintados la capa (de w x h) en las columnas x0..x0+39
+func pintados(b: Int, w: Int, h: Int, x0: Int) -> Int
+    n = 0
+    for j in (0..h - 1)
+        for i in (x0..x0 + 39)
+            if buffer_get_byte(b, (j * w + i) * 4 + 3) != 0
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
+Main
+    grupos("caja con texto", "transform:rotate(-8deg)", "Hola")
+    grupos("con sombra y enlace", "transform:rotate(4deg);box-shadow:0 3px 8px #000", "<a href=x>Hola</a>")
+    grupos("sin giro", "", "Hola")
+    grupos("campo", "transform:rotate(4deg)", "<input value=a>")
+    f = font_open("topaz.font", 8)
+    b = buffer_alloc(80 * 8 * 4)
+    buffer_fill(b, 0, 80 * 8 * 4, 0)
+    r = capa_texto(b, 80, 8, f, 0, "Hola", 0, 0, 255, 0)
+    capa_texto(b, 80, 8, f, 0, "Hola", 40, 0, 255, 0)
+    s = "sin puntos"
+    if pintados(b, 80, 8, 0) > 20
+        s = "con puntos"
+    end
+    if pintados(b, 80, 8, 0) == pintados(b, 80, 8, 40)
+        s = s + ", desplazadas igual"
+    end
+    Print "letras: " + r + ", " + s
+    Print "sin fuente: " + capa_texto(b, 80, 8, 0, 0, "Hola", 0, 0, 255, 0)
+    buffer_free(b)
+end

@@ -10045,3 +10045,16 @@ mismos tiempos de maqueta.
 - maqueta_nodo_en_vista no da con un <a> en bloque sin fondo fuera de sus letras; aquí se busca la fila por su alto.
 - Batería: 278 de 299 y 19 saltados, los fallos de siempre. Probado en Linux y en el Amiga emulado (68040, RTG) con MUI 3.8 y
   MUI 5. Sin probar: Windows y un 68020 sin acelerar.
+
+### 2026-12-26 — Los textos y las sombras giran con su caja
+
+- `transform: rotate` solo giraba cajas e imágenes: con un texto dentro, todo se quedaba derecho. Ahora `capa_texto`
+  (src_c/capas.c) lee las letras de la fuente (los puntos de su TextFont o, en el escritorio, sus grises) y las compone con su
+  caja; los subrayados y la `box-shadow` (`capa_sombra`) van también en el grupo.
+- Siguen derechos los grupos con campos de formulario, con iconos sin fuente, con textos rellenos de un degradado y con algo
+  animado. Un clic en un enlace girado se busca donde estaba sin girar.
+- Visto junto a Chrome: carteles, textos en vertical y del revés, letter-spacing, negrita y cursiva; la flecha de "saltar a
+  página" de Amiga Future, bien.
+- Referencias 493/524 y 297/306, Acid3 igual, Linux sin fallos nuevos (los de red, repetidos a solas: chocaban con los del
+  emulador); Amiga: maqueta 78 de 78 y pintor 4 de 4. Tests: `test_maqueta_girado_texto` y `test_maqueta_girado`, al día.
+  Sin probar: Windows, ARM64 y `--gcc`.

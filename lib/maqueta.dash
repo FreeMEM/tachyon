@@ -3492,7 +3492,7 @@ end
 
 # transform (CSS Transforms 1 y 2): translate, scale y matrix sin giro mueven y escalan lo dibujado alrededor de
 # transform-origin (el texto, con la letra de ese tamaño; scale(0) lo oculta). rotate gira una barra (una caja que es un solo
-# rectángulo alargado) al múltiplo de 45 grados más cercano y, de verdad, lo que son cajas e imágenes (_girar_grupo); skew y los giros 3D no se pintan
+# rectángulo alargado) al múltiplo de 45 grados más cercano y, de verdad, lo que son cajas, imágenes y textos (_girar_grupo); skew y los giros 3D no se pintan
 func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
     total = m.pagina.dibujos.length - antes
     if total <= 0
@@ -3804,7 +3804,7 @@ func _cerca(a: Int, b: Int) -> Bool
     return a - b < 10 and b - a < 10
 end
 
-# Gira de verdad lo dibujado desde antes, si son solo cajas e imágenes (D_GIRADO); lo que lleva textos, controles o una
+# Gira de verdad lo dibujado desde antes, si son solo cajas, imágenes y textos (D_GIRADO); lo que lleva controles o una
 # animación se queda derecho. La sombra tampoco gira: se ve algo por debajo de la caja, para que no quede un hueco
 func _girar_grupo(m: Maquetador, n: Nodo, antes: Int, grados: Int, ox: Int, oy: Int)
     if n.estilo.has("animation") or n.estilo.has("animation-name") or n.estilo.has("-webkit-animation")
@@ -3816,16 +3816,20 @@ func _girar_grupo(m: Maquetador, n: Nodo, antes: Int, grados: Int, ox: Int, oy: 
     y2 = -1000000
     for i in (antes..m.pagina.dibujos.length - 1)
         d = m.pagina.dibujos[i]
-        if d.sombra or d.tipo == D_GIRADO
+        if d.tipo == D_GIRADO or (d.sombra and not _sombra_girable(d))
             continue
         end
-        if not _componible(d)
+        if not d.sombra and not _componible(d) and not _girable(d)
             return
         end
-        x1 = _el_menor(x1, d.x)
-        y1 = _el_menor(y1, d.y)
-        x2 = _el_mayor(x2, d.x + d.ancho)
-        y2 = _el_mayor(y2, d.y + d.alto)
+        vuelo = 0
+        if d.sombra
+            vuelo = d.difuso + 1
+        end
+        x1 = _el_menor(x1, d.x - vuelo)
+        y1 = _el_menor(y1, d.y - vuelo)
+        x2 = _el_mayor(x2, d.x + d.ancho + vuelo)
+        y2 = _el_mayor(y2, d.y + d.alto + vuelo)
     end
     w = x2 - x1
     h = y2 - y1
@@ -3878,7 +3882,7 @@ func _girar_grupo(m: Maquetador, n: Nodo, antes: Int, grados: Int, ox: Int, oy: 
     var ultimo: Dibujo = nil
     for i in (antes..m.pagina.dibujos.length - 1)
         d = m.pagina.dibujos[i]
-        if d.sombra
+        if d.sombra and not _sombra_girable(d)
             if hueco > 0 and d.cw > 4 * hueco and d.ch > 4 * hueco
                 d.cx = d.cx + hueco
                 d.cy = d.cy + hueco
@@ -3929,6 +3933,19 @@ func _componible(d: Dibujo) -> Bool
     return false
 end
 
+# Lo que además se sabe girar: los textos y sus subrayados (capa_texto lee las letras de su fuente)
+func _girable(d: Dibujo) -> Bool
+    if d.pega != nil or d.anim != nil or d.velado or d.relleno != nil
+        return false
+    end
+    return d.tipo == D_LINEA or (d.tipo == D_TEXTO and d.fuente != 0)
+end
+
+# Una box-shadow que gira con su caja (las de una animación, que cambian de tamaño, no)
+func _sombra_girable(d: Dibujo) -> Bool
+    return (d.tipo == D_RECT or d.tipo == D_REDONDO) and d.borde >= 0 and d.anim == nil and not d.velado and d.pega == nil
+end
+
 # Mete en g una copia de d, contada desde ox, oy; lo que la distingue, para la clave
 func _componer(g: Giro, d: Dibujo, ox: Int, oy: Int) -> String
     c = Dibujo(d.tipo, d.x - ox, d.y - oy, d.ancho, d.alto, d.color, d.texto, d.fuente, d.estilo, "")
@@ -3942,12 +3959,23 @@ func _componer(g: Giro, d: Dibujo, ox: Int, oy: Int) -> String
     c.ry1 = d.ry1 - oy
     c.nodo = d.nodo
     c.paradas = d.paradas
+    if d.sombra
+        c.sombra = true
+        c.difuso = d.difuso
+        c.cx = d.cx - ox
+        c.cy = d.cy - oy
+        c.cw = d.cw
+        c.ch = d.ch
+    end
     g.dibujos.push(c)
     return _componer_clave(c)
 end
 
 func _componer_clave(c: Dibujo) -> String
     r = "|" + c.tipo + " " + c.x + " " + c.y + " " + c.ancho + " " + c.alto + " " + c.color + " " + c.estilo + " " + c.espaciado + " " + c.radio + " " + c.redondeo + " " + c.fuente + " " + c.texto
+    if c.sombra
+        r = r + " s" + c.difuso + " " + c.cx + " " + c.cy + " " + c.cw + " " + c.ch
+    end
     if c.recorte
         r = r + " r" + c.rx0 + " " + c.ry0 + " " + c.rx1 + " " + c.ry1
     end

@@ -127,6 +127,88 @@ LONG capa_imagen(LONG b, LONG w, LONG h, LONG x, LONG y, LONG iw, LONG ih, LONG 
     return 0;
 }
 
+/* La sombra difusa de una caja (box-shadow): x, y, cw, ch, sin contar lo difuminado; y lo que tapa la caja que la da (tx, ty,
+   tw, th), sin pintar. La cobertura, por la distancia al borde: de dentro a fuera, en dos veces lo difuso */
+LONG capa_sombra(LONG b, LONG w, LONG h, LONG x, LONG y, LONG cw, LONG ch, LONG radios, LONG difuso, LONG rgb, LONG alfa)
+{
+    LONG i, j, r, m = difuso + 1;
+    float mx = (float)x + (float)cw / 2, my = (float)y + (float)ch / 2, dx, dy, d, t;
+    for (j = y - m < 0 ? 0 : y - m; j < h && j < y + ch + m; j++)
+        for (i = x - m < 0 ? 0 : x - m; i < w && i < x + cw + m; i++) {
+            ULONG tapa = _cap_hay ? _cap_cubre(i, j, _cap_rx, _cap_ry, _cap_rw, _cap_rh, _cap_rr, 0) : 0, a;
+            if (tapa >= 255) continue;
+            dx = (float)i + 0.5f - mx; dy = (float)j + 0.5f - my;
+            r = (LONG)(((ULONG)radios >> (dy < 0 ? (dx < 0 ? 24 : 16) : (dx < 0 ? 0 : 8))) & 255);
+            if (r < difuso) r = difuso;
+            if (r > cw / 2) r = cw / 2;
+            if (r > ch / 2) r = ch / 2;
+            dx = (dx < 0 ? -dx : dx) - (float)cw / 2 + r;
+            dy = (dy < 0 ? -dy : dy) - (float)ch / 2 + r;
+            if (dx > 0 && dy > 0) d = (float)sqrt(dx * dx + dy * dy) - r;
+            else d = (dx > dy ? dx : dy) - r;
+            t = difuso > 0 ? ((float)difuso - d) / (float)(2 * difuso) : 0.5f - d;
+            if (t <= 0) continue;
+            if (t > 1) t = 1;
+            if (difuso > 0) t = t * t * (3 - 2 * t);
+            a = (ULONG)(t * (float)alfa) * (255 - tapa) / 255;
+            if (a) _cap_sobre((UBYTE *)b + (j * w + i) * 4, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a);
+        }
+    return 0;
+}
+
+/* Un texto en Latin-1 con esa fuente (un TextFont, de font_open o font_from_ttf), con su esquina de arriba en x, y: de sus
+   puntos o, en el escritorio, de sus grises (el plano de cobertura que Dash pone detr·s). estilo, el de font_style;
+   aparte, los px de m·s tras cada letra. 0 si esa fuente no se sabe leer */
+LONG capa_texto(LONG b, LONG w, LONG h, LONG fuente, LONG estilo, const char *texto, LONG x, LONG y, LONG rgb, LONG aparte)
+{
+    const struct TextFont *f = (const struct TextFont *)fuente;
+    const UBYTE *t = (const UBYTE *)texto, *gris = NULL;
+    LONG mod, extra;
+    int sola = 0;
+    if (!f || !t || !f->tf_CharData) return 0;
+#ifndef __amigaos__
+    sola = !f->tf_CharLoc;      /* la topaz 8 del escritorio: ocho bytes por letra */
+#endif
+    if (!sola && (!f->tf_CharLoc || f->tf_HiChar < f->tf_LoChar)) return 0;
+    mod = (LONG)f->tf_Modulo * 8;
+#ifndef __amigaos__
+    if (f->tf_Message.mn_Node.ln_Name && strcmp(f->tf_Message.mn_Node.ln_Name, "dash-web-gris.font") == 0)
+        gris = (const UBYTE *)f->tf_CharData + (size_t)f->tf_Modulo * f->tf_YSize;
+#endif
+    estilo &= ~(LONG)f->tf_Style;
+    extra = estilo & 2 ? (f->tf_BoldSmear ? f->tf_BoldSmear : 1) : 0;
+    for (; *t; t++) {
+        LONG i = sola ? *t : *t < f->tf_LoChar || *t > f->tf_HiChar ? f->tf_HiChar - f->tf_LoChar + 1 : *t - f->tf_LoChar;
+        ULONG loc = sola ? 8 : ((const ULONG *)f->tf_CharLoc)[i];
+        LONG bit0 = (LONG)(loc >> 16), ancho = (LONG)(loc & 0xFFFF), fil, k, s;
+        LONG kern = f->tf_CharKern ? ((const WORD *)f->tf_CharKern)[i] : 0;
+        LONG paso = kern + ((f->tf_Flags & 0x20) && f->tf_CharSpace ? ((const WORD *)f->tf_CharSpace)[i] : f->tf_XSize);
+        if (sola) paso = 8;
+        for (fil = 0; fil < (sola ? 8 : f->tf_YSize); fil++) {
+            const UBYTE *bits = (const UBYTE *)f->tf_CharData + (sola ? i * 8 + fil : (size_t)fil * f->tf_Modulo);
+            LONG py = y + fil, x0 = x + kern + (estilo & 4 ? (f->tf_Baseline - fil) / 2 : 0);
+            if (py < 0 || py >= h) continue;
+            for (k = 0; k < ancho + extra; k++) {
+                LONG px = x0 + k;
+                ULONG a = 0;
+                if (px < 0 || px >= w) continue;
+                for (s = 0; s <= extra; s++) {
+                    LONG q = k - s;
+                    ULONG v;
+                    if (q < 0 || q >= ancho) continue;
+                    q += bit0;
+                    v = gris ? gris[fil * mod + q] : bits[q >> 3] & (0x80 >> (q & 7)) ? 255 : 0;
+                    if (v > a) a = v;
+                }
+                if (a && _cap_hay) a = a * _cap_cubre(px, py, _cap_rx, _cap_ry, _cap_rw, _cap_rh, _cap_rr, 0) / 255;
+                if (a) _cap_sobre((UBYTE *)b + (py * w + px) * 4, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a);
+            }
+        }
+        x += paso + aparte;
+    }
+    return 1;
+}
+
 /* En dst (dw x dh), la capa src (w x h) girada mg mil√©simas de grado, a la derecha, alrededor de un punto: ox2, oy2 en la capa y
    px2, py2 en dst (en medios p√≠xeles) */
 LONG capa_girar(LONG dst, LONG dw, LONG dh, LONG src, LONG w, LONG h, LONG mg, LONG ox2, LONG oy2, LONG px2, LONG py2)

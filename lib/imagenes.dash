@@ -1730,6 +1730,126 @@ func _svg_escapar(v: String) -> String
     return str_replace(str_replace(str_replace(v, "&", "&amp;"), "\"", "&quot;"), "<", "&lt;")
 end
 
+# shape-rendering: crispEdges (los dibujos hechos de recuadros, como el ojo de freemem.space): nanosvg siempre suaviza los
+# bordes, y entre recuadro y recuadro quedaba una raya. Los <rect> de ese <svg> (sin transform) van al px donde caen: la
+# escala del viewBox (0: no hay que ajustar) y dónde empieza, en milésimas
+var _svg_nitido: Float = 0.0
+var _svg_nx: Int = 0
+var _svg_ny: Int = 0
+
+func _svg_nitido_poner(n: Nodo, w: Int, h: Int)
+    _svg_nitido = 0.0
+    v = str_lower(dom_atributo(n, "shape-rendering"))
+    if n.estilo != nil and n.estilo.has("shape-rendering")
+        v = n.estilo["shape-rendering"]
+    end
+    if v != "crispedges" and v != "optimizespeed"
+        return
+    end
+    var caja: [String] = []
+    for t in css_partir(str_replace(svg_viewbox(n), ",", " "), 32)
+        if str_trim(t) != ""
+            caja.push(str_trim(t))
+        end
+    end
+    if caja.length != 4 or dom_tiene_atributo(n, "preserveaspectratio")
+        return
+    end
+    vw = _svg_mil(caja[2])
+    vh = _svg_mil(caja[3])
+    if vw <= 0 or vh <= 0
+        return
+    end
+    ex = Float(w) * 1000.0 / Float(vw)
+    ey = Float(h) * 1000.0 / Float(vh)
+    _svg_nitido = Float(ex)
+    if ey < ex
+        _svg_nitido = Float(ey)
+    end
+    # (centrado en lo que sobra: preserveAspectRatio por omisión)
+    _svg_nx = Int((Float(w) * 1000.0 - Float(vw) * _svg_nitido) / 2.0 - Float(_svg_mil(caja[0])) * _svg_nitido)
+    _svg_ny = Int((Float(h) * 1000.0 - Float(vh) * _svg_nitido) / 2.0 - Float(_svg_mil(caja[1])) * _svg_nitido)
+end
+
+# El borde v de un <rect>, al px más cercano (en el eje que empieza en desde), otra vez en unidades del viewBox (milésimas)
+func _svg_al_px(v: Int, desde: Int) -> Int
+    px = Int(Float(v) * _svg_nitido) + desde
+    if px >= 0
+        px = (px + 500) / 1000 * 1000
+    else
+        px = 0 - (500 - px) / 1000 * 1000
+    end
+    r = Float(px - desde) / _svg_nitido
+    if r < 0.0
+        return Int(r - 0.5)
+    end
+    return Int(r + 0.5)
+end
+
+# x, y, width y height de un <rect> ya en su px; "" si alguno no es un número
+func _svg_recuadro(n: Nodo) -> String
+    r = ""
+    for eje in ["x", "y"]
+        lado = "width"
+        desde = _svg_nx
+        if eje == "y"
+            lado = "height"
+            desde = _svg_ny
+        end
+        a = dom_atributo(n, eje)
+        if a == ""
+            a = "0"
+        end
+        b = dom_atributo(n, lado)
+        if not _svg_numero(a) or not _svg_numero(b)
+            return ""
+        end
+        x0 = _svg_al_px(_svg_mil(a), desde)
+        x1 = _svg_al_px(_svg_mil(a) + _svg_mil(b), desde)
+        if x1 <= x0 and _svg_mil(b) > 0
+            x1 = x0 + Int(1000.0 / _svg_nitido)
+        end
+        r = r + " " + eje + "=\"" + _svg_de_mil(x0) + "\" " + lado + "=\"" + _svg_de_mil(x1 - x0) + "\""
+    end
+    return r
+end
+
+func _svg_numero(v: String) -> Bool
+    for i in (0..v.length - 1)
+        c = str_code(v, i)
+        if not ((c >= 48 and c <= 57) or c == 46 or (c == 45 and i == 0))
+            return false
+        end
+    end
+    return v != ""
+end
+
+func _svg_mil(v: String) -> Int
+    a = v
+    signo = 1
+    if str_starts(a, "-")
+        signo = -1
+        a = a[1:]
+    end
+    p = str_find(a, ".")
+    if p < 0
+        return signo * Int(a) * 1000
+    end
+    dec = a[p + 1:] + "000"
+    return signo * (Int("0" + a[:p]) * 1000 + Int(dec[:3]))
+end
+
+func _svg_de_mil(m: Int) -> String
+    signo = ""
+    x = m
+    if x < 0
+        signo = "-"
+        x = 0 - x
+    end
+    d = "" + (1000 + x % 1000)
+    return signo + (x / 1000) + "." + d[1:]
+end
+
 # Un elemento de SVG como texto (raiz: el documento, para los <use>)
 func _svg_elemento(n: Nodo, raiz: Nodo, es_raiz: Bool, w: Int, h: Int) -> String
     if n.tipo == DOM_TEXTO
@@ -1742,13 +1862,31 @@ func _svg_elemento(n: Nodo, raiz: Nodo, es_raiz: Bool, w: Int, h: Int) -> String
         return ""
     end
     if n.nombre == "use"
-        return _svg_use(n, raiz)
+        # (lo que nombra va corrido: sin ajustar)
+        nitido_u = _svg_nitido
+        _svg_nitido = 0.0
+        ru = _svg_use(n, raiz)
+        _svg_nitido = nitido_u
+        return ru
     end
     if n.nombre == "title" or n.nombre == "desc" or n.nombre == "script"
         return ""
     end
     nombre = _svg_nombre(n.nombre)
     r = "<" + nombre
+    if es_raiz
+        _svg_nitido_poner(n, w, h)
+    end
+    # (lo que lleva transform, como esté)
+    nitido = _svg_nitido
+    if not es_raiz and _svg_nitido > 0.0 and (dom_tiene_atributo(n, "transform") or n.nombre == "svg")
+        _svg_nitido = 0.0
+    end
+    recuadro = ""
+    if _svg_nitido > 0.0 and n.nombre == "rect"
+        recuadro = _svg_recuadro(n)
+        r = r + recuadro
+    end
     if es_raiz
         r = r + " xmlns=\"http://www.w3.org/2000/svg\" width=\"" + w + "\" height=\"" + h + "\""
         if svg_viewbox(n) == ""
@@ -1770,6 +1908,9 @@ func _svg_elemento(n: Nodo, raiz: Nodo, es_raiz: Bool, w: Int, h: Int) -> String
         end
         if a.nombre == "style"
             estilo = a.valor
+            continue
+        end
+        if recuadro != "" and (a.nombre == "x" or a.nombre == "y" or a.nombre == "width" or a.nombre == "height")
             continue
         end
         if str_starts(a.nombre, "on")
@@ -1825,6 +1966,7 @@ func _svg_elemento(n: Nodo, raiz: Nodo, es_raiz: Bool, w: Int, h: Int) -> String
     for h2 in n.hijos
         r = r + _svg_elemento(h2, raiz, false, 0, 0)
     end
+    _svg_nitido = nitido
     return r + "</" + nombre + ">"
 end
 

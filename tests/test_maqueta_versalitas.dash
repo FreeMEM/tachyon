@@ -1,0 +1,56 @@
+# Test: font-variant: small-caps (también en el atajo font, y heredado): las minúsculas, en mayúsculas con letra chica,
+# sin cambiar el alto de la línea ni partir las palabras; un flotante a su medida no parte la línea por el blanco final
+# (aquí solo hay topaz 8: la letra chica es la misma y lo pegado se junta)
+# expect-out: normal: [Uno dos] 1 fuentes
+# expect-out: versalitas: [UNO][DOS] 1 fuentes
+# expect-out: atajo: [UNO][DOS] 1 fuentes
+# expect-out: mayúsculas: [UNO DOS] 1 fuentes
+# expect-out: alto: true
+# expect-out: flotante: 1 líneas
+# expect-out: fija: 0 420
+
+import "../lib/maqueta.dash"
+
+func pagina(h: String) -> Pagina
+    d = dom_desde_html("<!DOCTYPE html><style>body{margin:0;font:16px Arial}</style><body>" + h + "</body>")
+    estilo_aplicar(d, estilo_hojas(d, "prueba.html"))
+    p = maquetar(d, 400)
+    return p
+end
+
+func trozos(p: Pagina) -> String
+    r = ""
+    var f: [Int] = []
+    for d in p.dibujos
+        if d.tipo == D_TEXTO
+            r = r + "[" + str_trim(d.texto) + "]"
+            if not f.has(d.fuente)
+                f.push(d.fuente)
+            end
+        end
+    end
+    return r + " " + f.length + " fuentes"
+end
+
+Main
+    Print "normal: " + trozos(pagina("<div>Uno dos</div>"))
+    Print "versalitas: " + trozos(pagina("<div style='font-variant:small-caps'><b style='font-weight:normal'>Uno dos</b></div>"))
+    Print "atajo: " + trozos(pagina("<div style='font:small-caps 16px Arial'>Uno dos</div>"))
+    Print "mayúsculas: " + trozos(pagina("<div style='font-variant:small-caps'>UNO DOS</div>"))
+    a = pagina("<p style='margin:0'>Uno dos</p>")
+    b = pagina("<p style='margin:0;font-variant:small-caps'>Uno dos</p>")
+    Print "alto: " + (a.alto == b.alto)
+    p = pagina("<div style='float:left;font-variant:small-caps'><h1>\n Uno Dos tres\n </h1></div>")
+    var ys: [Int] = []
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and not ys.has(d.y)
+            ys.push(d.y)
+        end
+    end
+    Print "flotante: " + ys.length + " líneas"
+    doc = dom_desde_html("<!DOCTYPE html><body><div id=f style='position:fixed;left:0;top:0;width:100%;padding:0 20px 0 0'>x</div>")
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    p = maquetar(doc, 400)
+    n = dom_por_id(doc, "f")
+    Print "fija: " + n.caja_x + " " + n.caja_w
+end

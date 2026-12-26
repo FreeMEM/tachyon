@@ -215,6 +215,7 @@ struct Pieza
     sub_de: Nodo = nil       # el elemento que pone el subrayado: el blanco entre dos solo se subraya si es el mismo
     sub_menos: Int = 0       # lo que su raya (subrayado o tachado) no cubre al final: un blanco de fuera de ese elemento
     dibs: [Dibujo] = nil     # los dibujos de un inline-block maquetado al medirlo (en 0,0): se mueven a su sitio, una vez
+    chica: Int = 0           # versalitas: la línea base y el alto de su letra entera (base * 1000 + alto), o 0
 end
 
 # Un número en hexadecimal ("e60a"); 0 si no lo es
@@ -3934,11 +3935,9 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     else
         w = _ancho_flotante(m, n, cw)
     end
-    # más ancho que su contenedor: con width fijo se queda (CSS 2.1 10.3.7) si cabe en la ventana o lo que sobra lo
-    # recorta un overflow de fuera (el escritorio de trasfondo.freemem.space, 960 con scale(0.93) en un marco de 891,
-    # se maquetaba a 891 y luego se encogía: todo salía un 7 % más pequeño)
-    fijo = _val(e, "width", "auto") != "auto" and not str_ends(e["width"], "%")
-    if w > cw and not (fijo and (cx + l + w <= estilo_vw or _recortado_fuera(n)))
+    # más ancho que su contenedor: con width se queda (CSS 2.1 10.3.7; el escritorio de trasfondo.freemem.space, 960 en un
+    # marco de 891, y la franja fija de Big Book, width: 100% más su relleno)
+    if w > cw and _val(e, "width", "auto") == "auto"
         w = cw
     end
     if w < 1 and _px(e, "margin-left", cw) + _px(e, "margin-right", cw) >= 0
@@ -4189,24 +4188,6 @@ func _alinear_solo(como: String, sobra: Int, rtl: Bool) -> Int
         return sobra
     end
     return 0
-end
-
-# ¿Lo recorta un overflow de su contenedor (hasta el antepasado posicionado, que es su caja)?
-func _recortado_fuera(n: Nodo) -> Bool
-    p = n.padre
-    while p != nil and p.tipo == DOM_ELEMENTO
-        for k in ["overflow", "overflow-x"]
-            v = _val(p.estilo, k, "visible")
-            if v == "hidden" or v == "clip" or v == "auto" or v == "scroll"
-                return true
-            end
-        end
-        if _val(p.estilo, "position", "static") != "static"
-            return false
-        end
-        p = p.padre
-    end
-    return false
 end
 
 # (top y bottom en %: del alto de su contenedor si es fijo (alto_c; -1, no lo es y no mueven; CSS 2.1 9.3.2)
@@ -8398,6 +8379,13 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     # con su letra: cada elemento se maqueta varias veces al medir las cajas flex, y recorrer el texto y medir cada
     # palabra con la fuente era casi el 10 % del tiempo al bajar por pre.opentimetrack.com (tarea 37e6)
     clave = "" + f + "|" + estilo + "|" + transformar + "|" + ls
+    # font-variant: small-caps: las minúsculas, mayúsculas con una letra de 7 décimas
+    f_chica = 0
+    if e.has("font-variant") and str_find(e["font-variant"], "small-caps") >= 0
+        f_chica = _fuente_ancha(m, e["font-family"], (tam * 7 + 5) / 10, _cara_de(e))
+        clave = clave + "|c" + f_chica
+        font_use(f)
+    end
     var palabras: [String] = nil
     var blancos: [Int] = nil
     var anchos: [Int] = nil
@@ -8421,6 +8409,8 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         var crudas: [String] = nil
         if letras_hay and nodo_texto != nil and nodo_texto.unicode != nil
             crudas = _palabras_crudas(nodo_texto.unicode)
+        end
+        if crudas != nil or f_chica != 0
             var lf: [Int] = []
             fuentes = lf
         end
@@ -8457,6 +8447,12 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
                 # como Chrome, que tras "/" no corta (el "12/Nov" de amigaworld.net se partía en dos): las direcciones
                 # largas de esa web no cabían en su columna y la ensanchaban (tarea 71). Cada trozo, otra pieza con 2 en
                 # blancos: sin espacio, cortable.
+                if f_chica != 0 and fp == 0
+                    _versalitas(palabra, hubo, f, f_chica, ls, palabras, blancos, anchos, fuentes)
+                    hubo = false
+                    i = j
+                    continue
+                end
                 trozo0 = 0
                 pegado = 0
                 q = 0
@@ -8545,6 +8541,9 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             pz.alto = font_height()
             pz.base = font_baseline()
             font_use(f)
+            if pz.fuente == f_chica
+                pz.chica = base * 1000 + alto
+            end
         end
         pz.nodo = elemento
         pz.espaciado = ls
@@ -8572,11 +8571,11 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     if hubo_blanco and piezas.length > 0
         # el blanco final se nota en la siguiente palabra (de otro elemento)
         ultima = piezas[piezas.length - 1]
-        if ultima.imagen or ultima.control or ultima.caja != nil or _solo_hueco(ultima)
+        if ultima.imagen or ultima.control or ultima.caja != nil or ultima.chica > 0 or _solo_hueco(ultima)
             # (tras una imagen, un control o un inline-block, el blanco va delante de lo siguiente: pegado a la caja
             # la ensanchaba y, al final de la línea, la última del menú de freemem.space bajaba a otra; tras el hueco
             # del borde de un elemento en línea, igual: pegado a él no se quitaba al principio de la línea, WPT
-            # block-in-inline-insert-001, la referencia)
+            # block-in-inline-insert-001, la referencia; tras unas versalitas, el de su letra entera)
             m.blanco = espacio_ancho
         elif not ultima.salto and not str_ends(ultima.texto, " ")
             # (los blancos seguidos de varios textos son uno: CSS 2.1 16.6.1; con dos, la línea no cabía en su ancho
@@ -8589,6 +8588,44 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             end
         end
     end
+end
+
+# Una palabra en versalitas: sus trozos de minúsculas, en mayúsculas con la letra chica, pegados a los demás
+func _versalitas(palabra: String, hubo: Bool, f: Int, chica: Int, ls: Int, palabras: [String], blancos: [Int], anchos: [Int], fuentes: [Int])
+    i = 0
+    while i < palabra.length
+        c = str_code(palabra, i)
+        menor = _es_minuscula(c)
+        j = i + 1
+        while j < palabra.length and _es_minuscula(str_code(palabra, j)) == menor
+            j = j + 1
+        end
+        t = palabra[i:j]
+        fuente = 0
+        if menor
+            t = str_upper(t)
+            fuente = chica
+            font_use(chica)
+        end
+        palabras.push(t)
+        if i > 0
+            blancos.push(3)
+        elif hubo
+            blancos.push(1)
+        else
+            blancos.push(0)
+        end
+        anchos.push(font_text_width(t) + ls * t.length)
+        fuentes.push(fuente)
+        if menor
+            font_use(f)
+        end
+        i = j
+    end
+end
+
+func _es_minuscula(c: Int) -> Bool
+    return (c >= 97 and c <= 122) or (c >= 224 and c <= 254 and c != 247)
 end
 
 # Una letra o un dígito (ASCII, o cualquier carácter por encima de 127)
@@ -9037,7 +9074,10 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             end
             a = p.base
             dd = p.alto - p.base
-            if p.lh >= 0
+            if p.chica > 0 and p.lh >= 0
+                a = p.chica / 1000 + (p.lh - p.chica % 1000) / 2
+                dd = p.lh - a
+            elif p.lh >= 0
                 a = p.base + (p.lh - p.alto) / 2
                 dd = p.lh - a
             end
@@ -9329,7 +9369,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 _relativo(m, p.nodo, i_img, ancho, _alto_definido, -1)
             end
             actual = nil
-        elif actual != nil and actual.fuente == p.fuente and not (p.pegada and p.espacio == 0 and letras_es_variante(p.fuente)) and actual.estilo == p.estilo and actual.color == p.color and actual.enlace == p.enlace and actual.nodo == p.nodo and actual.espaciado == p.espaciado
+        elif actual != nil and actual.fuente == p.fuente and not (p.pegada and p.espacio == 0 and letras_es_variante(p.fuente)) and actual.estilo == p.estilo and actual.color == p.color and actual.enlace == p.enlace and actual.nodo == p.nodo and actual.espaciado == p.espaciado and not (p.chica > 0 and p.espacio > 0)
             actual.texto = actual.texto + _espacios(p.espacio, actual) + p.texto
             actual.ancho = cx + p.ancho - actual.x
             if sombra != nil

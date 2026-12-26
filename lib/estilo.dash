@@ -3961,6 +3961,8 @@ func _fuente(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp: Int
         if x == "italic" or x == "oblique"
             _proponer(g, "font-style", Candidata(x, imp, autor, esp, orden))
             con_estilo = true
+        elif x == "small-caps"
+            _proponer(g, "font-variant", Candidata(x, imp, autor, esp, orden))
         elif x == "bold" or x == "bolder" or x == "lighter" or _es_peso(x)
             _proponer(g, "font-weight", Candidata(x, imp, autor, esp, orden))
             con_peso = true
@@ -4157,7 +4159,7 @@ var _heredables_lista: [String] = nil
 func _se_hereda(p: String) -> Bool
     if _heredables == nil
         var h: {String: Int} = {}
-        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "-zoom"]
+        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "font-variant", "-zoom"]
             h[k] = 1
         end
         _heredables = h

@@ -9702,3 +9702,18 @@ mismos tiempos de maqueta.
 - `width: min(15rem, 60%)` en una imagen de bloque aplicaba el % dos veces.
 - Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual; Amiga estilo 28/28, pintor 3/3, documento
   20/20, maqueta 69/69; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y la línea `--gcc`.
+
+### 2026-12-26 — Versalitas, anchos puestos en lo absoluto y SVG de bordes nítidos
+
+- `font-variant: small-caps` (heredado y en el atajo `font`): `_versalitas` parte la palabra en trozos y las minúsculas van en
+  mayúsculas con una letra de 7 décimas, pegadas; `Pieza.chica` guarda la base y el alto de la letra entera, que son los que
+  cuentan para la línea. Sin hacer: `all-small-caps`, `font-variant-caps` y `white-space: pre`.
+- Una caja absoluta o fija con `width` puesto ya no se encoge a su contenedor (CSS 2.1 10.3.7): la franja fija de Big Book,
+  `width: 100%` más su relleno. Cambia lo que esperaba `test_maqueta_inset`.
+- `shape-rendering: crispEdges`: los `<rect>` de un `<svg>` de la página se escriben ya en el px donde caen
+  (`_svg_nitido_poner`, lib/imagenes.dash); nanosvg los suavizaba y quedaban rayas entre ellos. Con transform, `<use>` o
+  `preserveAspectRatio` puesto, como antes.
+- Pendiente: las fuentes variables (`font-weight: 300 700` en `@font-face`) salen siempre con su peso de fábrica, y la negrita
+  se hace repintando; hace falta aplicar `gvar` al sacar cada peso.
+- Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual; Amiga svg 7/7, estilo 28/28, pintor 3/3, maqueta
+  70/70; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y la línea `--gcc`.

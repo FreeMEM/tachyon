@@ -580,6 +580,13 @@ end
 func _imagenes_pedir_en(im: Imagenes, n: Nodo, base: Url)
     _imagenes_pedir_fondo(im, n, base)
     _imagenes_pedir_mascara(im, n, base)
+    # (y los de sus ::before y ::after, que no son hijos suyos: el icono de Telegram de amigatronics.com)
+    for ps in [n.pseudo_antes, n.pseudo_despues]
+        if ps != nil
+            _imagenes_pedir_fondo(im, ps, base)
+            _imagenes_pedir_mascara(im, ps, base)
+        end
+    end
     _imagenes_pedir_cartel(im, n, base)
     if n.tipo == DOM_ELEMENTO and n.nombre == "svg"
         _imagenes_svg(im, n)

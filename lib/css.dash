@@ -131,7 +131,9 @@ func css_rango_latin1(valor: String) -> Bool
             desde = _css_hex_valor(p)
             hasta = desde
         end
-        if desde >= 0 and desde <= 255 and hasta >= 32
+        # (de la 127 a la 159 no hay letras: el trozo "symbols" las nombra, U+007F-009F, y mientras no llegaba el bueno
+        # las comas y las tildes salían en blanco)
+        if desde >= 0 and ((desde <= 126 and hasta >= 32) or (desde <= 255 and hasta >= 160))
             return true
         end
     end

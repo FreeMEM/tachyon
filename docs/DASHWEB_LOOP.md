@@ -9537,3 +9537,19 @@ imagenes 6/6, http 13/13, recursos 2/2.
 
 Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; diez páginas guardadas, sin un píxel distinto; Amiga:
 estilo 26/26, svg 6/6, documento 20/20, imagenes 6/6, pintor 3/3, sombra 2/2.
+
+### 2026-12-26 — Iconos en línea: vertical-align, márgenes, mask y las imágenes de ::before y ::after
+
+- Un `<svg>` en una línea no hacía caso de `vertical-align` ni de sus márgenes a los lados, y una `<img>` solo de `middle`:
+  ahora también longitudes (`-0.125em`), `text-bottom` y `text-top` (`_base_de_imagen`).
+- La línea base de un `inline-block` cuya última línea solo lleva una imagen es la de esa línea, no el borde de la caja.
+- El atajo `mask` se reparte en `mask-position`, `mask-size` y `mask-repeat` (`_mascara_atajo`).
+- Las imágenes de fondo y las máscaras de `::before` y `::after` no se pedían nunca: solo salían si otro elemento usaba la misma.
+- `unicode-range`: el trozo "symbols" de Google Fonts nombra U+007F-009F y se tomaba por uno con letras; mientras no
+  llegaba el "latin", las comas y las tildes salían en blanco. Además son hasta cuatro descargas menos.
+- Se ve en amigatronics.com (icono de Telegram, lupa, fechas) y en github.com (iconos de "About" separados del texto).
+- Queda: el círculo de Telegram, un píxel corto por la derecha (la caja mide 24,8 px y aquí 24).
+- Test: `test_maqueta_icono_linea`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; ocho de diez páginas guardadas, sin un píxel distinto;
+Amiga: maqueta 60/60, estilo 26/26, css 12/12, fuente 2/2, documento 20/20.

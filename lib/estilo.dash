@@ -3496,7 +3496,7 @@ func _es_atajo(p: String) -> Bool
     if (str_ends(p, "-inline") or str_ends(p, "-block") or str_ends(p, "-start") or str_ends(p, "-end")) and _logica_lados(p) != nil
         return true
     end
-    return p == "margin" or p == "padding" or p == "inset" or p == "place-items" or p == "place-content" or p == "place-self" or p == "border" or p == "border-top" or p == "border-right" or p == "border-bottom" or p == "border-left" or p == "border-width" or p == "border-style" or p == "border-color" or p == "background" or p == "list-style" or p == "font" or p == "flex" or p == "flex-flow" or p == "gap" or p == "grid-gap" or p == "grid-template" or p == "grid"
+    return p == "margin" or p == "padding" or p == "inset" or p == "place-items" or p == "place-content" or p == "place-self" or p == "border" or p == "border-top" or p == "border-right" or p == "border-bottom" or p == "border-left" or p == "border-width" or p == "border-style" or p == "border-color" or p == "background" or p == "mask" or p == "-webkit-mask" or p == "list-style" or p == "font" or p == "flex" or p == "flex-flow" or p == "gap" or p == "grid-gap" or p == "grid-template" or p == "grid"
 end
 
 # Las declaraciones de una regla con los atajos partidos (margin en margin-top..., border, background,
@@ -3736,6 +3736,9 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         _proponer(ganadoras, "background-position", Candidata(posicion, d.importante, autor, esp, orden))
         _proponer(ganadoras, "background-size", Candidata(tam, d.importante, autor, esp, orden))
         _proponer(ganadoras, "background-attachment", Candidata(fija, d.importante, autor, esp, orden))
+    elif p == "mask" or p == "-webkit-mask"
+        _proponer(ganadoras, p, Candidata(v, d.importante, autor, esp, orden))
+        _mascara_atajo(ganadoras, p, css_partir(v, 44)[0], d.importante, autor, esp, orden)
     elif p == "list-style"
         con_imagen = false
         for t in _palabras(v)
@@ -4009,6 +4012,48 @@ func _palabras(v: String) -> [String]
         end
     end
     return r
+end
+
+# mask: su sitio, su tamaño (tras la barra) y si se repite; la imagen se queda en mask (lib/colores.dash, mascara_url)
+func _mascara_atajo(ganadoras: {String: Candidata}, p: String, v: String, importante: Bool, autor: Bool, esp: Int, orden: Int)
+    sitio = ""
+    tam = ""
+    repetir = "repeat"
+    tras_barra = false
+    # (la barra, suelta: "center/contain" también vale)
+    var trozos: [String] = []
+    for t in _palabras(v)
+        tl = str_lower(t)
+        if str_find(tl, "(") < 0
+            for q in _palabras(str_replace(tl, "/", " / "))
+                trozos.push(q)
+            end
+        elif str_starts(tl, "calc(")
+            trozos.push(tl)
+        end
+    end
+    for tl in trozos
+        if tl == "/"
+            tras_barra = true
+        elif tl == "repeat" or tl == "no-repeat" or tl == "repeat-x" or tl == "repeat-y" or tl == "space" or tl == "round"
+            repetir = tl
+        elif tl == "center" or tl == "top" or tl == "bottom" or tl == "left" or tl == "right" or tl == "auto" or tl == "cover" or tl == "contain" or str_starts(tl, "calc(") or _es_longitud(tl)
+            if tras_barra
+                tam = str_trim(tam + " " + tl)
+            else
+                sitio = str_trim(sitio + " " + tl)
+            end
+        end
+    end
+    if sitio == ""
+        sitio = "0% 0%"
+    end
+    if tam == ""
+        tam = "auto"
+    end
+    _proponer(ganadoras, p + "-position", Candidata(sitio, importante, autor, esp, orden))
+    _proponer(ganadoras, p + "-size", Candidata(tam, importante, autor, esp, orden))
+    _proponer(ganadoras, p + "-repeat", Candidata(repetir, importante, autor, esp, orden))
 end
 
 func _es_estilo_borde(t: String) -> Bool

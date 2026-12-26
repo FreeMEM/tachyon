@@ -1,0 +1,86 @@
+# Test: el estilo entre árboles (Shadow DOM): ::part() desde fuera, con exportparts, :hover y ::before; ::slotted() con lo
+# de antes; quién gana entre la página, ::slotted() y :host; lo repartido hereda de su <slot>; y los @keyframes de dentro.
+# expect-out: rgb(1, 0, 0)|rgb(2, 0, 0)|rgb(0, 0, 3)|rgb(6, 0, 0)
+# expect-out: rgb(4, 0, 0)|20px|rgb(6, 0, 0)
+# expect-out: rgb(9, 0, 0)|rgb(6, 0, 0)
+# expect-out: rgb(8, 0, 0)|1 0
+# expect-out: ::part(a b):hover|::slotted(p.c)|null null null
+# expect-out: a b 2|x
+
+import "../lib/documento.dash"
+import "../lib/lectura.dash"
+
+func buscar(n: Nodo, id: String) -> Nodo
+    if n.tipo == DOM_ELEMENTO and dom_atributo(n, "id") == id
+        return n
+    end
+    for h in n.hijos
+        x = buscar(h, id)
+        if x != nil
+            return x
+        end
+    end
+    if n.sombra != nil
+        for h in n.sombra.hijos
+            x = buscar(h, id)
+            if x != nil
+                return x
+            end
+        end
+    end
+    var nada: Nodo = nil
+    return nada
+end
+
+func ev(d: Documento, codigo: String) -> String
+    r = js_evaluar(d.js, codigo, "t.js")
+    if js_error(d.js) != ""
+        Print "JS: " + js_error(d.js)
+    end
+    return r
+end
+
+func muchos() -> String
+    r = ""
+    i = 0
+    while i < 40
+        r = r + "<i>r</i>"
+        i = i + 1
+    end
+    return r
+end
+
+func ml(n: Nodo) -> String
+    if n.estilo.has("margin-left")
+        return n.estilo["margin-left"]
+    end
+    return "0"
+end
+
+func pintado(d: Documento, n: Nodo) -> String
+    if n.caja_pase == d.doc.caja_pase and n.caja_w > 0
+        return "si"
+    end
+    return "no"
+end
+
+Main
+    h = "<!DOCTYPE html><html><head><style>#h::part(a){color:rgb(1,0,0)} #h::part(sale){color:rgb(2,0,0)} #h::part(b)::before{content:'x';color:rgb(0,0,3)} #h::part(c){color:rgb(7,0,0)} .z::part(a){color:rgb(9,0,0)} #h{color:rgb(5,0,0)} ::part(a b):hover{top:0} #q{animation:m 5s}</style></head><body><div id=h><p id=p class=c>uno</p><p id=q slot=otro>dos</p></div>"
+    h = h + "<script>var h = document.getElementById('h'), g = getComputedStyle;"
+    h = h + "var s = h.attachShadow({mode: 'open'});"
+    h = h + "s.innerHTML = '<style>:host{color:rgb(6,0,0) !important;color:rgb(6,0,0)} .t ::slotted(p.c){color:rgb(4,0,0)} .no ::slotted(p){color:rgb(66,0,0)} .t{font-size:20px} i{animation:m 5s} @keyframes m{from{top:0}to{top:9px}}</style>' + '<b id=x part=a style=color:rgb(3,3,3)></b><b id=b part=b></b><i id=n></i><div class=t><slot></slot></div><div style=color:rgb(8,0,0)><slot name=otro></slot></div><div id=d exportparts=c:sale></div>';"
+    h = h + "var d = s.getElementById('d').attachShadow({mode: 'open'}); d.innerHTML = '<u id=u part=c></u><u id=v part=z></u>';"
+    d = documento_html("http://x/", h + "</script></body></html>")
+    documento_maquetar(d, 400)
+    ev(d, "x = s.getElementById('x'); p = document.getElementById('p'); q = document.getElementById('q');")
+    Print ev(d, "[g(x).color, g(d.getElementById('u')).color, g(s.getElementById('b'), '::before').color, g(d.getElementById('v')).color].join('|')")
+    Print ev(d, "[g(p).color, g(p).fontSize, g(h).color].join('|')")
+    ev(d, "h.id = 'k'; h.className = 'z'")
+    documento_al_dia(d)
+    Print ev(d, "[g(x).color, g(d.getElementById('u')).color].join('|')")
+    Print ev(d, "g(q).color + '|' + s.getElementById('n').getAnimations().length + ' ' + q.getAnimations().length")
+    ev(d, "function t(z) { var e = document.createElement('style'); e.textContent = z + '{}'; document.head.appendChild(e); var y = e.sheet.cssRules[0]; e.remove(); return y ? y.selectorText : null; }")
+    Print ev(d, "[t('::part(  a   b ):hover'), t('::slotted( p.c )'), [t('::part(a) b') + '', t('::part(a):first-child') + '', t('::slotted(a b)') + ''].join(' ')].join('|')")
+    Print ev(d, "x.part.add('b'); x.getAttribute('part') + ' ' + x.part.length + '|' + (x.part = 'x', x.part.value)")
+    documento_liberar(d)
+end

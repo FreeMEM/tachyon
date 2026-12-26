@@ -36,6 +36,13 @@ struct Entrada
     segura: Bool = false # es solo la clave con que está en el índice: quien la tiene la cumple
     vista: Int = 0       # (en varias listas, por las alternativas de un :is(): el último elemento que la probó)
     varias: Bool = false
+    # Shadow DOM: de qué árbol viene, visto desde el elemento (0: el suyo; >0, de fuera: ::part(); -1, de la sombra de su
+    # anfitrión, ::slotted(), y -100, :host). Lo normal de fuera gana; con !important, al revés (Cascade 5, 6.1)
+    arbol: Int = 0
+    # (::part() y ::slotted(): sel es lo de antes, que cumple el anfitrión o el <slot>; esto, lo que cumple el elemento)
+    propio: Selector = nil
+    nombres: [String] = nil          # los de part()
+    pe: String = ""                  # el ::before o ::after de detrás
 end
 
 # El número del elemento que está buscando sus reglas (Entrada.vista)
@@ -248,6 +255,8 @@ struct Hojas
     host_entradas: [Entrada] = nil
     # y las de ::slotted(sel): lo de dentro del paréntesis, para los hijos del anfitrión que van en un <slot>
     slotted_entradas: [Entrada] = nil
+    # y las de ::part(): para lo de dentro de las sombras de este árbol que lleve part
+    part_entradas: [Entrada] = nil
     base: String = ""                  # la dirección de la página (las <link> de las sombras son relativas a ella)
     # (las del documento) las hojas de cada raíz de sombra: Nodo.sombra_i es su número + 1; con la firma de sus
     # <style> y <link> cuando se hicieron (si cambia, se hacen otra vez)
@@ -3041,6 +3050,7 @@ func _estilo_indexar(h: Hojas)
     var indice_pe: {String: [Entrada]} = {}
     var del_host: [Entrada] = nil
     var del_slot: [Entrada] = nil
+    var de_part: [Entrada] = nil
     _capas_ordenar(h)
     # (cada regla, con un número fijo de su hoja: la base de la hoja y su sitio en ella, cuente o no con este ancho;
     # así las de una hoja salen igual aunque el JavaScript meta otras hojas delante: estilo_seguir_indice)
@@ -3070,19 +3080,31 @@ func _estilo_indexar(h: Hojas)
                     _ambito_usos(h, sel, regla.ambitos)
                 end
                 pe = _pseudo_elemento_de(sel)
-                ult_pe = sel.partes[sel.partes.length - 1].simple.pseudo_elemento
-                if str_starts(ult_pe, "slotted(") and ult_pe.length > 9
-                    # (::slotted(sel), en las hojas de una sombra: solo lo de dentro, que prueban los hijos del anfitrión
-                    # que van en un <slot>; lo de antes, como ":host ::slotted(p)", no se mira)
-                    dentro = css_selector(str_trim(ult_pe[8:ult_pe.length - 1]))
-                    if dentro != nil and dentro.partes.length == 1 and estilo_puede_cumplirse(dentro)
-                        es = Entrada(dentro, regla, h.autor[k])
+                ult_raro = sel.partes[sel.partes.length - 1].simple
+                if ult_raro.raro != ""
+                    es = _entrada_rara(sel, regla, h.autor[k])
+                    if es != nil
                         es.num = numero
-                        if del_slot == nil
-                            var ds: [Entrada] = []
-                            del_slot = ds
+                        if es.nombres == nil
+                            if del_slot == nil
+                                var ds: [Entrada] = []
+                                del_slot = ds
+                            end
+                            del_slot.push(es)
+                        else
+                            if de_part == nil
+                                var dp: [Entrada] = []
+                                de_part = dp
+                                h.atributos_usados["part"] = 1
+                                h.atributos_usados["exportparts"] = 1
+                            end
+                            de_part.push(es)
+                            for ps in ult_raro.tras
+                                if str_find(ps, "hover") >= 0
+                                    h.con_hover = true
+                                end
+                            end
                         end
-                        del_slot.push(es)
                     end
                     continue
                 end
@@ -3108,7 +3130,12 @@ func _estilo_indexar(h: Hojas)
                             var dh: [Entrada] = []
                             del_host = dh
                         end
-                        del_host.push(e)
+                        eh = Entrada(sel, regla, h.autor[k])
+                        eh.antes = e.antes
+                        eh.antes_n = e.antes_n
+                        eh.num = numero
+                        eh.arbol = -100
+                        del_host.push(eh)
                         # (:host solo lo cumple el anfitrión, que mira esa lista)
                         if regla.ambitos == nil
                             continue
@@ -3158,6 +3185,7 @@ func _estilo_indexar(h: Hojas)
     h.indice_pe = indice_pe
     h.host_entradas = del_host
     h.slotted_entradas = del_slot
+    h.part_entradas = de_part
     var pc: {String: Int} = {}
     h.pe_todos = false
     for k in indice_pe.keys()
@@ -3271,8 +3299,250 @@ end
 
 # Las entradas cuyo selector cumple n, a la lista
 
+# La de un selector que acaba en ::part() o ::slotted(), partido en lo de antes y lo suyo; nil si no se puede cumplir
+func _entrada_rara(sel: Selector, regla: Regla, autor: Bool) -> Entrada
+    var nada: Entrada = nil
+    ult = sel.partes[sel.partes.length - 1]
+    s = ult.simple
+    if s.pseudo_elemento != s.raro and s.pseudo_elemento != "before" and s.pseudo_elemento != "after"
+        return nada
+    end
+    fuera = SelSimple(s.etiqueta, s.id, s.clases, s.atributos, s.pseudo, "")
+    fuera.espacio = s.espacio
+    var partes: [SelParte] = []
+    for k in (0..sel.partes.length - 1)
+        if k < sel.partes.length - 1
+            partes.push(sel.partes[k])
+        end
+    end
+    partes.push(SelParte(fuera, ult.combinador))
+    antes = Selector(partes, sel.especificidad)
+    if not estilo_puede_cumplirse(antes)
+        return nada
+    end
+    e = Entrada(antes, regla, autor)
+    if s.pseudo_elemento != s.raro
+        e.pe = s.pseudo_elemento
+    end
+    if str_starts(s.raro, "slotted(")
+        # (::slotted(p):is(...): no lo cumple nada)
+        if s.tras.length > 0
+            return nada
+        end
+        e.propio = css_selector(s.raro[8:s.raro.length - 1])
+        e.arbol = -1
+    else
+        var clases: [String] = []
+        var atributos: [SelAtributo] = []
+        var solo: [SelParte] = [SelParte(SelSimple("", "", clases, atributos, s.tras, ""), 0)]
+        e.propio = Selector(solo, 0)
+        var nombres: [String] = []
+        for x in _palabras(s.raro[5:s.raro.length - 1])
+            nombres.push(css_desescapar(x))
+        end
+        e.nombres = nombres
+    end
+    if not estilo_puede_cumplirse(e.propio)
+        return nada
+    end
+    return e
+end
+
+# Las hojas del árbol donde está n (las del documento, o las de la sombra que lo tiene); nil si no están hechas
+func _hojas_de_arbol(n: Nodo) -> Hojas
+    a = dom_anfitrion(n)
+    if a == nil
+        return _hojas_doc
+    end
+    return _hojas_de_sombra(a.sombra)
+end
+
+func _hojas_de_sombra(r: Nodo) -> Hojas
+    var nada: Hojas = nil
+    if r == nil or _hojas_doc == nil or _hojas_doc.sombras == nil or r.sombra_i <= 0 or r.sombra_i > _hojas_doc.sombras.length
+        return nada
+    end
+    return _hojas_doc.sombras[r.sombra_i - 1]
+end
+
+# Las reglas de otros árboles que cumple n (o su ::before o ::after, si pe lo dice): los ::part() de fuera y los
+# ::slotted() de los <slot> donde va
+func _cumplidas_de_otros(n: Nodo, pe: String, cumplidas: [Entrada])
+    if _hojas_doc == nil
+        return
+    end
+    if dom_tiene_atributo(n, "part")
+        nombres = _palabras(dom_atributo(n, "part"))
+        a = dom_anfitrion(n)
+        antes_anf = _sombra_anfitrion
+        # (en las hojas de su misma sombra, solo :host::part())
+        hs = _hojas_de_arbol(n)
+        nivel = 0
+        while a != nil and nombres.length > 0
+            if hs != nil and hs.part_entradas != nil
+                if nivel == 0
+                    _sombra_anfitrion = a
+                else
+                    _sombra_anfitrion = dom_anfitrion(a)
+                end
+                for e in hs.part_entradas
+                    if e.pe != pe or (nivel == 0 and not _simple_host(e.sel.partes[e.sel.partes.length - 1].simple))
+                        continue
+                    end
+                    todos = true
+                    for x in e.nombres
+                        todos = todos and _estilo_en(nombres, x)
+                    end
+                    if todos and estilo_cumple(a, e.sel) and estilo_cumple(n, e.propio)
+                        if nivel == 0
+                            cumplidas.push(e)
+                        else
+                            r = Entrada(e.sel, e.regla, e.autor)
+                            r.num = e.num
+                            r.arbol = nivel
+                            cumplidas.push(r)
+                        end
+                    end
+                end
+            end
+            if nivel > 0
+                nombres = _partes_exportadas(a, nombres)
+                a = dom_anfitrion(a)
+            end
+            nivel = nivel + 1
+            if a != nil
+                hs = _hojas_de_arbol(a)
+            end
+        end
+        _sombra_anfitrion = antes_anf
+    end
+    s = dom_slot_de(n)
+    # (un <slot> metido en otro no lo cumple: lo que se reparte es lo suyo)
+    if n.nombre == "slot"
+        return
+    end
+    nivel = -1
+    while s != nil and nivel > -20
+        hs = _hojas_de_arbol(s)
+        if hs != nil and hs.slotted_entradas != nil
+            antes_anf = _sombra_anfitrion
+            _sombra_anfitrion = dom_anfitrion(s)
+            for e in hs.slotted_entradas
+                if e.pe == pe and estilo_cumple(s, e.sel) and estilo_cumple(n, e.propio)
+                    if nivel == -1
+                        cumplidas.push(e)
+                    else
+                        r = Entrada(e.sel, e.regla, e.autor)
+                        r.num = e.num
+                        r.arbol = nivel
+                        cumplidas.push(r)
+                    end
+                end
+            end
+            _sombra_anfitrion = antes_anf
+        end
+        s = dom_slot_de(s)
+        nivel = nivel - 1
+    end
+end
+
+# exportparts="a, b: c": con qué nombres salen del anfitrión a los de su sombra
+func _partes_exportadas(a: Nodo, nombres: [String]) -> [String]
+    var r: [String] = []
+    for t in css_partir(dom_atributo(a, "exportparts"), 44)
+        x = str_trim(t)
+        q = str_find(x, ":")
+        fuera = x
+        if q >= 0
+            fuera = str_trim(x[q + 1:])
+            x = str_trim(x[:q])
+        end
+        if x != "" and fuera != "" and _estilo_en(nombres, x)
+            r.push(fuera)
+        end
+    end
+    return r
+end
+
+# Los fotogramas de @keyframes nombre para n (hojas: las del documento): los de su árbol, los de los de fuera y, por si
+# la animación la pone un :host o un ::slotted(), los de su sombra y los de su <slot>; nil si no hay
+func estilo_cuadros(n: Nodo, hojas: Hojas, nombre: String) -> [Fotograma]
+    var nada: [Fotograma] = nil
+    if dom_hay_sombras and hojas.sombras != nil
+        var raices: [Nodo] = []
+        a = dom_anfitrion(n)
+        while a != nil
+            raices.push(a.sombra)
+            a = dom_anfitrion(a)
+        end
+        de_fuera = raices.length
+        if n.sombra != nil
+            raices.push(n.sombra)
+        end
+        if dom_slot_de(n) != nil
+            raices.push(n.padre.sombra)
+        end
+        k = 0
+        for r in raices
+            if r != nil and r.sombra_i > 0 and r.sombra_i <= hojas.sombras.length
+                hs = hojas.sombras[r.sombra_i - 1]
+                if hs.cuadros != nil and hs.cuadros.has(nombre) and (k < de_fuera or _anima_con(hs.host_entradas, nombre) or _anima_con(hs.slotted_entradas, nombre))
+                    return hs.cuadros[nombre]
+                end
+            end
+            k = k + 1
+        end
+    end
+    if hojas.cuadros != nil and hojas.cuadros.has(nombre)
+        return hojas.cuadros[nombre]
+    end
+    return nada
+end
+
+# ¿Alguna de esas reglas pone la animación nombre?
+func _anima_con(entradas: [Entrada], nombre: String) -> Bool
+    if entradas == nil
+        return false
+    end
+    for e in entradas
+        for d in css_regla_declaraciones(e.regla)
+            if (d.propiedad == "animation" or d.propiedad == "animation-name") and str_find(d.valor, nombre) >= 0
+                return true
+            end
+        end
+    end
+    return false
+end
+
+func estilo_hay_cuadros(hojas: Hojas) -> Bool
+    if hojas.cuadros != nil and hojas.cuadros.length > 0
+        return true
+    end
+    if hojas.sombras != nil
+        for hs in hojas.sombras
+            if hs.cuadros != nil and hs.cuadros.length > 0
+                return true
+            end
+        end
+    end
+    return false
+end
+
+# querySelector y matches: con :host, el anfitrión de la sombra donde está n
+func estilo_cumple_dentro(n: Nodo, sel: Selector) -> Bool
+    if not dom_hay_sombras
+        return estilo_cumple(n, sel)
+    end
+    antes = _sombra_anfitrion
+    _sombra_anfitrion = dom_anfitrion(n)
+    r = estilo_cumple(n, sel)
+    _sombra_anfitrion = antes
+    return r
+end
+
 func _entrada_cerca(e: Entrada, cerca: Int) -> Entrada
     r = Entrada(e.sel, e.regla, e.autor)
+    r.arbol = e.arbol
     r.num = e.num
     r.cerca = cerca
     return r
@@ -3388,21 +3658,21 @@ func _revertir(cumplidas: [Entrada], pistas: [Declaracion], propias: [Declaracio
                     if d.importante
                         x = esp_imp
                     end
-                    _revertir_una(ganadoras, fuera[p], d, e.autor, x, e.regla.orden, e.cerca)
+                    _revertir_una(ganadoras, fuera[p], d, e.autor, x, e.regla.orden, e.cerca, e.arbol)
                 end
             end
         end
         if pistas != nil
             for d in pistas
                 if pend.has(d.propiedad)
-                    _revertir_una(ganadoras, fuera[d.propiedad], d, true, -1, -1, ESTILO_LEJOS)
+                    _revertir_una(ganadoras, fuera[d.propiedad], d, true, -1, -1, ESTILO_LEJOS, 0)
                 end
             end
         end
         if propias != nil
             for d in propias
                 if pend.has(d.propiedad)
-                    _revertir_una(ganadoras, fuera[d.propiedad], d, true, 1500000000, 1000000, ESTILO_LEJOS)
+                    _revertir_una(ganadoras, fuera[d.propiedad], d, true, 1500000000, 1000000, ESTILO_LEJOS, 0)
                 end
             end
         end
@@ -3422,6 +3692,7 @@ func _revertir_tras(p: String, v: String, c: Candidata) -> String
     var g: {String: Candidata} = {}
     x = Candidata(v, c.importante, c.autor, c.especificidad, c.orden)
     x.cerca = c.cerca
+    x.arbol = c.arbol
     g[p] = x
     _revertir(_rev_cumplidas, _rev_pistas, _rev_propias, g)
     if g.has(p)
@@ -3442,7 +3713,7 @@ func _cual_capa(esp: Int, importante: Bool) -> String
     return "c" + esp / 1000000
 end
 
-func _revertir_una(ganadoras: {String: Candidata}, fuera: {String: Int}, d: Declaracion, autor: Bool, esp: Int, orden: Int, cerca: Int)
+func _revertir_una(ganadoras: {String: Candidata}, fuera: {String: Int}, d: Declaracion, autor: Bool, esp: Int, orden: Int, cerca: Int, arbol: Int)
     if fuera.has("r" + orden)
         return
     end
@@ -3455,6 +3726,7 @@ func _revertir_una(ganadoras: {String: Candidata}, fuera: {String: Int}, d: Decl
     end
     c = Candidata(d.valor, d.importante, autor, esp, orden)
     c.cerca = cerca
+    c.arbol = arbol
     if not ganadoras.has(d.propiedad) or _gana(c, ganadoras[d.propiedad])
         ganadoras[d.propiedad] = c
     end
@@ -3499,12 +3771,13 @@ func _declarar_entrada(e: Entrada, ganadoras: {String: Candidata})
             esp = esp_imp
         end
         if ganadoras.has(p)
-            if not _gana_con(d.importante, e.autor, esp, r.orden, e.cerca, ganadoras[p])
+            if not _gana_con(d.importante, e.autor, esp, r.orden, e.cerca, e.arbol, ganadoras[p])
                 continue
             end
         end
         c = Candidata(d.valor, d.importante, e.autor, esp, r.orden)
         c.cerca = e.cerca
+        c.arbol = e.arbol
         ganadoras[p] = c
     end
 end
@@ -3519,19 +3792,24 @@ struct Candidata
     especificidad: Int
     orden: Int
     cerca: Int = ESTILO_LEJOS
+    arbol: Int = 0                   # (Entrada.arbol)
 end
 
 func _gana(nueva: Candidata, vieja: Candidata) -> Bool
-    return _gana_con(nueva.importante, nueva.autor, nueva.especificidad, nueva.orden, nueva.cerca, vieja)
+    return _gana_con(nueva.importante, nueva.autor, nueva.especificidad, nueva.orden, nueva.cerca, nueva.arbol, vieja)
 end
 
-func _gana_con(importante: Bool, autor: Bool, especificidad: Int, orden: Int, cerca: Int, vieja: Candidata) -> Bool
+func _gana_con(importante: Bool, autor: Bool, especificidad: Int, orden: Int, cerca: Int, arbol: Int, vieja: Candidata) -> Bool
     if importante != vieja.importante
         return importante
     end
     if autor != vieja.autor
         # normal: el autor gana; !important: el navegador (no hay hoja del usuario)
         return autor != importante
+    end
+    # (los atributos de presentación, por debajo de todo)
+    if arbol != vieja.arbol and especificidad >= 0 and vieja.especificidad >= 0
+        return (arbol > vieja.arbol) != importante
     end
     if especificidad != vieja.especificidad
         return especificidad > vieja.especificidad
@@ -4690,7 +4968,8 @@ func _estilo_anfitrion_partes(a: Nodo) -> Bool
     _sombra_anfitrion = fuera
     _ganadoras_hechas = hojas.gan_hechas
     _estilo_cadena(a.padre, 1)
-    _estilo_nodo(a, hojas, a.padre.estilo, _estilo_vars_de(a.padre))
+    q = _estilo_de_quien(a)
+    _estilo_nodo(a, hojas, q.estilo, _estilo_vars_de(q))
     _estilo_cadena(a.padre, -1)
     _sombra_anfitrion = antes_anf
     _ganadoras_hechas = antes_gan
@@ -4789,6 +5068,10 @@ func estilo_aplicar_partes(doc: Nodo, hojas: Hojas, toques: [Toque]) -> Bool
             anf = n
             if n.sombra == nil
                 anf = dom_anfitrion(n)
+                # (y el hijo de un anfitrión: el <slot> donde va y los ::slotted() pueden ser otros)
+                if anf == nil and n.padre != nil and n.padre.sombra != nil
+                    anf = n.padre
+                end
             end
             if anf != nil
                 if not _estilo_anfitrion_partes(anf)
@@ -4977,7 +5260,8 @@ func estilo_calcular_uno(n: Nodo, desde: Nodo, hojas: Hojas) -> {String: String}
     _ganadoras_hechas = hojas.gan_hechas
     _estilo_cadena(cadena[0].padre, 1)
     for c in cadena
-        _estilo_propio(c, hojas, c.padre.estilo, _estilo_vars_de(c.padre))
+        q = _estilo_de_quien(c)
+        _estilo_propio(c, hojas, q.estilo, _estilo_vars_de(q))
         _antepasados_cambiar(c, 1)
     end
     for c in cadena
@@ -5452,7 +5736,8 @@ func _estilo_subarbol(n: Nodo, hojas: Hojas) -> Bool
     _partes_hechas.push(n)
     _partes_cuantas = _partes_cuantas + 1
     _estilo_cadena(n.padre, 1)
-    _estilo_nodo(n, hojas, n.padre.estilo, _estilo_vars_de(n.padre))
+    q = _estilo_de_quien(n)
+    _estilo_nodo(n, hojas, q.estilo, _estilo_vars_de(q))
     _estilo_cadena(n.padre, -1)
     return true
 end
@@ -5506,10 +5791,13 @@ func _estilo_subarbol_hereda(n: Nodo, hojas: Hojas, claves: {String: Int}) -> Bo
         _estilo_invalidar(n, hojas, claves)
     else
         _antepasados_cambiar(n, 1)
-        for h in n.hijos
-            _estilo_hereda_nodo(h, hojas, n.estilo, _estilo_vars_de(n), claves, d)
+        if n.sombra != nil
+            _estilo_hijos(n, hojas)
+        else
+            for h in n.hijos
+                _estilo_hereda_nodo(h, hojas, n.estilo, _estilo_vars_de(n), claves, d)
+            end
         end
-        _estilo_sombra_hereda(n)
         _antepasados_cambiar(n, -1)
     end
     _estilo_cadena(n.padre, -1)
@@ -5551,13 +5839,19 @@ func _estilo_hereda_nodo(n: Nodo, hojas: Hojas, padre: {String: String}, padre_v
     end
     if dn != nil and dn.length == 0
         _estilo_invalidar(n, hojas, abajo)
+        if hojas.part_entradas != nil
+            _estilo_sombra_hereda(n)
+        end
         return
     end
     _antepasados_cambiar(n, 1)
-    for h in n.hijos
-        _estilo_hereda_nodo(h, hojas, n.estilo, n.vars, abajo, dn)
+    if n.sombra != nil
+        _estilo_hijos(n, hojas)
+    else
+        for h in n.hijos
+            _estilo_hereda_nodo(h, hojas, n.estilo, n.vars, abajo, dn)
+        end
     end
-    _estilo_sombra_hereda(n)
     _antepasados_cambiar(n, -1)
 end
 
@@ -5679,7 +5973,8 @@ func _estilo_solo(n: Nodo, hojas: Hojas) -> Bool
         _estilo_propio(n, hojas, _estilo_raiz(), sin_vars)
     else
         _estilo_cadena(n.padre, 1)
-        _estilo_propio(n, hojas, n.padre.estilo, _estilo_vars_de(n.padre))
+        q = _estilo_de_quien(n)
+        _estilo_propio(n, hojas, q.estilo, _estilo_vars_de(q))
         _estilo_cadena(n.padre, -1)
     end
     if not _estilo_iguales(viejas, n.vars)
@@ -5745,7 +6040,8 @@ func _estilo_invalidar(n: Nodo, hojas: Hojas, claves: {String: Int})
             if claves.has("")
                 # (dentro de una clave de paso con una regla sin clave al final: con todo lo suyo)
                 _partes_cuantas = _partes_cuantas + 1
-                _estilo_nodo(h, hojas, n.estilo, _estilo_vars_de(n))
+                q = _estilo_de_quien(h)
+                _estilo_nodo(h, hojas, q.estilo, _estilo_vars_de(q))
                 h.ph_pase = _partes_pase
                 continue
             end
@@ -5757,17 +6053,25 @@ func _estilo_invalidar(n: Nodo, hojas: Hojas, claves: {String: Int})
                 _partes_cuantas = _partes_cuantas + 1
                 viejo = h.estilo
                 viejas = h.vars
-                _estilo_propio(h, hojas, n.estilo, _estilo_vars_de(n))
+                q = _estilo_de_quien(h)
+                _estilo_propio(h, hojas, q.estilo, _estilo_vars_de(q))
                 var dh: {String: Int} = nil
                 if _estilo_iguales(viejas, h.vars)
                     dh = _estilo_dif_heredado(viejo, h.estilo)
                 end
                 if dh != nil and dh.length == 0
                     _estilo_invalidar(h, hojas, abajo)
+                    if hojas.part_entradas != nil
+                        _estilo_sombra_hereda(h)
+                    end
                 else
                     _antepasados_cambiar(h, 1)
-                    for c in h.hijos
-                        _estilo_hereda_nodo(c, hojas, h.estilo, _estilo_vars_de(h), abajo, dh)
+                    if h.sombra != nil
+                        _estilo_hijos(h, hojas)
+                    else
+                        for c in h.hijos
+                            _estilo_hereda_nodo(c, hojas, h.estilo, _estilo_vars_de(h), abajo, dh)
+                        end
                     end
                     _antepasados_cambiar(h, -1)
                 end
@@ -5822,6 +6126,35 @@ func _estilo_en(l: [String], x: String) -> Bool
     return false
 end
 
+# De quién hereda n: de su <slot>, si va en uno (el texto y las cajas de dentro de un componente toman la letra y el
+# color de donde caen; CSS Shadow, 4.4), o de su padre
+func _estilo_de_quien(n: Nodo) -> Nodo
+    if dom_hay_sombras
+        s = dom_slot_de(n)
+        if s != nil and s.estilo != nil
+            return s
+        end
+    end
+    return n.padre
+end
+
+# Los hijos de n (ya hecho), cada uno con todo lo suyo; si n es un anfitrión, tras su sombra
+func _estilo_hijos(n: Nodo, hojas: Hojas)
+    if n.sombra == nil or not dom_hay_sombras
+        for h in n.hijos
+            _estilo_nodo(h, hojas, n.estilo, _estilo_vars_de(n))
+        end
+        return
+    end
+    _estilo_sombra_hereda(n)
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            q = _estilo_de_quien(h)
+            _estilo_nodo(h, hojas, q.estilo, _estilo_vars_de(q))
+        end
+    end
+end
+
 func _estilo_nodo(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: {String: String})
     if n.tipo != DOM_ELEMENTO
         return
@@ -5834,11 +6167,12 @@ func _estilo_nodo(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: {S
     end
     _estilo_propio(n, hojas, padre, padre_vars)
     _antepasados_cambiar(n, 1)
-    for h in n.hijos
-        _estilo_nodo(h, hojas, n.estilo, n.vars)
-    end
     if sh != nil
-        _estilo_sombra(n, sh)
+        _estilo_hijos(n, hojas)
+    else
+        for h in n.hijos
+            _estilo_nodo(h, hojas, n.estilo, n.vars)
+        end
     end
     _antepasados_cambiar(n, -1)
 end
@@ -5891,12 +6225,9 @@ func _estilo_propio(n: Nodo, hojas: Hojas, padre: {String: String}, padre_vars: 
             _sombra_anfitrion = antes_anf
         end
     end
-    # (un hijo de un anfitrión que va en un <slot>: las reglas ::slotted() de las hojas de su sombra)
-    if dom_hay_sombras and n.padre != nil and n.padre.sombra != nil and _hojas_doc != nil and n.padre.sombra.sombra_i > 0 and _hojas_doc.sombras != nil and n.padre.sombra.sombra_i <= _hojas_doc.sombras.length
-        shs = _hojas_doc.sombras[n.padre.sombra.sombra_i - 1]
-        if shs.slotted_entradas != nil and dom_asignado(n)
-            _cumplidas(n, shs.slotted_entradas, cumplidas)
-        end
+    # (y las de otros árboles: ::part() y ::slotted())
+    if dom_hay_sombras
+        _cumplidas_de_otros(n, "", cumplidas)
     end
     var ganadoras: {String: Candidata} = nil
     pistas = _pistas_html(n)
@@ -6318,6 +6649,9 @@ end
 # ¿Puede tener n un ::before o ::after? (alguna regla de pseudoelemento lleva su etiqueta, su id o una de sus clases;
 # antes se miraban las dos en cada elemento con textos nuevos para cada clave: el 15 % del estilo de Wikipedia, tarea 80)
 func _con_pseudo_posible(n: Nodo, hojas: Hojas) -> Bool
+    if dom_hay_sombras and (dom_tiene_atributo(n, "part") or dom_slot_de(n) != nil)
+        return true
+    end
     if hojas.indice_pe == nil or hojas.indice_pe.length == 0
         return false
     end
@@ -7599,7 +7933,11 @@ end
 # El estilo de n::before o n::after si alguna regla le da un content que se pinta; nil si no
 func _estilo_pseudo(n: Nodo, hojas: Hojas, e: {String: String}, vars: {String: String}, cual: String) -> {String: String}
     var nada: {String: String} = nil
-    if hojas.indice_pe == nil or hojas.indice_pe.length == 0
+    var otras: [Entrada] = []
+    if dom_hay_sombras
+        _cumplidas_de_otros(n, cual, otras)
+    end
+    if hojas.indice_pe == nil or (hojas.indice_pe.length == 0 and otras.length == 0)
         return nada
     end
     # solo si alguna de las reglas que podrían aplicarse da un content (Tailwind pone ::before y ::after
@@ -7622,9 +7960,17 @@ func _estilo_pseudo(n: Nodo, hojas: Hojas, e: {String: String}, vars: {String: S
     end
     _con_pseudo_elemento = false
     if not algo
+        for eo in otras
+            algo = algo or _regla_con_content(eo.regla)
+        end
+    end
+    if not algo
         return nada
     end
     var ganadoras: {String: Candidata} = {}
+    for eo in otras
+        _declarar_entrada(eo, ganadoras)
+    end
     _con_pseudo_elemento = true
     if hojas.indice_pe.has(cual + " ")
         _probar(n, hojas.indice_pe[cual + " "], ganadoras)
@@ -7692,6 +8038,20 @@ func _relleno_vertical(pe: {String: String}) -> Bool
     return false
 end
 
+func _regla_con_content(r: Regla) -> Bool
+    if r.con_content < 0
+        r.con_content = 0
+        if r.declaraciones != nil or str_find(r.texto, "content") >= 0
+            for d in css_regla_declaraciones(r)
+                if d.propiedad == "content"
+                    r.con_content = 1
+                end
+            end
+        end
+    end
+    return r.con_content == 1
+end
+
 # ¿Cumple n alguna de las entradas de esa clave que son de una regla que declara content?
 func _con_content(n: Nodo, indice: {String: [Entrada]}, clave: String) -> Bool
     if not indice.has(clave)
@@ -7699,17 +8059,7 @@ func _con_content(n: Nodo, indice: {String: [Entrada]}, clave: String) -> Bool
     end
     for e in indice[clave]
         r = e.regla
-        if r.con_content < 0
-            r.con_content = 0
-            if r.declaraciones != nil or str_find(r.texto, "content") >= 0
-                for d in css_regla_declaraciones(r)
-                    if d.propiedad == "content"
-                        r.con_content = 1
-                    end
-                end
-            end
-        end
-        if r.con_content == 1 and (e.antes_n == nil or _antepasados_tienen(e.antes_n)) and ((r.ambitos == nil and estilo_cumple(n, e.sel)) or (r.ambitos != nil and _ambito_cerca(n, e.sel, r.ambitos) >= 0))
+        if _regla_con_content(r) and (e.antes_n == nil or _antepasados_tienen(e.antes_n)) and ((r.ambitos == nil and estilo_cumple(n, e.sel)) or (r.ambitos != nil and _ambito_cerca(n, e.sel, r.ambitos) >= 0))
             return true
         end
     end

@@ -38,6 +38,10 @@ struct SelSimple
     pprep: [PseudoPrep] = nil
     # el espacio de nombres que pide ("svg|a"): su dirección, "|" si pide que no tenga ninguno, "" si le vale cualquiera
     espacio: String = ""
+    # "part(a b)" o "slotted(sel)", si acaba así: lo de antes es el anfitrión o el <slot>, y tras, las pseudoclases del
+    # elemento de verdad (::part(a):hover); un ::before o ::after de detrás va en pseudo_elemento
+    raro: String = ""
+    tras: [String] = nil
 end
 
 # Una pseudoclase de un selector, preparada: su código (lib/estilo.dash) y, en :not(), :is()..., su lista ya leída
@@ -777,6 +781,47 @@ func css_desescapar(t: String) -> String
     return r
 end
 
+# part(  a   b ) y slotted( x ) bien escritos; "" si no valen (part: nombres; slotted: un solo compuesto)
+func _css_raro(nombre: String) -> String
+    q = str_find(nombre, "(") + 1
+    dentro = nombre[q:nombre.length - 1]
+    if str_starts(nombre, "slotted(")
+        dentro = str_trim(dentro)
+        sel = css_selector(dentro)
+        if sel == nil or sel.partes.length != 1 or sel.partes[0].simple.pseudo_elemento != ""
+            return ""
+        end
+        return "slotted(" + css_selector_texto(sel) + ")"
+    end
+    r = ""
+    i = 0
+    n = dentro.length
+    while i < n
+        c = str_code(dentro, i)
+        if c == 32 or c == 9 or c == 10 or c == 13
+            i = i + 1
+            continue
+        end
+        j = _css_fin_nombre(dentro, i)
+        if j == i or not _css_identificador(dentro, i, j)
+            return ""
+        end
+        if r != ""
+            r = r + " "
+        end
+        r = r + dentro[i:j]
+        i = j
+    end
+    if r == ""
+        return ""
+    end
+    return "part(" + r + ")"
+end
+
+func _css_pseudo_del_arbol(p: String) -> Bool
+    return p == "root" or p == "empty" or p == "scope" or p == "host" or str_starts(p, "host(") or str_starts(p, "host-context(") or str_starts(p, "has(") or str_starts(p, "not(:first-") or str_starts(p, "not(:last-") or str_starts(p, "not(:nth-") or str_starts(p, "nth-") or str_ends(p, "-child") or str_ends(p, "-of-type")
+end
+
 # Un selector completo (sin comas); nil si no se entiende
 func css_selector(texto: String) -> Selector
     s = _css_recortar(texto)
@@ -857,6 +902,9 @@ func css_selector(texto: String) -> Selector
             end
             vacio = false
             i = j
+        elif actual.raro != "" and (c == 35 or c == 46 or c == 91)
+            var no_pegado: Selector = nil
+            return no_pegado
         elif c == 35 or c == 46
             j = _css_fin_nombre(s, i + 1)
             # (sin nombre, o uno que empieza por cifra o por "-" y cifra, no vale: "#", ".", ".5cm", "#1a")
@@ -923,14 +971,48 @@ func css_selector(texto: String) -> Selector
             if doble or nombre == "before" or nombre == "after" or nombre == "first-line" or nombre == "first-letter"
                 # (con uno que no se conoce, o tras un ::-webkit-, la regla entera no vale; los ::-webkit- valen todos:
                 # Selectors 4, 17.3)
-                if str_starts(actual.pseudo_elemento, "-webkit-") or not css_pseudo_elemento_vale(nombre)
+                if str_starts(actual.pseudo_elemento, "-webkit-") or not css_pseudo_elemento_vale(nombre) or nombre == "part" or nombre == "slotted"
                     var no_vale: Selector = nil
                     return no_vale
+                end
+                if str_starts(nombre, "part(") or str_starts(nombre, "slotted(")
+                    dentro = _css_raro(nombre)
+                    if dentro == "" or actual.pseudo_elemento != ""
+                        var no_dentro: Selector = nil
+                        return no_dentro
+                    end
+                    nombre = dentro
+                    actual.raro = nombre
+                    var tras_v: [String] = []
+                    actual.tras = tras_v
+                    if str_starts(nombre, "slotted(")
+                        sd = css_selector(nombre[8:nombre.length - 1])
+                        ids = ids + sd.especificidad / 10000
+                        clases = clases + (sd.especificidad / 100) % 100
+                        tipos = tipos + sd.especificidad % 100
+                    end
                 end
                 actual.pseudo_elemento = nombre
                 tipos = tipos + 1
             else
-                actual.pseudo.push(nombre)
+                # (:host() y :host-context(): un solo compuesto)
+                if str_starts(nombre, "host(") or str_starts(nombre, "host-context(")
+                    sh = css_selector(nombre[str_find(nombre, "(") + 1:nombre.length - 1])
+                    if sh == nil or sh.partes.length != 1
+                        var no_host: Selector = nil
+                        return no_host
+                    end
+                end
+                if actual.raro != ""
+                    # (tras ::part() valen las que no miran el árbol; tras ::slotted(), ninguna)
+                    if (str_starts(actual.raro, "slotted(") and not str_starts(nombre, "is(") and not str_starts(nombre, "where(")) or _css_pseudo_del_arbol(nombre)
+                        var no_tras: Selector = nil
+                        return no_tras
+                    end
+                    actual.tras.push(nombre)
+                else
+                    actual.pseudo.push(nombre)
+                end
                 # :where() no cuenta; :is(), :not(), :has() cuentan lo de su argumento más específico (Selectors 4)
                 if str_starts(nombre, "where(")
                     clases = clases
@@ -971,6 +1053,13 @@ func css_selector(texto: String) -> Selector
     if partes.length == 0
         var nada2: Selector = nil
         return nada2
+    end
+    # (nada detrás de un ::part() o un ::slotted())
+    for k in (0..partes.length - 1)
+        if partes[k].simple.raro != "" and k < partes.length - 1
+            var no_ultimo: Selector = nil
+            return no_ultimo
+        end
     end
     return Selector(partes, ids * 10000 + clases * 100 + tipos)
 end
@@ -2485,7 +2574,13 @@ func css_selector_texto(sel: Selector) -> String
         for ps in s.pseudo
             r = r + ":" + ps
         end
-        if s.pseudo_elemento != ""
+        if s.raro != ""
+            r = r + "::" + s.raro
+            for ps in s.tras
+                r = r + ":" + ps
+            end
+        end
+        if s.pseudo_elemento != "" and s.pseudo_elemento != s.raro
             r = r + "::" + s.pseudo_elemento
         end
     end

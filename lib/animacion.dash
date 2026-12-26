@@ -14,14 +14,17 @@ import "mezcla.dash"
 # Las animaciones de n que tienen @keyframes (vacía si ninguna)
 func animaciones_de(n: Nodo, hojas: Hojas) -> [Animacion]
     var r: [Animacion] = []
-    if n.tipo != DOM_ELEMENTO or hojas.cuadros == nil
+    if n.tipo != DOM_ELEMENTO or not estilo_hay_cuadros(hojas)
         return r
     end
     for a in animaciones_leer(n, n.estilo)
         # (una en pausa ya está en el estilo)
-        if not a.pausa and hojas.cuadros.has(a.nombre)
-            a.cuadros = hojas.cuadros[a.nombre]
-            r.push(a)
+        if not a.pausa
+            cuadros = estilo_cuadros(n, hojas, a.nombre)
+            if cuadros != nil
+                a.cuadros = cuadros
+                r.push(a)
+            end
         end
     end
     return r

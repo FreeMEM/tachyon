@@ -10479,3 +10479,17 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - Los README decían 68030; el resto (LEEME, web, Aminet), 68020 con FPU, que es como se compila (-m68020 -m68881). Ahora, todos igual.
 - Comprobado con la 0.14.2-beta publicada: FS-UAE con 68020 (32 bits) y 68882, 64 MB y MUI 5 en AGA: arranca y abre una página del
   disco. Sin probar en ese procesador: la red y las webs grandes. sys32rtg38 no arranca con un 68020.
+
+### 2026-12-26 — Shadow DOM: ::part(), herencia desde el <slot> y orden entre árboles
+
+- `::part()` en las hojas de fuera, con `exportparts` (también por varios niveles), pseudoclases detrás y `::before`/`::after`.
+  El analizador lo deja aparte (`SelSimple.raro` y `tras`): `Entrada.sel` es lo de antes, que cumple el anfitrión, y
+  `Entrada.propio`, lo del elemento (`_cumplidas_de_otros` en `lib/estilo.dash`). `::slotted()` va por el mismo camino: ahora se
+  mira lo de antes (`.t ::slotted(p)`), los `<slot>` dentro de otros y su `::before`, que se ponía a todo lo de la sombra.
+- Lo que va en un `<slot>` hereda de él y no del anfitrión (`_estilo_de_quien`): el texto metido en un componente salía con la
+  letra y el color de fuera. Por eso la sombra se hace antes que los hijos del anfitrión.
+- Cascada: antes que la especificidad, el árbol de la regla (`Entrada.arbol`): lo de fuera gana a `::slotted()` y a `:host`, y con
+  `!important`, al revés.
+- `@keyframes` de dentro de una sombra: se buscan en el árbol del elemento y en los de fuera (`estilo_cuadros`); antes, solo en
+  los del documento y no se movía nada. `el.part`, `:host` en `matches()` y `querySelector()` de dentro, `:host()` mal escrito.
+- Test: `test_jsdom_part`. WPT: css-shadow 93 → 146 de 197, css-shadow/part 75 → 140 de 180.

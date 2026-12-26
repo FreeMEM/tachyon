@@ -325,6 +325,20 @@ func dom_asignado(n: Nodo) -> Bool
     return _dom_primer_slot(a.sombra, nombre) != nil
 end
 
+# El <slot> donde va n, hijo de un anfitrión (nil: ninguno)
+func dom_slot_de(n: Nodo) -> Nodo
+    a = n.padre
+    if a == nil or a.sombra == nil or a.sombra == n
+        var nada: Nodo = nil
+        return nada
+    end
+    nombre = ""
+    if n.tipo == DOM_ELEMENTO
+        nombre = dom_atributo(n, "slot")
+    end
+    return _dom_primer_slot(a.sombra, nombre)
+end
+
 func _dom_primer_slot(n: Nodo, nombre: String) -> Nodo
     for h in n.hijos
         if h.tipo == DOM_ELEMENTO

@@ -9651,3 +9651,21 @@ mismos tiempos de maqueta.
 - Tras "/" no se corta una palabra, como en Chrome.
 - Test nuevo: `test_maqueta_flotante_en_linea`. Reftests 492/524 y 297/306. En el Amiga, los mismos tiempos.
 - Quedan: letra por omisión (con serifa en los navegadores), `small-caps` y pesos finos de una fuente variable.
+
+### 2026-12-26 — Letras de fuera de Latin-1 en el escritorio, flechas hechas con bordes y un logotipo encogido
+
+- `lib/letras.dash`: el DOM sigue en Latin-1, pero al pintar, cada palabra con otras letras (Nodo.unicode) va a la primera
+  página de códigos de Windows que la tiene entera (1252, 1250, 1251, 1253, 1254, 1257 y una de signos) y sale con una
+  copia de la Liberation, en T:, cuya cmap es esa página. Para la maqueta y el pintor es una fuente más. ppa.pl, aros.org
+  y las comillas y rayas de cualquier web. Con text-transform, en su alfabeto. En el Amiga no hay Liberation: igual que
+  antes, con letras parecidas.
+- El escritorio de Dash toma por UTF-8 dos bytes que lo parezcan: esas palabras van en dos trozos pegados (`_dudosa`).
+- Los ficheros del disco y las páginas en Windows-1252 o ISO-8859-15 conservan también esas letras (solo con
+  `documento_exacto`); y el `content` de `::before` y `::after`, también con `attr()`.
+- Con una fuente de la web: el cirílico y el griego, con la Liberation; lo demás, con letras parecidas. Quedan los
+  controles de formulario, el título de la ventana y los alfabetos que la Liberation no tiene.
+- Bordes de distinto color: esquinas en diagonal, suavizadas (`_borde_pico`): las flechas de los menús eran rectángulos.
+  Y la `opacity` del elemento cuenta en su borde.
+- Una imagen cuya medida llegaba entre la maqueta y `_documento_vistas` se reducía al hueco provisional
+  (`Dibujo.espera`): el logotipo de aros.org, algunas veces.
+- Tests: `test_letras`, `test_maqueta_borde_pico`. Reftests, Acid3 y los tiempos del Amiga, igual.

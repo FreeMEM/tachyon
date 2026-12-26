@@ -565,6 +565,76 @@ func texto_es_utf8(juego: String) -> Bool
     return not (j == "iso-8859-1" or j == "latin1" or j == "iso8859-1" or j == "us-ascii" or j == "ascii" or j == "windows-1252" or j == "cp1252" or texto_es_latin9(j))
 end
 
+# Si un texto en Windows-1252 (lo que declara ISO-8859-1 también) o en ISO-8859-15 lleva letras que no caben en Latin-1
+func texto_occidental_fuera(s: String, juego: String) -> Bool
+    if texto_es_utf8(juego)
+        return false
+    end
+    latin9 = texto_es_latin9(str_lower(str_trim(juego)))
+    i = 0
+    while i < s.length
+        c = str_code(s, i)
+        if c >= 128 and _occidental(c, latin9) > 255
+            return true
+        end
+        i = i + 1
+    end
+    return false
+end
+
+func _occidental(c: Int, latin9: Bool) -> Int
+    if not latin9
+        if c >= 128 and c < 160
+            return _cp1252(c)
+        end
+        return c
+    elif c == 164
+        return 8364
+    elif c == 166 or c == 168
+        return 352 + (c - 166) / 2
+    elif c == 180 or c == 184
+        return 381 + (c - 180) / 4
+    elif c == 188 or c == 189
+        return c + 150
+    elif c == 190
+        return 376
+    end
+    return c
+end
+
+func texto_occidental_a_utf8(s: String, juego: String) -> String
+    latin9 = texto_es_latin9(str_lower(str_trim(juego)))
+    r = ""
+    n = s.length
+    i = 0
+    while i < n
+        a = i
+        while i < n and str_code(s, i) < 128
+            i = i + 1
+        end
+        if i > a
+            r = r + s[a:i]
+        end
+        if i < n
+            r = r + _utf8_de(_occidental(str_code(s, i), latin9))
+            i = i + 1
+        end
+    end
+    return r
+end
+
+# Las letras de los bytes 128 a 255 de un juego de los de texto_a_utf8, en hexadecimal; "" si no es de esos
+func texto_letras_de(juego: String) -> String
+    k = 0
+    while k < _JUEGOS.length
+        if str_find(_JUEGOS[k], " " + juego + " ") >= 0
+            return _JUEGOS_LETRAS[k]
+        end
+        k = k + 1
+    end
+    return ""
+end
+
 # Código de una entidad con nombre ("amp" -> 38), o -1 si no se conoce
 func entidad_codigo(nombre: String) -> Int
     a = 0

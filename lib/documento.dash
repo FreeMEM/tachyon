@@ -117,6 +117,7 @@ struct Documento
     scripts_tope: Int = 0          # hasta cuándo esperan los scripts a las imágenes que se ven (documento_scripts)
     aparte: [Nodo] = nil           # cajas fuera de la vista maquetadas solas, sin dibujos en la página (maqueta_aparte)
     scripts_luego: Bool = false    # ya se puede pintar, pero sus scripts están por ejecutar (documento_scripts)
+    crudo: String = ""       # (el fichero del disco en UTF-8, hasta que se hace su árbol)
 end
 
 # Pintar antes de los scripts: con las hojas ya llegadas, documento_avanzar deja la página lista sin esperar a los
@@ -588,6 +589,9 @@ func documento_texto(direccion: String, d: Documento) -> String
         d.error = hueco(tr(411, "can't read %1"), direccion)
         return "<title>Error</title><h1>" + tr(412, "Couldn't load the page") + "</h1><p>" + d.error + "</p>"
     end
+    if documento_exacto and texto_fuera_de_latin1(t)
+        d.crudo = t
+    end
     return utf8_a_latin1(t)
 end
 
@@ -726,6 +730,9 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
     if r.error == "" and _documento_html_utf8(r)
         # a Hubbub, los bytes UTF-8 tal cual: los scripts en línea conservan sus caracteres (tarea 37a4)
         d.doc = dom_desde_html5_utf8(texto_a_utf8(cuerpo, r.juego))
+    elif r.error == "" and documento_exacto and texto_occidental_fuera(cuerpo, r.juego)
+        # (Windows-1252 o ISO-8859-15 con comillas tipográficas, rayas, el euro...: no caben en Latin-1)
+        d.doc = dom_desde_html5_utf8(texto_occidental_a_utf8(cuerpo, r.juego))
     else
         d.doc = dom_desde_html5(texto)
     end
@@ -1101,7 +1108,13 @@ end
 
 func documento_desde_html(d: Documento, texto: String, t0: Int) -> Documento
     d.bytes = texto.length
-    d.doc = dom_desde_html5(texto)
+    if d.crudo != ""
+        # (un fichero con letras de fuera de Latin-1: como los de la red, documento_empezar)
+        d.doc = dom_desde_html5_utf8(d.crudo)
+        d.crudo = ""
+    else
+        d.doc = dom_desde_html5(texto)
+    end
     if dom_buscar(d.doc, "script") != nil
         d.js = js_nuevo()
         _documento_con_js(d)
@@ -1207,7 +1220,7 @@ func _documento_vistas(d: Documento)
     imagenes_posicion(d.im, "", 0, true)
     for dib in d.pagina.dibujos
         if dib.tipo == D_IMAGEN or dib.tipo == D_FONDO
-            if (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo))
+            if (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo, dib.espera))
                 imagenes_vista(d.im, dib.texto, dib.ancho, dib.alto)
             elif dib.tipo == D_FONDO
                 # (un fondo a su tamaño también se apunta, que es lo que hace que se baje, pero sin medida que lo reduzca)
@@ -1566,7 +1579,7 @@ func _marco_al_dia(d: Documento, m: Marco, hueco: Dibujo) -> Bool
     marco_maquetar(m)
     for dib in marco_pagina(m.el).dibujos
         if dib.tipo == D_IMAGEN or dib.tipo == D_FONDO
-            if (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo))
+            if (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo, dib.espera))
                 imagenes_vista(d.im, dib.texto, dib.ancho, dib.alto)
             elif dib.tipo == D_FONDO
                 imagenes_vista(d.im, dib.texto, 16000, 16000)
@@ -2572,7 +2585,7 @@ func _documento_texto_igual(d: Documento, n: Nodo, aplicar: Bool) -> Bool
         dib = dibs[i]
         viejo = str_trim(dib.texto)
         resto = dib.texto[viejo.length:]
-        if viejo.length != palabras[i].length or dib.fuente == 0
+        if viejo.length != palabras[i].length or dib.fuente == 0 or letras_es_variante(dib.fuente)
             return false
         end
         font_use(dib.fuente)

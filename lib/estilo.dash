@@ -6964,13 +6964,18 @@ func _pseudo_nodo(n: Nodo, pe: {String: String}, nombre: String) -> Nodo
             i.atributos.push(Atributo("codigo", trozo[1:]))
             dom_agregar(p, i)
         elif trozo != ""
-            dom_agregar(p, dom_nodo(DOM_TEXTO, "", trozo))
+            # (en UTF-8: lo que no cabe en Latin-1, también como es, para pintarlo; lib/letras.dash)
+            t = dom_nodo(DOM_TEXTO, "", utf8_a_latin1(trozo))
+            if texto_fuera_de_latin1(trozo)
+                t.unicode = trozo
+            end
+            dom_agregar(p, t)
         end
     end
     return p
 end
 
-# Los trozos de un content: textos entre comillas (con \hex), attr(nombre); los caracteres de la zona
+# Los trozos de un content, en UTF-8: textos entre comillas (con \hex), attr(nombre); los caracteres de la zona
 # privada de Unicode (Font Awesome y otras fuentes de iconos) van como "\x01" + código hexadecimal
 func _contenido_trozos(n: Nodo, c: String) -> [String]
     var r: [String] = []
@@ -6992,7 +6997,7 @@ func _contenido_trozos(n: Nodo, c: String) -> [String]
                         j = j + 1
                     end
                     if hex == ""
-                        texto = texto + c[i + 1:i + 2]
+                        texto = texto + latin1_a_utf8(c[i + 1:i + 2])
                         i = i + 2
                     else
                         if j < k and str_code(c, j) == 32
@@ -7006,12 +7011,12 @@ func _contenido_trozos(n: Nodo, c: String) -> [String]
                             end
                             r.push(str_char(1) + hex)
                         else
-                            texto = texto + _latin1_de(codigo)
+                            texto = texto + _utf8_de_codigo(codigo)
                         end
                         i = j
                     end
                 else
-                    texto = texto + c[i:i + 1]
+                    texto = texto + latin1_a_utf8(c[i:i + 1])
                     i = i + 1
                 end
             end
@@ -7024,7 +7029,12 @@ func _contenido_trozos(n: Nodo, c: String) -> [String]
             if fin < 0
                 return r
             end
-            r.push(dom_atributo(n, str_lower(str_trim(c[i + 5:fin]))))
+            atr = str_lower(str_trim(c[i + 5:fin]))
+            valor = dom_atr_unicode(n, atr)
+            if valor == ""
+                valor = latin1_a_utf8(dom_atributo(n, atr))
+            end
+            r.push(valor)
             i = fin + 1
         else
             i = i + 1
@@ -7037,26 +7047,12 @@ func _es_hex(c: Int) -> Bool
     return (c >= 48 and c <= 57) or (c >= 97 and c <= 102) or (c >= 65 and c <= 70)
 end
 
-# Un código de Unicode en Latin-1 (lo que no cabe, lo más parecido)
-func _latin1_de(c: Int) -> String
-    if c < 256
-        return str_char(c)
-    elif c == 8211 or c == 8212
-        return "-"
-    elif c == 8216 or c == 8217
-        return "'"
-    elif c == 8220 or c == 8221
-        return "\""
-    elif c == 8226
-        return str_char(183)
-    elif c == 8230
-        return "..."
-    elif c == 8594 or c == 8250
-        return ">"
-    elif c == 8592 or c == 8249
-        return "<"
+# Un código de Unicode en UTF-8; "" si ni en Latin-1 hay algo parecido
+func _utf8_de_codigo(c: Int) -> String
+    if c > 255 and latin1_de(c) == "?"
+        return ""
     end
-    return ""
+    return utf8_char(c)
 end
 
 # El texto solo para lectores de pantalla ("Saltar al contenido", .screen-reader-text): fuera del

@@ -16,6 +16,7 @@
 import "estilo.dash"
 import "colores.dash"
 import "fuente_web.dash"
+import "letras.dash"
 
 const D_RECT = 1
 const D_TEXTO = 2
@@ -80,6 +81,8 @@ struct Dibujo
     ry0: Int = 0
     rx1: Int = 0
     ry1: Int = 0
+    espera: Bool = false # una imagen en su hueco provisional: aún no se sabía su tamaño (el suyo puede llegar antes de la
+                         # maqueta siguiente, y la imagen se reducía al del hueco: el logotipo de aros.org)
     redondeo: Int = 0    # los radios (como radio) de las esquinas del recorte: overflow: hidden con border-radius
     # animaciones (lib/animacion.dash): el elemento animado que lo dibujó (o uno de sus antepasados), dónde
     # estaba antes de animarse y si la animación lo esconde ahora (opacity)
@@ -102,6 +105,8 @@ struct Dibujo
     ch: Int = 0
     bcx: Int = 0         # (cx, cy antes de animarse)
     bcy: Int = 0
+                         # (en un lado de un borde BORDE_BISEL, cw y ch: lo que se come cada punta por fuera a dentro, los px
+                         # del lado de al lado por dos, y uno más si va suavizada)
     lim: Nodo = nil      # la caja que se puede maquetar sola que lo puso (la de más dentro; tarea 48h)
     sub_de: Nodo = nil   # un subrayado: el elemento que lo pone (Pieza.sub_de)
     borde: Int = 0       # (D_DEGRADADO: 1, con background-size; una sombra: cuál de las de box-shadow, desde 1, y en negativo si se anima) D_RECT, un lado de un borde que no es liso: BORDE_RAYAS, BORDE_PUNTOS o BORDE_BISEL (sus puntas, en
@@ -669,7 +674,10 @@ end
 # Times y Courier) en fuentes/; en el Amiga no hay esa carpeta y esto da 0
 var _hay_libres: Bool = false
 
-func _fuente_libre(nombre: String, tam: Int, estilo: Int) -> Int
+# Su fichero, de la familia de nombre y con ese estilo; en _libre_lleva, 1 si es negrita y 2 si es cursiva
+var _libre_lleva: Int = 0
+
+func _fichero_libre(nombre: String, estilo: Int) -> String
     f = "LiberationSans"
     if nombre == "times"
         f = "LiberationSerif"
@@ -689,9 +697,19 @@ func _fuente_libre(nombre: String, tam: Int, estilo: Int) -> Int
     if cara == ""
         cara = "Regular"
     end
-    h = fuente_web("PROGDIR:fuentes/" + f + "-" + cara + ".ttf", tam)
+    _libre_lleva = lleva
+    return "PROGDIR:fuentes/" + f + "-" + cara + ".ttf"
+end
+
+func _fuente_libre(nombre: String, tam: Int, estilo: Int) -> Int
+    fichero = _fichero_libre(nombre, estilo)
+    lleva = _libre_lleva
+    h = fuente_web(fichero, tam)
     if h != 0 and lleva != 0
         fuente_web_lleva_poner(h, lleva)
+    end
+    if h != 0
+        letras_anotar(h, fichero, tam, lleva)
     end
     return h
 end
@@ -4075,6 +4093,7 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
         return
     end
     d = _dibujo(D_IMAGEN, x, y, iw, ih, 0)
+    d.espera = _imagen_sin_medida(n)
     d.radio = _radios_imagen(e, iw, ih)
     d.texto = src
     d.nodo = n
@@ -7775,6 +7794,119 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int) -> [Int]
 end
 
 # Palabras de un texto con el estilo de su elemento
+# El texto de un nodo como llegó (UTF-8), partido por los blancos de HTML
+func _palabras_crudas(u: String) -> [String]
+    var r: [String] = []
+    n = u.length
+    i = 0
+    while i < n
+        while i < n and (str_code(u, i) == 32 or (str_code(u, i) >= 9 and str_code(u, i) <= 13 and str_code(u, i) != 11))
+            i = i + 1
+        end
+        j = i
+        while j < n and str_code(u, j) != 32 and not (str_code(u, j) >= 9 and str_code(u, j) <= 13 and str_code(u, j) != 11)
+            j = j + 1
+        end
+        if j > i
+            r.push(u[i:j])
+        end
+        i = j
+    end
+    return r
+end
+
+# La fuente con que se pinta la palabra cruda (UTF-8), con letras de fuera de Latin-1; en letras_bytes, sus bytes. 0: como
+# hasta ahora, en Latin-1 (palabra: lo que hay ahí, que tiene que ser la misma)
+func _fuente_palabra(cruda: String, palabra: String, f: Int, tam: Int, estilo: Int, transformar: String) -> Int
+    if str_lower(utf8_a_latin1(cruda)) != str_lower(palabra) or not letras_palabra(cruda, transformar)
+        return 0
+    end
+    r = letras_fuente(f, letras_pagina)
+    if r == 0 and (letras_pagina == LETRAS_CIRILICA or letras_pagina == LETRAS_GRIEGA)
+        # (una fuente de la web: los navegadores ponen las letras que no tiene con otra; aquí, la palabra entera)
+        fichero = _fichero_libre("helvetica", estilo)
+        r = letras_fuente_de(letras_base(fichero, tam, _libre_lleva), letras_pagina)
+    end
+    return r
+end
+
+# ¿Los bytes i e i + 1 de una palabra de lib/letras.dash parecen un carácter de UTF-8? El escritorio de Dash los pintaría
+# así (la "Ё" de "ЩЁ"): van en dos trozos pegados
+func _dudosa(t: String, i: Int) -> Bool
+    return str_code(t, i) >= 194 and str_code(t, i) < 245 and str_code(t, i + 1) >= 128 and str_code(t, i + 1) < 192
+end
+
+func _imagen_sin_medida(n: Nodo) -> Bool
+    return n != nil and n.tipo == DOM_ELEMENTO and n.nombre == "img" and (estilo_img_dim(n, "width") <= 0 or estilo_img_dim(n, "height") <= 0)
+end
+
+# Un nodo de texto suelto para una línea de otro (white-space: pre-wrap), si tiene letras de fuera de Latin-1
+func _nodo_linea(texto: String, crudas: [String], i: Int) -> Nodo
+    var r: Nodo = nil
+    if crudas != nil and i < crudas.length and texto_fuera_de_latin1(crudas[i])
+        r = dom_nodo(DOM_TEXTO, "", texto)
+        r.unicode = crudas[i]
+    end
+    return r
+end
+
+# Una línea de <pre> (UTF-8) en trozos, cada palabra con los blancos de delante, y la fuente de cada uno (0: f)
+func _trozos_pre(cruda: String, f: Int, tam: Int, estilo: Int, transformar: String, textos: [String], fuentes: [Int])
+    textos.clear()
+    fuentes.clear()
+    n = cruda.length
+    junto = ""
+    i = 0
+    while i < n
+        j = i
+        while j < n and str_code(cruda, j) == 32
+            j = j + 1
+        end
+        blancos = cruda[i:j]
+        i = j
+        while j < n and str_code(cruda, j) != 32
+            j = j + 1
+        end
+        palabra = utf8_a_latin1(cruda[i:j])
+        if transformar == "uppercase"
+            palabra = str_upper(palabra)
+        elif transformar == "lowercase"
+            palabra = str_lower(palabra)
+        end
+        fp = 0
+        if texto_fuera_de_latin1(cruda[i:j])
+            fp = _fuente_palabra(cruda[i:j], palabra, f, tam, estilo, transformar)
+        end
+        if fp == 0
+            junto = junto + blancos + palabra
+        else
+            if junto + blancos != ""
+                textos.push(junto + blancos)
+                fuentes.push(0)
+            end
+            junto = ""
+            t = letras_bytes
+            desde = 0
+            q = 0
+            while q < t.length - 1
+                if _dudosa(t, q)
+                    textos.push(t[desde:q + 1])
+                    fuentes.push(fp)
+                    desde = q + 1
+                end
+                q = q + 1
+            end
+            textos.push(t[desde:])
+            fuentes.push(fp)
+        end
+        i = j
+    end
+    if junto != "" or textos.length == 0
+        textos.push(junto)
+        fuentes.push(0)
+    end
+end
+
 func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piezas: [Pieza], enlace: String, elemento: Nodo, nodo_texto: Nodo)
     # (lo de dentro de un <iframe> no se pinta nunca: es el texto de reserva de los navegadores sin marcos; el "FAIL" de
     # los iframes de Acid3, tarea 41c)
@@ -7915,55 +8047,72 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
                 e2[k] = e[k]
             end
             e2["white-space"] = "normal"
-            var sin_nodo: Nodo = nil
+            var crudas_pw: [String] = nil
+            if letras_hay and nodo_texto != nil and nodo_texto.unicode != nil
+                crudas_pw = str_split(nodo_texto.unicode, "\n")
+            end
+            linea_n = 0
             inicio = 0
             p = str_find(texto_dom, "\n")
             while p >= 0
                 if p > inicio
-                    _palabras_texto(m, texto_dom[inicio:p], e2, piezas, enlace, elemento, sin_nodo)
+                    _palabras_texto(m, texto_dom[inicio:p], e2, piezas, enlace, elemento, _nodo_linea(texto_dom[inicio:p], crudas_pw, linea_n))
                 end
                 salto = Pieza("", 0, alto, base, f, estilo, color, false, enlace, 0, true, false)
                 salto.lh = lh
                 piezas.push(salto)
                 inicio = p + 1
+                linea_n = linea_n + 1
                 p = str_find_from(texto_dom, "\n", inicio)
             end
             if inicio < texto_dom.length
-                _palabras_texto(m, texto_dom[inicio:], e2, piezas, enlace, elemento, sin_nodo)
+                _palabras_texto(m, texto_dom[inicio:], e2, piezas, enlace, elemento, _nodo_linea(texto_dom[inicio:], crudas_pw, linea_n))
             end
             return
         end
     end
     if ws == "pre"
         # cada línea tal cual; los saltos de línea cortan
-        inicio = 0
-        p = str_find(texto, "\n")
-        while p >= 0
-            linea = str_replace(texto[inicio:p], "\t", "        ")
-            pz = Pieza(linea, font_text_width(linea), alto, base, f, estilo, color, tachado, enlace, 0, false, false)
-            pz.nodo = elemento
-            pz.lh = lh
-            pz.sub_color = sub_color
-            pz.sub_grosor = sub_grosor
-            pz.sub_sep = sub_sep
-            pz.sub_de = sub_de
-            piezas.push(pz)
-            salto = Pieza("", 0, alto, base, f, estilo, color, false, enlace, 0, true, false)
-            salto.lh = lh
-            piezas.push(salto)
-            inicio = p + 1
-            p = str_find_from(texto, "\n", inicio)
+        var crudas_pre: [String] = nil
+        if letras_hay and nodo_texto != nil and nodo_texto.unicode != nil
+            crudas_pre = str_split(nodo_texto.unicode, "\n")
         end
-        linea = str_replace(texto[inicio:], "\t", "        ")
-        if linea != ""
-            pz = Pieza(linea, font_text_width(linea), alto, base, f, estilo, color, tachado, enlace, 0, false, false)
-            pz.nodo = elemento
-            pz.lh = lh
-            pz.sub_color = sub_color
-            pz.sub_grosor = sub_grosor
-            pz.sub_sep = sub_sep
-            pz.sub_de = sub_de
-            piezas.push(pz)
+        lineas = str_split(texto, "\n")
+        k = 0
+        while k < lineas.length
+            linea = str_replace(lineas[k], "\t", "        ")
+            var textos: [String] = [linea]
+            var suyas: [Int] = [0]
+            if crudas_pre != nil and crudas_pre.length == lineas.length and texto_fuera_de_latin1(crudas_pre[k])
+                _trozos_pre(str_replace(crudas_pre[k], "\t", "        "), f, tam, estilo, transformar, textos, suyas)
+            end
+            i = 0
+            while i < textos.length
+                if textos[i] != "" or k < lineas.length - 1
+                    fp = f
+                    if suyas[i] != 0
+                        fp = suyas[i]
+                    end
+                    font_use(fp)
+                    pz = Pieza(textos[i], font_text_width(textos[i]), font_height(), font_baseline(), fp, estilo, color, tachado, enlace, 0, false, false)
+                    pz.nodo = elemento
+                    pz.lh = lh
+                    pz.sub_color = sub_color
+                    pz.sub_grosor = sub_grosor
+                    pz.sub_sep = sub_sep
+                    pz.sub_de = sub_de
+                    pz.pegada = i > 0
+                    piezas.push(pz)
+                end
+                i = i + 1
+            end
+            font_use(f)
+            if k < lineas.length - 1
+                salto = Pieza("", 0, alto, base, f, estilo, color, false, enlace, 0, true, false)
+                salto.lh = lh
+                piezas.push(salto)
+            end
+            k = k + 1
         end
         return
     end
@@ -7974,12 +8123,14 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     var palabras: [String] = nil
     var blancos: [Int] = nil
     var anchos: [Int] = nil
+    var fuentes: [Int] = nil
     blanco_final = false
     # (pal_anchos antes: sin ella pal_clave es nil, y comparar un texto nil lee la dirección 0, que AmigaOS 4 no deja)
     if nodo_texto != nil and nodo_texto.pal_anchos != nil and nodo_texto.pal_clave == clave and nodo_texto.pal_texto == texto_dom
         palabras = nodo_texto.pal_palabras
         blancos = nodo_texto.pal_blancos
         anchos = nodo_texto.pal_anchos
+        fuentes = nodo_texto.pal_fuentes
         blanco_final = nodo_texto.pal_final
     else
         var lp: [String] = []
@@ -7988,6 +8139,14 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         palabras = lp
         blancos = lb
         anchos = la
+        # las palabras como llegaron, si alguna lleva letras de fuera de Latin-1 y hay con qué pintarlas
+        var crudas: [String] = nil
+        if letras_hay and nodo_texto != nil and nodo_texto.unicode != nil
+            crudas = _palabras_crudas(nodo_texto.unicode)
+            var lf: [Int] = []
+            fuentes = lf
+        end
+        cual = 0
         n = texto.length
         i = 0
         hubo = false
@@ -8005,46 +8164,72 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
                 if transformar == "capitalize"
                     palabra = str_upper(palabra[:1]) + palabra[1:]
                 end
+                fp = 0
+                if crudas != nil
+                    if cual < crudas.length and texto_fuera_de_latin1(crudas[cual])
+                        fp = _fuente_palabra(crudas[cual], palabra, f, tam, estilo, transformar)
+                        if fp != 0
+                            palabra = letras_bytes
+                            font_use(fp)
+                        end
+                    end
+                    cual = cual + 1
+                end
                 # Dentro de una palabra también se puede cortar tras "?" y tras un "-" entre letras (UAX #14: EX, HY),
                 # como Chrome, que tras "/" no corta (el "12/Nov" de amigaworld.net se partía en dos): las direcciones
                 # largas de esa web no cabían en su columna y la ensanchaban (tarea 71). Cada trozo, otra pieza con 2 en
                 # blancos: sin espacio, cortable.
                 trozo0 = 0
+                pegado = 0
                 q = 0
                 while q < palabra.length - 1
                     cq = str_code(palabra, q)
                     cn = str_code(palabra, q + 1)
                     corta = false
+                    junta = fp != 0 and _dudosa(palabra, q)
                     if cq == 63 and cn != 47 and cn != 63
                         corta = true
-                    elif cq == 45 and q > 0 and _es_letra(str_code(palabra, q - 1)) and _es_letra(cn)
+                    elif (cq == 45 or (fp != 0 and (cq == 150 or cq == 151))) and q > 0 and _es_letra(str_code(palabra, q - 1)) and _es_letra(cn)
                         corta = true
                     end
-                    if corta and q + 1 - trozo0 >= 2
+                    if junta or (corta and q + 1 - trozo0 >= 2)
                         t = palabra[trozo0:q + 1]
                         palabras.push(t)
                         if trozo0 > 0
-                            blancos.push(2)
+                            blancos.push(2 + pegado)
                         elif hubo
                             blancos.push(1)
                         else
                             blancos.push(0)
                         end
                         anchos.push(font_text_width(t) + ls * t.length)
+                        if fuentes != nil
+                            fuentes.push(fp)
+                        end
                         trozo0 = q + 1
+                        pegado = 0
+                        if junta
+                            pegado = 1
+                        end
                     end
                     q = q + 1
                 end
                 t = palabra[trozo0:]
                 palabras.push(t)
                 if trozo0 > 0
-                    blancos.push(2)
+                    blancos.push(2 + pegado)
                 elif hubo
                     blancos.push(1)
                 else
                     blancos.push(0)
                 end
                 anchos.push(font_text_width(t) + ls * t.length)
+                if fuentes != nil
+                    fuentes.push(fp)
+                end
+                if fp != 0
+                    font_use(f)
+                end
                 hubo = false
                 i = j
             end
@@ -8056,6 +8241,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             nodo_texto.pal_palabras = palabras
             nodo_texto.pal_blancos = blancos
             nodo_texto.pal_anchos = anchos
+            nodo_texto.pal_fuentes = fuentes
             nodo_texto.pal_final = blanco_final
         end
     end
@@ -8075,6 +8261,13 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             espacio = espacio + ls
         end
         pz = Pieza(palabras[k], anchos[k], alto, base, f, estilo, color, tachado, enlace, espacio, false, false)
+        if fuentes != nil and fuentes[k] != 0
+            pz.fuente = fuentes[k]
+            font_use(pz.fuente)
+            pz.alto = font_height()
+            pz.base = font_baseline()
+            font_use(f)
+        end
         pz.nodo = elemento
         pz.espaciado = ls
         pz.lh = lh
@@ -8086,6 +8279,9 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             anterior = piezas[piezas.length - 1]
             # (tras una imagen, un control o un inline-block se puede cortar: WPT inline-block-width-002b)
             pz.pegada = not anterior.salto and not anterior.imagen and not anterior.control and anterior.caja == nil and not str_ends(anterior.texto, " ")
+        end
+        if blancos[k] == 3
+            pz.pegada = true
         end
         if sin_cortes and piezas.length > 0 and (not primera or hubo_blanco)
             pz.pegada = true
@@ -8764,6 +8960,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 ih = ih - mc[0] - mc[2] - mc[4] - mc[6]
             end
             img = _dibujo(D_IMAGEN, ix, iy, iw, ih, 0)
+            img.espera = _imagen_sin_medida(p.nodo)
             img.texto = p.texto
             img.enlace = p.enlace
             img.nodo = p.nodo
@@ -8778,7 +8975,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 _relativo(m, p.nodo, i_img, ancho, _alto_definido, -1)
             end
             actual = nil
-        elif actual != nil and actual.fuente == p.fuente and actual.estilo == p.estilo and actual.color == p.color and actual.enlace == p.enlace and actual.nodo == p.nodo and actual.espaciado == p.espaciado
+        elif actual != nil and actual.fuente == p.fuente and not (p.pegada and p.espacio == 0 and letras_es_variante(p.fuente)) and actual.estilo == p.estilo and actual.color == p.color and actual.enlace == p.enlace and actual.nodo == p.nodo and actual.espaciado == p.espaciado
             actual.texto = actual.texto + _espacios(p.espacio, actual) + p.texto
             actual.ancho = cx + p.ancho - actual.x
             if sombra != nil
@@ -9352,6 +9549,21 @@ func _bordes(m: Maquetador, e: {String: String}, x: Int, y: Int, ancho: Int, alt
             end
         end
     end
+    if _borde_en_pico(e, bt, br, bb, bl)
+        if bt > 0
+            _borde_pico(m, e, "top", x, y, ancho, bt, "left", bl, "right", br)
+        end
+        if bb > 0
+            _borde_pico(m, e, "bottom", x, y + alto - bb, ancho, bb, "left", bl, "right", br)
+        end
+        if bl > 0
+            _borde_pico(m, e, "left", x, y, bl, alto, "top", bt, "bottom", bb)
+        end
+        if br > 0
+            _borde_pico(m, e, "right", x + ancho - br, y, br, alto, "top", bt, "bottom", bb)
+        end
+        return
+    end
     if bt > 0
         _borde_lado(m, e, "top", x, y, ancho, bt)
     end
@@ -9364,6 +9576,64 @@ func _bordes(m: Maquetador, e: {String: String}, x: Int, y: Int, ancho: Int, alt
     if br > 0
         _borde_lado(m, e, "right", x + ancho - br, y, br, alto)
     end
+end
+
+# ¿Se tocan dos lados lisos de distinto color, con alguno de 2 px o más? Entonces la esquina va en diagonal (CSS 2.1 8.5):
+# las flechas de los menús son una caja de 0x0 con un borde de color y los de al lado transparentes
+func _borde_en_pico(e: {String: String}, bt: Int, br: Int, bb: Int, bl: Int) -> Bool
+    if (bt < 2 and bb < 2 and bl < 2 and br < 2) or (bt <= 0 and bb <= 0) or (bl <= 0 and br <= 0)
+        return false
+    end
+    distinto = false
+    primero = ""
+    for lado in ["top", "right", "bottom", "left"]
+        g = bt
+        if lado == "right"
+            g = br
+        elif lado == "bottom"
+            g = bb
+        elif lado == "left"
+            g = bl
+        end
+        if g > 0
+            if _val(e, "border-" + lado + "-style", "solid") != "solid"
+                return false
+            end
+            c = _val(e, "border-" + lado + "-color", "currentcolor")
+            if primero == ""
+                primero = c
+            elif c != primero
+                distinto = true
+            end
+        end
+    end
+    return distinto
+end
+
+# Un lado liso con sus puntas en diagonal hacia los de al lado (a, el del principio, de ga px; b, el del final)
+func _borde_pico(m: Maquetador, e: {String: String}, lado: String, x: Int, y: Int, ancho: Int, alto: Int, a: String, ga: Int, b: String, gb: Int)
+    d = _dibujo(D_RECT, x, y, ancho, alto, 0)
+    if not _borde_color(e, lado, d)
+        return
+    end
+    d.borde = BORDE_BISEL
+    g = alto
+    if lado == "left" or lado == "right"
+        d.borde = d.borde + BORDE_VERTICAL
+        g = ancho
+    end
+    if lado == "bottom" or lado == "right"
+        d.borde = d.borde + BORDE_FIN
+    end
+    d.cw = ga * 2
+    if ga != g or css_alfa(_val(e, "border-" + a + "-color", "black")) == 0
+        d.cw = d.cw + 1
+    end
+    d.ch = gb * 2
+    if gb != g or css_alfa(_val(e, "border-" + b + "-color", "black")) == 0
+        d.ch = d.ch + 1
+    end
+    m.pagina.dibujos.push(d)
 end
 
 # Un borde double, inset, outset, groove o ridge, con los cuatro lados iguales de gruesos (g): un marco o dos, uno dentro
@@ -9396,6 +9666,8 @@ func _borde_bisel(m: Maquetador, e: {String: String}, x: Int, y: Int, ancho: Int
         d = _dibujo(D_RECT, x, y, ancho, g, 0)
         principio = lado == "top" or lado == "left"
         d.borde = BORDE_BISEL
+        d.cw = g * 2
+        d.ch = g * 2
         if lado == "left" or lado == "right"
             d.ancho = g
             d.alto = alto
@@ -9421,11 +9693,22 @@ end
 # El color de un lado, y su alfa si la tiene; false si no se pinta (transparente: Acid2, border: 1em solid transparent)
 func _borde_color(e: {String: String}, lado: String, d: Dibujo) -> Bool
     d.color = _color_borde(e, lado)
+    # (con la opacity del elemento, como su fondo)
+    opaca = 1000
+    if e.has("opacity") and e["opacity"] != "1"
+        opaca = _opacidad(e["opacity"])
+    end
+    if opaca < 1000
+        d.espaciado = 255 * opaca / 1000
+        if d.espaciado == 0
+            return false
+        end
+    end
     if e.has("border-" + lado + "-color")
         v = e["border-" + lado + "-color"]
         c = css_color_opaco(v)
         if c >= 0
-            alfa = css_alfa(v)
+            alfa = css_alfa(v) * opaca / 1000
             if alfa == 0
                 return false
             end

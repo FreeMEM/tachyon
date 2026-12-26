@@ -1,0 +1,62 @@
+# Test: lib/letras.dash: a qué página de códigos va una palabra con letras de fuera de Latin-1 y con qué bytes; con
+# text-transform, en mayúsculas de su alfabeto. Y Windows-1252 e ISO-8859-15 a UTF-8
+# memcheck
+# expect-out: polaco: 1 bf f3 b3 e6
+# expect-out: comillas: 0 93 61 94 97
+# expect-out: ruso: 2 cc ee f1 ea e2 e0
+# expect-out: RUSO: 2 c5 d9 a8
+# expect-out: griego: 3 c1 e8 de ed e1
+# expect-out: turco: 4 fd f0
+# expect-out: signos: 6 92
+# expect-out: checo: 1 c8 8a 8e
+# expect-out: rumano: 1 aa fe
+# expect-out: no: false false
+# expect-out: occidental: true e2 82 ac e2 80 94 c3 b1
+# expect-out: latin9: true e2 82 ac c5 a0 c5 be c5 93 c5 b8
+# expect-out: normal: false false
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/letras.dash"
+
+func hexa(s: String) -> String
+    d = "0123456789abcdef"
+    r = ""
+    for i in (0..s.length - 1)
+        c = str_code(s, i)
+        r = r + " " + d[c / 16:c / 16 + 1] + d[c % 16:c % 16 + 1]
+    end
+    return r
+end
+
+func de(cs: [Int]) -> String
+    r = ""
+    for c in cs
+        r = r + utf8_char(c)
+    end
+    return r
+end
+
+func ver(que: String, cs: [Int], como: String)
+    if letras_palabra(de(cs), como)
+        Print que + ": " + letras_pagina + hexa(letras_bytes)
+    else
+        Print que + ": no"
+    end
+end
+
+Main
+    ver("polaco", [380, 243, 322, 263], "")
+    ver("comillas", [8220, 97, 8221, 8212], "")
+    ver("ruso", [1052, 1086, 1089, 1082, 1074, 1072], "")
+    ver("RUSO", [1077, 1097, 1105], "uppercase")
+    ver("griego", [913, 952, 942, 957, 945], "")
+    ver("turco", [305, 287], "")
+    ver("signos", [8594], "")
+    ver("checo", [269, 353, 382], "uppercase")
+    ver("rumano", [536, 539], "")
+    Print "no: " + letras_palabra("hola", "") + " " + letras_palabra(de([26085, 26412]), "")
+    a = str_char(128) + str_char(151) + str_char(241)
+    Print "occidental: " + texto_occidental_fuera(a, "iso-8859-1") + hexa(texto_occidental_a_utf8(a, "iso-8859-1"))
+    b = str_char(164) + str_char(166) + str_char(184) + str_char(189) + str_char(190)
+    Print "latin9: " + texto_occidental_fuera(b, "iso-8859-15") + hexa(texto_occidental_a_utf8(b, "iso-8859-15"))
+    Print "normal: " + texto_occidental_fuera("ma" + str_char(241), "windows-1252") + " " + texto_occidental_fuera(a, "utf-8")
+end

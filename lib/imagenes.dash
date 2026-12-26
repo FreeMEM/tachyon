@@ -1255,6 +1255,21 @@ end
 # Las imágenes SVG sin todas sus medidas, por su src: 1, con proporción (viewBox) pero sin ancho ni alto; 2, sin proporción
 var _svg_modos: {String: Int} = nil
 
+# background-size de una imagen de fondo: auto en un SVG sin ancho ni alto es contain si tiene proporción y, si no, toda
+# la caja (CSS Images 3, 4.3); a sus 300 px de repuesto, un icono de 24 en una caja de 40 solo enseñaba su esquina
+func imagenes_tamano_fondo(src: String, tam: String) -> String
+    if tam != "auto" and tam != "auto auto"
+        return tam
+    end
+    if _svg_modos == nil or not _svg_modos.has(src)
+        return "auto"
+    end
+    if _svg_modos[src] == 1
+        return "contain"
+    end
+    return "100% 100%"
+end
+
 # Si fichero es un SVG, se apunta (im.svg_ficheros), y si no dice su tamaño se copia en otro con el que le dan los
 # navegadores (CSS 2.1 10.3.2 y CSS Images 3, 4): 300 de ancho y el alto de su viewBox, o 300x150 sin él. nanosvg tomaba
 # las unidades del viewBox (un logotipo salía a 24x24), y sin viewBox no lo leía. Devuelve el fichero que vale

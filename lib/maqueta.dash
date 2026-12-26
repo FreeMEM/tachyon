@@ -11315,6 +11315,23 @@ func _cajas_tabla(m: Maquetador, t: Nodo, filas: [Nodo], cols: [Nodo], grupos: [
 end
 
 # Una celda a la que le tapan parte de sus filas o columnas (o todas): su caja, de w por h
+# La caja de una celda sin fondo ni borde va con su primer dibujo, que baja con vertical-align: la caja, no (los <td> del
+# README de GitHub decían a getBoundingClientRect 12 px de más)
+func _celda_sin_ref(m: Maquetador, cel: Celda)
+    var sin_ref: Dibujo = nil
+    for i in (cel.caj0..cel.caj1 - 1)
+        c = m.cajas[i]
+        if c.nodo == cel.nodo and c.ref != nil
+            d = c.ref
+            if d.nodo != cel.nodo or not (d.tipo == D_RECT or d.tipo == D_FONDO or d.tipo == D_DEGRADADO or d.tipo == D_REDONDO or d.tipo == D_ELIPSE or d.tipo == D_LINEA)
+                c.x = c.x + d.x - c.rx
+                c.y = c.y + d.y - c.ry
+                c.ref = sin_ref
+            end
+        end
+    end
+end
+
 func _celda_encoger(m: Maquetador, cel: Celda, w: Int, h: Int)
     if m.cajas != nil
         var sin_ref: Dibujo = nil
@@ -11341,8 +11358,12 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     e = t.estilo
     esp = 0
     espv = 0
-    if _val(e, "border-collapse", "separate") != "collapse"
-        partes = css_partir(str_trim(_val(e, "border-spacing", "0")), 32)
+    if estilo_de_tabla(t, "border-collapse") != "collapse"
+        hueco = estilo_de_tabla(t, "border-spacing")
+        if hueco == ""
+            hueco = "0"
+        end
+        partes = css_partir(str_trim(hueco), 32)
         fs = estilo_px(_val(e, "font-size", "16px"), 0, 0)
         esp = estilo_px(partes[0], fs, ancho)
         # (con dos valores, el segundo es el de entre filas: WPT separated-border-model-007, "0em 3em")
@@ -11356,7 +11377,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     cy = y
     fuera_arriba = _borde(e, "top") + _px(e, "padding-top", ancho)
     for h in t.hijos
-        if _es_titulo(h) and _val(h.estilo, "caption-side", _val(e, "caption-side", "top")) != "bottom"
+        if _es_titulo(h) and estilo_de_tabla(h, "caption-side") != "bottom"
             if tabla_rapida and _midiendo > 0
                 cy = cy + _titulo_medido(m, h, x, cy)
                 continue
@@ -12003,6 +12024,9 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
         dx = xs[cel.col]
         dy = ys[cel.fila]
+        if desplazar != 0 and m.cajas != nil
+            _celda_sin_ref(m, cel)
+        end
         _mover_cajas(m, cel.caj0, cel.caj1, dx, dy)
         for d in cel.dibujos
             _mover(d, dx, dy)
@@ -12042,7 +12066,7 @@ func _titulos_abajo(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int, cap_a: I
     cy = y
     fuera = _borde(e, "bottom") + _px(e, "padding-bottom", ancho)
     for h in t.hijos
-        if _es_titulo(h) and _val(h.estilo, "caption-side", _val(e, "caption-side", "top")) == "bottom"
+        if _es_titulo(h) and estilo_de_tabla(h, "caption-side") == "bottom"
             if tabla_rapida and _midiendo > 0
                 cy = cy + _titulo_medido(m, h, x, cy)
                 continue
@@ -12232,6 +12256,15 @@ func _bc_poner(e: {String: String}, lado: Int, b: BordeC, w: Int)
     e[_bc_claves[k + 2]] = b.color
 end
 
+struct BordeEstilo
+    e: {String: String}
+end
+
+# Las tablas ya colapsadas en este pase: su primera fila y el estilo que les quedó
+var _bc_hechas_pase: String = ""
+var _bc_hechas_fila: [Nodo] = []
+var _bc_hechas_estilo: [BordeEstilo] = []
+
 func _colapsar_bordes(t: Nodo)
     _bc_preparar()
     pase = "" + _maqueta_pase
@@ -12242,15 +12275,38 @@ func _colapsar_bordes(t: Nodo)
     te["-dw-bc-pase"] = pase
     var filas: [Nodo] = []
     _filas_de(t, _orden_grupos(t), filas)
+    # (la tabla anónima de unas filas sueltas, como la de un <table> con display: block, es otra en cada medida, con las
+    # mismas filas: en la segunda ya están sus celdas hechas y solo falta ella. El README de GitHub, 6 veces por maqueta)
+    if pase != _bc_hechas_pase
+        _bc_hechas_pase = pase
+        _bc_hechas_fila = []
+        _bc_hechas_estilo = []
+    end
+    if filas.length > 0
+        for k in (0.._bc_hechas_fila.length - 1)
+            if _bc_hechas_fila[k] == filas[0]
+                antes = _bc_hechas_estilo[k].e
+                for q in _bc_claves
+                    if antes.has(q)
+                        te[q] = antes[q]
+                    end
+                end
+                t.cl_pase = 0
+                return
+            end
+        end
+        _bc_hechas_fila.push(filas[0])
+        _bc_hechas_estilo.push(BordeEstilo(te))
+    end
     var celdas: [Celda] = []
-    var donde: {String: Int} = {}
+    var donde: {Int: Int} = {}            # la celda de cada casilla: fila * 65536 + columna
     ncols = 0
     for r in (0..filas.length - 1)
         c = 0
         var de_fila: [Nodo] = []
         _celdas_de(filas[r], de_fila)
         for h in de_fila
-            while donde.has("" + r + "," + c)
+            while donde.has(r * 65536 + c)
                 c = c + 1
             end
             cs = Int(dom_atributo(h, "colspan"))
@@ -12266,7 +12322,7 @@ func _colapsar_bordes(t: Nodo)
             end
             for i in (r..r + rs - 1)
                 for j in (c..c + cs - 1)
-                    donde["" + i + "," + j] = celdas.length
+                    donde[i * 65536 + j] = celdas.length
                 end
             end
             celdas.push(Celda(h, r, c, rs, cs))
@@ -12331,7 +12387,7 @@ func _colapsar_bordes(t: Nodo)
         if r == 0
             g = _bc_gana(tb[0], g)
         else
-            k = donde["" + (r - 1) + "," + c]
+            k = donde[(r - 1) * 65536 + c]
             g = _bc_gana(_bc_gana(cb[k * 4 + 2], fb[(r - 1) * 4 + 2]), g)
         end
         _bc_poner(ce, 0, g, g.w / 2)
@@ -12343,8 +12399,8 @@ func _colapsar_bordes(t: Nodo)
         g = _bc_gana(cb[i * 4 + 2], fb[ul * 4 + 2])
         if ul == nf - 1
             g = _bc_gana(g, tb[2])
-        elif donde.has("" + (ul + 1) + "," + c)
-            k = donde["" + (ul + 1) + "," + c]
+        elif donde.has((ul + 1) * 65536 + c)
+            k = donde[(ul + 1) * 65536 + c]
             g = _bc_gana(g, _bc_gana(fb[(ul + 1) * 4], cb[k * 4]))
         end
         _bc_poner(ce, 2, g, g.w - g.w / 2)
@@ -12356,8 +12412,8 @@ func _colapsar_bordes(t: Nodo)
         g = cb[i * 4 + 3]
         if c == 0
             g = _bc_gana(_bc_gana(tb[3], fb[r * 4 + 3]), g)
-        elif donde.has("" + r + "," + (c - 1))
-            k = donde["" + r + "," + (c - 1)]
+        elif donde.has(r * 65536 + c - 1)
+            k = donde[r * 65536 + c - 1]
             g = _bc_gana(cb[k * 4 + 1], g)
         end
         _bc_poner(ce, 3, g, g.w / 2)
@@ -12369,8 +12425,8 @@ func _colapsar_bordes(t: Nodo)
         g = cb[i * 4 + 1]
         if c + cel.cols >= ncols
             g = _bc_gana(g, _bc_gana(fb[r * 4 + 1], tb[1]))
-        elif donde.has("" + r + "," + (c + cel.cols))
-            k = donde["" + r + "," + (c + cel.cols)]
+        elif donde.has(r * 65536 + c + cel.cols)
+            k = donde[r * 65536 + c + cel.cols]
             g = _bc_gana(g, cb[k * 4 + 3])
         end
         _bc_poner(ce, 1, g, g.w - g.w / 2)
@@ -12410,9 +12466,11 @@ end
 # una tabla con border-collapse: collapse: sus bordes, ya colapsados (_colapsar_bordes)
 func _si_colapsa(n: Nodo)
     e = n.estilo
-    if e.has("border-collapse") and e["border-collapse"] == "collapse"
+    # (border-collapse, y no display, para descartar: va una vez por caja y casi ninguna lo tiene; a una tabla que no lo
+    # dice, que solo es una hecha con display: table, puede llegarle de arriba)
+    if e.has("border-collapse") or (n.nombre != "table" and e.has("display") and e["display"] == "table")
         d = e["display"]
-        if d == "table" or d == "inline-table"
+        if (d == "table" or d == "inline-table") and estilo_de_tabla(n, "border-collapse") == "collapse"
             _colapsar_bordes(n)
         end
     end

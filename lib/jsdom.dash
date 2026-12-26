@@ -1087,6 +1087,10 @@ end
         # (lo calculado no lleva el zoom)
         return estilo_sin_zoom(e, propiedad)
     end
+    # (las que se heredan y solo leen las tablas no están en cada estilo: la de su padre, al día)
+    if estilo_hereda_tabla(propiedad) and n.padre != nil and n.padre.tipo == DOM_ELEMENTO
+        return jsdom_estilo_calculado(n.padre, propiedad)
+    end
     if propiedad == "display" and n.tipo == DOM_ELEMENTO
         if jsdom_cumple(n, "html, body, div, p, h1, h2, h3, h4, h5, h6, ul, ol, dl, pre, blockquote, form, table, header, footer, nav, section, article, aside, main, figure, fieldset, address, hr")
             return "block"

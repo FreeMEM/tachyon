@@ -4217,7 +4217,37 @@ end
 
 # (para la maqueta: el estilo de una caja anónima, lo que hereda de su padre)
 func estilo_se_hereda(p: String) -> Bool
-    return _se_hereda(p)
+    if _heredables_todas == nil
+        _se_hereda(p)
+        var h: {String: Int} = {}
+        for k in _heredables_lista
+            h[k] = 1
+        end
+        for k in ["border-spacing", "border-collapse", "caption-side", "empty-cells"]
+            h[k] = 1
+        end
+        _heredables_todas = h
+    end
+    return _heredables_todas.has(p)
+end
+
+# Las que solo leen las tablas también se heredan, pero no viajan de estilo en estilo: al ser casi siempre de una tabla,
+# cada caja de dentro las copiaba, y dos estilos iguales de tablas distintas dejaban de serlo (gh_local.html en el Amiga,
+# 270 ms más de maqueta). Las busca hacia arriba quien las necesita (estilo_de_tabla)
+func estilo_hereda_tabla(p: String) -> Bool
+    return p == "border-spacing" or p == "border-collapse" or p == "caption-side" or p == "empty-cells"
+end
+
+# El valor de una de ellas en n: el suyo o el del antepasado más cercano que la diga; "" si nadie
+func estilo_de_tabla(n: Nodo, p: String) -> String
+    a = n
+    while a != nil
+        if a.estilo != nil and a.estilo.has(p) and a.estilo[p] != "inherit" and a.estilo[p] != ""
+            return a.estilo[p]
+        end
+        a = a.padre
+    end
+    return ""
 end
 
 # Propiedades que se heredan si el elemento no dice nada
@@ -4225,11 +4255,12 @@ end
 # padre en cada elemento: en Wikipedia, ~1000 comparaciones por elemento; tarea 80)
 var _heredables: {String: Int} = nil
 var _heredables_lista: [String] = nil
+var _heredables_todas: {String: Int} = nil      # y las de las tablas (estilo_hereda_tabla)
 
 func _se_hereda(p: String) -> Bool
     if _heredables == nil
         var h: {String: Int} = {}
-        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "font-variant", "border-collapse", "border-spacing", "caption-side", "empty-cells", "-zoom"]
+        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "font-variant", "-zoom"]
             h[k] = 1
         end
         _heredables = h
@@ -5414,6 +5445,10 @@ func _estilo_baja_sencillo(n: Nodo, hojas: Hojas, d: {String: Int}, padre: {Stri
     end
     for k in d.keys()
         if k == "font-size" or g.has(k)
+            return false
+        end
+        # (un fondo currentColor ya es el color de antes en su estilo: _calcular)
+        if k == "color" and g.has("background-color") and str_lower(g["background-color"].valor) == "currentcolor"
             return false
         end
     end
@@ -6629,6 +6664,13 @@ func _calcular(ganadoras: {String: Candidata}, padre: {String: String}, padre_va
             e["text-align"] = padre["text-align"]
         end
     end
+    # (un fondo currentColor, el de los iconos hechos con mask-image: el color de su texto)
+    if e.has("background-color")
+        v = e["background-color"]
+        if v.length == 12 and str_lower(v) == "currentcolor" and e.has("color")
+            e["background-color"] = e["color"]
+        end
+    end
     return e
 end
 
@@ -6652,6 +6694,24 @@ func _poner_valor(e: {String: String}, padre: {String: String}, p: String, v: St
         return
     end
     vl = str_lower(str_trim(v))
+    # (las que solo leen las tablas se buscan hacia arriba si faltan: initial se queda escrito, y lo demás, sin poner)
+    if estilo_hereda_tabla(p)
+        if e.has(p)
+            e.remove(p)
+        end
+        if vl == "initial"
+            if p == "border-spacing"
+                e[p] = "0px"
+            elif p == "border-collapse"
+                e[p] = "separate"
+            elif p == "caption-side"
+                e[p] = "top"
+            else
+                e[p] = "show"
+            end
+        end
+        return
+    end
     if vl == "unset" or vl == "revert" or vl == "revert-layer" or vl == "revert-rule"
         vl = "initial"
         if _se_hereda(p)

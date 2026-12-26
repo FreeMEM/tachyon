@@ -9928,3 +9928,22 @@ mismos tiempos de maqueta.
   saltados, con los mismos fallos que antes. (Tras traer ed5e393 hay que rehacer las librerías con tools/build_anfitrion.sh, y para
   el Amiga tools/build_img.sh: cambia third_party/hubbub. Sin ello falla `test_maqueta_tabla_columnas`.)
   Sin probar: el Amiga (MUI 5 y 3.8), Windows, ARM64 y el reinicio tras instalar una versión de verdad.
+
+### 2026-12-26 — currentColor de fondo, SVG de fondo sin medidas y bordes colapsados una sola vez
+
+- `background-color: currentColor` no se pintaba: ahora es el color del texto ya al calcular el estilo (`_calcular`), también
+  con `mask-image` (los corazones de los votos de ppa.pl), y cambia si cambia el color heredado.
+- Un SVG de fondo o de máscara sin ancho ni alto, con `background-size: auto`, se ajusta a su caja
+  (`imagenes_tamano_fondo`; CSS Images 3, 4.3). Antes iba a 300 px y se veía solo su esquina.
+- `border-collapse`, `border-spacing`, `caption-side` y `empty-cells` ya no se copian de estilo en estilo: las busca hacia
+  arriba quien las lee (`estilo_de_tabla`), y `getComputedStyle` igual.
+- El README de GitHub (un `<table>` con `display: block`) colapsa sus bordes como Chrome desde la tanda anterior, pero la
+  tabla anónima se rehacía en cada medida: 6 veces por maqueta. Ahora, una (`_bc_hechas_fila`). gh_local.html en el Amiga
+  emulado: 2750 ms antes de colapsarlos, 3000 al hacerlo y 2880 ahora.
+- La caja de una celda sin fondo bajaba con su texto al alinearlo en vertical (`_celda_sin_ref`): getBoundingClientRect
+  decía 12 px de más.
+- Comparadas con Chrome y casi iguales: aminet.net, apollo-computer.com, aros.org, whdload.de, amiga-news.de,
+  wiki.amigaos.net, morphos-team.net y ppa.pl.
+- Test: `test_estilo_fondo_currentcolor`. WPT css-tables 345 y css-cascade 1115, sin bajar; reftests 493/524 y 297/306;
+  Acid3 igual; Linux sin fallos nuevos; Amiga: maqueta 76, estilo 27 y svg 8. Sin probar: Windows, ARM64 y `--gcc`.
+- Sin hacer: una máscara no recorta el texto de dentro, solo el fondo.

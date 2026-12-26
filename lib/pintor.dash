@@ -997,7 +997,7 @@ func _fondo_pintar(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1
         ah = _pintor_vh
     end
     # el tamaño
-    tam = _fondo_valor(e, d, "size", "auto")
+    tam = imagenes_tamano_fondo(d.texto, _fondo_valor(e, d, "size", "auto"))
     sw = iw
     sh = ih
     if tam == "cover" or tam == "contain"
@@ -1490,7 +1490,7 @@ func _degradado_mosaico(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: In
     bh = d.alto
     sw = bw
     sh = bh
-    partes = css_partir(_fondo_valor(es, d, "size", "auto"), 32)
+    partes = css_partir(imagenes_tamano_fondo(d.texto, _fondo_valor(es, d, "size", "auto")), 32)
     em = _em_de(es)
     if partes.length > 0 and partes[0] != "auto"
         sw = estilo_px(partes[0], em, bw)

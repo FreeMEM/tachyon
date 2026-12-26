@@ -10167,3 +10167,38 @@ mismos tiempos de maqueta.
   Windows de verdad.
 - Al probar con zenity 4: usa el portal del escritorio y el diálogo sale en la pantalla de verdad aunque el programa vaya en un Xvfb.
   Con GDK_DEBUG=no-portals y sin DBUS_SESSION_BUS_ADDRESS, no. Wine enlaza su carpeta de descargas con la de casa: cambiarla antes.
+
+### 2026-12-26 — La 0.14.1-beta, publicada
+
+- PR 56 a main (4025a7c), etiqueta v0.14.1-beta y sus 15 ficheros, hechos de 84c67e7 (el mismo árbol que main); bajados otra vez,
+  idénticos a los probados y con la firma buena.
+- Probado con esos paquetes: descarga entera y menú del botón derecho en Linux x64, en un Debian 13 ARM64 y en el Windows 11 de QEMU
+  (~/.cache/dash-emu/win11). Con la compilación anterior, solo sin el arreglo de las celdas: kdialog en el ARM64 y bajar e instalar en
+  Windows 11.
+- Amiga: batería con JIT, 327 de 327; Aminet y Wikipedia con MUI 3.8; la 0.14.0-beta publicada se actualiza sola desde el GitHub de
+  verdad y sus pestañas vuelven tras el reinicio (quedaba pendiente). Sin probar en un Amiga de verdad.
+- Con /tmp lleno (son 31 GB en memoria, de todas las sesiones), los tests del Amiga acaban con RC=0 y la salida a trozos: 18 fallos
+  falsos. TMPDIR a una carpeta de casa lo evita.
+- El ratón del Windows 11: `mouse_move` del monitor de QEMU va en relativo; sirve raton.exe de Dash (tools/windows/raton.c) lanzado con
+  una tarea programada interactiva y wscript, sin consola que tape.
+- Pendiente: Aminet (la última subida fue el 24-12; una por semana).
+
+### 2026-12-26 — `<base href>` no cambia de quién es la página
+
+- `jsdom_ejecutar_scripts_con` recibe la dirección de la página aparte de la base. `location`, el origen (cookies del
+  JavaScript, `localStorage`, `fetch`) y el permiso para leer ficheros del disco salen de la primera; antes salían de la
+  base, que la página pone donde quiere.
+- `documento_base_de`: una página de internet no puede poner su base en un fichero del disco, ni nadie en `data:` o
+  `javascript:`; entonces vale la de la página.
+- Test `test_seguridad_base`. WPT domparsing cuenta otra vez las dos `url-base` (salían con el mismo nombre).
+
+### 2026-12-26 — En Linux y Windows, la versión nueva ya no se instala encima
+
+- Fallo de siempre en el escritorio (visto en la 0.13.15 y la 0.14.0 publicadas): el actualizador no distinguía sistemas y ponía
+  Tachyon.gz, el programa del Amiga, en lugar del suyo. Tachyon dejaba de arrancar; el bueno quedaba como .old. Reproducido en Linux y
+  en Windows (Wine) contra el GitHub de verdad. No se había visto porque la actualización solo se probaba en el Amiga.
+- Ahora, fuera del Amiga, el icono verde abre la página de descargas en una pestaña (actualizar_pagina), y actualizar_instalar se niega
+  aunque se le pida (actualizar_se_instala). Texto 572 en los nueve catálogos (el 571 es de la página de inicio).
+- Tests: test_actualizar_sistema (los dos sistemas); test_actualizar, que instala, queda solo para el Amiga.
+- Quien siga con una versión de escritorio anterior verá el icono de siempre, y le hará daño: se avisa en las notas de cada versión.
+- Desde ahora, antes de publicar se prueba el icono de actualizar en los cuatro sistemas, desde la versión publicada anterior.

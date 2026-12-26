@@ -1,0 +1,36 @@
+# Test: los ejes de una caja flex con writing-mode vertical, los topes min-content y max-content, y una caja absoluta vacía
+# (lib/maqueta.dash _flex_ejes, _tope_contenido y _absoluto)
+# expect-out: vertical-rl: 10,0 0,0 | 10,20 0,20
+# expect-out: columna vertical-rl: 90,0 80,0 | columna vertical-lr: 0,0 10,0
+# expect-out: vacía: 0 en 90
+# expect-out: topes: 40 80 80
+
+import "../lib/documento.dash"
+
+func caja(d: Documento, id: String) -> Nodo
+    return dom_por_id(d.doc, id)
+end
+
+func sitio(d: Documento, id: String, de: String) -> String
+    a = caja(d, id)
+    b = caja(d, de)
+    return "" + (a.caja_x - b.caja_x) + "," + (a.caja_y - b.caja_y)
+end
+
+Main
+    documento_exacto = true
+    h = "<!DOCTYPE html><style>i{display:block;width:10px;height:20px;flex:none}div{display:flex}.v{writing-mode:vertical-rl;width:20px;height:40px;flex-wrap:wrap;align-content:flex-start}.c{flex-direction:column;width:100px;height:40px}p{margin:0}</style>"
+    h = h + "<div id=a class=v><i id=a1></i><i id=a2></i><i id=a3></i><i id=a4></i></div>"
+    h = h + "<div id=b class=c style='writing-mode:vertical-rl'><i id=b1></i><i id=b2></i></div><div id=c class=c style='writing-mode:vertical-lr'><i id=c1></i><i id=c2></i></div>"
+    h = h + "<section id=r style='position:relative;width:100px;height:50px'><b id=v style='position:absolute;right:10px;top:0'></b></section>"
+    h = h + "<div id=t1 style='width:0;min-width:min-content;flex-wrap:wrap'><i style='width:40px'></i><i style='width:40px'></i></div>"
+    h = h + "<div id=t2 style='width:0;min-width:max-content;flex-wrap:wrap'><i style='width:40px'></i><i style='width:40px'></i></div>"
+    h = h + "<div id=t3 style='max-width:max-content'><i style='width:40px'></i><i style='width:40px'></i></div>"
+    d = documento_html("http://x/a.html", h)
+    documento_maquetar(d, 600)
+    Print "vertical-rl: " + sitio(d, "a1", "a") + " " + sitio(d, "a3", "a") + " | " + sitio(d, "a2", "a") + " " + sitio(d, "a4", "a")
+    Print "columna vertical-rl: " + sitio(d, "b1", "b") + " " + sitio(d, "b2", "b") + " | columna vertical-lr: " + sitio(d, "c1", "c") + " " + sitio(d, "c2", "c")
+    v = caja(d, "v")
+    Print "vacía: " + v.caja_w + " en " + (v.caja_x - caja(d, "r").caja_x)
+    Print "topes: " + caja(d, "t1").caja_w + " " + caja(d, "t2").caja_w + " " + caja(d, "t3").caja_w
+end

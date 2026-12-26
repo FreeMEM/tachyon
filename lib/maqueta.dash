@@ -2158,6 +2158,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if e.has("box-sizing") and e["box-sizing"] == "border-box"
             mx = mx - bl - br - pl - pr
         end
+        if str_ends(e["max-width"], "-content")
+            mx = _tope_contenido(m, n, "max-width", interior)
+        end
         if mx > 0 and interior > mx
             if e.has("margin-left") and e.has("margin-right") and e["margin-left"] == "auto" and e["margin-right"] == "auto"
                 ml = (ancho - mx - bl - br - pl - pr) / 2
@@ -2168,6 +2171,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     # min-width (manda sobre width y max-width, CSS 2.1 10.4; las columnas "entra" y "sale" de 82 px del panel de
     # trasfondo.freemem.space, inline-block, salían juntas)
     mn = _min_ancho(e, contenedor, bl + br + pl + pr)
+    if e.has("min-width") and str_ends(e["min-width"], "-content")
+        mn = _tope_contenido(m, n, "min-width", ancho - ml - mr - bl - br - pl - pr)
+    end
     if mn > interior
         interior = mn
     end
@@ -3962,8 +3968,8 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     if w > cw and _val(e, "width", "auto") == "auto"
         w = cw
     end
-    if w < 1 and _px(e, "margin-left", cw) + _px(e, "margin-right", cw) >= 0
-        w = 1
+    if w < 0 and _px(e, "margin-left", cw) + _px(e, "margin-right", cw) >= 0
+        w = 0
     end
     ax = cx + l
     if tiene_l and tiene_r
@@ -5188,15 +5194,19 @@ end
 # columna, el mayor
 func _ancho_flex(m: Maquetador, h: Nodo, ancho: Int) -> Int
     e = h.estilo
-    dir = _val(e, "flex-direction", "row")
+    _flex_ejes(e)
     envuelve = _val(e, "flex-wrap", "nowrap") != "nowrap"
-    fila = dir == "row" or dir == "row-reverse"
+    fila = _fx_fila
     if envuelve and not fila
         return -1
     end
+    hueco = "row-gap"
+    if _fx_hileras
+        hueco = "column-gap"
+    end
     gap = 0
-    if fila and _val(e, "column-gap", "normal") != "normal"
-        gap = _px(e, "column-gap", ancho)
+    if fila and _val(e, hueco, "normal") != "normal"
+        gap = _px(e, hueco, ancho)
     end
     total = 0
     mayor = 0
@@ -5280,6 +5290,9 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     caja = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
     # (con min-width, nunca menos: en el contenido, sin la caja)
     mn = _min_ancho(e, ancho, caja)
+    if e.has("min-width") and str_ends(e["min-width"], "-content")
+        mn = _tope_contenido(m, h, "min-width", ancho - caja - extra)
+    end
     # (un ancho en % al medir lo mínimo o lo máximo del contenido, con un sitio de mentira de 1 o FLEX_GRANDE, es auto,
     # como en CSS con el contenedor sin ancho: una tabla con width=100% medía 1 y su columna no crecía; tarea 66)
     medir_pc = e.has("width") and str_ends(e["width"], "%") and (ancho <= 1 or ancho >= FLEX_GRANDE)
@@ -5296,6 +5309,9 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
                 mx = _px(e, "max-width", ancho)
                 if _val(e, "box-sizing", "") == "border-box"
                     mx = mx - caja
+                end
+                if str_ends(e["max-width"], "-content")
+                    mx = _tope_contenido(m, h, "max-width", ancho - caja - extra)
                 end
                 if mx > 0 and w > mx
                     w = mx
@@ -5359,6 +5375,9 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
                 mx = _px(e, "max-width", ancho)
                 if _val(e, "box-sizing", "") == "border-box"
                     mx = mx - caja
+                end
+                if str_ends(e["max-width"], "-content")
+                    mx = _tope_contenido(m, h, "max-width", ancho - caja - extra)
                 end
                 if mx > 0 and corto > mx
                     corto = mx
@@ -12498,6 +12517,64 @@ func _ancho_por_contenido(m: Maquetador, n: Nodo, v: String, sitio: Int) -> Int
     return w
 end
 
+# Un min-width o un max-width de min-content, max-content o fit-content: el ancho de su contenido, sin su caja (-1: no lo es)
+func _tope_contenido(m: Maquetador, n: Nodo, que: String, sitio: Int) -> Int
+    e = n.estilo
+    if not e.has(que) or not str_ends(e[que], "-content")
+        return -1
+    end
+    v = e[que]
+    # (guardado con sus otros anchos, con una clave negativa; el de min-content y el de max-content no dependen del sitio)
+    clave = 0 - 10 - sitio
+    if v == "min-content"
+        clave = -2
+    elif v == "max-content"
+        clave = -3
+    end
+    if n.af_pase == _maqueta_epoca and n.sub_cambio <= n.af_reloj
+        i = 0
+        while i < n.af_lista.length
+            if n.af_lista[i] == clave and n.af_lista[i + 1] == _alto_definido
+                return n.af_lista[i + 2]
+            end
+            i = i + 3
+        end
+    else
+        var nueva: [Int] = []
+        n.af_lista = nueva
+        n.af_reloj = dom_reloj
+    end
+    lista = n.af_lista
+    reloj = n.af_reloj
+    con_mn = e.has("min-width")
+    con_mx = e.has("max-width")
+    mn = _val(e, "min-width", "0")
+    mx = _val(e, "max-width", "none")
+    e["min-width"] = "0"
+    e["max-width"] = "none"
+    n.af_pase = 0
+    caja = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", sitio) + _px(e, "padding-right", sitio)
+    r = _ancho_por_contenido(m, n, v, sitio) - caja - _px(e, "margin-left", sitio) - _px(e, "margin-right", sitio)
+    e["min-width"] = mn
+    e["max-width"] = mx
+    if not con_mn
+        e.remove("min-width")
+    end
+    if not con_mx
+        e.remove("max-width")
+    end
+    if r < 0
+        r = 0
+    end
+    lista.push(clave)
+    lista.push(_alto_definido)
+    lista.push(r)
+    n.af_lista = lista
+    n.af_reloj = reloj
+    n.af_pase = _maqueta_epoca
+    return r
+end
+
 func _flex_contenido_ancho(m: Maquetador, it: FlexHijo, max: Bool) -> Int
     return _contenido_ancho(m, it.nodo, max)
 end
@@ -12797,12 +12874,21 @@ end
 
 # Columnas: el ancho exterior del elemento (stretch con width auto: todo; si no, lo que pide, sin pasarse)
 func _flex_ancho_columna(m: Maquetador, it: FlexHijo, ancho: Int, estirar: Bool) -> Int
-    if estirar and not it.auto_ci and not it.auto_cf and _val(it.nodo.estilo, "width", "auto") == "auto"
-        return ancho
+    e = it.nodo.estilo
+    w = ancho
+    if not (estirar and not it.auto_ci and not it.auto_cf and _val(e, "width", "auto") == "auto")
+        w = _ancho_flotante(m, it.nodo, ancho)
+        # (con su width puesto desborda, como en los navegadores)
+        if w > ancho and (_val(e, "width", "auto") == "auto" or str_ends(e["width"], "%"))
+            w = ancho
+        end
     end
-    w = _ancho_flotante(m, it.nodo, ancho)
-    if w > ancho
-        w = ancho
+    if e.has("min-width")
+        caja = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
+        mn = _min_ancho(e, ancho, caja) + caja + _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho)
+        if mn > w and _min_ancho(e, ancho, caja) > 0
+            w = mn
+        end
     end
     return w
 end
@@ -12986,23 +13072,89 @@ end
 
 # Coloca el contenido flex de n en (x, y) con ese ancho; alto_fijo: el alto de su contenido si está fijado (o -1).
 # Devuelve el alto del contenido.
+# Los ejes de una caja flex en la pantalla, según flex-direction, flex-wrap, direction y writing-mode
+var _fx_hileras: Bool = true        # flex-direction: row o row-reverse
+var _fx_fila: Bool = true           # el eje principal va de lado a lado
+var _fx_inverso: Bool = false       # el principal empieza a la derecha (o abajo)
+var _fx_cruz: Bool = false          # el cruzado empieza a la derecha (o abajo)
+
+func _flex_ejes(e: {String: String})
+    dir = _val(e, "flex-direction", "row")
+    _fx_hileras = dir == "row" or dir == "row-reverse"
+    linea_rev = _linea_rev(e)
+    bloque_rev = _bloque_rev(e)
+    _fx_fila = _fx_hileras != _es_vertical(e)
+    _fx_inverso = str_ends(dir, "-reverse")
+    _fx_cruz = _val(e, "flex-wrap", "nowrap") == "wrap-reverse"
+    if _fx_hileras
+        _fx_inverso = _fx_inverso != linea_rev
+        _fx_cruz = _fx_cruz != bloque_rev
+    else
+        _fx_inverso = _fx_inverso != bloque_rev
+        _fx_cruz = _fx_cruz != linea_rev
+    end
+end
+
+func _es_vertical(e: {String: String}) -> Bool
+    if not e.has("writing-mode")
+        return false
+    end
+    v = e["writing-mode"]
+    return str_starts(v, "vertical") or str_starts(v, "sideways")
+end
+
+# ¿Las letras de una línea empiezan a la derecha (o abajo, en vertical)? ¿Y los bloques, a la derecha?
+func _linea_rev(e: {String: String}) -> Bool
+    rtl = _val(e, "direction", "ltr") == "rtl"
+    if e.has("writing-mode") and e["writing-mode"] == "sideways-lr"
+        return not rtl
+    end
+    return rtl
+end
+
+func _bloque_rev(e: {String: String}) -> Bool
+    return e.has("writing-mode") and str_ends(e["writing-mode"], "-rl")
+end
+
+# ¿Lo que desborda de una caja sale hacia la izquierda (lado 0) o hacia arriba (lado 1)? (para scrollWidth y scrollHeight)
+func maqueta_desborda_atras(e: {String: String}, lado: Int) -> Bool
+    d = _val(e, "display", "")
+    if d == "flex" or d == "inline-flex"
+        _flex_ejes(e)
+        if _fx_fila == (lado == 0)
+            return _fx_inverso
+        end
+        return _fx_cruz
+    end
+    if _es_vertical(e) == (lado == 1)
+        return _linea_rev(e)
+    end
+    return _bloque_rev(e)
+end
+
+# El relleno y el margen de un lado, en px (los % de un margen, del ancho que se diga)
+func maqueta_relleno(e: {String: String}, lado: String, ancho: Int) -> Int
+    return _px(e, "padding-" + lado, ancho)
+end
+
+func maqueta_margen(e: {String: String}, lado: String, ancho: Int) -> Int
+    if _val(e, "margin-" + lado, "0") == "auto"
+        return 0
+    end
+    return _px(e, "margin-" + lado, ancho)
+end
+
 func _flex(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, alto_fijo: Int, alto_min: Int, alto_max: Int) -> Int
     e = n.estilo
-    dir = _val(e, "flex-direction", "row")
-    fila = dir == "row" or dir == "row-reverse"
-    inverso = str_ends(dir, "-reverse")
+    _flex_ejes(e)
+    fila = _fx_fila
+    hileras = _fx_hileras
+    inverso = _fx_inverso
     envolver = _val(e, "flex-wrap", "nowrap") != "nowrap"
     # el eje cruzado, al revés: con wrap-reverse; y en una columna en RTL (empieza a la derecha)
     cruz_rev = _val(e, "flex-wrap", "nowrap") == "wrap-reverse"
-    al_reves = cruz_rev
-    dir_inv = inverso
-    if _val(e, "direction", "ltr") == "rtl"
-        if fila
-            inverso = not inverso
-        else
-            al_reves = not al_reves
-        end
-    end
+    al_reves = _fx_cruz
+    dir_inv = str_ends(_val(e, "flex-direction", "row"), "-reverse")
     gap_fila = 0
     gap_col = 0
     if _val(e, "row-gap", "normal") != "normal"
@@ -13013,10 +13165,12 @@ func _flex(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, alto_fijo: Int, a
     end
     gap = gap_fila
     gap_c = gap_col
-    principal = alto_fijo
-    if fila
+    if hileras
         gap = gap_col
         gap_c = gap_fila
+    end
+    principal = alto_fijo
+    if fila
         principal = ancho
         # (midiendo su max-content, sin sitio que repartir: cada uno con lo suyo)
         if _midiendo_max and (_val(e, "width", "auto") == "auto" or (ancho >= FLEX_GRANDE / 2 and str_ends(e["width"], "%")))

@@ -225,15 +225,42 @@ end
         lados = ["top", "right", "bottom", "left"]
         return maqueta_borde(n.estilo, lados[lado - 2])
     end
-    _desborde_max = -1000000
+    e = n.estilo
+    _desborde_max = 0
+    # (desde el borde de su relleno por donde empieza lo que se desplaza: en una fila al revés o en RTL, el otro)
+    _desborde_atras = maqueta_desborda_atras(e, lado)
+    if lado == 1
+        _desborde_cero = n.caja_y + maqueta_borde(e, "top")
+        if _desborde_atras
+            _desborde_cero = n.caja_y + n.caja_h - maqueta_borde(e, "bottom")
+        end
+    else
+        _desborde_cero = n.caja_x + maqueta_borde(e, "left")
+        if _desborde_atras
+            _desborde_cero = n.caja_x + n.caja_w - maqueta_borde(e, "right")
+        end
+    end
+    _desborde_de = nil
+    if _documento_recorta(n)
+        _desborde_de = n
+        _desborde_lado = "right"
+        if lado == 1 and _desborde_atras
+            _desborde_lado = "top"
+        elif lado == 1
+            _desborde_lado = "bottom"
+        elif _desborde_atras
+            _desborde_lado = "left"
+        end
+        _desborde_relleno = maqueta_relleno(e, _desborde_lado, n.caja_w)
+    end
     _documento_desborde_en(doc, n, lado)
     pagina = _documento_pagina_de(doc)
     if pagina != nil
         for dib in pagina.dibujos
             if dib.tipo == D_TEXTO and dib.nodo != nil
-                fin = dib.x + dib.ancho
+                fin = _desborde_hasta(dib.x, dib.ancho)
                 if lado == 1
-                    fin = dib.y + dib.alto
+                    fin = _desborde_hasta(dib.y, dib.alto)
                 end
                 if fin > _desborde_max and _documento_desborda(dib.nodo, n)
                     _desborde_max = fin
@@ -244,6 +271,18 @@ end
     return _desborde_max
 end
 
+func _desborde_hasta(desde: Int, largo: Int) -> Int
+    if _desborde_atras
+        return _desborde_cero - desde
+    end
+    return desde + largo - _desborde_cero
+end
+
+var _desborde_atras: Bool = false
+var _desborde_cero: Int = 0
+var _desborde_de: Nodo = nil        # el que se desplaza: tras lo suyo en el flujo va también su relleno
+var _desborde_lado: String = ""
+var _desborde_relleno: Int = 0
 var _desborde_max: Int = 0
 
 func _documento_pagina_de(doc: Nodo) -> Pagina
@@ -290,9 +329,12 @@ func _documento_desborde_en(doc: Nodo, n: Nodo, lado: Int)
                 continue
             end
             if h.caja_pase == doc.caja_pase
-                fin = h.caja_x + h.caja_w
+                fin = _desborde_hasta(h.caja_x, h.caja_w)
                 if lado == 1
-                    fin = h.caja_y + h.caja_h
+                    fin = _desborde_hasta(h.caja_y, h.caja_h)
+                end
+                if n == _desborde_de and pos != "absolute" and _val_estilo(h.estilo, "display", "inline") != "inline"
+                    fin = fin + maqueta_margen(h.estilo, _desborde_lado, n.caja_w) + _desborde_relleno
                 end
                 if fin > _desborde_max
                     _desborde_max = fin

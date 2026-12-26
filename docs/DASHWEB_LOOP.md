@@ -9734,3 +9734,20 @@ mismos tiempos de maqueta.
 - Sin hacer: ligaduras (el "->" de Fira Code), signos mezclados con letras en una palabra, emoji, y los controles.
 - Tests: `test_fuente_variable`, `test_letras_css`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual;
   Amiga fuente 3/3 y letra 4/4; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y la línea `--gcc`.
+
+### 2026-12-26 — WPT: ejes de flex en vertical, topes por contenido y scrollWidth
+
+- `_flex_ejes` (lib/maqueta.dash) traduce `flex-direction`, `flex-wrap`, `direction` y `writing-mode` (vertical y sideways) a los
+  ejes de la pantalla; antes un flex en vertical se colocaba como uno horizontal. Falta la línea base en vertical.
+- `min-width` y `max-width` con `min-content`, `max-content` y `fit-content` (`_tope_contenido`). Se guarda con los otros anchos
+  del nodo (`af_lista`, clave negativa): sin guardarlo, gh_local tardaba un 3 % más en el Amiga. En `min-height` y
+  `max-height`, sin hacer.
+- En una columna, un elemento con `width` o `min-width` mayor que el contenedor desborda y cuenta entero para su línea.
+- `scrollWidth` y `scrollHeight` (`documento_desborde`) se miden desde el lado por el que empieza a desplazarse la caja (filas al
+  revés, wrap-reverse, RTL, vertical) y llevan el margen y el relleno del final si la caja recorta.
+- Una caja absoluta vacía mide 0 de ancho y no 1.
+- WPT en Linux: css-flexbox 1253 -> 1587 de 1787, cssom 3235 -> 3552 de 4386, css-position 188 -> 192 de 256. Lo que más falta en
+  flexbox: topes de alto por contenido, `<canvas>` en % dentro de un elemento, campos con % en el eje principal, y líneas base
+  en vertical. `tools/wpt_js.py` solo pasa 40 ficheros si no se le dice cuántos: para `--guardar`, con 400.
+- Test: `test_maqueta_flex_ejes`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual, páginas guardadas
+  sin un píxel de diferencia; Amiga maqueta 71/71; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y `--gcc`.

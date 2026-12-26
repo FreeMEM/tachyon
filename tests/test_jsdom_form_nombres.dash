@@ -1,0 +1,28 @@
+# Los formularios desde el JavaScript, por nombre y por posición, como los usan las páginas de siempre: document.formulario,
+# formulario.campo, select[0], select.options[i] = new Option(...), options.length = 0; listas vivas (src_c/tachyon.c
+# _forma_propia), selectedIndex = -1, reset, setRangeText y requestSubmit. Lo mismo que Chrome
+# memcheck
+# expect-out: nombres: true true true hola true 6 true true
+# expect-out: radios: 2 2 true true
+# expect-out: tapa: INPUT function x.php
+# expect-out: opciones: 2 b A a 1 true
+# expect-out: cambio: 3 2 1
+# expect-out: quitar: 1 3
+# expect-out: ninguna: -1[]
+# expect-out: texto: Xtro tt 4
+# expect-out: reset: tt 3
+# expect-out: claves: 6
+# expect-out: clase: [object HTMLSelectElement] [object HTMLFormElement]
+# expect-out: envio: 1
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    doc = dom_desde_html5("<body><form name=f1 action=x.php><input name=q value=hola><input type=radio name=r value=1><input type=radio name=r value=2 checked><select name=s><option value=a>A  a<option value=b selected>B</select><textarea name=t>tt</textarea><input type=image name=im><input type=hidden name=action value=z></form>")
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    Print js_evaluar(js, "var L=[];var f=document.f1,s=f.s,o=[];function p(k,v){L.push(k+\": \"+v)}p('nombres',[f===document.forms.f1,f===document.forms[0],f===window.f1,f.q.value,f[0]===f.q,f.length,'q' in f,f.im===undefined].join(' '));p('radios',[f.r.length,f.r.value,f.r[1].checked,f.r instanceof NodeList].join(' '));p('tapa',[f.action.tagName,typeof f.submit,f.getAttribute('action')].join(' '));p('opciones',[s.length,s[1].value,s.options[0].text,s.selectedIndex,s.options===s.options].join(' '));s.options.length=0;s.options[0]=new Option('uno','1');s.options[1]=new Option('dos','2',true,true);s.options.add(new Option('tres','3'));p('cambio',[s.length,s.value,s.selectedIndex].join(' '));s.options[0]=null;s.remove(0);p('quitar',[s.length,s.value].join(' '));s.selectedIndex=-1;p('ninguna',s.selectedIndex+'['+s.value+']');f.t.value='otro';f.t.setRangeText('X',0,1);p('texto',f.t.value+' '+f.t.defaultValue+' '+f.t.selectionStart);f.reset();p('reset',f.t.value+' '+s.value);p('claves',Object.keys(f).length);p('clase',Object.prototype.toString.call(s)+' '+String(f));var n=0;f.addEventListener('submit',function(e){n++;e.preventDefault()});f.requestSubmit();p('envio',n);L.join('\\n')", "t.js")
+    js_liberar(js)
+end

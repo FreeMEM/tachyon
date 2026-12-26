@@ -10208,6 +10208,28 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
   puntos, y valen `text-decoration-style: dotted` y `dashed`; `select.selectedOptions`.
 - Tests: `test_desplegable`, `test_jsdom_campos`, `test_maqueta_marcas_dentro`; en `test_formularios`, un clic en un
   `<select>` ya no cambia su valor.
-- `tests/run.py`: 8 MB de memoria extra, y no 4, para los programas de más de 5 MB. Su código es un solo trozo de más de
+- `tests/run.py`: 16 MB de memoria extra, y no 4, para los programas de más de 5 MB. Su código es un solo trozo de más de
   5 MB y, tras varios tests en la misma sesión del emulador, no quedaba un hueco seguido tan grande: once de maqueta
   acababan con RC=10 sin escribir nada.
+
+### 2026-12-26 — Los formularios, por dentro, como en los navegadores
+
+- **`<form>` entre las filas de una tabla** (`<table><form><tr>`, lo normal en páginas viejas): el analizador saca el
+  `<form>` vacío y deja los campos fuera, así que no se enviaba nada. El árbol guarda ahora a qué formulario apunta cada
+  campo (`Nodo.form`, `_h5_asociar`), y ese `<form>` suelto no ocupa sitio. También vale `form="id"` en el campo.
+- **Por nombre**: `document.formulario.campo`, `formulario[0]`, `select[1]`, `'q' in form`. Lo resuelve una clase de
+  QuickJS (`_jsdom_forma`, en `src_c/tachyon.c`) para document, `<form>` y `<select>`; un campo llamado `action` o
+  `submit` tapa la propiedad, como en los navegadores, y el envío no se fía de ella.
+- **Listas vivas**: `form.elements`, `select.options` (con `length = 0`, `options[i] = new Option(...)`, `add`, `remove`),
+  `selectedOptions`, `labels`, `document.forms`, `images` y `links`. La colección se guarda en `_Forma.col`: como
+  propiedad del objeto, QuickJS contaba las propiedades mientras se creaba y abortaba.
+- **Estado aparte del atributo**: un `<select>` puede quedarse sin opción (`selectedIndex = -1`), limpiar devuelve el
+  valor de partida también a `<textarea>` y `<output>`, y el cursor se va al final al cambiar el valor.
+- **Desactivados** por un `<fieldset disabled>`, salvo en su primera `<legend>`, también para el clic y el envío.
+- `requestSubmit`, `FormData(form)`, `setRangeText`, el evento `select`, `textLength`, `<meter>` y `<progress>`, y los
+  valores permitidos de `method`, `enctype`, `type` y `autocomplete`.
+- `Object.prototype.toString.call(elemento)` da el nombre de su interfaz.
+- WPT, `html/semantics/forms`, subpruebas antes y ahora: form 20 → 112 de 124, option 41 → 101 de 108, select 42 → 119 de
+  154, meter 0 → 62 de 62, resetting-a-form 4 → 15 de 15, textfieldselection 315 → 498 de 525, textarea 24 → 33 de 42.
+- Faltan: enviar a un `<iframe>` (form-submission-target), activar botones con el teclado desde WebDriver y `dirname`.
+- Tests: `test_formularios_tabla` y `test_jsdom_form_nombres` (este, con lo que responde Chrome).

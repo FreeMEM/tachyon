@@ -71,6 +71,7 @@ struct Nodo
     her: Int = 0
     vid: Int = 0
     ids: {String: Nodo} = nil      # en el documento: el primer elemento con cada id (dom_por_id; nil: sin hacer)
+    form: Nodo = nil               # un campo: su <form> según el analizador de HTML, si no está dentro de él (<table><form><tr>)
     ids_sucio: Bool = false        # (hay que rehacerlo: un id repetido que entra, o algo que no se sabe ordenar)
     ids_dobles: Bool = false       # (al hacerlo había ids repetidos)
     vars: {String: String} = nil   # las propiedades --x que le llegan a sus hijos (lib/estilo.dash)
@@ -343,6 +344,9 @@ func dom_campo_modo_valor(n: Nodo) -> Bool
     t = str_lower(dom_atributo(n, "type"))
     return not (t == "hidden" or t == "submit" or t == "image" or t == "reset" or t == "button" or t == "checkbox" or t == "radio" or t == "file")
 end
+
+# ¿Hay campos con su <form> apuntado (Nodo.form)? (lib/html5.dash)
+var dom_hay_campos_sueltos: Bool = false
 
 # El value de un input
 func dom_valor_campo(n: Nodo) -> String

@@ -194,9 +194,9 @@ def main():
             # se quedaban sin memoria según la suerte; tarea 61)
             # (y a los que llevan el navegador casi entero, más de 5 MB de programa: en los 8 del A1200 cabían o no según lo
             # que dejara partido el test de antes, y acababan con RC=10 sin escribir nada. Su código es un solo trozo de más
-            # de 5 MB: 8 MB seguidos, que en 4 no entra)
+            # de 5 MB: en 4 no entra, y en 8 dos seguidos, o uno con memcheck, tampoco siempre)
             if "zorro_iii_memory" not in cfg and exe.stat().st_size > 5000000:
-                cfg += "zorro_iii_memory = 8192\n"
+                cfg += "zorro_iii_memory = 16384\n"
             elif (args.memcheck or any(l.strip() == "# memcheck" for l in src.read_text().splitlines())) and "zorro_iii_memory" not in cfg:
                 cfg += "zorro_iii_memory = 4096\n"
             # (la Zorro III solo la ve un 68020 entero: el del A1200 de FS-UAE es un 68EC020, de 24 bits, y sin esto no

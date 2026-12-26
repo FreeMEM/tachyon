@@ -1,0 +1,27 @@
+# Un <form> metido entre las filas de una tabla (las páginas de los 90): los campos quedan fuera de él en el árbol y siguen
+# siendo suyos; y un campo con form="id"
+# expect-out: envio: POST http://a.b/entrar u=ana&p=x&s=dos&t=hola&ir=Entrar
+# expect-out: de fuera: http://a.b/buscar?q=amiga
+# expect-out: apagado: http://a.b/z?b=2
+# expect-out: sin opcion: []
+# expect-out: vuelve: [dos]
+# expect-out: escondida: [nada]
+
+import "../lib/html5.dash"
+import "../lib/formularios.dash"
+
+Main
+    doc = dom_desde_html5("<body><table><form action=/entrar method=post><tr><td><input id=u name=u value=ana><td><input type=password name=p value=x><tr><td><select id=s name=s><option>uno<option selected> dos </select><textarea name=t>hola</textarea><td><input type=submit id=ir name=ir value=Entrar></form></table><form id=otro action=/buscar></form><input form=otro name=q value=amiga><button id=bus form=otro>Buscar</button><form action=/z><fieldset disabled><input name=a value=1></fieldset><input name=b value=2><button id=z>Z</button></form><select id=h><option hidden selected value=nada>Elige<option>1</select>")
+    e = formulario_envio(dom_por_id(doc, "ir"), "http://a.b/c.html")
+    Print "envio: " + e.metodo + " " + e.direccion + " " + e.cuerpo
+    e = formulario_envio(dom_por_id(doc, "bus"), "http://a.b/c.html")
+    Print "de fuera: " + e.direccion
+    e = formulario_envio(dom_por_id(doc, "z"), "http://a.b/c.html")
+    Print "apagado: " + e.direccion
+    s = dom_por_id(doc, "s")
+    formulario_poner_valor(s, "no hay")
+    Print "sin opcion: [" + formulario_valor(s) + "]"
+    formulario_restablecer(formulario_de(s))
+    Print "vuelve: [" + formulario_valor(s) + "]"
+    Print "escondida: [" + formulario_valor(dom_por_id(doc, "h")) + "]"
+end

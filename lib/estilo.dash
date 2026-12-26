@@ -6074,7 +6074,8 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
             end
         end
         vars = _calc_vars
-        if _oculto_a_la_vista(e)
+        if _oculto_a_la_vista(e) or (n.nombre == "form" and n.padre != nil and _es_de_tabla(n.padre.nombre))
+            # (un <form> suelto en una tabla no ocupa sitio; los navegadores, igual: display: none !important)
             e["display"] = "none"
         end
         if vars == nil or vars.length == 0
@@ -8648,3 +8649,6 @@ func svg_viewbox(n: Nodo) -> String
     return dom_atributo(n, "viewbox")
 end
 
+func _es_de_tabla(t: String) -> Bool
+    return t == "table" or t == "tbody" or t == "thead" or t == "tfoot" or t == "tr"
+end

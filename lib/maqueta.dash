@@ -9185,22 +9185,125 @@ end
 # La opción elegida de un <select> (la que tiene selected, si no la primera); nil si no tiene
 func formulario_opcion(n: Nodo) -> Nodo
     var primera: Nodo = nil
-    for o in formulario_filas(n)
-        if o.nombre == "option"
-            if dom_marcado(o)
+    var elegida: Nodo = nil
+    lista = formulario_lista(n) > 0
+    for o in formulario_opciones(n)
+        if dom_marcado(o)
+            # (de varias en un desplegable, la última)
+            if lista
                 return o
             end
-            if primera == nil and not formulario_fila_apagada(o)
-                primera = o
+            elegida = o
+        end
+        if primera == nil and not formulario_fila_apagada(o)
+            primera = o
+        end
+    end
+    if elegida != nil or not (lista or n.marcado == 2)
+        if elegida != nil
+            return elegida
+        end
+        return primera
+    end
+    # (en una lista a la vista puede no haber ninguna elegida; en un desplegable, si el JavaScript las quitó)
+    var ninguna: Nodo = nil
+    return ninguna
+end
+
+# Las <option> de un <select> (o de un <datalist>), también las escondidas
+func formulario_opciones(n: Nodo) -> [Nodo]
+    var r: [Nodo] = []
+    _opciones(n, n.nombre == "datalist", false, r)
+    return r
+end
+
+func _opciones(n: Nodo, todas: Bool, en_grupo: Bool, r: [Nodo])
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            t = h.nombre
+            if t == "option"
+                r.push(h)
+                if todas
+                    _opciones(h, todas, en_grupo, r)
+                end
+            elif todas or not (t == "select" or t == "datalist" or t == "hr" or (t == "optgroup" and en_grupo))
+                _opciones(h, todas, en_grupo or t == "optgroup", r)
             end
         end
     end
-    if formulario_lista(n) > 0
-        # (en una lista a la vista puede no haber ninguna elegida)
-        var ninguna: Nodo = nil
-        return ninguna
+end
+
+# El <select> de una <option>; nil si no es de ninguno
+func formulario_select_de(o: Nodo) -> Nodo
+    var nada: Nodo = nil
+    grupo = false
+    p = o.padre
+    while p != nil
+        t = p.nombre
+        if t == "select"
+            return p
+        elif t == "option" or t == "datalist" or t == "hr" or (t == "optgroup" and grupo)
+            return nada
+        elif t == "optgroup"
+            grupo = true
+        end
+        p = p.padre
     end
-    return primera
+    return nada
+end
+
+# ¿Está elegida una <option>? (en un desplegable, también la primera si no hay otra)
+func formulario_elegida(o: Nodo) -> Bool
+    s = formulario_select_de(o)
+    if s == nil or formulario_lista(s) > 0
+        return dom_marcado(o)
+    end
+    return formulario_opcion(s) == o
+end
+
+# El texto de una <option>: sin sus <script>, con los blancos juntos
+func formulario_opcion_texto(o: Nodo) -> String
+    return form_sin_blancos(dom_texto(o))
+end
+
+func form_sin_blancos(t: String) -> String
+    i = 0
+    antes = 32
+    bien = true
+    while i < t.length
+        c = str_code(t, i)
+        if c == 9 or c == 10 or c == 12 or c == 13 or (c == 32 and antes == 32)
+            bien = false
+            break
+        end
+        antes = c
+        i = i + 1
+    end
+    if bien and (antes != 32 or t == "")
+        return t
+    end
+    r = ""
+    i = 0
+    while i < t.length
+        while i < t.length and _es_blanco_form(str_code(t, i))
+            i = i + 1
+        end
+        a = i
+        while i < t.length and not _es_blanco_form(str_code(t, i))
+            i = i + 1
+        end
+        if i > a
+            if r != ""
+                r = r + " "
+            end
+            r = r + t[a:i]
+        end
+    end
+    return r
+end
+
+func _es_blanco_form(c: Int) -> Bool
+    return c == 32 or c == 9 or c == 10 or c == 12 or c == 13
 end
 
 # Las filas de un <select>: sus <option> y los <optgroup> con las suyas, menos lo escondido
@@ -9231,7 +9334,7 @@ func formulario_fila_texto(o: Nodo) -> String
     if o.nombre == "optgroup" or dom_atributo(o, "label") != ""
         return dom_atributo(o, "label")
     end
-    return str_trim(dom_texto(o))
+    return formulario_opcion_texto(o)
 end
 
 # ¿Una fila que no se puede elegir? (un <optgroup>, lo desactivado)

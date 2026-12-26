@@ -37,6 +37,9 @@ import "dom.dash"
 
 @extern("html5") func _h5_atr_valor(h: Int, id: Int, i: Int) -> String
 
+# El número de su <form> según el analizador (0 si no es un campo o no tiene)
+@extern("html5") func _h5_form_de(h: Int, id: Int) -> Int
+
 @extern("html5") func _h5_doctype_de(h: Int) -> String
 
 # El modo de la página según su doctype: 0 estándar, 1 casi estándar, 2 quirks (las páginas viejas sin doctype)
@@ -130,9 +133,50 @@ func _dom_desde_html5(texto: String, utf8: Bool) -> Nodo
     elif modo == 1
         doc.atributos.push(Atributo("modo", "casi"))
     end
+    _h5_forms = []
+    _h5_forms_id = []
+    _h5_campos = []
+    _h5_campos_id = []
     _h5_copiar(h, 1, doc)
+    _h5_asociar()
     _h5_liberar(h)
     return doc
+end
+
+# Los <form> de la página y los campos con el suyo, con sus números de Hubbub
+var _h5_forms: [Nodo] = nil
+var _h5_forms_id: [Int] = nil
+var _h5_campos: [Nodo] = nil
+var _h5_campos_id: [Int] = nil
+
+# Un campo que no está dentro de su <form>, con él apuntado: en <table><form><tr><td><input>, tan corriente en las
+# páginas viejas, el <form> se queda vacío en la tabla y las filas van detrás
+func _h5_asociar()
+    i = 0
+    while i < _h5_campos.length
+        c = _h5_campos[i]
+        k = 0
+        while k < _h5_forms.length
+            if _h5_forms_id[k] == _h5_campos_id[i]
+                f = _h5_forms[k]
+                p = c.padre
+                while p != nil and p != f
+                    p = p.padre
+                end
+                if p == nil
+                    c.form = f
+                    dom_hay_campos_sueltos = true
+                end
+                break
+            end
+            k = k + 1
+        end
+        i = i + 1
+    end
+    _h5_forms = nil
+    _h5_forms_id = nil
+    _h5_campos = nil
+    _h5_campos_id = nil
 end
 
 func _h5_copiar(h: Int, id: Int, padre: Nodo)
@@ -157,6 +201,16 @@ func _h5_copiar(h: Int, id: Int, padre: Nodo)
                 j = j + 1
             end
             dom_agregar(padre, e)
+            if e.nombre == "form"
+                _h5_forms.push(e)
+                _h5_forms_id.push(c)
+            else
+                de = _h5_form_de(h, c)
+                if de != 0
+                    _h5_campos.push(e)
+                    _h5_campos_id.push(de)
+                end
+            end
             _h5_copiar(h, c, e)
         elif t == DOM_TEXTO and padre.nombre == "script"
             dom_agregar(padre, dom_nodo(t, "", utf8_a_js(_h5_texto_de(h, c))))

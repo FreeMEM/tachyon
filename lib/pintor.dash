@@ -1053,7 +1053,11 @@ end
 # El texto de un textarea (o su placeholder, en gris) partido en líneas, desde el principio; con el cursor, las últimas
 # que caben. x e y son la esquina de lo escrito, ya sin borde ni relleno
 func _textarea_pintar(n: Nodo, x: Int, y: Int, w: Int, h: Int)
-    t = str_replace(dom_texto(n), "\r", "")
+    t = dom_texto(n)
+    if n.valor != nil
+        t = n.valor
+    end
+    t = str_replace(t, "\r", "")
     ayuda = t == "" and pintor_foco != n and dom_atributo(n, "placeholder") != ""
     if ayuda
         t = str_replace(dom_atributo(n, "placeholder"), "\r", "")

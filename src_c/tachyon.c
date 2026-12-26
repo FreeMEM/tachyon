@@ -2086,6 +2086,20 @@ LONG lienzo_pixel(LONG l, LONG x, LONG y)
 /* ==== lib/jsdom.dash ==== */
 /* lib/jsdom.dash: one JS object per Dash node, kept in a table until js_liberar */
 static JSClassID _jsdom_clase;
+/* document, <form> y <select>: la misma clase con propiedades de mas (document.formulario, form.campo, select[0]; WebIDL
+   "legacy platform objects"). Ver _forma_propia */
+static JSClassID _jsdom_forma;
+typedef struct {
+    _Dash_Nodo *n;
+    JSValue col;             /* su coleccion (_forma_col); JS_UNDEFINED hasta que hace falta */
+} _Forma;
+static _Dash_Nodo *_jsdom_opaco(JSValueConst v) {
+    _Dash_Nodo *n = (_Dash_Nodo *)JS_GetOpaque(v, _jsdom_clase);
+    _Forma *f;
+    if (n) return n;
+    f = (_Forma *)JS_GetOpaque(v, _jsdom_forma);
+    return f ? f->n : NULL;
+}
 
 /* A text made here (malloc) that went to a Dash function: Dash keeps the length of long texts in a cache by
    address, and a free() it does not see would leave it there for the next text at the same address (a selector
@@ -2103,7 +2117,7 @@ typedef struct {
 } _JsDom;
 
 static void _jsdom_finalizar(JSRuntime *rt, JSValue val) {
-    _Dash_Nodo *n = (_Dash_Nodo *)JS_GetOpaque(val, _jsdom_clase);
+    _Dash_Nodo *n = _jsdom_opaco(val);
     if (n) {
 #ifndef __amigaos__
         if (dom_olvidar_toques)
@@ -2111,6 +2125,19 @@ static void _jsdom_finalizar(JSRuntime *rt, JSValue val) {
         dom_olvidar_toques(n);   /* (sin el ciclo documento -> aviso -> documento) */
         _dash_release(n);
     }
+}
+
+static void _forma_finalizar(JSRuntime *rt, JSValue val) {
+    _Forma *f = (_Forma *)JS_GetOpaque(val, _jsdom_forma);
+    _jsdom_finalizar(rt, val);
+    if (!f) return;
+    JS_FreeValueRT(rt, f->col);
+    free(f);
+}
+
+static void _forma_marcar(JSRuntime *rt, JSValueConst val, JS_MarkFunc *mark) {
+    _Forma *f = (_Forma *)JS_GetOpaque(val, _jsdom_forma);
+    if (f) JS_MarkValue(rt, f->col, mark);
 }
 
 static _JsDom *_jsdom_de(JSContext *ctx) { return (_JsDom *)JS_GetContextOpaque(ctx); }
@@ -2127,6 +2154,7 @@ static JSValue _jsdom_objeto(JSContext *ctx, _Dash_Nodo *n) {
     _JsDom *d = _jsdom_de(ctx);
     ULONG i;
     JSValue o;
+    _Forma *f = NULL;
     if (!n || !d) return JS_NULL;
     if (d->usados * 2 >= d->capacidad) _jsdom_crecer(d);
     i = ((ULONG)n >> 3) & (d->capacidad - 1);
@@ -2134,10 +2162,17 @@ static JSValue _jsdom_objeto(JSContext *ctx, _Dash_Nodo *n) {
         if (d->nodos[i] == n) return JS_DupValue(ctx, d->objetos[i]);
         i = (i + 1) & (d->capacidad - 1);
     }
-    o = JS_NewObjectClass(ctx, _jsdom_clase);
-    if (JS_IsException(o)) return o;
+    if (n->tipo == DOM_DOCUMENTO || (n->tipo == DOM_ELEMENTO && n->nombre
+        && (!strcmp((const char *)n->nombre, "form") || !strcmp((const char *)n->nombre, "select")))) {
+        f = (_Forma *)malloc(sizeof(_Forma));
+        if (!f) return JS_ThrowOutOfMemory(ctx);
+        f->n = n;
+        f->col = JS_UNDEFINED;
+    }
+    o = JS_NewObjectClass(ctx, f ? _jsdom_forma : _jsdom_clase);
+    if (JS_IsException(o)) { free(f); return o; }
     _dash_retain(n);
-    JS_SetOpaque(o, n);
+    JS_SetOpaque(o, f ? (void *)f : (void *)n);
     /* un elemento, con el prototipo de su etiqueta si el preludio lo tiene (__dashweb_protos: text de <a>, href, src...
        solo en las suyas; tarea 38c5); un texto o un comentario, con el suyo (data) */
     {
@@ -2194,7 +2229,7 @@ static void _jsdom_liberar(_JsMotor *m) {
 }
 
 static _Dash_Nodo *_jsdom_nodo(JSContext *ctx, JSValueConst v) {
-    return (_Dash_Nodo *)JS_GetOpaque(v, _jsdom_clase);
+    return _jsdom_opaco(v);
 }
 
 /* A JS string from a Latin-1 text */
@@ -2612,7 +2647,9 @@ static char *_jsdom_clases_selector(const char *s) {
 typedef struct {
     _Dash_Nodo *raiz;
     int tipo;            /* 0: los hijos elemento; 1: los de raiz que casan con sel; 2: los de raiz que pasan filtro;
-                            3: todos los hijos (childNodes: una NodeList, sin nombres) */
+                            3: todos los hijos (childNodes: una NodeList, sin nombres); 5 a 9: jsdom_lista_form de
+                            lib/jsdom.dash (5: los campos de un <form>, 6: las <option>, 7: las elegidas, 8: lo que el
+                            documento da por su nombre, 9: los campos con el nombre sel) */
     char *sel;
     JSValue filtro;
     LONG version;        /* -1: sin lista */
@@ -2694,6 +2731,14 @@ static int _col_al_dia(JSContext *ctx, _JsCol *c) {
         c->version = v;
         return 0;
     }
+    if (c->tipo >= 5) {
+        l = jsdom_lista_form(c->raiz, c->tipo, (STRPTR)(c->sel ? c->sel : ""));
+        k = l ? (uint32_t)DashArray_length(l) : 0;
+        for (i = 0; i < k; i++)
+            if (!_col_meter(c, (_Dash_Nodo *)DashArray_get(l, i))) { c->version = -1; JS_ThrowOutOfMemory(ctx); return -1; }
+        c->version = v;
+        return 0;
+    }
     l = c->sel && c->sel[0] ? jsdom_selector(c->raiz, (STRPTR)c->sel, TRUE) : NULL;
     k = l ? (uint32_t)DashArray_length(l) : 0;
     for (i = 0; i < k; i++) {
@@ -2750,7 +2795,7 @@ static int _col_de_html(JSContext *ctx, _Dash_Nodo *nd) {
 /* el primero de la lista con id k, o con name k si es de HTML; NULL si ninguno */
 static _Dash_Nodo *_col_por_nombre(JSContext *ctx, _JsCol *c, const char *k) {
     uint32_t i;
-    if (!k[0] || c->tipo == 3) return NULL;
+    if (!k[0] || c->tipo == 3 || c->tipo == 9) return NULL;
     for (i = 0; i < c->n; i++) {
         _Dash_Nodo *nd = c->nodos[i];
         if ((jsdom_tiene_atributo(nd, (STRPTR)"id") && !strcmp((const char *)jsdom_atributo(nd, (STRPTR)"id"), k))
@@ -2759,6 +2804,43 @@ static _Dash_Nodo *_col_por_nombre(JSContext *ctx, _JsCol *c, const char *k) {
             return nd;
     }
     return NULL;
+}
+
+/* lo que da un nombre: el elemento; con varios (los radios de un <form>), lo que diga el preludio
+   (__dashweb_protos['#varios']: una RadioNodeList); de un <iframe> con nombre del documento, su ventana */
+static JSValue _col_valor(JSContext *ctx, _JsCol *c, _Dash_Nodo *nd, JSAtom prop) {
+    JSValue v, r = JS_UNDEFINED;
+    char *k;
+    uint32_t i, n = 0;
+    if (c->tipo != 5 && c->tipo != 8) return _jsdom_objeto(ctx, nd);
+    v = JS_AtomToValue(ctx, prop);
+    k = _js_texto(ctx, v);
+    for (i = 0; k && i < c->n; i++) {
+        _Dash_Nodo *x = c->nodos[i];
+        if (!strcmp((const char *)jsdom_atributo(x, (STRPTR)"name"), k) || !strcmp((const char *)jsdom_atributo(x, (STRPTR)"id"), k)) n++;
+    }
+    if (k) _jsdom_soltar(k);
+    if (n > 1) {
+        JSValue g = JS_GetGlobalObject(ctx), pt = JS_GetPropertyStr(ctx, g, "__dashweb_protos");
+        JSValue f = JS_IsObject(pt) ? JS_GetPropertyStr(ctx, pt, "#varios") : JS_UNDEFINED;
+        if (JS_IsFunction(ctx, f)) {
+            JSValue a[2];
+            a[0] = _jsdom_objeto(ctx, c->raiz);
+            a[1] = JS_DupValue(ctx, v);
+            r = JS_Call(ctx, f, JS_UNDEFINED, 2, (JSValueConst *)a);
+            JS_FreeValue(ctx, a[0]);
+            JS_FreeValue(ctx, a[1]);
+        }
+        JS_FreeValue(ctx, f);
+        JS_FreeValue(ctx, pt);
+        JS_FreeValue(ctx, g);
+    } else if (c->tipo == 8 && nd->nombre && !strcmp((const char *)nd->nombre, "iframe")) {
+        JSValue e = _jsdom_objeto(ctx, nd);
+        r = JS_GetPropertyStr(ctx, e, "contentWindow");
+        JS_FreeValue(ctx, e);
+    }
+    JS_FreeValue(ctx, v);
+    return JS_IsUndefined(r) ? _jsdom_objeto(ctx, nd) : r;
 }
 
 /* el prototipo de obj tiene prop? (-1 si falla) */
@@ -2808,7 +2890,7 @@ static int _col_propia(JSContext *ctx, JSPropertyDescriptor *desc, JSValueConst 
     if (!nd) return 0;
     if (desc) {
         desc->flags = JS_PROP_CONFIGURABLE;
-        desc->value = _jsdom_objeto(ctx, nd);
+        desc->value = _col_valor(ctx, c, nd, prop);
         desc->getter = desc->setter = JS_UNDEFINED;
     }
     return 1;
@@ -2853,7 +2935,7 @@ static JSValue _col_leer(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValueC
     }
     nd = _col_nombre_visible(ctx, obj, c, prop, &error);
     if (error) return JS_EXCEPTION;
-    return nd ? _jsdom_objeto(ctx, nd) : JS_UNDEFINED;
+    return nd ? _col_valor(ctx, c, nd, prop) : JS_UNDEFINED;
 }
 
 /* los índices y después los nombres, en orden del árbol (id, y name si es de HTML), sin repetir */
@@ -2923,6 +3005,28 @@ static int _col_definir(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValueCo
     return JS_DefineProperty(ctx, obj, prop, val, getter, setter, flags | JS_PROP_NO_EXOTIC);
 }
 
+/* select[i] = opcion y select.options[i] = opcion (o null): __dashweb_protos['#poner'] del preludio */
+static int _forma_opcion(JSContext *ctx, _Dash_Nodo *sel, uint32_t i, JSValueConst val) {
+    JSValue g = JS_GetGlobalObject(ctx), pt = JS_GetPropertyStr(ctx, g, "__dashweb_protos");
+    JSValue f = JS_IsObject(pt) ? JS_GetPropertyStr(ctx, pt, "#poner") : JS_UNDEFINED;
+    int r = 1;
+    if (JS_IsFunction(ctx, f)) {
+        JSValue a[3], v;
+        a[0] = _jsdom_objeto(ctx, sel);
+        a[1] = JS_NewUint32(ctx, i);
+        a[2] = JS_DupValue(ctx, val);
+        v = JS_Call(ctx, f, JS_UNDEFINED, 3, (JSValueConst *)a);
+        if (JS_IsException(v)) r = -1;
+        JS_FreeValue(ctx, v);
+        JS_FreeValue(ctx, a[0]);
+        JS_FreeValue(ctx, a[2]);
+    }
+    JS_FreeValue(ctx, f);
+    JS_FreeValue(ctx, pt);
+    JS_FreeValue(ctx, g);
+    return r;
+}
+
 /* poner: como WebIDL [[Set]], sin mirar los nombres (un objeto que hereda de la colección se queda con la suya:
    WPT HTMLCollection-as-prototype); un índice no se pone nunca */
 static int _col_poner(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValueConst val, JSValueConst receptor, int flags) {
@@ -2930,6 +3034,7 @@ static int _col_poner(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValueCons
     JSValue proto;
     uint32_t i;
     int r;
+    if (c && c->tipo == 6 && _col_indice(ctx, prop, &i)) return _forma_opcion(ctx, c->raiz, i, val);
     if (c && _col_indice(ctx, prop, &i))
         return _col_rechazar(ctx, prop, val, JS_UNDEFINED, JS_UNDEFINED, JS_PROP_HAS_VALUE | (flags & (JS_PROP_THROW | JS_PROP_THROW_STRICT)));
     proto = JS_GetPrototype(ctx, obj);
@@ -3032,6 +3137,155 @@ static JSValue _col_js(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
     _Dash_Nodo *n = argc > 1 ? _jsdom_nodo(ctx, argv[0]) : NULL;
     if (!n || !JS_IsFunction(ctx, argv[1])) return JS_ThrowTypeError(ctx, "__dashweb_coleccion: (node, function)");
     return _col_nueva(ctx, n, 2, strdup("*"), argv[1]);
+}
+
+/* La coleccion de un <form> (sus campos), un <select> (sus <option>) o un documento (lo que da por su nombre), siempre la
+   misma: se hace la primera vez, con el prototipo del preludio (__dashweb_protos) */
+static JSValue _forma_col(JSContext *ctx, JSValueConst obj, _Dash_Nodo *n) {
+    _Forma *f = (_Forma *)JS_GetOpaque(obj, _jsdom_forma);
+    JSValue o, g, pt, p;
+    int tipo = n->tipo == DOM_DOCUMENTO ? 8 : !strcmp((const char *)n->nombre, "form") ? 5 : 6;
+    if (!f) return JS_UNDEFINED;
+    if (!JS_IsUndefined(f->col)) return JS_DupValue(ctx, f->col);
+    o = _col_nueva(ctx, n, tipo, NULL, JS_UNDEFINED);
+    if (JS_IsException(o)) return o;
+    g = JS_GetGlobalObject(ctx);
+    pt = JS_GetPropertyStr(ctx, g, "__dashweb_protos");
+    if (tipo != 8 && JS_IsObject(pt)) {
+        p = JS_GetPropertyStr(ctx, pt, tipo == 5 ? "#campos" : "#opciones");
+        if (JS_IsObject(p)) JS_SetPrototype(ctx, o, p);
+        JS_FreeValue(ctx, p);
+    }
+    JS_FreeValue(ctx, pt);
+    JS_FreeValue(ctx, g);
+    f->col = JS_DupValue(ctx, o);
+    return o;
+}
+
+/* Lo que un campo de un <form> tapa aunque el <form> ya lo tenga (WebIDL LegacyOverrideBuiltIns): un <input name=action>
+   es form.action. Solo estos: con los demas (parentNode, getAttribute...), el preludio dejaria de entender el nodo */
+static const char *_forma_tapa[] = { "name", "id", "title", "lang", "dir", "action", "method", "target", "enctype", "encoding",
+    "autocomplete", "acceptCharset", "noValidate", "submit", "reset", "length", "elements", NULL };
+
+static int _forma_propia(JSContext *ctx, JSPropertyDescriptor *desc, JSValueConst obj, JSAtom prop) {
+    _Dash_Nodo *n = _jsdom_opaco(obj), *nd = NULL;
+    _JsCol *c;
+    JSValue col, v;
+    char *k;
+    uint32_t i;
+    int r, t, doc, indice;
+    if (!n || !JS_IsRegisteredClass(JS_GetRuntime(ctx), _col_clase)) return 0;
+    doc = n->tipo == DOM_DOCUMENTO;
+    indice = !doc && _col_indice(ctx, prop, &i);
+    if (!indice) {
+        if (!doc && !strcmp((const char *)n->nombre, "select")) return 0;
+        r = _col_en_proto(ctx, obj, prop);
+        if (r < 0) return -1;
+        if (r && doc) return 0;
+        v = JS_AtomToValue(ctx, prop);
+        if (!JS_IsString(v)) { JS_FreeValue(ctx, v); return 0; }
+        k = _js_texto(ctx, v);
+        JS_FreeValue(ctx, v);
+        if (!k) return -1;
+        if (!k[0] || (k[0] == '_' && k[1] == '_')) { _jsdom_soltar(k); return 0; }
+        if (r) {
+            for (t = 0; _forma_tapa[t] && strcmp(_forma_tapa[t], k); t++) ;
+            if (!_forma_tapa[t]) { _jsdom_soltar(k); return 0; }
+        }
+    } else k = NULL;
+    col = _forma_col(ctx, obj, n);
+    c = (_JsCol *)JS_GetOpaque(col, _col_clase);
+    if (!c || _col_al_dia(ctx, c) < 0) { if (k) _jsdom_soltar(k); JS_FreeValue(ctx, col); return -1; }
+    r = 0;
+    if (indice) {
+        r = i < c->n;
+        if (r && desc) {
+            desc->flags = JS_PROP_ENUMERABLE | JS_PROP_CONFIGURABLE;
+            desc->value = _col_obj(ctx, c, i);
+        }
+    } else {
+        nd = _col_por_nombre(ctx, c, k);
+        _jsdom_soltar(k);
+        r = nd != NULL;
+        if (r && desc) {
+            desc->flags = JS_PROP_CONFIGURABLE;
+            desc->value = _col_valor(ctx, c, nd, prop);
+        }
+    }
+    if (r && desc) desc->getter = desc->setter = JS_UNDEFINED;
+    JS_FreeValue(ctx, col);
+    return r;
+}
+
+static int _forma_nombres(JSContext *ctx, JSPropertyEnum **ptab, uint32_t *plen, JSValueConst obj) {
+    _Dash_Nodo *n = _jsdom_opaco(obj);
+    JSValue col;
+    int r;
+    *ptab = NULL;
+    *plen = 0;
+    if (!n || n->tipo == DOM_DOCUMENTO) return 0;
+    col = _forma_col(ctx, obj, n);
+    r = _col_nombres(ctx, ptab, plen, col);
+    JS_FreeValue(ctx, col);
+    return r;
+}
+
+static int _forma_borrar(JSContext *ctx, JSValueConst obj, JSAtom prop) {
+    int r = _forma_propia(ctx, NULL, obj, prop);
+    return r < 0 ? -1 : !r;
+}
+
+/* poner: select[i] = opcion; lo demas, como en un objeto normal, sin mirar los nombres (form.action = "x" sigue poniendo
+   el action aunque haya un campo que se llame asi) */
+static int _forma_poner(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValueConst val, JSValueConst receptor, int flags) {
+    _Dash_Nodo *n = _jsdom_opaco(obj);
+    JSValue proto;
+    uint32_t i;
+    int r;
+    if (n && n->tipo == DOM_ELEMENTO && !strcmp((const char *)n->nombre, "select") && _col_indice(ctx, prop, &i))
+        return _forma_opcion(ctx, n, i, val);
+    proto = JS_GetPrototype(ctx, obj);
+    if (JS_IsObject(proto)) {
+        r = JS_SetPropertyInternal(ctx, proto, prop, JS_DupValue(ctx, val), receptor, flags);
+        JS_FreeValue(ctx, proto);
+        return r;
+    }
+    JS_FreeValue(ctx, proto);
+    return JS_DefinePropertyValue(ctx, receptor, prop, JS_DupValue(ctx, val), JS_PROP_C_W_E | (flags & (JS_PROP_THROW | JS_PROP_THROW_STRICT)));
+}
+
+static JSClassExoticMethods _forma_exotico = { _forma_propia, _forma_nombres, _forma_borrar, NULL, NULL, NULL, _forma_poner };
+
+/* __dashweb_lista(n): la coleccion de un <form>, un <select> o un documento; __dashweb_lista(n, tipo, nombre): otra nueva */
+static JSValue _forma_lista(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _Dash_Nodo *n = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
+    int tipo = 0;
+    char *k = NULL, *s = NULL;
+    if (!n) return JS_ThrowTypeError(ctx, "__dashweb_lista: node");
+    if (argc < 2) {
+        if (!JS_GetOpaque(argv[0], _jsdom_forma)) return JS_ThrowTypeError(ctx, "__dashweb_lista: form or select");
+        return _forma_col(ctx, argv[0], n);
+    }
+    if (JS_ToInt32(ctx, &tipo, argv[1])) return JS_EXCEPTION;
+    if (tipo != 1 && (tipo < 5 || tipo > 9)) return JS_ThrowTypeError(ctx, "__dashweb_lista: kind");
+    if (argc > 2) {
+        k = _js_texto(ctx, argv[2]);
+        if (!k) return JS_EXCEPTION;
+        s = strdup(k);
+        _jsdom_soltar(k);
+    }
+    return _col_nueva(ctx, n, tipo, s, JS_UNDEFINED);
+}
+
+/* magic 0: el <form> de un campo; 1: form.reset() sin avisar; 2: un <select> sin ninguna opcion elegida */
+static JSValue _forma_js(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv, int magic) {
+    _Dash_Nodo *n = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
+    if (!n) return JS_NULL;
+    if (magic == 0) return _jsdom_objeto(ctx, jsdom_form_de(n));
+    if (magic == 1) jsdom_restablecer(n);
+    else jsdom_sin_opcion(n);
+    _jsdom_tocado(ctx, n);
+    return JS_UNDEFINED;
 }
 
 static JSValue _jsdom_getElementsByClassName(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
@@ -3634,7 +3888,7 @@ static JSValue _jsdom_almacen_poner(JSContext *ctx, JSValueConst this_val, int a
 /* __dashweb_navegar(url, sustituir): location.assign/replace/href = (jsdom_navegar) */
 /* __dashweb_es_nodo(o): ¿un nodo de verdad (o solo algo que hereda de su prototipo, como el de una clase)? */
 static JSValue _jsdom_es_nodo(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
-    return JS_NewBool(ctx, argc > 0 && JS_GetOpaque(argv[0], _jsdom_clase) != NULL);
+    return JS_NewBool(ctx, argc > 0 && _jsdom_opaco(argv[0]) != NULL);
 }
 
 static JSValue _jsdom_navegar(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
@@ -4135,6 +4389,26 @@ static int _nom_propia(JSContext *ctx, JSPropertyDescriptor *desc, JSValueConst 
     JS_FreeValue(ctx, v);
     if (!k) return -1;
     nd = k[0] ? jsdom_por_id(d->doc, (STRPTR)k) : NULL;
+    if (!nd && k[0] && !(k[0] == '_' && k[1] == '_')) {
+        /* (o por su name: <form name=f>, <img name=i>, <iframe name=m>) */
+        JSValue dc, col;
+        _JsCol *c;
+        r = _col_en_proto(ctx, obj, prop);
+        if (r) { _jsdom_soltar(k); return r < 0 ? -1 : 0; }
+        dc = _jsdom_objeto(ctx, d->doc);
+        col = _forma_col(ctx, dc, d->doc);
+        JS_FreeValue(ctx, dc);
+        c = (_JsCol *)JS_GetOpaque(col, _col_clase);
+        nd = c && _col_al_dia(ctx, c) == 0 ? _col_por_nombre(ctx, c, k) : NULL;
+        _jsdom_soltar(k);
+        if (nd && desc) {
+            desc->flags = JS_PROP_CONFIGURABLE | JS_PROP_WRITABLE;
+            desc->value = _col_valor(ctx, c, nd, prop);
+            desc->getter = desc->setter = JS_UNDEFINED;
+        }
+        JS_FreeValue(ctx, col);
+        return nd != NULL;
+    }
     _jsdom_soltar(k);
     if (!nd) return 0;
     r = _col_en_proto(ctx, obj, prop);
@@ -4198,11 +4472,14 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     _JsDom *d;
     JSValue proto, documento, global;
     static const JSClassDef clase = { "Node", _jsdom_finalizar };
+    static const JSClassDef forma = { "Node", _forma_finalizar, _forma_marcar, NULL, &_forma_exotico };
     if (!m || m->extra) return;
     d = (_JsDom *)calloc(1, sizeof(_JsDom));
     if (!d) return;
     JS_NewClassID(&_jsdom_clase);
     if (!JS_IsRegisteredClass(m->rt, _jsdom_clase)) JS_NewClass(m->rt, _jsdom_clase, &clase);
+    JS_NewClassID(&_jsdom_forma);
+    if (!JS_IsRegisteredClass(m->rt, _jsdom_forma)) JS_NewClass(m->rt, _jsdom_forma, &forma);
     _dash_retain(doc);
     d->doc = doc;
     d->motor = (LONG)m;
@@ -4212,12 +4489,17 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     proto = JS_NewObject(m->ctx);
     JS_SetPropertyFunctionList(m->ctx, proto, _jsdom_metodos, sizeof(_jsdom_metodos) / sizeof(_jsdom_metodos[0]));
     JS_SetClassProto(m->ctx, _jsdom_clase, proto);
+    JS_SetClassProto(m->ctx, _jsdom_forma, JS_DupValue(m->ctx, proto));
     documento = _jsdom_objeto(m->ctx, doc);
     JS_SetPropertyFunctionList(m->ctx, documento, _jsdom_documento, sizeof(_jsdom_documento) / sizeof(_jsdom_documento[0]));
     global = JS_GetGlobalObject(m->ctx);
     JS_SetPropertyStr(m->ctx, global, "document", documento);
     _col_registrar(m->ctx, global);
     JS_SetPropertyStr(m->ctx, global, "__dashweb_coleccion", JS_NewCFunction(m->ctx, _col_js, "__dashweb_coleccion", 2));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_lista", JS_NewCFunction(m->ctx, _forma_lista, "__dashweb_lista", 3));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_form_de", JS_NewCFunctionMagic(m->ctx, _forma_js, "__dashweb_form_de", 1, JS_CFUNC_generic_magic, 0));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_restablecer", JS_NewCFunctionMagic(m->ctx, _forma_js, "__dashweb_restablecer", 1, JS_CFUNC_generic_magic, 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_sin_opcion", JS_NewCFunctionMagic(m->ctx, _forma_js, "__dashweb_sin_opcion", 1, JS_CFUNC_generic_magic, 2));
     JS_SetPropertyStr(m->ctx, global, "window", JS_DupValue(m->ctx, global));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_reloj", JS_NewCFunction(m->ctx, _jsdom_reloj, "__dashweb_reloj", 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_traza", JS_NewCFunction(m->ctx, _jsdom_traza_js, "__dashweb_traza", 1));
@@ -4473,6 +4755,7 @@ typedef struct {
     char *nombre;            /* element: its name in lower case */
     char *texto;             /* text and comment (UTF-8) */
     LONG padre;
+    LONG form;               /* un campo: el <form> abierto al llegar el */
     LONG *hijos;
     LONG nh, ch;
     char **an, **av;         /* attributes: names (lower case) and values */
@@ -4729,7 +5012,10 @@ static hubbub_error _h5_tiene_hijos(void *ctx, void *n, bool *r) {
     return HUBBUB_OK;
 }
 
-static hubbub_error _h5_formulario(void *ctx, void *f, void *n) { return HUBBUB_OK; }
+static hubbub_error _h5_formulario(void *ctx, void *f, void *n) {
+    _H5N((_H5 *)ctx, n)->form = (LONG)f;
+    return HUBBUB_OK;
+}
 
 static hubbub_error _h5_atributos(void *ctx, void *n, const hubbub_attribute *a, uint32_t k) {
     _H5 *h = (_H5 *)ctx;
@@ -4863,6 +5149,10 @@ STRPTR _h5_doctype_de(LONG h)
 {
     char *t = ((_H5 *)h)->doctype;
     return (STRPTR)(t ? t : "");
+}
+LONG _h5_form_de(LONG h, LONG id)
+{
+    return _H5N((_H5 *)h, id)->form;
 }
 LONG _h5_modo_de(LONG h)
 {

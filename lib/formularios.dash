@@ -15,16 +15,89 @@ const FORM_CAMBIO = 1
 const FORM_FOCO = 2
 const FORM_ENVIAR = 3
 
+# El <form> de un campo: el de su atributo form (un id), si está en la página; si no, el que lo contiene o el que le dio el
+# analizador de HTML
 func formulario_de(n: Nodo) -> Nodo
+    var nada: Nodo = nil
+    if n == nil
+        return nada
+    end
+    con_id = form_es_campo(n.nombre) and dom_tiene_atributo(n, "form")
     p = n
+    ultimo = n
     while p != nil
-        if p.tipo == DOM_ELEMENTO and p.nombre == "form"
+        if p.tipo == DOM_ELEMENTO and p.nombre == "form" and not con_id
             return p
         end
+        ultimo = p
         p = p.padre
     end
-    var nada: Nodo = nil
+    if con_id
+        if ultimo.tipo == DOM_DOCUMENTO
+            id = dom_atributo(n, "form")
+            if id == ""
+                return nada
+            end
+            p = dom_por_id(ultimo, id)
+            if p != nil and p.nombre == "form"
+                return p
+            end
+            return nada
+        end
+        p = n
+        while p != nil
+            if p.tipo == DOM_ELEMENTO and p.nombre == "form"
+                return p
+            end
+            p = p.padre
+        end
+        return nada
+    end
+    if n.form != nil
+        # (mientras los dos sigan en el mismo árbol)
+        p = n.form
+        while p.padre != nil
+            p = p.padre
+        end
+        if p == ultimo
+            return n.form
+        end
+    end
     return nada
+end
+
+# Lo que cuenta en form.elements (y <input type=image>, que va aparte)
+func form_es_campo(t: String) -> Bool
+    return t == "input" or t == "button" or t == "select" or t == "textarea" or t == "fieldset" or t == "output" or t == "object"
+end
+
+# Los campos de un <form> (o de un <fieldset>), en el orden de la página
+func formulario_campos(f: Nodo) -> [Nodo]
+    var r: [Nodo] = []
+    var todos: Nodo = nil
+    if f.nombre != "form"
+        _form_campos(f, todos, r)
+        return r
+    end
+    raiz = f
+    if dom_hay_campos_sueltos or dom_atributo(f, "id") != ""
+        while raiz.padre != nil
+            raiz = raiz.padre
+        end
+    end
+    _form_campos(raiz, f, r)
+    return r
+end
+
+func _form_campos(n: Nodo, de: Nodo, r: [Nodo])
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            if form_es_campo(h.nombre) and (de == nil or formulario_de(h) == de)
+                r.push(h)
+            end
+            _form_campos(h, de, r)
+        end
+    end
 end
 
 # Un campo donde se escribe (input de texto, password, email..., textarea)
@@ -126,18 +199,18 @@ end
 # Los campos de un formulario, como estaban al llegar la página
 func formulario_restablecer(n: Nodo)
     var sin: String = nil
-    for h in n.hijos
-        if h.tipo == DOM_ELEMENTO
-            if h.nombre == "input"
-                h.valor = sin
-                h.marcado = 0
-                dom_tocar(h)
-            elif h.nombre == "option"
-                h.marcado = 0
-                dom_tocar(h)
+    for h in formulario_campos(n)
+        if h.nombre == "input" or h.nombre == "textarea"
+            h.valor = sin
+            h.valor_u = sin
+            h.marcado = 0
+        elif h.nombre == "select"
+            h.marcado = 0
+            for o in formulario_opciones(h)
+                o.marcado = 0
             end
-            formulario_restablecer(h)
         end
+        dom_tocar(h)
     end
 end
 
@@ -185,7 +258,7 @@ func formulario_lista_clic(n: Nodo, y: Int, alto: Int, barra: Bool, mas: Bool) -
 end
 
 func formulario_clic(n: Nodo) -> Int
-    if n == nil or n.tipo != DOM_ELEMENTO or dom_tiene_atributo(n, "disabled")
+    if n == nil or n.tipo != DOM_ELEMENTO or dom_tiene_atributo(n, "disabled") or _form_apagado(n)
         return FORM_NADA
     end
     t = str_lower(dom_atributo(n, "type"))
@@ -241,6 +314,13 @@ func formulario_marcar(n: Nodo, si: Bool)
     end
     dom_tocar(n)
     if not si
+        if n.nombre == "option"
+            s0 = formulario_select_de(n)
+            if s0 != nil
+                # (un desplegable vuelve a la primera)
+                s0.marcado = 0
+            end
+        end
         return
     end
     if n.nombre == "input" and str_lower(dom_atributo(n, "type")) == "radio" and dom_atributo(n, "name") != ""
@@ -254,14 +334,28 @@ func formulario_marcar(n: Nodo, si: Bool)
         end
         _form_desmarcar(raiz, n, dom_atributo(n, "name"), form)
     elif n.nombre == "option"
-        s = n.padre
-        if s != nil and s.nombre == "optgroup"
-            s = s.padre
-        end
-        if s != nil and s.nombre == "select" and not dom_tiene_atributo(s, "multiple")
-            _form_otras_opciones(s, n)
+        s = formulario_select_de(n)
+        if s != nil
+            s.marcado = 0
+            if not dom_tiene_atributo(s, "multiple")
+                for h in formulario_opciones(s)
+                    if h != n and dom_marcado(h)
+                        h.marcado = 2
+                        dom_tocar(h)
+                    end
+                end
+            end
         end
     end
+end
+
+# Un <select> sin ninguna opción elegida (selectedIndex = -1, o un value que no es de ninguna)
+func formulario_sin_opcion(s: Nodo)
+    for o in formulario_opciones(s)
+        o.marcado = 2
+    end
+    s.marcado = 2
+    dom_tocar(s)
 end
 
 func _form_desmarcar(n: Nodo, menos: Nodo, nombre: String, form: Nodo)
@@ -274,20 +368,12 @@ func _form_desmarcar(n: Nodo, menos: Nodo, nombre: String, form: Nodo)
     end
 end
 
-func _form_otras_opciones(n: Nodo, menos: Nodo)
-    for h in n.hijos
-        if h.tipo == DOM_ELEMENTO and h.nombre == "option" and h != menos and dom_marcado(h)
-            h.marcado = 2
-            dom_tocar(h)
-        elif h.tipo == DOM_ELEMENTO and h.nombre == "optgroup"
-            _form_otras_opciones(h, menos)
-        end
-    end
-end
-
 # El valor de un campo: el value de un input, el texto de un textarea, el de la opción elegida
 func formulario_valor(n: Nodo) -> String
     if n.nombre == "textarea"
+        if n.valor != nil
+            return n.valor
+        end
         return dom_texto(n)
     end
     if n.nombre == "select"
@@ -295,10 +381,10 @@ func formulario_valor(n: Nodo) -> String
         if o == nil
             return ""
         end
-        if dom_tiene_atributo(o, "value")
-            return dom_atributo(o, "value")
-        end
-        return str_trim(dom_texto(o))
+        return formulario_opcion_valor(o)
+    end
+    if n.nombre == "option"
+        return formulario_opcion_valor(n)
     end
     return dom_valor_campo(n)
 end
@@ -308,7 +394,7 @@ func formulario_valor_unicode(n: Nodo) -> String
     if not dom_hay_unicode
         return ""
     end
-    if n.nombre == "textarea"
+    if n.nombre == "textarea" and n.valor == nil
         return _form_unicode_de(dom_texto_unicode(n))
     end
     if n.nombre == "select"
@@ -317,6 +403,9 @@ func formulario_valor_unicode(n: Nodo) -> String
             return ""
         end
         return _form_opcion_unicode(o)
+    end
+    if n.nombre == "option"
+        return _form_opcion_unicode(n)
     end
     if n.valor != nil
         if n.valor_u != nil
@@ -331,7 +420,14 @@ func _form_opcion_unicode(o: Nodo) -> String
     if dom_tiene_atributo(o, "value")
         return dom_atr_unicode(o, "value")
     end
-    return _form_unicode_de(str_trim(dom_texto_unicode(o)))
+    return _form_unicode_de(form_sin_blancos(dom_texto_unicode(o)))
+end
+
+func formulario_opcion_valor(o: Nodo) -> String
+    if dom_tiene_atributo(o, "value")
+        return dom_atributo(o, "value")
+    end
+    return formulario_opcion_texto(o)
 end
 
 # u, o "" si cabe en Latin-1 (en UTF-8, todo por debajo de 0xC4)
@@ -350,9 +446,11 @@ end
 func formulario_poner_valor_unicode(n: Nodo, u: String)
     if n.nombre == "select"
         # (se elige la opción por su valor entero: dos que solo cambian en esas letras son distintas)
-        for o in n.hijos
-            if o.tipo == DOM_ELEMENTO and o.nombre == "option"
-                formulario_marcar(o, _form_opcion_unicode(o) == u)
+        formulario_sin_opcion(n)
+        for o in formulario_opciones(n)
+            if _form_opcion_unicode(o) == u
+                formulario_marcar(o, true)
+                break
             end
         end
         return
@@ -362,11 +460,7 @@ func formulario_poner_valor_unicode(n: Nodo, u: String)
         return
     end
     dom_hay_unicode = true
-    if n.nombre == "textarea"
-        if n.hijos.length == 1
-            n.hijos[0].unicode = u
-        end
-    elif dom_campo_modo_valor(n)
+    if n.nombre == "textarea" or dom_campo_modo_valor(n)
         n.valor_u = u
     else
         dom_atr_unicode_poner(n, "value", u)
@@ -383,35 +477,21 @@ func _form_codificado(n: Nodo, latin1: String) -> String
 end
 
 func formulario_poner_valor(n: Nodo, v: String)
-    if n.nombre == "textarea"
-        var nadie: Nodo = nil
-        for h in n.hijos
-            h.padre = nadie
-        end
-        n.hijos.clear()
-        dom_cambio()
-        if v != ""
-            dom_agregar(n, dom_nodo(DOM_TEXTO, "", v))
-        end
-        return
-    end
     if n.nombre == "select"
-        for o in n.hijos
-            if o.tipo == DOM_ELEMENTO and o.nombre == "option"
-                ov = str_trim(dom_texto(o))
-                if dom_tiene_atributo(o, "value")
-                    ov = dom_atributo(o, "value")
-                end
-                if ov == v
-                    formulario_marcar(o, true)
-                else
-                    formulario_marcar(o, false)
-                end
+        formulario_sin_opcion(n)
+        for o in formulario_opciones(n)
+            if formulario_opcion_valor(o) == v
+                formulario_marcar(o, true)
+                break
             end
         end
         return
     end
-    if dom_campo_modo_valor(n)
+    if n.nombre == "textarea"
+        # (con los saltos de línea de siempre)
+        v = str_replace(str_replace(v, "\r\n", "\n"), "\r", "\n")
+    end
+    if n.nombre == "textarea" or dom_campo_modo_valor(n)
         n.valor = v
         var sin_u: String = nil
         n.valor_u = sin_u
@@ -514,7 +594,11 @@ end
 # envía cuenta si tiene nombre
 func formulario_datos(form: Nodo, enviado_por: Nodo) -> String
     var partes: [String] = []
-    _form_recoger(form, enviado_por, partes)
+    for c in formulario_campos(form)
+        if not _form_apagado(c)
+            _form_recoger(c, enviado_por, partes)
+        end
+    end
     r = ""
     for p in partes
         if r != ""
@@ -523,6 +607,20 @@ func formulario_datos(form: Nodo, enviado_por: Nodo) -> String
         r = r + p
     end
     return r
+end
+
+# ¿Un campo que no se envía: desactivado por un <fieldset disabled> (menos lo de su <legend>), o dentro de un <datalist>?
+func _form_apagado(n: Nodo) -> Bool
+    p = n.padre
+    hijo = n
+    while p != nil
+        if p.nombre == "datalist" or (p.nombre == "fieldset" and hijo.nombre != "legend" and dom_tiene_atributo(p, "disabled"))
+            return true
+        end
+        hijo = p
+        p = p.padre
+    end
+    return false
 end
 
 func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
@@ -566,25 +664,15 @@ func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
             end
         elif n.nombre == "select"
             unica = formulario_opcion(n)
-            for o in formulario_filas(n)
+            for o in formulario_opciones(n)
                 # (de una lista, todas las elegidas)
-                if o.nombre == "option" and not formulario_fila_apagada(o) and (o == unica or (dom_marcado(o) and dom_tiene_atributo(n, "multiple")))
-                    v = str_trim(dom_texto(o))
-                    if dom_tiene_atributo(o, "value")
-                        v = dom_atributo(o, "value")
-                    end
-                    partes.push(url_codificar(nombre) + "=" + _form_codificado(n, v))
+                if not formulario_fila_apagada(o) and (o == unica or (dom_marcado(o) and dom_tiene_atributo(n, "multiple")))
+                    partes.push(url_codificar(nombre) + "=" + _form_codificado(o, formulario_opcion_valor(o)))
                 end
             end
         elif n.nombre == "textarea"
-            partes.push(url_codificar(nombre) + "=" + _form_codificado(n, dom_texto(n)))
+            partes.push(url_codificar(nombre) + "=" + _form_codificado(n, formulario_valor(n)))
         end
-    end
-    if n.nombre == "select"
-        return
-    end
-    for h in n.hijos
-        _form_recoger(h, enviado_por, partes)
     end
 end
 

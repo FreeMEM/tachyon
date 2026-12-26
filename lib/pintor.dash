@@ -19,12 +19,72 @@ var pintor_foco: Nodo = nil
 # Los vídeos de la página que se pinta (lib/videos.dash), o nil: entonces cada uno es un recuadro negro
 var pintor_videos: Videos = nil
 
+# Los lápices pedidos a la pantalla (tiene 256), cada uno una vez: los de la última página se devuelven al pintar otra
+# (_lapices_pagina); si se acaban, color_pen da el más parecido de los que ya hay. En _lapices_rgb y _lapices_num, el color
+# (más uno) y el lápiz de cada casilla; en _lapices_otros, los que perdieron la suya
+var _lapices_rgb: [Int] = nil
+var _lapices_num: [Int] = nil
+var _lapices_otros: [Int] = nil
+var _lapices: Int = 0
+var _lapices_de: Pagina = nil
+
 func _lapiz(rgb: Int) -> Int
-    return color_pen(rgb / 65536, (rgb / 256) % 256, rgb % 256)
+    if _lapices_rgb == nil
+        var a: [Int] = []
+        var b: [Int] = []
+        var c: [Int] = []
+        for i in (0..255)
+            a.push(0)
+            b.push(0)
+        end
+        _lapices_rgb = a
+        _lapices_num = b
+        _lapices_otros = c
+    end
+    h = (rgb / 65536 * 7 + rgb / 256 % 256 * 3 + rgb % 256) % 256
+    if _lapices_rgb[h] == rgb + 1
+        return _lapices_num[h]
+    end
+    n = color_pen(rgb / 65536, (rgb / 256) % 256, rgb % 256)
+    if n == 1
+        # (el de fábrica, o el que se da cuando no hay pantalla: no se guarda)
+        return n
+    end
+    if _lapices_rgb[h] != 0
+        _lapices_otros.push(_lapices_num[h])
+    end
+    _lapices_rgb[h] = rgb + 1
+    _lapices_num[h] = n
+    _lapices = _lapices + 1
+    return n
 end
 
-# Para rellenar: el color en vez del lápiz (0xRRGGBB más esta marca). color_pen da por bueno un lápiz que se aleje hasta
-# 16 por componente: #efefef o #f2f6ff salían blancos (las filas de os4depot.net, las cajas de aros.sourceforge.io)
+# Al pintar otra página, si ya van muchos, se devuelven todos
+func _lapices_pagina(p: Pagina)
+    if p == _lapices_de
+        return
+    end
+    _lapices_de = p
+    if _lapices < 100
+        return
+    end
+    for i in (0..255)
+        if _lapices_rgb[i] != 0
+            color_pen_free(_lapices_num[i])
+            _lapices_rgb[i] = 0
+        end
+    end
+    for n in _lapices_otros
+        color_pen_free(n)
+    end
+    _lapices_otros.clear()
+    _lapices = 0
+    var vacio: {String: Int} = {}
+    _llenos = vacio
+end
+
+# Para rellenar: el color en vez del lápiz (0xRRGGBB más esta marca). Cuando no quedan lápices libres, color_pen da uno
+# parecido: #efefef o #f2f6ff salían blancos (las filas de os4depot.net, las cajas de aros.sourceforge.io)
 const COLOR_LLENO = 16777216
 
 func _lleno(rgb: Int) -> Int
@@ -168,6 +228,9 @@ var _pintor_vw: Int = 0
 var _pintor_vh: Int = 0
 
 func pintar(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: Int, alto: Int)
+    if not pintor_zona
+        _lapices_pagina(p)
+    end
     _pintar_en(p, im, desde, x0, y0, ancho, alto, x0, y0, x0 + ancho - 1, y0 + alto - 1)
 end
 

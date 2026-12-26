@@ -10386,3 +10386,11 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - El cartel de un `<video>` sigue `object-fit` y `object-position`; sin nada que reproducir, no lleva botón.
 - Un SVG sin medidas propias, con `object-fit: none` o `scale-down`, cabe entero en su caja.
 - WPT: css-images 169 → 238 de 287. Falta: `object-view-box` (22), `cross-fade` (6), unidades de contenedor (4).
+
+### 2026-12-26 — Los colores de los SVG y los lápices de la pantalla
+
+- nanosvg (`third_party/nanosvg/nanosvg_impl.c`) se compilaba sin `NANOSVG_ALL_COLOR_KEYWORDS`: orange, teal, purple o
+  navy salían grises. Hay que rehacer las bibliotecas de todos los sistemas (`tools/build_img.sh`, `build_anfitrion.sh`).
+- `color_pen` de Dash da ahora el color exacto mientras queden lápices libres. `_lapiz` (`lib/pintor.dash`) pide cada
+  color una vez y, al pintar otra página, devuelve los de la anterior si pasan de 100.
+- WPT: css-backgrounds, dibujos, 255 → 259 de 314.

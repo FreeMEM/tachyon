@@ -1298,6 +1298,10 @@ func _documento_vistas(d: Documento)
                 imagenes_vista(d.im, dib.texto, 16000, 16000)
             end
             imagenes_posicion(d.im, dib.texto, dib.y, false)
+        elif dib.tipo == D_GIRADO and dib.texto != ""
+            # (la máscara de una foto)
+            imagenes_vista(d.im, dib.texto, 16000, 16000)
+            imagenes_posicion(d.im, dib.texto, dib.y, false)
         end
     end
 end
@@ -2905,7 +2909,7 @@ func documento_imagenes_visibles(d: Documento, desde: Int, alto: Int) -> Bool
     if not r
         hasta = desde + alto
         for dib in d.pagina.dibujos
-            if (dib.tipo == D_IMAGEN or dib.tipo == D_FONDO) and dib.y < hasta and dib.y + dib.alto > desde and d.im.recien.has(dib.texto)
+            if (dib.tipo == D_IMAGEN or dib.tipo == D_FONDO or dib.tipo == D_GIRADO) and dib.y < hasta and dib.y + dib.alto > desde and d.im.recien.has(dib.texto)
                 r = true
                 break
             end

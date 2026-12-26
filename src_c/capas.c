@@ -154,3 +154,76 @@ LONG capa_girar(LONG dst, LONG dw, LONG dh, LONG src, LONG w, LONG h, LONG mg, L
     }
     return 0;
 }
+
+/* clip-path: los puntos de un polígono, en 1/16 de píxel */
+#define CAP_PUNTOS 512
+static LONG _cap_px[CAP_PUNTOS], _cap_py[CAP_PUNTOS]; static LONG _cap_n = 0;
+LONG capa_punto(LONG x, LONG y)
+{
+    if (_cap_n < CAP_PUNTOS) { _cap_px[_cap_n] = x; _cap_py[_cap_n] = y; _cap_n++; }
+    return _cap_n;
+}
+
+/* La capa, solo dentro del polígono de capa_punto (que se olvida); par: evenodd. Cuatro líneas por fila, y a lo ancho en 1/16 */
+LONG capa_poligono(LONG b, LONG w, LONG h, LONG par)
+{
+    static UWORD cubre[4096]; static LONG cx[CAP_PUNTOS]; static BYTE cd[CAP_PUNTOS];
+    LONG i, j, k, s, n = _cap_n;
+    _cap_n = 0;
+    if (w > 4096) return 0;
+    for (j = 0; j < h; j++) {
+        UBYTE *p = (UBYTE *)b + j * w * 4;
+        for (i = 0; i < w; i++) cubre[i] = 0;
+        for (s = 0; s < 4; s++) {
+            LONG y = j * 16 + s * 4 + 2, c = 0, v = 0;
+            for (i = 0; i < n; i++) {
+                LONG q = i + 1 < n ? i + 1 : 0, y1 = _cap_py[i], y2 = _cap_py[q], x; BYTE d = 1;
+                if (y1 == y2 || (y1 > y) == (y2 > y)) continue;
+                if (y1 > y2) d = -1;
+                x = _cap_px[i] + (LONG)((float)(y - y1) * (float)(_cap_px[q] - _cap_px[i]) / (float)(y2 - y1));
+                for (k = c; k > 0 && cx[k - 1] > x; k--) { cx[k] = cx[k - 1]; cd[k] = cd[k - 1]; }
+                cx[k] = x; cd[k] = d; c++;
+            }
+            for (k = 0; k + 1 < c; k++) {
+                LONG x1 = cx[k], x2 = cx[k + 1];
+                v += par ? 1 : cd[k];
+                if (par ? !(v & 1) : !v) continue;
+                if (x1 < 0) x1 = 0;
+                if (x2 > w * 16) x2 = w * 16;
+                while (x1 < x2) {
+                    LONG f = (x1 | 15) + 1;
+                    if (f > x2) f = x2;
+                    cubre[x1 >> 4] += (UWORD)(f - x1);
+                    x1 = f;
+                }
+            }
+        }
+        for (i = 0; i < w; i++, p += 4) if (cubre[i] < 64) p[3] = (UBYTE)(p[3] * cubre[i] / 64);
+    }
+    return 0;
+}
+
+/* Un degradado: sus 256 tonos, y la caja; vx, vy, por dónde va (en 1/65536) y largo, lo que mide */
+static ULONG _cap_tono[256]; static UBYTE _cap_tono_a[256];
+LONG capa_tono(LONG i, LONG rgb, LONG alfa)
+{
+    if (i >= 0 && i < 256) { _cap_tono[i] = (ULONG)rgb; _cap_tono_a[i] = (UBYTE)alfa; }
+    return 0;
+}
+LONG capa_degradado(LONG b, LONG w, LONG h, LONG x, LONG y, LONG cw, LONG ch, LONG vx, LONG vy, LONG largo, LONG radios)
+{
+    LONG i, j; float fx = vx / 65536.0f, fy = vy / 65536.0f, k;
+    if (largo < 1) largo = 1;
+    k = 256.0f / (float)largo;
+    for (j = y < 0 ? 0 : y; j < h && j < y + ch; j++)
+        for (i = x < 0 ? 0 : x; i < w && i < x + cw; i++) {
+            ULONG c = _cap_cubre(i, j, x, y, cw, ch, (ULONG)radios, 0), t; LONG q;
+            if (c && _cap_hay) c = c * _cap_cubre(i, j, _cap_rx, _cap_ry, _cap_rw, _cap_rh, _cap_rr, 0) / 255;
+            if (!c) continue;
+            q = (LONG)((((float)(i - x) + 0.5f - cw / 2.0f) * fx + ((float)(j - y) + 0.5f - ch / 2.0f) * fy + largo / 2.0f) * k);
+            q = q < 0 ? 0 : q > 255 ? 255 : q;
+            t = _cap_tono[q];
+            _cap_sobre((UBYTE *)b + (j * w + i) * 4, (t >> 16) & 255, (t >> 8) & 255, t & 255, c * _cap_tono_a[q] / 255);
+        }
+    return 0;
+}

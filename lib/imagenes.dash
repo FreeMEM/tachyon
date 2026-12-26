@@ -265,7 +265,12 @@ func _imagenes_pedir_mascara(im: Imagenes, n: Nodo, base: Url)
         end
     end
     clave = mascara_clave(e)
-    if clave == "" or im.por_src.has(clave)
+    if clave == ""
+        # (sin un color que teñir: la máscara de una foto o de lo que haya dentro; lib/maqueta.dash, _dar_forma)
+        _imagenes_pedir_de_estilo(im, n, base, completa)
+        return
+    end
+    if im.por_src.has(clave)
         return
     end
     pu = url_parse(completa)
@@ -1624,6 +1629,10 @@ end
 @extern("fuente") func capa_caja(b: Int, w: Int, h: Int, x: Int, y: Int, cw: Int, ch: Int, radios: Int, g: Int, rgb: Int, alfa: Int) -> Int
 @extern("fuente") func capa_elipse(b: Int, w: Int, h: Int, x: Int, y: Int, cw: Int, ch: Int, g: Int, rgb: Int, alfa: Int) -> Int
 @extern("fuente") func capa_imagen(b: Int, w: Int, h: Int, x: Int, y: Int, iw: Int, ih: Int, src: Int, sw: Int, sh: Int, k: Int, radios: Int) -> Int
+@extern("fuente") func capa_punto(x: Int, y: Int) -> Int
+@extern("fuente") func capa_poligono(b: Int, w: Int, h: Int, par: Int) -> Int
+@extern("fuente") func capa_tono(i: Int, rgb: Int, alfa: Int) -> Int
+@extern("fuente") func capa_degradado(b: Int, w: Int, h: Int, x: Int, y: Int, cw: Int, ch: Int, vx: Int, vy: Int, largo: Int, radios: Int) -> Int
 @extern("fuente") func capa_girar(dst: Int, dw: Int, dh: Int, src: Int, w: Int, h: Int, mg: Int, ox2: Int, oy2: Int, px2: Int, py2: Int) -> Int
 
 var _giradas: {String: Int} = nil      # lo ya girado, por su clave (0: no se pudo)

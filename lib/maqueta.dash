@@ -70,6 +70,11 @@ struct Giro
     dh: Int
     clave: String = ""
     listo: Bool = false     # (en este repintado, está girado y se pinta así; si no, sus dibujos como estaban)
+    # clip-path y mask (grados 0): los puntos de la forma, x e y en 1/16 de px, y si es evenodd; y la máscara, un D_FONDO o
+    # un D_DEGRADADO
+    puntos: [Int] = nil
+    par: Int = 0
+    mascara: Dibujo = nil
 end
 
 struct Dibujo
@@ -2835,6 +2840,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         end
     end
     _cat_fondo = false
+    if _midiendo == 0 and (e.has("clip-path") or e.has("mask-image") or e.has("-webkit-mask-image") or e.has("mask") or e.has("-webkit-mask"))
+        _dar_forma(m, n, inicio, x + ml, caja_y, interior + bl + br + pl + pr, alto_caja)
+    end
     # overflow (hidden, clip, auto, scroll): lo de dentro, recortado a su caja
     if _recorta(e)
         if radios_c != 0
@@ -3681,6 +3689,10 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
             end
             d.ancho = fx - nx
             d.alto = fy - ny
+            if d.tipo == D_GIRADO and (sx != 1000 or sy != 1000)
+                # (lo compuesto es de otro tamaño: sus dibujos, ya escalados, sin recortar)
+                d.giro.clave = ""
+            end
         end
         d.x = nx
         d.y = ny
@@ -3804,11 +3816,10 @@ func _girar_grupo(m: Maquetador, n: Nodo, antes: Int, grados: Int, ox: Int, oy: 
     y2 = -1000000
     for i in (antes..m.pagina.dibujos.length - 1)
         d = m.pagina.dibujos[i]
-        if d.sombra
+        if d.sombra or d.tipo == D_GIRADO
             continue
         end
-        vale = (d.tipo == D_RECT and d.borde == 0 and d.difuso == 0) or d.tipo == D_REDONDO or d.tipo == D_ELIPSE or (d.tipo == D_IMAGEN and d.nodo != nil and (d.nodo.nombre == "img" or d.nodo.nombre == "svg") and not d.nodo.estilo.has("object-fit"))
-        if not vale or d.pega != nil or d.anim != nil
+        if not _componible(d)
             return
         end
         x1 = _el_menor(x1, d.x)
@@ -3876,17 +3887,16 @@ func _girar_grupo(m: Maquetador, n: Nodo, antes: Int, grados: Int, ox: Int, oy: 
             end
             continue
         end
-        c = Dibujo(d.tipo, d.x - x1, d.y - y1, d.ancho, d.alto, d.color, d.texto, d.fuente, d.estilo, "")
-        c.espaciado = d.espaciado
-        c.radio = d.radio
-        c.recorte = d.recorte
-        c.redondeo = d.redondeo
-        c.rx0 = d.rx0 - x1
-        c.ry0 = d.ry0 - y1
-        c.rx1 = d.rx1 - x1
-        c.ry1 = d.ry1 - y1
-        g.dibujos.push(c)
-        clave = clave + "|" + c.tipo + " " + c.x + " " + c.y + " " + c.ancho + " " + c.alto + " " + c.color + " " + c.estilo + " " + c.espaciado + " " + c.radio + " " + c.redondeo + " " + c.texto
+        if d.tipo == D_GIRADO
+            # (lo de dentro con clip-path: gira sin recortar)
+            var sin: Giro = nil
+            d.giro = sin
+            d.tipo = D_RECT
+            d.ancho = 0
+            d.alto = 0
+            continue
+        end
+        clave = clave + _componer(g, d, x1, y1)
         d.giro = g
         ultimo = d
     end
@@ -3898,6 +3908,410 @@ func _girar_grupo(m: Maquetador, n: Nodo, antes: Int, grados: Int, ox: Int, oy: 
     r.fijo = ultimo.fijo
     r.giro = g
     m.pagina.dibujos.push(r)
+end
+
+# ¿Se sabe componer en memoria (src_c/capas.c)? Cajas, imágenes, fondos y degradados; no los textos ni los controles
+func _componible(d: Dibujo) -> Bool
+    if d.pega != nil or d.anim != nil or d.velado
+        return false
+    end
+    if d.tipo == D_REDONDO or d.tipo == D_ELIPSE
+        return true
+    elif d.tipo == D_RECT
+        return d.borde == 0 and d.difuso == 0
+    elif d.tipo == D_DEGRADADO
+        return d.borde == 0
+    elif d.tipo == D_IMAGEN
+        return d.nodo != nil and (d.nodo.nombre == "img" or d.nodo.nombre == "svg")
+    elif d.tipo == D_FONDO
+        return d.estilo == 0 and d.nodo != nil and d.nodo.estilo != nil and _val(d.nodo.estilo, "background-attachment", "scroll") != "fixed"
+    end
+    return false
+end
+
+# Mete en g una copia de d, contada desde ox, oy; lo que la distingue, para la clave
+func _componer(g: Giro, d: Dibujo, ox: Int, oy: Int) -> String
+    c = Dibujo(d.tipo, d.x - ox, d.y - oy, d.ancho, d.alto, d.color, d.texto, d.fuente, d.estilo, "")
+    c.espaciado = d.espaciado
+    c.radio = d.radio
+    c.recorte = d.recorte
+    c.redondeo = d.redondeo
+    c.rx0 = d.rx0 - ox
+    c.ry0 = d.ry0 - oy
+    c.rx1 = d.rx1 - ox
+    c.ry1 = d.ry1 - oy
+    c.nodo = d.nodo
+    c.paradas = d.paradas
+    g.dibujos.push(c)
+    return _componer_clave(c)
+end
+
+func _componer_clave(c: Dibujo) -> String
+    r = "|" + c.tipo + " " + c.x + " " + c.y + " " + c.ancho + " " + c.alto + " " + c.color + " " + c.estilo + " " + c.espaciado + " " + c.radio + " " + c.redondeo + " " + c.fuente + " " + c.texto
+    if c.recorte
+        r = r + " r" + c.rx0 + " " + c.ry0 + " " + c.rx1 + " " + c.ry1
+    end
+    if c.paradas != nil
+        for v in c.paradas
+            r = r + "," + v
+        end
+    end
+    var ks: [String] = []
+    if c.tipo == D_IMAGEN
+        ks = ["object-fit"]
+    elif c.tipo == D_FONDO and c.estilo == 1
+        ks = ["mask-size", "-webkit-mask-size", "mask-position", "-webkit-mask-position", "mask-repeat", "-webkit-mask-repeat"]
+    elif c.tipo == D_FONDO
+        ks = ["background-size", "background-position", "background-repeat"]
+    end
+    for k in ks
+        if c.nodo.estilo.has(k)
+            r = r + ";" + c.nodo.estilo[k]
+        end
+    end
+    return r
+end
+
+# === clip-path y mask ===
+# Lo dibujado de una caja (desde antes), recortado con su forma o con la opacidad de su máscara: cada tanda seguida de cajas,
+# fondos e imágenes se compone en memoria (un Giro sin girar) y se pinta de una vez. Los textos, solo al rectángulo de la
+# forma. La caja: x, y, w, h
+func _dar_forma(m: Maquetador, n: Nodo, antes: Int, x: Int, y: Int, w: Int, h: Int)
+    e = n.estilo
+    if w <= 0 or h <= 0 or antes >= m.pagina.dibujos.length or e.has("animation") or e.has("animation-name") or e.has("-webkit-animation")
+        return
+    end
+    var puntos: [Int] = nil
+    _forma_par = 0
+    _forma_recta = false
+    v = str_lower(str_trim(_val(e, "clip-path", "none")))
+    if v != "none"
+        puntos = _forma_puntos(v, x, y, w, h, _tamano_letra(e))
+    end
+    var masc: Dibujo = nil
+    if mascara_url(e) != ""
+        if mascara_clave(e) == ""
+            masc = _dibujo(D_FONDO, x, y, w, h, 0)
+            masc.texto = mascara_url(e)
+            masc.estilo = 1
+        end
+    else
+        for k in ["mask-image", "-webkit-mask-image", "mask", "-webkit-mask"]
+            if masc == nil and e.has(k) and _es_degradado(e[k])
+                uno = css_partir(css_partir(e[k], 44)[0], 32)[0]
+                masc = _degradado(uno, x, y, w)
+                if masc != nil
+                    masc.alto = h
+                end
+            end
+        end
+    end
+    if puntos == nil and masc == nil
+        return
+    end
+    # el rectángulo que la encierra
+    bx0 = x
+    by0 = y
+    bx1 = x + w
+    by1 = y + h
+    if puntos != nil
+        bx0 = 1000000
+        by0 = 1000000
+        bx1 = -1000000
+        by1 = -1000000
+        i = 0
+        while i < puntos.length
+            bx0 = _el_menor(bx0, _suelo16(puntos[i]))
+            by0 = _el_menor(by0, _suelo16(puntos[i + 1]))
+            bx1 = _el_mayor(bx1, _suelo16(puntos[i] + 15))
+            by1 = _el_mayor(by1, _suelo16(puntos[i + 1] + 15))
+            i = i + 2
+        end
+        if puntos.length == 0
+            bx0 = x
+            by0 = y
+            bx1 = x
+            by1 = y
+        end
+    end
+    for i in (antes..m.pagina.dibujos.length - 1)
+        d = m.pagina.dibujos[i]
+        if d.sombra and d.nodo == n
+            d.velado = true
+        elif puntos != nil
+            _recortar_uno(d, bx0, by0, bx1 - 1, by1 - 1)
+        end
+    end
+    if _forma_recta and masc == nil
+        return
+    end
+    i = antes
+    while i < m.pagina.dibujos.length
+        j = i
+        x1 = 1000000
+        y1 = 1000000
+        x2 = -1000000
+        y2 = -1000000
+        while j < m.pagina.dibujos.length and m.pagina.dibujos[j].giro == nil and _componible(m.pagina.dibujos[j])
+            d = m.pagina.dibujos[j]
+            if j > i and (d.capa != m.pagina.dibujos[i].capa or d.pos != m.pagina.dibujos[i].pos or d.cat != m.pagina.dibujos[i].cat)
+                break
+            end
+            x1 = _el_menor(x1, d.x)
+            y1 = _el_menor(y1, d.y)
+            x2 = _el_mayor(x2, d.x + d.ancho)
+            y2 = _el_mayor(y2, d.y + d.alto)
+            j = j + 1
+        end
+        if j == i
+            i = i + 1
+            continue
+        end
+        x1 = _el_mayor(x1, bx0)
+        y1 = _el_mayor(y1, by0)
+        x2 = _el_menor(x2, bx1)
+        y2 = _el_menor(y2, by1)
+        if x2 <= x1 or y2 <= y1 or x2 - x1 > 4000 or y2 - y1 > 4000 or (x2 - x1) * (y2 - y1) > 1000000
+            i = j
+            continue
+        end
+        var lista: [Dibujo] = []
+        g = Giro(lista, x2 - x1, y2 - y1, 0, 0, 0, 0, 0, x2 - x1, y2 - y1)
+        clave = "f" + g.w + " " + g.h
+        if puntos != nil
+            var suyos: [Int] = []
+            clave = clave + " " + _forma_par
+            for k in (0..puntos.length / 2 - 1)
+                suyos.push(puntos[k * 2] - x1 * 16)
+                suyos.push(puntos[k * 2 + 1] - y1 * 16)
+                clave = clave + " " + suyos[k * 2] + "," + suyos[k * 2 + 1]
+            end
+            g.puntos = suyos
+            g.par = _forma_par
+        end
+        if masc != nil
+            mc = Dibujo(masc.tipo, masc.x - x1, masc.y - y1, masc.ancho, masc.alto, masc.color, masc.texto, masc.fuente, masc.estilo, "")
+            mc.espaciado = masc.espaciado
+            mc.paradas = masc.paradas
+            mc.nodo = n
+            g.mascara = mc
+            clave = clave + "m" + _componer_clave(mc)
+        end
+        ultimo = m.pagina.dibujos[j - 1]
+        for k in (i..j - 1)
+            clave = clave + _componer(g, m.pagina.dibujos[k], x1, y1)
+            m.pagina.dibujos[k].giro = g
+        end
+        g.clave = clave
+        r = _dibujo(D_GIRADO, x1, y1, g.w, g.h, 0)
+        r.capa = ultimo.capa
+        r.pos = ultimo.pos
+        r.cat = ultimo.cat
+        r.fijo = ultimo.fijo
+        r.giro = g
+        if masc != nil and masc.tipo == D_FONDO
+            r.texto = masc.texto
+        end
+        m.pagina.dibujos.insert(j, r)
+        i = j + 1
+    end
+end
+
+var _forma_par: Int = 0         # de _forma_puntos: evenodd
+var _forma_recta: Bool = false  # y si es un rectángulo sin más
+
+func _suelo16(v: Int) -> Int
+    if v < 0
+        return 0 - (15 - v) / 16
+    end
+    return v / 16
+end
+
+func _tamano_letra(e: {String: String}) -> Int
+    return estilo_px(_val(e, "font-size", "16px"), 0, 0)
+end
+
+# Los puntos de un clip-path (polygon, circle, ellipse, inset y rect) sobre la caja x, y, w, h: x e y en 1/16 de px; nil si no
+# se entiende
+func _forma_puntos(v: String, x: Int, y: Int, w: Int, h: Int, em: Int) -> [Int]
+    var nada: [Int] = nil
+    var r: [Int] = []
+    p = str_find(v, "(")
+    if p <= 0
+        return nada
+    end
+    c = _cierre(v, p)
+    if c < 0
+        return nada
+    end
+    f = v[:p]
+    dentro = str_trim(v[p + 1:c])
+    if f == "polygon"
+        for parte in css_partir(dentro, 44)
+            t = _forma_trozos(parte)
+            if t.length > 0 and (t[0] == "evenodd" or t[0] == "nonzero")
+                if t[0] == "evenodd"
+                    _forma_par = 1
+                end
+                continue
+            end
+            if t.length != 2
+                return nada
+            end
+            r.push((x + estilo_px(t[0], em, w)) * 16)
+            r.push((y + estilo_px(t[1], em, h)) * 16)
+        end
+        if r.length < 6
+            return nada
+        end
+        return r
+    end
+    t = _forma_trozos(dentro)
+    if f == "circle" or f == "ellipse"
+        cx = w / 2
+        cy = h / 2
+        var medidas: [String] = []
+        i = 0
+        while i < t.length and t[i] != "at"
+            medidas.push(t[i])
+            i = i + 1
+        end
+        if i + 1 < t.length
+            a = t[i + 1]
+            b = "center"
+            if i + 2 < t.length
+                b = t[i + 2]
+            end
+            if a == "top" or a == "bottom" or b == "left" or b == "right"
+                cambio = a
+                a = b
+                b = cambio
+            end
+            cx = _forma_lugar(a, em, w)
+            cy = _forma_lugar(b, em, h)
+        end
+        rx = _forma_radio(medidas, 0, em, w, cx)
+        ry = _forma_radio(medidas, 1, em, h, cy)
+        if f == "circle"
+            if medidas.length == 0 or medidas[0] == "closest-side"
+                rx = _el_menor(rx, _forma_radio(medidas, 0, em, h, cy))
+            elif medidas[0] == "farthest-side"
+                rx = _el_mayor(rx, _forma_radio(medidas, 0, em, h, cy))
+            else
+                rx = estilo_px(medidas[0], em, Int(sqrt(Double(w) * Double(w) + Double(h) * Double(h)) / 1.41421356))
+            end
+            ry = rx
+        end
+        if rx <= 0 or ry <= 0
+            return r
+        end
+        for k in (0..63)
+            an = Double(k) * 3.14159265358979 / 32.0
+            r.push((x + cx) * 16 + Int(cos(an) * Double(rx * 16)))
+            r.push((y + cy) * 16 + Int(sin(an) * Double(ry * 16)))
+        end
+        return r
+    end
+    if f != "inset" and f != "rect"
+        return nada
+    end
+    var lados: [String] = []
+    i = 0
+    while i < t.length and t[i] != "round"
+        lados.push(t[i])
+        i = i + 1
+    end
+    if lados.length == 0 or lados.length > 4
+        return nada
+    end
+    radio = 0
+    if i + 1 < t.length
+        radio = estilo_px(t[i + 1], em, _el_menor(w, h))
+    end
+    if lados.length == 1
+        lados.push(lados[0])
+    end
+    if lados.length == 2
+        lados.push(lados[0])
+    end
+    if lados.length == 3
+        lados.push(lados[1])
+    end
+    y0 = estilo_px(lados[0], em, h)
+    x1 = w - estilo_px(lados[1], em, w)
+    y1 = h - estilo_px(lados[2], em, h)
+    x0 = estilo_px(lados[3], em, w)
+    if f == "rect"
+        # (desde arriba y desde la izquierda; auto, el borde)
+        x1 = w
+        y1 = h
+        if lados[1] != "auto"
+            x1 = estilo_px(lados[1], em, w)
+        end
+        if lados[2] != "auto"
+            y1 = estilo_px(lados[2], em, h)
+        end
+    end
+    if x1 <= x0 or y1 <= y0
+        # (no queda nada)
+        _forma_recta = true
+        return r
+    end
+    radio = _el_menor(radio, _el_menor(x1 - x0, y1 - y0) / 2)
+    if radio <= 0
+        _forma_recta = true
+        return [(x + x0) * 16, (y + y0) * 16, (x + x1) * 16, (y + y0) * 16, (x + x1) * 16, (y + y1) * 16, (x + x0) * 16, (y + y1) * 16]
+    end
+    for k in (0..35)
+        # (nueve puntos por esquina: abajo a la derecha, abajo a la izquierda, arriba a la izquierda y arriba a la derecha)
+        q = k / 9
+        an = Double(q * 8 + k % 9) * 3.14159265358979 / 16.0
+        px = x + x1 - radio
+        if q == 1 or q == 2
+            px = x + x0 + radio
+        end
+        py = y + y1 - radio
+        if q >= 2
+            py = y + y0 + radio
+        end
+        r.push(px * 16 + Int(cos(an) * Double(radio * 16)))
+        r.push(py * 16 + Int(sin(an) * Double(radio * 16)))
+    end
+    return r
+end
+
+func _forma_trozos(s: String) -> [String]
+    var r: [String] = []
+    for t in css_partir(str_trim(s), 32)
+        if str_trim(t) != ""
+            r.push(str_trim(t))
+        end
+    end
+    return r
+end
+
+func _forma_lugar(t: String, em: Int, largo: Int) -> Int
+    if t == "left" or t == "top"
+        return 0
+    elif t == "right" or t == "bottom"
+        return largo
+    elif t == "center"
+        return largo / 2
+    end
+    return estilo_px(t, em, largo)
+end
+
+func _forma_radio(medidas: [String], cual: Int, em: Int, largo: Int, centro: Int) -> Int
+    v = "closest-side"
+    if cual < medidas.length
+        v = medidas[cual]
+    end
+    if v == "closest-side"
+        return _el_menor(centro, largo - centro)
+    elif v == "farthest-side"
+        return _el_mayor(centro, largo - centro)
+    end
+    return estilo_px(v, em, largo)
 end
 
 func _el_menor(a: Int, b: Int) -> Int
@@ -4740,7 +5154,26 @@ func _transformar_media(m: Maquetador, n: Nodo, antes: Int)
     if _midiendo != 0 or n == nil or n.tipo != DOM_ELEMENTO
         return
     end
-    t = _transformacion(n.estilo)
+    e = n.estilo
+    if (e.has("clip-path") or e.has("mask-image") or e.has("-webkit-mask-image") or e.has("mask") or e.has("-webkit-mask")) and antes < m.pagina.dibujos.length
+        x1 = 1000000
+        y1 = 1000000
+        x2 = -1000000
+        y2 = -1000000
+        for i in (antes..m.pagina.dibujos.length - 1)
+            d = m.pagina.dibujos[i]
+            if not d.sombra
+                x1 = _el_menor(x1, d.x)
+                y1 = _el_menor(y1, d.y)
+                x2 = _el_mayor(x2, d.x + d.ancho)
+                y2 = _el_mayor(y2, d.y + d.alto)
+            end
+        end
+        if x2 > x1 and y2 > y1
+            _dar_forma(m, n, antes, x1, y1, x2 - x1, y2 - y1)
+        end
+    end
+    t = _transformacion(e)
     if t != ""
         _transformar(m, n, t, antes)
     end
@@ -8507,7 +8940,7 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: B
     # (un % sin contenedor que lo diga, midiendo lo más ancho, es auto)
     if e.has("width") and e["width"] != "auto" and not _por_contenido(e, "width") and not (m.ancho_linea >= FLEX_GRANDE and (_con_algun_pc(e, "width") or _estira(e["width"])))
         cw = _px(e, "width", m.ancho_linea)
-        con_cw = cw > 0 or (cw == 0 and (_es_cero(e["width"]) or _es_cuenta(e["width"]) or _con_algun_pc(e, "width")))
+        con_cw = cw > 0 or (cw == 0 and (_es_cero(e["width"]) or _es_cuenta(e["width"]) or _con_algun_pc(e, "width") or _estira(e["width"])))
         if _imagen_sola and _con_algun_pc(e, "width")
             cw = m.ancho_linea
         elif cw > 0
@@ -8537,15 +8970,25 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: B
         elif mxw > 0
             mxw = _sin_marco(mxw, qw)
         end
-        if mxw <= 0
+        if _con_algun_pc(e, "max-width") and not _imagen_sola
+            # (al medir lo más estrecho, un % es de nada)
+            if m.ancho_linea <= 1 or mxw < 0
+                mxw = 0
+            end
+        elif mxw < 0 or (mxw == 0 and not _es_cero(e["max-width"]) and not _estira(e["max-width"]))
             mxw = -1
         end
     end
-    if e.has("max-height") and e["max-height"] != "none" and not str_ends(e["max-height"], "%")
-        mxh = _px(e, "max-height", 0)
-        if mxh <= 0
+    # (max-height y min-height en % o stretch, del alto de su contenedor si es fijo)
+    alto_cien = -1
+    if not _imagen_sola
+        alto_cien = _alto_definido
+    end
+    if e.has("max-height") and e["max-height"] != "none" and (alto_cien >= 0 or not _medida_en_cien(e["max-height"]))
+        mxh = _px(e, "max-height", _mayor_de(alto_cien, 0))
+        if mxh < 0 or (mxh == 0 and not _es_cero(e["max-height"]) and not _medida_en_cien(e["max-height"]))
             mxh = -1
-        else
+        elif mxh > 0
             mxh = _sin_marco(mxh, qh)
         end
     end
@@ -8579,8 +9022,8 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: B
     if e.has("min-width") and e["min-width"] != "auto" and not _por_contenido(e, "min-width") and not (_imagen_sola and _con_algun_pc(e, "min-width"))
         mnw = _px(e, "min-width", m.ancho_linea) - qw
     end
-    if e.has("min-height") and e["min-height"] != "auto" and not str_ends(e["min-height"], "%") and not _por_contenido(e, "min-height")
-        mnh = _px(e, "min-height", 0) - qh
+    if e.has("min-height") and e["min-height"] != "auto" and (alto_cien >= 0 or not _medida_en_cien(e["min-height"])) and not _por_contenido(e, "min-height")
+        mnh = _px(e, "min-height", _mayor_de(alto_cien, 0)) - qh
     end
     if con_cw or con_ch
         # (con una medida puesta, la otra sale de la proporción de la que queda)
@@ -8654,14 +9097,14 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: B
             w = _entre(mnh * n_ancha / n_alta, 0, mxw)
         end
     end
-    # (al medir, 0 es 0: un <canvas> de width 50% no ensancha la caja que encoge. Un dibujo, al menos de 1)
-    if w < 1 and not (m.ancho_linea <= 1 and con_cw)
+    # (0 es 0 si lo dice su CSS; una proporción que no llega a 1, 1)
+    if w < 1 and not ((con_cw and cw <= 0) or mxw == 0 or (con_ch and ch <= 0) or mxh == 0)
         w = 1
     end
-    if h < 1
+    if h < 1 and not ((con_ch and ch <= 0) or mxh == 0 or (con_cw and cw <= 0) or mxw == 0)
         h = 1
     end
-    return [w, h]
+    return [_mayor_de(w, 0), _mayor_de(h, 0)]
 end
 
 func _sin_marco(v: Int, marco: Int) -> Int

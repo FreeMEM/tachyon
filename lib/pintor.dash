@@ -464,6 +464,9 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
         elif d.tipo == D_FONDO and im != nil
             _fondo_pintar(im, d, x, y, cx0, cy0, cx1, cy1)
         elif d.tipo == D_IMAGEN
+            if d.ancho < 1 or d.alto < 1
+                continue
+            end
             img = 0
             if im != nil and d.nodo != nil and _imagen_ajustada(im, d, x, y, cx0, cy0, cx1, cy1)
                 continue
@@ -974,29 +977,8 @@ func _fondo_valor(e: {String: String}, d: Dibujo, nombre: String, siempre: Strin
     return siempre
 end
 
-func _fondo_pintar(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int)
-    img = imagenes_cargada(im, d.texto)
-    if img == 0 or d.ancho <= 0 or d.alto <= 0
-        return
-    end
-    iw = image_width(img)
-    ih = image_height(img)
-    if iw <= 0 or ih <= 0
-        return
-    end
-    e = d.nodo.estilo
-    bw = d.ancho
-    bh = d.alto
-    # dónde se coloca (aw x ah): la caja, o la vista con background-attachment: fixed (con cover en el body de una página
-    # larga, la imagen se escalaba al alto de toda la página, no cabía y el fondo no salía: amigatronics.com; tarea 55)
-    fija = d.estilo == 0 and e.has("background-attachment") and e["background-attachment"] == "fixed"
-    aw = bw
-    ah = bh
-    if fija and _pintor_vw > 0 and _pintor_vh > 0
-        aw = _pintor_vw
-        ah = _pintor_vh
-    end
-    # el tamaño
+# El tamaño de una imagen de fondo de iw x ih (background-size o mask-size) en un sitio de aw x ah
+func _fondo_medida(im: Imagenes, d: Dibujo, e: {String: String}, iw: Int, ih: Int, aw: Int, ah: Int) -> [Int]
     tam = imagenes_tamano_fondo(d.texto, _fondo_valor(e, d, "size", "auto"))
     sw = iw
     sh = ih
@@ -1023,6 +1005,34 @@ func _fondo_pintar(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1
             end
         end
     end
+    return [sw, sh]
+end
+
+func _fondo_pintar(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int)
+    img = imagenes_cargada(im, d.texto)
+    if img == 0 or d.ancho <= 0 or d.alto <= 0
+        return
+    end
+    iw = image_width(img)
+    ih = image_height(img)
+    if iw <= 0 or ih <= 0
+        return
+    end
+    e = d.nodo.estilo
+    bw = d.ancho
+    bh = d.alto
+    # dónde se coloca (aw x ah): la caja, o la vista con background-attachment: fixed (con cover en el body de una página
+    # larga, la imagen se escalaba al alto de toda la página, no cabía y el fondo no salía: amigatronics.com; tarea 55)
+    fija = d.estilo == 0 and e.has("background-attachment") and e["background-attachment"] == "fixed"
+    aw = bw
+    ah = bh
+    if fija and _pintor_vw > 0 and _pintor_vh > 0
+        aw = _pintor_vw
+        ah = _pintor_vh
+    end
+    medida = _fondo_medida(im, d, e, iw, ih, aw, ah)
+    sw = medida[0]
+    sh = medida[1]
     if sw < 1 or sh < 1
         return
     end
@@ -2175,10 +2185,16 @@ func _giro_preparar(im: Imagenes, g: Giro)
         return
     end
     g.listo = false
+    if g.clave == ""
+        return
+    end
     for c in g.dibujos
-        if c.tipo == D_IMAGEN and imagenes_cargada(im, c.texto) == 0
+        if (c.tipo == D_IMAGEN or c.tipo == D_FONDO) and imagenes_cargada(im, c.texto) == 0
             return
         end
+    end
+    if g.mascara != nil and g.mascara.tipo == D_FONDO and imagenes_cargada(im, g.mascara.texto) == 0
+        return
     end
     dw = 0
     dh = 0
@@ -2203,8 +2219,26 @@ func _giro_preparar(im: Imagenes, g: Giro)
             if image_decoded_alpha(q)
                 k = 4
             end
-            capa_imagen(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, image_decoded_pixels(q), image_decoded_width(q), image_decoded_height(q), k, c.radio)
+            lugar = _capa_ajuste(im, c)
+            if lugar.length == 0
+                capa_imagen(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, image_decoded_pixels(q), image_decoded_width(q), image_decoded_height(q), k, c.radio)
+            else
+                if not c.recorte
+                    capa_dentro(c.x, c.y, c.ancho, c.alto, c.radio)
+                else
+                    a = _mayor(c.x, c.rx0)
+                    b = _mayor(c.y, c.ry0)
+                    capa_dentro(a, b, _menor(c.x + c.ancho - 1, c.rx1) - a + 1, _menor(c.y + c.alto - 1, c.ry1) - b + 1, c.redondeo)
+                end
+                capa_imagen(derecho, g.w, g.h, lugar[0], lugar[1], lugar[2], lugar[3], image_decoded_pixels(q), image_decoded_width(q), image_decoded_height(q), k, 0)
+            end
             image_decoded_free(q)
+        elif c.tipo == D_FONDO
+            if not _capa_fondo(im, derecho, g.w, g.h, c)
+                bien = false
+            end
+        elif c.tipo == D_DEGRADADO
+            _capa_tonos(derecho, g.w, g.h, c)
         elif c.tipo == D_ELIPSE
             capa_elipse(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, c.estilo, c.color, _alfa_de(c))
         else
@@ -2216,11 +2250,34 @@ func _giro_preparar(im: Imagenes, g: Giro)
         end
     end
     capa_dentro(0, 0, 0, 0, 0)
+    if g.puntos != nil
+        for k in (0..g.puntos.length / 2 - 1)
+            capa_punto(g.puntos[k * 2], g.puntos[k * 2 + 1])
+        end
+        capa_poligono(derecho, g.w, g.h, g.par)
+    end
+    if g.mascara != nil
+        mb = buffer_alloc(g.w * g.h * 4)
+        if mb == 0
+            bien = false
+        else
+            buffer_fill(mb, 0, g.w * g.h * 4, 0)
+            if g.mascara.tipo == D_DEGRADADO
+                _capa_tonos(mb, g.w, g.h, g.mascara)
+            elif not _capa_fondo(im, mb, g.w, g.h, g.mascara)
+                bien = false
+            end
+            capa_recortar(derecho, mb, g.w * g.h, 0)
+            buffer_free(mb)
+        end
+    end
     img = 0
     # (el tamaño, el del dibujo: _girar_grupo lo sacó de las esquinas)
     dw = g.dw
     dh = g.dh
-    if bien
+    if bien and g.grados == 0
+        img = image_from_rgb(derecho, g.w, g.h, true)
+    elif bien
         girado = buffer_alloc(dw * dh * 4)
         if girado != 0
             capa_girar(girado, dw, dh, derecho, g.w, g.h, g.grados, g.ox2, g.oy2, g.px2, g.py2)
@@ -2231,6 +2288,143 @@ func _giro_preparar(im: Imagenes, g: Giro)
     buffer_free(derecho)
     imagenes_girada_guardar(g.clave, img)
     g.listo = img != 0
+end
+
+# Dónde va, en la capa, una imagen con object-fit: x, y, ancho y alto; vacío si llena su caja
+func _capa_ajuste(im: Imagenes, c: Dibujo) -> [Int]
+    var r: [Int] = []
+    orig = imagenes_cargada(im, c.texto)
+    if c.nodo == nil or not c.nodo.estilo.has("object-fit") or orig == 0
+        return r
+    end
+    of = c.nodo.estilo["object-fit"]
+    iw = image_width(orig)
+    ih = image_height(orig)
+    if (of != "contain" and of != "cover" and of != "scale-down") or iw <= 0 or ih <= 0
+        return r
+    end
+    sw = c.ancho
+    sh = ih * c.ancho / iw
+    if (of == "cover" and sh < c.alto) or (of != "cover" and sh > c.alto)
+        sh = c.alto
+        sw = iw * c.alto / ih
+    end
+    return [c.x + (c.ancho - sw) / 2, c.y + (c.alto - sh) / 2, sw, sh]
+end
+
+# Un fondo (o una máscara: estilo 1) en la capa b, de w x h, con su tamaño, su sitio y su repetición
+func _capa_fondo(im: Imagenes, b: Int, w: Int, h: Int, c: Dibujo) -> Bool
+    orig = imagenes_cargada(im, c.texto)
+    if orig == 0
+        return false
+    end
+    e = c.nodo.estilo
+    medida = _fondo_medida(im, c, e, image_width(orig), image_height(orig), c.ancho, c.alto)
+    sw = medida[0]
+    sh = medida[1]
+    if sw < 1 or sh < 1
+        return true
+    end
+    q = imagenes_puntos(im, c.texto, sw, sh)
+    if q == 0
+        return false
+    end
+    k = 3
+    if image_decoded_alpha(q)
+        k = 4
+    end
+    sitio = _fondo_sitio(_fondo_valor(e, c, "position", "0% 0%"), c.ancho - sw, c.alto - sh, e)
+    rep = _fondo_valor(e, c, "repeat", "repeat")
+    a = _mayor(c.x, 0)
+    d = _mayor(c.y, 0)
+    x2 = _menor(c.x + c.ancho, w)
+    y2 = _menor(c.y + c.alto, h)
+    if c.recorte
+        a = _mayor(a, c.rx0)
+        d = _mayor(d, c.ry0)
+        x2 = _menor(x2, c.rx1 + 1)
+        y2 = _menor(y2, c.ry1 + 1)
+    end
+    if x2 > a and y2 > d
+        capa_dentro(a, d, x2 - a, y2 - d, c.redondeo)
+        ax = c.x + sitio[0]
+        ay = c.y + sitio[1]
+        while ax > a and (rep == "repeat" or rep == "repeat-x")
+            ax = ax - sw
+        end
+        while ay > d and (rep == "repeat" or rep == "repeat-y")
+            ay = ay - sh
+        end
+        cuantos = 0
+        ty = ay
+        while ty < y2 and cuantos < 4000
+            tx = ax
+            while tx < x2 and cuantos < 4000
+                capa_imagen(b, w, h, tx, ty, sw, sh, image_decoded_pixels(q), image_decoded_width(q), image_decoded_height(q), k, 0)
+                cuantos = cuantos + 1
+                if rep != "repeat" and rep != "repeat-x"
+                    break
+                end
+                tx = tx + sw
+            end
+            if rep != "repeat" and rep != "repeat-y"
+                break
+            end
+            ty = ty + sh
+        end
+        capa_dentro(0, 0, 0, 0, 0)
+    end
+    image_decoded_free(q)
+    return true
+end
+
+# Un linear-gradient en la capa: sus tonos, y la caja
+func _capa_tonos(b: Int, w: Int, h: Int, c: Dibujo)
+    if c.ancho <= 0 or c.alto <= 0
+        return
+    end
+    vx = 0.0
+    vy = 1.0
+    largo = c.alto
+    if c.texto == "h"
+        vx = 1.0
+        vy = 0.0
+        largo = c.ancho
+    elif c.texto != "v"
+        v = _inclinacion(c)
+        vx = v[0]
+        vy = v[1]
+        largo = Int(v[2])
+    end
+    p = _paradas_todas(c)
+    en = _paradas_sitios(p, largo)
+    i = 0
+    for k in (0..255)
+        donde = largo * k / 255
+        while i < en.length and donde >= en[i]
+            i = i + 1
+        end
+        if i == 0
+            capa_tono(k, p[2], p[3])
+        elif i >= en.length
+            capa_tono(k, p[en.length * 4 - 2], p[en.length * 4 - 1])
+        else
+            va = donde - en[i - 1]
+            tramo = en[i] - en[i - 1]
+            a1 = p[i * 4 - 1]
+            a2 = p[i * 4 + 3]
+            c1 = p[i * 4 - 2]
+            c2 = p[i * 4 + 2]
+            # (lo transparente no tiene color: el del otro lado)
+            if a1 == 0
+                c1 = c2
+            elif a2 == 0
+                c2 = c1
+            end
+            capa_tono(k, _color_en(c1, c2, va, tramo), a1 + (a2 - a1) * va / tramo)
+        end
+    end
+    capa_degradado(b, w, h, c.x, c.y, c.ancho, c.alto, Int(vx * 65536.0), Int(vy * 65536.0), largo, c.radio)
 end
 
 # object-fit: contain (cabe entera, centrada) o cover (llena la caja, centrada y recortada); false si es fill (lo

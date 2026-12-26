@@ -9976,3 +9976,16 @@ mismos tiempos de maqueta.
   jsdom 74 y svg 8; gh_local.html se maqueta en 2907 ms (2880 antes). Sin probar: Windows, ARM64 y `--gcc`.
 - Sin hacer: `mask-image` sobre un `<img>` (el logotipo de Generation Amiga sale con su cuadro blanco) y `clip-path:
   polygon()` en HTML.
+
+### 2026-12-26 — `clip-path`, `mask-image` y los altos en % de las imágenes
+
+- `clip-path`: `polygon()` (con `evenodd`), `circle()`, `ellipse()`, `inset()` (con `round`) y `rect()`. `mask-image` con una
+  imagen o un `linear-gradient`, con su tamaño, su sitio y su repetición (`_dar_forma`, lib/maqueta.dash).
+- Por dentro, es una caja girada de 0 grados: las cajas, los fondos, los degradados y las imágenes seguidos se componen en
+  memoria (`_giro_preparar`) y `capa_poligono` o `capa_recortar` les pone la forma. Los textos y los controles solo se
+  recortan al rectángulo que encierra la forma. Hasta un millón de píxeles; si no cabe, sin recortar.
+- De paso, una caja con `rotate` gira también con fondos, degradados y `object-fit`.
+- Imágenes y lienzos: `max-height` y `min-height` en % o `stretch` cuentan si el contenedor tiene alto fijo, y una medida de 0
+  es 0 (antes, 1).
+- Generation Amiga: el logotipo ya no lleva cuadro blanco y la cinta de "Top stories" acaba en diagonal, como en Chrome.
+- Test: `test_maqueta_forma`. WPT css-sizing 571 → 588 y css-flexbox 1610 → 1611; css-tables y css-position, sin bajar.

@@ -10002,3 +10002,17 @@ mismos tiempos de maqueta.
   página, sí. Con MUI 5 sale siempre.
 - Sin probar: Linux ARM64, un Windows y un Amiga de verdad, seleccionar con el ratón en el campo de MUI 5 y las pestañas tras
   instalar una versión desde Tachyon.
+
+### 2026-12-26 — Pruebas de la 0.14.0-beta
+
+- Batería entera del Amiga con JIT, sobre e4fcd8e: 317 de 319. test_jquery esperaba "red" donde getComputedStyle da ya
+  "rgb(255, 0, 0)", como Chrome: puesto al día. test_js_cache falla dentro de la tanda y pasa a solas (sin 4 MB libres
+  seguidos, lo compilado no se guarda; se supone que es eso, no se ha medido).
+- Paquetes hechos de d6cb3ac. Wikipedia, con el de Linux ARM64 en un Debian 13 completo; con los de Linux x64 y Windows
+  (Wine), hechos justo antes, sin las cuatro líneas de d6cb3ac.
+- La actualización desde la 0.13.15-alfa publicada, en el emulador con MUI 3.8 y un GitHub de mentira: el programa instalado
+  es el mismo, byte a byte. Falta ver que las pestañas vuelvan tras el reinicio: la 0.13.15 no las guarda.
+- Amiga RTG con MUI 3.8: Generation Amiga y Amiga Impact, con sus recortes y máscaras. En Amiga Impact, los iconos de su
+  fuente salen como cuadrados en el Amiga; en Linux, bien.
+- Amiga Future esconde su calendario en pantallas de 800 puntos o menos: el Chrome sin ventana dice tener esa, de ahí la
+  diferencia. Su flecha de "saltar a página" es una letra girada: las cajas giradas con texto siguen pendientes.

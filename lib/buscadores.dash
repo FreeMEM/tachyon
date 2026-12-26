@@ -49,6 +49,30 @@ func buscar_url_utf8(id: String, texto: String) -> String
     return str_replace(buscador_de(id).plantilla, "%s", url_codificar_utf8(str_trim(texto)))
 end
 
+# Los atajos de la barra: una letra y un espacio delante de lo que se busca ("a imagefx" busca en Aminet)
+func buscador_letra(id: String) -> String
+    return id[:1]
+end
+
+# El buscador del atajo con que empieza t, con algo detrás; "" si no es ninguno. (Brave va sin él: la b es de Bing)
+func atajo_buscador(t: String) -> String
+    if t.length < 3 or t[1:2] != " " or str_trim(t[2:]) == ""
+        return ""
+    end
+    letra = str_lower(t[:1])
+    for b in buscadores()
+        if buscador_letra(b.id) == letra
+            return b.id
+        end
+    end
+    return ""
+end
+
+# Lo que se busca con el atajo, sin él
+func atajo_texto(t: String) -> String
+    return str_trim(t[1:])
+end
+
 # Si lo escrito en la barra es una búsqueda y no una dirección: con espacios, o sin punto, dos puntos ni barra
 # ("amiga", "amiga 1200"; no "aminet.net", "localhost:8080", "file:///a")
 func es_busqueda(t: String) -> Bool
@@ -81,7 +105,11 @@ func buscadores_html(elegido: String) -> String
         else
             h = h + "<div class=e><a class=usar href=\"tachyon:buscadores?usar=" + b.id + "\">" + tr(309, "Use this one") + "</a>"
         end
-        h = h + "<span class=n>" + _escapar(b.nombre) + "</span><div class=nota>" + _escapar(b.nota) + "</div></div>"
+        h = h + "<span class=n>" + _escapar(b.nombre) + "</span><div class=nota>" + _escapar(b.nota)
+        if atajo_buscador(buscador_letra(b.id) + " x") == b.id
+            h = h + " " + _escapar(str_replace(tr(560, "In the address bar: \"%1 words\"."), "%1", buscador_letra(b.id)))
+        end
+        h = h + "</div></div>"
     end
     return h + "</body></html>"
 end

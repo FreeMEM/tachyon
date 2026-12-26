@@ -716,7 +716,7 @@ tarea, con el estilo de Dash.
       (zoom_texto). La fuente por omisión queda para más adelante.
 - [~] 82. **Funciones del programa para la 1.0** (rama `funciones`; menús, ventanas y ajustes, no el pintado). En este
       orden; lo que pide algo de Dash o del motor va al final:
-      a. [x] buscar en la página; b. [x] recuperar las pestañas al arrancar y reabrir la última cerrada; c. [ ]
+      a. [x] buscar en la página; b. [x] recuperar las pestañas al arrancar y reabrir la última cerrada; c. [x]
       sugerencias y atajos de búsqueda en la dirección; d. [ ] instalar desde Aminet (bajar, descomprimir y abrir el
       cajón); e. [ ] copiar texto, enlace e imagen, y guardar imagen, con el botón derecho (la imagen al portapapeles
       necesita Dash); f. [ ] ventana de preferencias; g. [ ] marcadores con carpetas, importar y exportar; h. [ ]
@@ -10031,3 +10031,17 @@ mismos tiempos de maqueta.
   los de d6cb3ac; el código de main es el mismo.
 - La web: de alfa a beta, versión de descarga y DeltaSoft-Amiga en Gracias.
 - Pendiente: Aminet (la última subida fue el 24-12) y ver que las pestañas vuelvan tras actualizar desde la 0.14.0.
+
+### 2026-12-26 — Tarea 82c: sugerencias y atajos en la barra de la dirección
+
+- Al escribir sale una lista debajo de la barra: buscar lo escrito, los marcadores (en amarillo) y las páginas vistas que lo llevan
+  en la dirección o en el título, sin mirar mayúsculas ni acentos, hasta seis. Un clic abre la suya; un clic fuera, Esc en la página
+  o vaciar la barra la cierran. lib/sugerencias.dash, tests/test_sugerencias.dash.
+- Atajos: una letra y un espacio delante ("a imagefx" busca en Aminet; d, g, b y w, los demás). Brave no tiene (la b es de Bing).
+  tachyon:buscadores los enseña. Así "a algo" o "w algo" ya no van al buscador elegido: la lista da también esa opción.
+- La lista se pinta encima de la página, en su lienzo (Dash no añade objetos MUI con la ventana abierta). Al acortarse o cerrarse
+  se repinta solo la franja que tapaba (pintor_zona); repintar la página entera se notaba en el Amiga.
+- Se elige con el ratón. Con las flechas no: mientras se escribe, las teclas son del campo de MUI y Dash no las pasa.
+- maqueta_nodo_en_vista no da con un <a> en bloque sin fondo fuera de sus letras; aquí se busca la fila por su alto.
+- Batería: 278 de 299 y 19 saltados, los fallos de siempre. Probado en Linux y en el Amiga emulado (68040, RTG) con MUI 3.8 y
+  MUI 5. Sin probar: Windows y un 68020 sin acelerar.

@@ -1,0 +1,164 @@
+# Lo que se sugiere al escribir en la barra de la dirección (tarea 82c): los marcadores y las páginas vistas que lo
+# llevan en su dirección o en su título, sin mirar mayúsculas ni acentos, y los atajos de los buscadores ("a imagefx").
+#
+#   s = sugerencias_nuevas(fichero_marcadores, fichero_historial)    # al empezar a escribir: se leen una vez
+#   for g in sugerencias_de(s, "amig", 6)                            # g.direccion, g.titulo, g.marcador
+#   sugerencias_html(filas)                                          # la lista, para pintarla sobre la página
+
+import "marcadores.dash"
+import "buscar.dash"
+import "buscadores.dash"
+
+struct Sugerencia
+    direccion: String
+    titulo: String
+    marcador: Bool
+    corta: String        # la dirección como se busca: sin https:// ni www., en minúsculas
+    plano: String        # el título, igual
+end
+
+struct Sugerencias
+    todas: [Sugerencia]  # primero los marcadores y después lo visto, de lo último a lo primero; cada dirección, una vez
+end
+
+# "https://www.Aminet.net/" -> "aminet.net/"
+func sugerencia_corta(direccion: String) -> String
+    t = str_lower(direccion)
+    p = str_find(t, "://")
+    if p >= 0
+        t = t[p + 3:]
+    end
+    if str_starts(t, "www.")
+        t = t[4:]
+    end
+    return t
+end
+
+func _sugerencias_poner(s: Sugerencias, vistas: {String: Int}, direccion: String, titulo: String, marcador: Bool)
+    if direccion == ""
+        return
+    end
+    corta = sugerencia_corta(direccion)
+    if vistas.has(corta)
+        return
+    end
+    vistas[corta] = 1
+    s.todas.push(Sugerencia(direccion, titulo, marcador, corta, buscar_plano(titulo)))
+end
+
+func sugerencias_nuevas(marcadores: String, historial: String) -> Sugerencias
+    var todas: [Sugerencia] = []
+    var vistas: {String: Int} = {}
+    s = Sugerencias(todas)
+    direcciones = marcadores_direcciones(marcadores)
+    titulos = marcadores_titulos(marcadores)
+    if direcciones.length > 0
+        for i in (0..direcciones.length - 1)
+            _sugerencias_poner(s, vistas, direcciones[i], titulos[i], true)
+        end
+    end
+    t = file_read_text(historial)
+    if t != nil and t != ""
+        lineas = str_split(t, "\n")
+        i = lineas.length - 1
+        while i >= 0
+            c = str_split(lineas[i], "\t")
+            if c.length >= 3
+                _sugerencias_poner(s, vistas, c[1], c[2], false)
+            end
+            i = i - 1
+        end
+    end
+    return s
+end
+
+# Cuánto viene a cuento g para esas palabras; 0 si le falta alguna. Lo mejor, que el sitio empiece por lo escrito
+func _sugerencia_puntos(g: Sugerencia, escrito: String, palabras: [String]) -> Int
+    for p in palabras
+        if str_find(g.corta, p) < 0 and str_find(g.plano, p) < 0
+            return 0
+        end
+    end
+    puntos = 10
+    if str_starts(g.corta, escrito)
+        puntos = puntos + 100
+        # (y entre las de un sitio, su portada)
+        b = str_find(g.corta, "/")
+        if b < 0 or b == g.corta.length - 1
+            puntos = puntos + 20
+        end
+    elif str_starts(g.plano, escrito)
+        puntos = puntos + 60
+    elif str_find(g.plano, " " + escrito) >= 0
+        puntos = puntos + 40
+    end
+    if g.marcador
+        puntos = puntos + 15
+    end
+    return puntos
+end
+
+# Las cuantas mejores para lo escrito (Latin-1); a igual puntos, los marcadores y lo visto hace menos
+func sugerencias_de(s: Sugerencias, escrito: String, cuantas: Int) -> [Sugerencia]
+    var r: [Sugerencia] = []
+    var valen: [Sugerencia] = []
+    var puntos: [Int] = []
+    e = sugerencia_corta(str_trim(buscar_plano(escrito)))
+    var palabras: [String] = []
+    for p in str_split(e, " ")
+        if p != ""
+            palabras.push(p)
+        end
+    end
+    if palabras.length == 0
+        return r
+    end
+    for g in s.todas
+        n = _sugerencia_puntos(g, e, palabras)
+        if n > 0
+            valen.push(g)
+            puntos.push(n)
+        end
+    end
+    while r.length < cuantas and valen.length > 0
+        k = 0
+        for i in (0..valen.length - 1)
+            if puntos[i] > puntos[k]
+                k = i
+            end
+        end
+        r.push(valen[k])
+        valen.remove(k)
+        puntos.remove(k)
+    end
+    return r
+end
+
+# Una fila de la lista: lo que se lee, lo que va detrás en pequeño y su dirección
+struct SugerenciaFila
+    texto: String
+    detalle: String
+    direccion: String
+    clase: String        # b: una búsqueda; m: un marcador; h: del historial
+end
+
+func _sug_escapar(t: String) -> String
+    return str_replace(str_replace(str_replace(t, "&", "&amp;"), "<", "&lt;"), "\"", "&quot;")
+end
+
+# La lista: cada fila es un enlace a su número
+func sugerencias_html(filas: [SugerenciaFila]) -> String
+    h = "<html><head><title></title><style>body { margin: 0; font-family: sans-serif; font-size: 14px; background: #fff; border-bottom: 2px solid #8a94a6 } "
+    h = h + "a { display: block; padding: 5px 10px; color: #222; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #e3e7ee } "
+    h = h + ".b { color: #1a4fa0; font-weight: bold } .m { background: #fff8e0 } span { color: #2a7a3a; font-size: 12px }</style></head><body>"
+    n = 0
+    for f in filas
+        h = h + "<a class=" + f.clase + " href=\"" + n + "\">" + _sug_escapar(f.texto)
+        if f.detalle != ""
+            h = h + " <span>" + _sug_escapar(f.detalle) + "</span>"
+        end
+        h = h + "</a>"
+        n = n + 1
+    end
+    return h + "</body></html>"
+end

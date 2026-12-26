@@ -28,6 +28,7 @@ import "../lib/sombra.dash"
 import "../lib/buscar.dash"
 import "../lib/sesion.dash"
 import "../lib/control.dash"
+import "../lib/sugerencias.dash"
 
 # desde el icono del Workbench, lo que escribe (console.log de las páginas, «entera en») no abre una consola
 @workbench_output "NIL:"
@@ -88,6 +89,7 @@ const ID_BUSCAR_TEXTO = 72      # se escribe en su campo: se busca con cada letr
 const ID_BUSCAR_RETURN = 73     # Return en él: la siguiente; con Mayúsculas, la de antes
 const ID_REABRIR = 74           # menú Proyecto (Amiga-Z): la última pestaña cerrada, o las de la última vez (lib/sesion.dash)
 const ID_RECUPERAR = 75         # menú Herramientas: abrir las pestañas de la última vez al arrancar
+const ID_URL_TEXTO = 76         # se escribe en la barra de la dirección: las sugerencias (lib/sugerencias.dash)
 const ID_INSPECCIONAR = 35     # menú Herramientas: Inspeccionar la página (Amiga-U; tarea 65; era Amiga-I)
 const ID_TEXTO_MAS = 39        # menú Navegar: el texto más grande (Amiga-+; issue #18, PerspexSphinx)
 const ID_TEXTO_MENOS = 52      # (Amiga--)
@@ -187,6 +189,13 @@ struct Ventana
     insp_lado_desde: Int = 0
     busca_cuenta: Bool = false # su "3 de 12", por poner al día (no se toca MUI mientras se pinta)
     busca: Busqueda = nil      # la barra de buscar en la página, abierta (nil: cerrada)
+    # las sugerencias de la barra de la dirección, pintadas encima de la página (nil: cerradas)
+    url_puesta: String = ""        # lo último que puso el programa en la barra: lo demás es de quien escribe
+    sug: Documento = nil
+    sug_filas: [SugerenciaFila] = nil
+    sug_indice: Sugerencias = nil  # los marcadores y lo visto, leídos al empezar a escribir
+    sug_solo: Bool = false         # el repintado pedido es solo de la lista
+    sug_tapaba: Int = 0            # el alto de la lista de antes, más larga: la página vuelve a verse ahí
 end
 
 # Lo de una pestaña de detrás (lo mismo que en Ventana para la de delante); quieta: sin temporizadores ni carga
@@ -755,6 +764,10 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
     pintor_foco = w.foco
     pintor_videos = w.actual.videos
     t0 = time_ms()
+    if mui_canvas_updating() and w.sug_tapaba > 0
+        sugerencias_destapar(w, x, y, ancho, alto)
+    end
+    w.sug_tapaba = 0
     if mui_canvas_updating() and w.zona
         # solo lo que cambió el JavaScript (documento_al_dia: d.zona, en coordenadas de página)
         w.zona = false
@@ -773,12 +786,17 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
             # (lo repintado puede haber tapado lo marcado; marcarlo otra vez encima da lo mismo)
             buscar_pintar(w, x, y, ancho, alto)
         end
+        sugerencias_pintar(w, x, y, ancho, alto)
         traza("pintada la zona " + d.zx0 + "," + d.zy0 + " " + (d.zx1 - d.zx0) + "x" + (d.zy1 - d.zy0) + " en " + (time_ms() - t0) + " ms")
         return
     end
     if mui_canvas_updating()
-        # una imagen nueva de un vídeo (mui_canvas_update: MUI no borra el lienzo): solo los vídeos
-        pintar_videos(w.actual.pagina, w.actual.im, w.desde, x, y, ancho, alto)
+        # una imagen nueva de un vídeo (mui_canvas_update: MUI no borra el lienzo): solo los vídeos; o solo las sugerencias
+        if not w.sug_solo
+            pintar_videos(w.actual.pagina, w.actual.im, w.desde, x, y, ancho, alto)
+        end
+        w.sug_solo = false
+        sugerencias_pintar(w, x, y, ancho, alto)
         return
     end
     pintar(w.actual.pagina, w.actual.im, w.desde, x, y, ancho, alto)
@@ -788,10 +806,211 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
     if w.insp_abierto
         insp_marcar(w, x, y, ancho, alto)
     end
+    sugerencias_pintar(w, x, y, ancho, alto)
     traza("pintada en " + (time_ms() - t0) + " ms")
     if w.preparando == nil
         http_soltar_freno()
     end
+end
+
+# === Las sugerencias de la barra de la dirección (tarea 82c, lib/sugerencias.dash) ===
+# Una lista pintada encima de la página, debajo de la barra: Dash no añade objetos MUI mientras corre, y enseñar uno
+# escondido recolocaría la ventana con cada letra.
+
+const SUG_FILAS = 6
+
+# La dirección en su barra, puesta por el programa
+func url_poner(w: Ventana, t: String)
+    w.url_puesta = t
+    mui_set_text(w.v.url, t)
+    sugerencias_cerrar(w)
+end
+
+func sugerencias_cerrar(w: Ventana)
+    var sin_indice: Sugerencias = nil
+    w.sug_indice = sin_indice
+    w.sug_solo = false
+    if w.sug != nil
+        antes = w.sug.pagina.alto
+        documento_liberar(w.sug)
+        var nada: Documento = nil
+        w.sug = nada
+        sugerencias_repintar(w, antes)
+    end
+end
+
+# La lista otra vez, sin repintar la página entera (en el Amiga se notaba con cada letra): solo lo que tapaba la de antes
+func sugerencias_repintar(w: Ventana, antes: Int)
+    if w.insp_abierto
+        w.sug_solo = false
+        mui_canvas_redraw(w.v.pagina)
+        return
+    end
+    w.sug_solo = true
+    w.sug_tapaba = antes
+    mui_canvas_update(w.v.pagina)
+end
+
+# La página, en la franja que tapaba la lista de antes y la de ahora no
+func sugerencias_destapar(w: Ventana, x: Int, y: Int, ancho: Int, alto: Int)
+    desde = 0
+    if w.sug != nil and w.sug.pagina != nil
+        desde = w.sug.pagina.alto
+    end
+    hasta = w.sug_tapaba
+    if hasta > alto
+        hasta = alto
+    end
+    if hasta <= desde
+        return
+    end
+    pintor_zona = true
+    pintor_zx0 = x
+    pintor_zy0 = y + desde
+    pintor_zx1 = x + ancho - 1
+    pintor_zy1 = y + hasta - 1
+    if documento_exacto
+        pintor_zona_crecer(w.actual.pagina, w.desde, x, y)
+    end
+    pintar(w.actual.pagina, w.actual.im, w.desde, x, y, ancho, alto)
+    pintor_zona = false
+    if w.busca != nil
+        buscar_pintar(w, x, y, ancho, alto)
+    end
+end
+
+# La dirección de una búsqueda; t, como está en la barra
+func direccion_de_busqueda(id: String, t: String) -> String
+    if control_en_utf8()
+        return buscar_url_utf8(id, t)
+    end
+    return buscar_url(id, t)
+end
+
+# Adónde lleva lo escrito en la barra: un atajo, unas palabras (el buscador elegido, como en Chrome) o una dirección
+func direccion_escrita(t: String) -> String
+    atajo = atajo_buscador(t)
+    if atajo != ""
+        return direccion_de_busqueda(atajo, atajo_texto(t))
+    end
+    if es_busqueda(t)
+        return direccion_de_busqueda(buscador_elegido(), t)
+    end
+    if t != ""
+        return con_esquema(t)
+    end
+    return ""
+end
+
+func sugerencia_buscar(id: String, t: String) -> SugerenciaFila
+    return SugerenciaFila(hueco2(control_a_texto(tr(559, "Search %1: %2")), buscador_de(id).nombre, control_a_texto(t)), "", direccion_de_busqueda(id, t), "b")
+end
+
+# Se escribió algo en la barra: la lista al día
+func sugerencias_texto(w: Ventana)
+    escrito = mui_get_text(w.v.url)
+    if escrito == w.url_puesta and w.sug == nil
+        return
+    end
+    w.url_puesta = ""
+    t = str_trim(escrito)
+    ancho = mui_width(w.v.pagina)
+    if t == "" or ancho < 16
+        sugerencias_cerrar(w)
+        return
+    end
+    var filas: [SugerenciaFila] = []
+    atajo = atajo_buscador(t)
+    if atajo != ""
+        filas.push(sugerencia_buscar(atajo, atajo_texto(t)))
+    end
+    if es_busqueda(t) and atajo != buscador_elegido()
+        filas.push(sugerencia_buscar(buscador_elegido(), t))
+    end
+    if w.sug_indice == nil
+        w.sug_indice = sugerencias_nuevas(FICHERO_MARCADORES, FICHERO_HISTORIAL)
+    end
+    for g in sugerencias_de(w.sug_indice, control_a_texto(t), SUG_FILAS)
+        clase = "h"
+        if g.marcador
+            clase = "m"
+        end
+        if g.titulo == "" or g.titulo == g.direccion
+            filas.push(SugerenciaFila(g.direccion, "", g.direccion, clase))
+        else
+            filas.push(SugerenciaFila(g.titulo, g.corta, g.direccion, clase))
+        end
+    end
+    if filas.length == 0
+        indice = w.sug_indice
+        sugerencias_cerrar(w)
+        w.sug_indice = indice
+        return
+    end
+    antes = 0
+    if w.sug != nil
+        antes = w.sug.pagina.alto
+        documento_liberar(w.sug)
+    end
+    w.sug_filas = filas
+    w.sug = documento_html("tachyon:sugerencias", sugerencias_html(filas))
+    w.sug.vh = mui_height(w.v.pagina)
+    documento_maquetar(w.sug, ancho)
+    sugerencias_repintar(w, antes)
+end
+
+func sugerencias_pintar(w: Ventana, x: Int, y: Int, ancho: Int, alto: Int)
+    d = w.sug
+    if d == nil or d.pagina == nil
+        return
+    end
+    if d.ancho != ancho
+        d.vh = alto
+        documento_maquetar(d, ancho)
+    end
+    h = d.pagina.alto
+    if h > alto
+        h = alto
+    end
+    pintar(d.pagina, d.im, 0, x, y, ancho, h)
+end
+
+# El número de la fila que hay a esa altura de la lista; -1 si ninguna
+func sugerencias_fila(n: Nodo, y: Int) -> Int
+    if n.tipo == DOM_ELEMENTO and n.nombre == "a"
+        if y >= n.caja_y and y < n.caja_y + n.caja_h
+            return Int(dom_atributo(n, "href"))
+        end
+        return -1
+    end
+    for h in n.hijos
+        i = sugerencias_fila(h, y)
+        if i >= 0
+            return i
+        end
+    end
+    return -1
+end
+
+# Un clic sobre la página con la lista abierta: en una fila, a su dirección; fuera, se cierra. ¿Era de la lista?
+func sugerencias_clic(w: Ventana) -> Bool
+    d = w.sug
+    if d == nil or d.pagina == nil
+        return false
+    end
+    y = mui_canvas_mouse_y(w.v.pagina)
+    if y < 0 or y >= d.pagina.alto
+        sugerencias_cerrar(w)
+        return false
+    end
+    # (la fila, por su alto: maqueta_nodo_en_vista solo da con las letras, no con el hueco de su derecha)
+    i = sugerencias_fila(d.doc, y)
+    if i >= 0 and i < w.sug_filas.length
+        direccion = w.sug_filas[i].direccion
+        sugerencias_cerrar(w)
+        navegar(w, direccion)
+    end
+    return true
 end
 
 # === Buscar en la página (lib/buscar.dash): una barra encima de la de estado, con el texto, atrás, adelante y cuántas ===
@@ -941,7 +1160,7 @@ func abrir(w: Ventana, direccion: String)
             w.pasos[w.visto] = resultados
         end
         direccion = resultados
-        mui_set_text(w.v.url, direccion_de_control(direccion))
+        url_poner(w, direccion_de_control(direccion))
     end
     if not str_starts(direccion, "tachyon:")
         registro_anotar("open " + informe_sin_parametros(direccion))
@@ -1010,7 +1229,7 @@ func abrir(w: Ventana, direccion: String)
                 e = archivo_extraer(ruta, destino)
                 if e == ""
                     direccion = url_de_ruta(destino + "/")
-                    mui_set_text(w.v.url, direccion_de_control(direccion))
+                    url_poner(w, direccion_de_control(direccion))
                     if w.visto >= 0 and w.visto < w.pasos.length
                         w.pasos[w.visto] = direccion
                     end
@@ -1104,7 +1323,7 @@ func abrir_post(w: Ventana, direccion: String, cuerpo: String)
     parar_carga(w)
     dw_estado(w, hueco(tr(106, "Sending to %1..."), direccion))
     mui_set_value(w.v.progreso, 5)
-    mui_set_text(w.v.url, direccion_de_control(direccion))
+    url_poner(w, direccion_de_control(direccion))
     w.carga = http_empezar_post(direccion, cuerpo, "", 20000)
     w.carga_dir = direccion
     modo_carga(w, true)
@@ -1253,7 +1472,7 @@ func accion_certificado(w: Ventana, destino: String) -> Bool
         dw_estado(w, tr(174, "Couldn't accept the certificate"))
         return true
     end
-    mui_set_text(w.v.url, direccion_de_control(direccion))
+    url_poner(w, direccion_de_control(direccion))
     abrir(w, direccion)
     return true
 end
@@ -1282,7 +1501,7 @@ func empezar_descarga(w: Ventana, r: Respuesta)
         direccion = r.url
     end
     if w.actual != nil
-        mui_set_text(w.v.url, direccion_de_control(w.actual.direccion))
+        url_poner(w, direccion_de_control(w.actual.direccion))
     end
     # un PDF: a T: y, al acabar, con el visor del sistema, sin preguntar dónde (como en Amelinium; tarea 63h)
     if documento_es_pdf(r)
@@ -1303,7 +1522,7 @@ func empezar_descarga(w: Ventana, r: Respuesta)
     descargas_empezar(direccion, ruta, nombre)
     # (si la ventana no tenía página, ésta: no se queda en blanco y se ve cómo va)
     if w.actual == nil
-        mui_set_text(w.v.url, "tachyon:descargas")
+        url_poner(w, "tachyon:descargas")
         abrir(w, "tachyon:descargas")
     end
     dw_estado(w, hueco(tr(114, "Downloading %1 (Amiga-J: downloads)"), nombre))
@@ -1701,7 +1920,7 @@ func mostrar(w: Ventana, d: Documento, direccion: String)
     w.fotograma = 0
     w.animando = false
     if direccion != ""
-        mui_set_text(w.v.url, direccion_de_control(w.actual.direccion))
+        url_poner(w, direccion_de_control(w.actual.direccion))
     end
     w.js_cuando = -1
     w.desde = 0
@@ -2441,7 +2660,7 @@ func navegar(w: Ventana, destino: String)
         return
     end
     destino = destino_permitido(w, destino)
-    mui_set_text(w.v.url, direccion_de_control(tachyon_sin_accion(destino)))
+    url_poner(w, direccion_de_control(tachyon_sin_accion(destino)))
     abrir(w, destino)
     apuntar(w, tachyon_sin_accion(destino))
 end
@@ -2473,7 +2692,7 @@ func historia_del_js(w: Ventana)
                 d.paso0 = w.visto
             end
             d.direccion = arg
-            mui_set_text(w.v.url, direccion_de_control(arg))
+            url_poner(w, direccion_de_control(arg))
             apuntar(w, arg)
             d.pason = w.visto
             # (otra página sin recargar: "entera en" cuenta desde aquí; contaba desde la primera carga, y una
@@ -2481,7 +2700,7 @@ func historia_del_js(w: Ventana)
             w.empezada = time_ms()
         elif op == "replace"
             d.direccion = arg
-            mui_set_text(w.v.url, direccion_de_control(arg))
+            url_poner(w, direccion_de_control(arg))
             if w.visto >= 0 and w.visto < w.pasos.length
                 w.pasos[w.visto] = arg
             end
@@ -2490,7 +2709,7 @@ func historia_del_js(w: Ventana)
             if v >= 0 and v < w.pasos.length
                 w.visto = v
                 d.direccion = w.pasos[v]
-                mui_set_text(w.v.url, direccion_de_control(d.direccion))
+                url_poner(w, direccion_de_control(d.direccion))
                 botones(w)
             end
         elif op == "fuera"
@@ -3087,7 +3306,7 @@ func paso_historial(w: Ventana, n: Int, con_js: Bool)
     end
     w.visto = v
     direccion = w.pasos[w.visto]
-    mui_set_text(w.v.url, direccion_de_control(direccion))
+    url_poner(w, direccion_de_control(direccion))
     abrir(w, direccion)
     botones(w)
 end
@@ -3139,7 +3358,7 @@ func ir_a(w: Ventana, destino: String, sustituir: Bool)
         return
     end
     destino = destino_permitido(w, destino)
-    mui_set_text(w.v.url, direccion_de_control(tachyon_sin_accion(destino)))
+    url_poner(w, direccion_de_control(tachyon_sin_accion(destino)))
     abrir(w, destino)
     w.pasos[w.visto] = tachyon_sin_accion(destino)
     botones(w)
@@ -3267,7 +3486,7 @@ func pestana_traer(w: Ventana, i: Int)
     if w.actual != nil
         imagenes_despertar(w.actual.im)
     end
-    mui_set_text(w.v.url, p.url)
+    url_poner(w, p.url)
     poner_titulo(w)
     dw_estado(w, p.estado)
     modo_carga(w, w.carga != nil or w.preparando != nil or scripts_pendientes(w))
@@ -3381,7 +3600,7 @@ func nueva_pestana(w: Ventana, direccion: String)
     w.animando = false
     w.fotograma = 0
     w.pestana = ps.length - 1
-    mui_set_text(w.v.url, "")
+    url_poner(w, "")
     botones(w)
     pestanas_barra(w)
     if direccion != ""
@@ -3785,7 +4004,7 @@ func leer_pagina(w: Ventana)
     if w.actual.direccion == "tachyon:lectura"
         if w.visto > 0
             w.visto = w.visto - 1
-            mui_set_text(w.v.url, direccion_de_control(w.pasos[w.visto]))
+            url_poner(w, direccion_de_control(w.pasos[w.visto]))
             abrir(w, w.pasos[w.visto])
             botones(w)
         end
@@ -4267,16 +4486,8 @@ Main
             end
             if ev == ID_IR
                 direccion = str_trim(mui_get_text(w.v.url))
-                if es_busqueda(direccion)
-                    # unas palabras: se buscan con el buscador elegido, como en Chrome
-                    if control_en_utf8()
-                        direccion = buscar_url_utf8(buscador_elegido(), direccion)
-                    else
-                        direccion = buscar_url(buscador_elegido(), direccion)
-                    end
-                elif direccion != ""
-                    direccion = con_esquema(direccion)
-                end
+                direccion = direccion_escrita(direccion)
+                sugerencias_cerrar(w)
                 if direccion == ""
                     abrir(w, "")
                 else
@@ -4300,6 +4511,10 @@ Main
             end
             if ev == ID_BUSCAR or (ev == ID_BUSCAR_SIG and w.busca == nil)
                 buscar_abrir(w)
+                continue
+            end
+            if ev == ID_URL_TEXTO
+                sugerencias_texto(w)
                 continue
             end
             if ev >= ID_BUSCAR_SIG and ev <= ID_BUSCAR_RETURN
@@ -4400,7 +4615,9 @@ Main
                     # YouTube: las teclas se perdían y la página no bajaba con el espacio)
                     w.foco = nil
                 end
-                if tecla == 0x45 and w.busca != nil
+                if tecla == 0x45 and w.sug != nil
+                    sugerencias_cerrar(w)
+                elif tecla == 0x45 and w.busca != nil
                     buscar_cerrar(w)
                 elif rueda != 0
                     desplazar(w, 0 - rueda * 30)
@@ -4457,7 +4674,9 @@ Main
                 elif tecla == 0x71 and w.actual != nil
                     desplazar(w, w.actual.pagina.alto)
                 elif mui_canvas_button(w.v.pagina) == 1
-                    clic(w)
+                    if not sugerencias_clic(w)
+                        clic(w)
+                    end
                 end
             end
             if ev == ID_MARCADORES

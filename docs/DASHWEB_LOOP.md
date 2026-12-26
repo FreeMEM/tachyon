@@ -10182,3 +10182,12 @@ mismos tiempos de maqueta.
 - El ratón del Windows 11: `mouse_move` del monitor de QEMU va en relativo; sirve raton.exe de Dash (tools/windows/raton.c) lanzado con
   una tarea programada interactiva y wscript, sin consola que tape.
 - Pendiente: Aminet (la última subida fue el 24-12; una por semana).
+
+### 2026-12-26 — `<base href>` no cambia de quién es la página
+
+- `jsdom_ejecutar_scripts_con` recibe la dirección de la página aparte de la base. `location`, el origen (cookies del
+  JavaScript, `localStorage`, `fetch`) y el permiso para leer ficheros del disco salen de la primera; antes salían de la
+  base, que la página pone donde quiere.
+- `documento_base_de`: una página de internet no puede poner su base en un fichero del disco, ni nadie en `data:` o
+  `javascript:`; entonces vale la de la página.
+- Test `test_seguridad_base`. WPT domparsing cuenta otra vez las dos `url-base` (salían con el mismo nombre).

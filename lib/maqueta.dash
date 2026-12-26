@@ -6683,11 +6683,26 @@ func _juntar_arriba(n: Nodo, contenedor: Int)
             return
         end
         if t == 1
-            _juntar_arriba(h, contenedor)
             if not _vacio(h)
+                _juntar_arriba(h, contenedor)
                 return
             end
-            _juntar_abajo(h, contenedor)
+            _juntar_vacio(h, contenedor)
+        end
+    end
+end
+
+# Los dos de un bloque vacío, con los de todo lo que lleva dentro, en una pasada: pedir los de arriba y luego los de
+# abajo doblaba el trabajo en cada nivel (20 <div> vacíos, uno dentro de otro, 900 ms; con 90 no acababa)
+func _juntar_vacio(n: Nodo, contenedor: Int)
+    _acumular(_mt(n, contenedor))
+    _acumular(_mb(n, contenedor))
+    if not _colapsa_arriba(n) and not _colapsa_abajo(n)
+        return
+    end
+    for h in _hijos(n)
+        if _hijo_margen(n, h) == 1
+            _juntar_vacio(h, contenedor)
         end
     end
 end
@@ -6707,11 +6722,11 @@ func _juntar_abajo(n: Nodo, contenedor: Int)
             return
         end
         if t == 1
-            _juntar_abajo(h, contenedor)
             if not _vacio(h)
+                _juntar_abajo(h, contenedor)
                 return
             end
-            _juntar_arriba(h, contenedor)
+            _juntar_vacio(h, contenedor)
         end
         i = i - 1
     end

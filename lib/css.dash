@@ -34,6 +34,8 @@ struct SelSimple
     pseudo_elemento: String
     # (lib/estilo.dash: las pseudoclases ya miradas, la primera vez que se comprueban; nil sin mirar)
     pprep: [PseudoPrep] = nil
+    # el espacio de nombres que pide ("svg|a"): su dirección, "|" si pide que no tenga ninguno, "" si le vale cualquiera
+    espacio: String = ""
 end
 
 # Una pseudoclase de un selector, preparada: su código (lib/estilo.dash) y, en :not(), :is()..., su lista ya leída
@@ -543,7 +545,66 @@ func _sel_simple_vacio() -> SelSimple
     var clases: [String] = []
     var atributos: [SelAtributo] = []
     var pseudo: [String] = []
-    return SelSimple("", "", clases, atributos, pseudo, "")
+    s = SelSimple("", "", clases, atributos, pseudo, "")
+    s.espacio = _css_espacio_defecto
+    return s
+end
+
+# Los @namespace de la hoja que se está leyendo: {prefijo: dirección} (nil: ninguno) y el de por defecto
+var _css_espacios: {String: String} = nil
+var _css_espacio_defecto: String = ""
+
+func _css_espacio_leer(cabeza: String)
+    t = str_trim(cabeza)
+    prefijo = ""
+    if t != "" and not str_starts(t, "\"") and not str_starts(t, "'") and not str_starts(str_lower(t), "url(")
+        j = _css_fin_nombre(t, 0)
+        if j == 0
+            return
+        end
+        prefijo = css_desescapar(t[:j])
+        t = str_trim(t[j:])
+    end
+    if str_starts(str_lower(t), "url(") and str_ends(t, ")")
+        t = str_trim(t[4:t.length - 1])
+    elif not str_starts(t, "\"") and not str_starts(t, "'")
+        return
+    end
+    if t.length >= 2 and (str_starts(t, "\"") or str_starts(t, "'"))
+        t = t[1:t.length - 1]
+    end
+    # (la cadena vacía: sin espacio de nombres)
+    if t == ""
+        t = "|"
+    end
+    if prefijo == ""
+        _css_espacio_defecto = t
+        return
+    end
+    if _css_espacios == nil
+        var e: {String: String} = {}
+        _css_espacios = e
+    end
+    _css_espacios[prefijo] = t
+end
+
+# ¿Es un identificador lo que va de i a j? (ni empieza por cifra, ni es "-" solo ni "-" y cifra)
+func _css_identificador(s: String, i: Int, j: Int) -> Bool
+    if j <= i
+        return false
+    end
+    c = str_code(s, i)
+    if c >= 48 and c <= 57
+        return false
+    end
+    if c == 45
+        if j == i + 1
+            return false
+        end
+        c = str_code(s, i + 1)
+        return c < 48 or c > 57
+    end
+    return true
 end
 
 # Letras, cifras, "-", "_" y bytes Latin-1 altos: lo que forma un nombre
@@ -691,9 +752,49 @@ func css_selector(texto: String) -> Selector
             end
             combinador = pendiente
             i = i + 1
-        elif c == 42
+        elif vacio and (c == 42 or c == 124 or _css_nombre(c))
+            # el elemento o *, con su espacio de nombres delante si lo dice: a, *, svg|a, *|a, |a
+            j = i
+            quien = "*"
+            if c == 42
+                j = i + 1
+            elif c != 124
+                j = _css_fin_nombre(s, i)
+                if not _css_identificador(s, i, j)
+                    var no_nombre: Selector = nil
+                    return no_nombre
+                end
+                quien = css_desescapar(s[i:j])
+            end
+            if j < n and str_code(s, j) == 124
+                if c == 124
+                    actual.espacio = "|"
+                elif c == 42
+                    actual.espacio = ""
+                elif _css_espacios != nil and _css_espacios.has(quien)
+                    actual.espacio = _css_espacios[quien]
+                else
+                    var no_espacio: Selector = nil
+                    return no_espacio
+                end
+                i = j + 1
+                quien = "*"
+                j = i + 1
+                if i >= n or str_code(s, i) != 42
+                    j = _css_fin_nombre(s, i)
+                    if not _css_identificador(s, i, j)
+                        var no_detras: Selector = nil
+                        return no_detras
+                    end
+                    quien = css_desescapar(s[i:j])
+                end
+            end
+            if quien != "*"
+                actual.etiqueta = str_lower(quien)
+                tipos = tipos + 1
+            end
             vacio = false
-            i = i + 1
+            i = j
         elif c == 35 or c == 46
             j = _css_fin_nombre(s, i + 1)
             # (sin nombre, o uno que empieza por cifra o por "-" y cifra, no vale: "#", ".", ".5cm", "#1a")
@@ -786,12 +887,6 @@ func css_selector(texto: String) -> Selector
             end
             vacio = false
             i = j
-        elif _css_nombre(c)
-            j = _css_fin_nombre(s, i)
-            actual.etiqueta = str_lower(css_desescapar(s[i:j]))
-            tipos = tipos + 1
-            vacio = false
-            i = j
         else
             var nada: Selector = nil
             return nada
@@ -839,14 +934,33 @@ func _css_sel_atributo(t: String) -> SelAtributo
     elif str_starts(t, "|")
         t = t[1:]
     end
-    p = 0
     n = t.length
-    while p < n and _css_nombre(str_code(t, p))
-        p = p + 1
-    end
-    nombre = str_lower(t[:p])
-    if nombre == ""
+    p = _css_fin_nombre(t, 0)
+    if not _css_identificador(t, 0, p)
         return SelAtributo("", "!", "")
+    end
+    nombre = str_lower(css_desescapar(t[:p]))
+    if p + 1 < n and str_code(t, p) == 124 and str_code(t, p + 1) != 61
+        # [xlink|href]: el DOM guarda esos atributos con su prefijo de siempre
+        prefijo = css_desescapar(t[:p])
+        if _css_espacios == nil or not _css_espacios.has(prefijo)
+            return SelAtributo("", "!", "")
+        end
+        donde = _css_espacios[prefijo]
+        if donde == "http://www.w3.org/1999/xlink"
+            nombre = "xlink:"
+        elif donde == "http://www.w3.org/XML/1998/namespace"
+            nombre = "xml:"
+        else
+            nombre = str_lower(prefijo) + ":"
+        end
+        t = t[p + 1:]
+        n = t.length
+        p = _css_fin_nombre(t, 0)
+        if not _css_identificador(t, 0, p)
+            return SelAtributo("", "!", "")
+        end
+        nombre = nombre + str_lower(css_desescapar(t[:p]))
     end
     resto = str_trim(t[p:])
     if resto == ""
@@ -1299,7 +1413,12 @@ func css_leer_en(texto: String, orden: Int, capa: String, medios: [String], ambi
     hoja = HojaCSS(reglas, importes)
     _css_capa_nombre = capa
     _css_ambitos = ambitos
+    var sin_espacios: {String: String} = nil
+    _css_espacios = sin_espacios
+    _css_espacio_defecto = ""
     _css_bloque(hoja, css_sin_comentarios(texto), orden, medios)
+    _css_espacios = sin_espacios
+    _css_espacio_defecto = ""
     _css_capa_nombre = ""
     var sin: [Ambito] = nil
     _css_ambitos = sin
@@ -1539,6 +1658,9 @@ func _css_bloque(hoja: HojaCSS, s: String, orden: Int, medios: [String]) -> Int
                         end
                     end
                 elif str_starts(str_lower(cabeza), "@namespace")
+                    if hoja.reglas.length == 0
+                        _css_espacio_leer(cabeza[10:])
+                    end
                     hoja.con_reglas = true
                 end
                 i = punto_coma + 1

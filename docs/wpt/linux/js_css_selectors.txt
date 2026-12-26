@@ -1,4 +1,4 @@
-WPT TOTAL css/selectors: 606/890 subpruebas en 136 de 136 ficheros
+WPT TOTAL css/selectors: 601/890 subpruebas en 136 de 136 ficheros
 
 WPT FILE css/selectors/active-after-relayouts.html 0/1 TIMEOUT 
 WPT FILE css/selectors/active-display-none-001.html 0/1 OK
@@ -11,9 +11,9 @@ WPT FILE css/selectors/child-indexed-pseudo-class.html 43/57 OK
 WPT FILE css/selectors/class-prefix-selector-has-invalidation.tentative.html 0/8 OK
 WPT FILE css/selectors/class-prefix-selector-has-matching.tentative.html 0/8 OK
 WPT FILE css/selectors/class-prefix-selector-invalidation.tentative.html 0/3 OK
-WPT FILE css/selectors/class-prefix-selector-matching-quirks.tentative.html 2/5 OK
-WPT FILE css/selectors/class-prefix-selector-matching.tentative.html 4/18 OK
-WPT FILE css/selectors/class-prefix-selector-queryselector.tentative.html 1/6 OK
+WPT FILE css/selectors/class-prefix-selector-matching-quirks.tentative.html 1/5 OK
+WPT FILE css/selectors/class-prefix-selector-matching.tentative.html 0/18 OK
+WPT FILE css/selectors/class-prefix-selector-queryselector.tentative.html 0/6 OK
 WPT FILE css/selectors/class-selector-change.html 1/1 OK
 WPT FILE css/selectors/class-selector-escape-exclamation.html 1/1 OK
 WPT FILE css/selectors/dir-pseudo-on-bdi-element.html 2/5 OK
@@ -21,7 +21,7 @@ WPT FILE css/selectors/dir-pseudo-on-input-element.html 8/20 OK
 WPT FILE css/selectors/dir-selector-auto.html 14/22 OK
 WPT FILE css/selectors/dir-selector-querySelector.html 3/4 OK
 WPT FILE css/selectors/featureless-006.html 35/46 OK
-WPT FILE css/selectors/featureless-007.html 17/24 OK
+WPT FILE css/selectors/featureless-007.html 16/24 OK
 WPT FILE css/selectors/first-child.html 5/5 OK
 WPT FILE css/selectors/first-of-type.html 9/9 OK
 WPT FILE css/selectors/focus-display-none-001.html 0/2 OK
@@ -103,7 +103,7 @@ WPT FILE css/selectors/is-specificity-shadow.html 0/1 OK
 WPT FILE css/selectors/is-specificity.html 1/1 OK
 WPT FILE css/selectors/is-where-basic.html 14/15 OK
 WPT FILE css/selectors/is-where-error-recovery.html 0/1 OK
-WPT FILE css/selectors/is-where-not.html 15/18 OK
+WPT FILE css/selectors/is-where-not.html 17/18 OK
 WPT FILE css/selectors/is-where-pseudo-classes.html 1/1 OK
 WPT FILE css/selectors/is-where-shadow.html 2/3 OK
 WPT FILE css/selectors/last-child.html 5/5 OK
@@ -180,39 +180,45 @@ WPT SUB FAIL css/selectors/class-prefix-selector-has-invalidation.tentative.html
 WPT SUB FAIL css/selectors/class-prefix-selector-has-invalidation.tentative.html | :has(~ .bar .foo-*) invalidates the :has() subject when a descendant, at any depth, of a later ".bar" sibling gains/loses a matching class | assert_equals: expected "rgb(16, 17, 18)" but got "rgb(0, 0, 0)"
 WPT SUB FAIL css/selectors/class-prefix-selector-has-invalidation.tentative.html | :has(.foo-*) in non-subject (ancestor) position invalidates a separate descendant of the :has() bearer | assert_equals: expected "rgb(19, 20, 21)" but got "rgb(0, 0, 0)"
 WPT SUB FAIL css/selectors/class-prefix-selector-has-invalidation.tentative.html | :has(> .foo-*) in non-subject (parent) position invalidates a sibling child of the :has() bearer | assert_equals: expected "rgb(22, 23, 24)" but got "rgb(0, 0, 0)"
-WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(.foo-*) matches an element with a descendant, at any depth, whose class matches the prefix | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(> .foo-*) only matches a direct child, unlike the plain descendant form | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(+ .foo-*) matches when the immediately following sibling matches the prefix | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(~ .foo-*) matches a later sibling that is not the immediately following one | assert_true: a later sibling matches expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(~ .bar > .foo-*) matches when a later sibling has a matching direct child | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(~ .bar .foo-*) matches at any depth under a later sibling, unlike the direct-child form | assert_true: the descendant form still matches at any depth expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | class prefix selector works inside :has() used as a :not() argument | assert_false: expected false got true
-WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | a class prefix selector on the same compound as :has() still matches normally | assert_true: expected true got false
+WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(.foo-*) matches an element with a descendant, at any depth, whose class matches the prefix | ':has(.foo-*)' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(> .foo-*) only matches a direct child, unlike the plain descendant form | ':has(> .foo-*)' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(+ .foo-*) matches when the immediately following sibling matches the prefix | ':has(+ .foo-*)' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(~ .foo-*) matches a later sibling that is not the immediately following one | ':has(+ .foo-*)' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(~ .bar > .foo-*) matches when a later sibling has a matching direct child | ':has(~ .bar > .foo-*)' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | :has(~ .bar .foo-*) matches at any depth under a later sibling, unlike the direct-child form | ':has(~ .bar > .foo-*)' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | class prefix selector works inside :has() used as a :not() argument | ':not(:has(.foo-*))' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-has-matching.tentative.html | a class prefix selector on the same compound as :has() still matches normally | '.foo-*:has(.bar)' is not a valid selector
 WPT SUB FAIL css/selectors/class-prefix-selector-invalidation.tentative.html | adding/removing a class that starts matching the prefix invalidates the element itself (subject position) | assert_equals: expected "rgb(1, 2, 3)" but got "rgb(0, 0, 0)"
 WPT SUB FAIL css/selectors/class-prefix-selector-invalidation.tentative.html | a class change on an ancestor invalidates descendants selected through the class prefix selector | assert_equals: expected "rgb(4, 5, 6)" but got "rgb(0, 0, 0)"
 WPT SUB FAIL css/selectors/class-prefix-selector-invalidation.tentative.html | a class change on a preceding sibling invalidates a following sibling selected through the class prefix selector | assert_equals: expected "rgb(7, 8, 9)" but got "rgb(0, 0, 0)"
 WPT SUB FAIL css/selectors/class-prefix-selector-matching-quirks.tentative.html | sanity check: a regular class selector matches case-insensitively in quirks mode, regardless of the case used in the selector or the markup | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching-quirks.tentative.html | class="foo-bar" matches .foo-* in quirks mode | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching-quirks.tentative.html | class="FOO-bar" matches .foo-* in quirks mode (the class attribute value itself is ASCII-lowercased by the quirks mode class-matching quirk) | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-bar-baz" matches .foo-* | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-bar-baz" matches .foo-bar-* | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo--bar" matches .foo--* | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-bar-" (ends in a dash) matches .foo-* | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-bar-" does not match .foo-bar-* (nothing left after the prefix) | assert_false: expected false got true
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-" does not match .foo-* (no character beyond the prefix) | assert_false: expected false got true
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-a" matches .foo-* (exactly one character beyond the prefix) | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | a class matching the prefix among several space-separated classes still matches | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class prefix selector combines with a type selector in a compound | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class prefix selector combines with another class selector in a compound | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class prefix selector works as a :not() argument | assert_false: expected false got true
+WPT SUB FAIL css/selectors/class-prefix-selector-matching-quirks.tentative.html | class="foo-bar" matches .foo-* in quirks mode | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching-quirks.tentative.html | class="FOO-bar" matches .foo-* in quirks mode (the class attribute value itself is ASCII-lowercased by the quirks mode class-matching quirk) | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching-quirks.tentative.html | class="FOO-bar" does not match .FOO-* in quirks mode: unlike a regular class selector, the class prefix selector itself is never case-folded, so writing it in a different case than the (quirks-mode-lowercased) class attribute never matches | '.FOO-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-bar-baz" matches .foo-* | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-bar-baz" matches .foo-bar-* | '.foo-bar-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo--bar" matches .foo--* | '.foo--*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo--bar" does not match .foo-* (the separator is "--", not "-") | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-bar-" (ends in a dash) matches .foo-* | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-bar-" does not match .foo-bar-* (nothing left after the prefix) | '.foo-bar-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foobar" does not match .foo-* (no "-" separator) | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-" does not match .foo-* (no character beyond the prefix) | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo-a" matches .foo-* (exactly one character beyond the prefix) | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | a class matching the prefix among several space-separated classes still matches | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | an element with no class attribute does not match .foo-* | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class prefix selector combines with a type selector in a compound | 'span.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class prefix selector combines with another class selector in a compound | '.active.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class prefix selector works as a :not() argument | ':not(.foo-*)' is not a valid selector
 WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class prefix selector works inside :is() | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo---baz" matches .foo---* (a three-hyphen prefix works the same way as one or two hyphens) | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo----qux" does not match .foo---* but does match .foo----* (an extra hyphen right after the prefix disqualifies a shorter prefix match) | assert_true: expected true got false
-WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | querySelectorAll(".foo-*") returns matching elements in document order and excludes non-matches (foobar, foo-) | assert_array_equals: lengths differ, expected array ["a", "c", "g"] length 3, got ["f"] length 1
-WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | querySelector(".foo-*") returns the first matching element in document order | assert_equals: expected "a" but got "f"
-WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | querySelectorAll with a selector list containing a class prefix selector does not duplicate an element that matches more than one branch | assert_array_equals: lengths differ, expected array ["a", "b", "c", "g"] length 4, got ["f"] length 1
-WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | Element.closest() finds an ancestor via the class prefix selector | cannot read property 'id' of null
-WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | Element.closest() matches the element itself first | cannot read property 'id' of null
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo---baz" matches .foo---* (a three-hyphen prefix works the same way as one or two hyphens) | '.foo---*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo---baz" does not match .foo--* (the separator is "---", not "--") | '.foo--*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-matching.tentative.html | class="foo----qux" does not match .foo---* but does match .foo----* (an extra hyphen right after the prefix disqualifies a shorter prefix match) | '.foo---*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | querySelectorAll(".foo-*") returns matching elements in document order and excludes non-matches (foobar, foo-) | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | querySelector(".foo-*") returns the first matching element in document order | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | querySelectorAll with a selector list containing a class prefix selector does not duplicate an element that matches more than one branch | '.foo-*, .bar-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | Element.closest() finds an ancestor via the class prefix selector | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | Element.closest() matches the element itself first | '.foo-*' is not a valid selector
+WPT SUB FAIL css/selectors/class-prefix-selector-queryselector.tentative.html | Element.closest() returns null when no ancestor matches the class prefix selector | '.bar-*' is not a valid selector
 WPT SUB FAIL css/selectors/dir-pseudo-on-bdi-element.html | bdi element without dir content attribute | assert_false: expected false got true
 WPT SUB FAIL css/selectors/dir-pseudo-on-bdi-element.html | bdi element with invalid dir content attribute | assert_false: expected false got true
 WPT SUB FAIL css/selectors/dir-pseudo-on-bdi-element.html | bdi element with dir=auto content attribute | assert_false: expected false got true
@@ -248,13 +254,14 @@ WPT SUB FAIL css/selectors/featureless-006.html | :not(:has(.nope):host) matches
 WPT SUB FAIL css/selectors/featureless-006.html | :host::before matches the shadow host | assert_equals: expected true but got false
 WPT SUB FAIL css/selectors/featureless-006.html | :is(:host)::before matches the shadow host | assert_equals: expected true but got false
 WPT SUB FAIL css/selectors/featureless-006.html | :not(:not(:host))::before matches the shadow host | assert_equals: expected true but got false
+WPT SUB FAIL css/selectors/featureless-007.html | :host matches the shadow host with a foreign default namespace | assert_equals: expected true but got false
+WPT SUB FAIL css/selectors/featureless-007.html | :host:host matches the shadow host with a foreign default namespace | assert_equals: expected true but got false
 WPT SUB FAIL css/selectors/featureless-007.html | :is(:host) matches the shadow host with no namespace | assert_equals: expected true but got false
 WPT SUB FAIL css/selectors/featureless-007.html | :is(:host) matches the shadow host with a foreign prefixed namespace | assert_equals: expected true but got false
 WPT SUB FAIL css/selectors/featureless-007.html | :where(:host) matches the shadow host with no namespace | assert_equals: expected true but got false
 WPT SUB FAIL css/selectors/featureless-007.html | :where(:host) matches the shadow host with a foreign prefixed namespace | assert_equals: expected true but got false
 WPT SUB FAIL css/selectors/featureless-007.html | :not(:not(:host)) matches the shadow host with no namespace | assert_equals: expected true but got false
 WPT SUB FAIL css/selectors/featureless-007.html | :not(:not(:host)) matches the shadow host with a foreign prefixed namespace | assert_equals: expected true but got false
-WPT SUB FAIL css/selectors/featureless-007.html | :host(.host) does not match the shadow host with a foreign default namespace | assert_equals: expected false but got true
 WPT SUB FAIL css/selectors/focus-display-none-001.html | Test ':focus' after 'display:none' on input | assert_false: Check input doesn't match ':focus' after getting 'display: none' expected false got true
 WPT SUB FAIL css/selectors/focus-display-none-001.html | Test ':focus' after 'display:none' on input's parent | assert_false: Check input doesn't match ':focus' after parent got 'display: none' expected false got true
 WPT SUB TIMEOUT css/selectors/focus-visible-001.html | Keyboard focus should match :focus-visible | Test timed out
@@ -377,8 +384,6 @@ WPT SUB FAIL css/selectors/hover-toplayer-001.html | With nested top layer eleme
 WPT SUB FAIL css/selectors/is-specificity-shadow.html | Specificity of :host() inside :is() | assert_equals: expected "rgb(0, 128, 0)" but got "rgb(255, 0, 0)"
 WPT SUB FAIL css/selectors/is-where-basic.html | :is() matches expected elements | ':is()' is not a valid selector
 WPT SUB FAIL css/selectors/is-where-error-recovery.html | CSS Selectors: :is() and :where() error recovery | assert_not_equals: Should've parsed got disallowed value "random-selector"
-WPT SUB FAIL css/selectors/is-where-not.html | :not(:is(*|div)) matches expected elements | ':not(:is(*|div))' is not a valid selector
-WPT SUB FAIL css/selectors/is-where-not.html | :not(:is(*|*)) matches expected elements | ':not(:is(*|*))' is not a valid selector
 WPT SUB FAIL css/selectors/is-where-not.html | :not(:is(svg|div)) matches expected elements | ':not(:is(svg|div))' is not a valid selector
 WPT SUB FAIL css/selectors/is-where-shadow.html | :is() inside ::slotted() | assert_equals: expected "rgb(0, 0, 255)" but got "rgb(0, 0, 0)"
 WPT SUB FAIL css/selectors/missing-right-token.html | attribute selectors with missing right tokens succeed | assert_equals: expected Element node <meta id="expected" charset="utf-8"></meta> but got null

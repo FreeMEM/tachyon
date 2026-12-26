@@ -1433,11 +1433,30 @@ end
 var _con_pseudo_elemento: Bool = false
 
 
+# El espacio de nombres de un elemento, por dónde está: dentro de un <svg>, de un <math> o HTML
+func estilo_espacio_de(n: Nodo) -> String
+    p = n
+    while p != nil and p.tipo == DOM_ELEMENTO
+        if p.nombre == "svg"
+            return "http://www.w3.org/2000/svg"
+        elif p.nombre == "math"
+            return "http://www.w3.org/1998/Math/MathML"
+        elif p.nombre == "foreignobject" and p != n
+            return "http://www.w3.org/1999/xhtml"
+        end
+        p = p.padre
+    end
+    return "http://www.w3.org/1999/xhtml"
+end
+
 func _cumple_simple(n: Nodo, s: SelSimple) -> Bool
     if n.tipo != DOM_ELEMENTO or (s.pseudo_elemento != "" and not _con_pseudo_elemento)
         return false
     end
     if s.etiqueta != "" and s.etiqueta != n.nombre
+        return false
+    end
+    if s.espacio != "" and s.espacio != estilo_espacio_de(n)
         return false
     end
     if s.id != "" and dom_id(n) != s.id
@@ -1934,6 +1953,9 @@ end
 
 # Lo que se sabe de una entrada antes de probarla (Entrada.raton y .segura)
 func _entrada_directa(e: Entrada, s: SelSimple, clave: String)
+    if s.espacio != ""
+        return
+    end
     for p in s.pseudo
         if p == "hover"
             e.raton = true

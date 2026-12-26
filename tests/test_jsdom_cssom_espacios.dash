@@ -1,0 +1,38 @@
+# Test: los selectores con espacio de nombres (svg|a), all, y lo que dicen getComputedStyle y cssText
+# (lib/css.dash _css_espacio_leer; lib/jsdom_preludio.js)
+# expect-out: red blue green
+# expect-out: svg|b *|i :hover SyntaxError
+# expect-out: 1 0 TypeError 2
+# expect-out: revert |  | 5px | revert
+# expect-out: all: unset; | margin: 1px 1px 1px 2px; | overflow: scroll hidden;
+# expect-out: hidden hidden 20px
+# expect-out: auto 0px
+# expect-out: \31 a \- a\.b
+# expect-out: center top | left 10px top 5px | nada
+
+import "../lib/documento.dash"
+import "../lib/js.dash"
+
+func ver(doc: Documento, t: String)
+    Print js_evaluar(doc.js, t, "t.js")
+end
+
+Main
+    documento_exacto = true
+    estilo_vars_todas = true
+    h = "<!DOCTYPE html><head><style>@namespace svg url(http://www.w3.org/2000/svg); a { color: red } svg|a { color: blue } |a { color: black } *|b { color: green }</style></head><body><a id=a>x</a><svg><a id=s></a></svg><b id=b>x</b>"
+    h = h + "<div id=c style='width:200px;height:200px;overflow:hidden'><p id=p style='position:sticky;top:10%'>x</p></div><div style='display:flex'><i id=f>x</i></div>"
+    h = h + "<script>function el(i) { return document.getElementById(i) } function color(i) { return {'rgb(255, 0, 0)': 'red', 'rgb(0, 0, 255)': 'blue', 'rgb(0, 128, 0)': 'green'}[getComputedStyle(el(i)).color] } function falla(f) { try { f() } catch (e) { return e.name } return 'nada' }</script>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    ver(doc, "color('a') + ' ' + color('s') + ' ' + color('b')")
+    ver(doc, "var h = new CSSStyleSheet(); h.replaceSync('@namespace url(http://uno); @namespace svg url(http://www.w3.org/2000/svg); svg|b {} *|i {} *:hover {}'); [2, 3, 4].map(function (i) { return h.cssRules[i].selectorText }).join(' ') + ' ' + falla(function () { h.insertRule('otro|b {}', 5) })")
+    ver(doc, "var u = new CSSStyleSheet(), d = new CSSStyleSheet(), r; r = falla(function () { CSSStyleSheet.prototype.cssRules }); u.replaceSync('a {}'); u.cssRules.length + ' ' + d.cssRules.length + ' ' + r + ' ' + (d.replaceSync('a {} b {}'), d.cssRules.length)")
+    ver(doc, "var s = document.createElement('i').style; s.cssText = 'width: 1px; all: revert'; r = s.width; s.width = '5px'; [r, s.getPropertyValue('all'), s.width, s.color].join(' | ')")
+    ver(doc, "s.cssText = 'width: 1px; all: unset; height: unset'; r = s.cssText; s.cssText = 'margin: 1px; margin-left: 2px'; r += ' | ' + s.cssText; s.cssText = 'overflow-x: scroll; overflow-y: hidden'; r + ' | ' + s.cssText")
+    ver(doc, "var c = getComputedStyle(el('c')); c.overflow + ' ' + c.overflowY + ' ' + getComputedStyle(el('p')).top")
+    ver(doc, "getComputedStyle(el('f')).minWidth + ' ' + getComputedStyle(el('a')).minWidth")
+    ver(doc, "CSS.escape('1a') + ' ' + CSS.escape('-') + ' ' + CSS.escape('a.b')")
+    ver(doc, "s.cssText = ''; s.backgroundPosition = 'top'; r = s.backgroundPosition; s.backgroundPosition = 'top 5px left 10px'; r += ' | ' + s.backgroundPosition; s.backgroundPosition = ''; s.backgroundPosition = 'left right'; r + ' | ' + (s.backgroundPosition || 'nada')")
+    documento_liberar(doc)
+end

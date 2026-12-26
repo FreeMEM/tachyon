@@ -9751,3 +9751,26 @@ mismos tiempos de maqueta.
   en vertical. `tools/wpt_js.py` solo pasa 40 ficheros si no se le dice cuántos: para `--guardar`, con 400.
 - Test: `test_maqueta_flex_ejes`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual, páginas guardadas
   sin un píxel de diferencia; Amiga maqueta 71/71; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — WPT: CSSOM, espacios de nombres en los selectores y bloques vacíos anidados
+
+- `_juntar_vacio` (lib/maqueta.dash): los dos márgenes de un bloque vacío se recogen en una pasada. Pedir los de arriba y luego
+  los de abajo doblaba el trabajo en cada nivel: 20 `<div>` vacíos, uno dentro de otro, 900 ms de maqueta; con 90 no acababa (lo
+  que colgaba css-cascade/scope-deep). Test: `test_maqueta_vacios_anidados`.
+- `@namespace` y los selectores `svg|a`, `*|a`, `|a` y `[xlink|href]` (`SelSimple.espacio`; `estilo_espacio_de` dice el de un
+  elemento por sus antepasados: svg, math o XHTML). `@namespace` solo cuenta antes de la primera regla.
+- CSSOM (lib/jsdom_preludio.js): `all`; `CSSStyleDeclaration`, `CSSStyleProperties` y `CSSPageDescriptors` con sus accesos en el
+  prototipo, sus nombres y sus errores; `CSS.escape`; `cssText` junta las sueltas de una abreviada (`margin: 1px; margin-left:
+  2px` es `margin: 1px 1px 1px 2px`); el selector de `@page` se comprueba; las propiedades que no valen en `@page`,
+  `@position-try` o un fotograma se quitan antes de que un `all` se lleve otras.
+- Leer `CSSStyleSheet.prototype.cssRules` dejaba su lista en el prototipo y la heredaban todas las hojas: ahora es un TypeError.
+- `getComputedStyle`: `overflow-x` y `overflow-y` cuando la página pone `overflow` (decían `visible`), `min-width: auto` en
+  elementos de flex y grid, y los % de una caja pegajosa contra la caja que se desplaza.
+- WPT en Linux: cssom 3552 -> 4106 de 4386, css-cascade 1115 de 1213 (con scope-deep y all-prop-revert-layer, que antes no
+  acababan), dom/nodes 12425 -> 12444 de 13073, css-variables 395 de 504. selectors baja de 606 a 601 de 890: las pruebas de
+  `.foo-*` (propuesta) y una de `:is(:host)` con espacio por defecto pasaban porque el selector no se entendía.
+- Lo que más falta en cssom: `inset` de cajas fijas y absolutas en vertical y RTL, pseudoelementos en `getComputedStyle`,
+  `caretPositionFromPoint`, `@font-feature-values` y hojas construidas entre documentos.
+- Test: `test_jsdom_cssom_espacios`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual, páginas
+  guardadas sin un píxel de diferencia; Amiga css 7/7, estilo 25/25, cssom 2/2; tiempos de gh_local iguales. Sin probar:
+  Windows, ARM64 y `--gcc`.

@@ -1,0 +1,502 @@
+# Los degradados que no son una tira de colores (CSS Images 3 y 4): radial-gradient, conic-gradient y los repeating-*.
+# degradado_leer saca de su texto la forma y las paradas, y el pintor los compone en memoria (src_c/capas.c, capa_rica),
+# por bandas y con su mosaico (background-size), y los guarda.
+
+import "estilo.dash"
+import "colores.dash"
+import "color5.dash"
+
+@extern("fuente") func capa_parada(i: Int, pos: Int, rgb: Int, alfa: Int) -> Int
+@extern("fuente") func capa_rica(b: Int, w: Int, h: Int, k: Int, fila: Int, tipo: Int, repite: Int, cx: Int, cy: Int, p: Int, q: Int, sw: Int, sh: Int, ox: Int, oy: Int, rep: Int) -> Int
+
+struct Rico
+    tipo: Int               # 0 lineal, 1 radial, 2 cónico
+    repite: Bool
+    forma: String           # lo de antes de los colores: "circle at 30% 30%", "from 45deg", "135deg", "to right"
+    paradas: [Int]          # como Dibujo.paradas, con las longitudes en centésimas de px (clase 3)
+end
+
+func degradado_es_rico(v: String) -> Bool
+    l = str_lower(str_trim(v[:_dg_menor(v.length, 40)]))
+    p = str_find(l, "(")
+    if p < 0
+        return false
+    end
+    f = l[:p]
+    return f == "radial-gradient" or f == "conic-gradient" or f == "repeating-linear-gradient" or f == "repeating-radial-gradient" or f == "repeating-conic-gradient" or f == "-webkit-radial-gradient" or f == "-webkit-repeating-linear-gradient" or f == "-webkit-repeating-radial-gradient"
+end
+
+func _dg_menor(a: Int, b: Int) -> Int
+    if a < b
+        return a
+    end
+    return b
+end
+
+func degradado_leer(v: String, em: Int) -> Rico
+    var nada: Rico = nil
+    a = str_find(v, "(")
+    k = v.length - 1
+    while k > a and str_code(v, k) != 41
+        k = k - 1
+    end
+    if a < 0 or k <= a
+        return nada
+    end
+    f = str_lower(str_trim(v[:a]))
+    viejo = str_starts(f, "-webkit-")
+    tipo = 0
+    if str_find(f, "radial") >= 0
+        tipo = 1
+    elif str_find(f, "conic") >= 0
+        tipo = 2
+    end
+    partes = color5_degradado(css_partir(v[a + 1:k], 44))
+    var cs: [Int] = []
+    r = Rico(tipo, str_find(f, "repeating") >= 0, "", cs)
+    for i in (0..partes.length - 1)
+        color = ""
+        var sitios: [String] = []
+        for t in css_partir(str_trim(partes[i]), 32)
+            tl = str_lower(str_trim(t))
+            c0 = str_code(tl, 0)
+            if tl == ""
+                continue
+            elif (c0 >= 48 and c0 <= 57) or c0 == 45 or c0 == 46 or c0 == 43 or str_starts(tl, "calc(")
+                sitios.push(tl)
+            elif color == ""
+                color = str_trim(t)
+            end
+        end
+        c = -1
+        if color != ""
+            c = css_color_opaco(color)
+        end
+        if c < 0
+            if cs.length == 0
+                # la forma (con prefijo, el sitio y la forma, cada uno en lo suyo)
+                q = str_lower(str_trim(partes[i]))
+                if viejo and tipo == 1
+                    if str_find(q, "cover") >= 0 or str_find(q, "contain") >= 0 or str_find(q, "circle") >= 0 or str_find(q, "ellipse") >= 0 or str_find(q, "-side") >= 0 or str_find(q, "-corner") >= 0
+                        q = str_replace(str_replace(q, "cover", "farthest-corner"), "contain", "closest-side")
+                        r.forma = str_trim(q + " " + r.forma)
+                    else
+                        r.forma = str_trim(r.forma + " at " + q)
+                    end
+                    continue
+                elif i == 0
+                    r.forma = q
+                    continue
+                end
+            elif color == "" and sitios.length == 1 and i + 1 < partes.length
+                # (un sitio solo: por dónde va la mitad entre los dos colores)
+                n = cs.length
+                otro = ""
+                for t in css_partir(str_trim(partes[i + 1]), 32)
+                    if otro == "" and css_color_opaco(t) >= 0
+                        otro = t
+                    end
+                end
+                if otro == ""
+                    return nada
+                end
+                m = css_color_opaco("color-mix(in srgb, rgb(" + cs[n - 2] / 65536 + " " + cs[n - 2] / 256 % 256 + " " + cs[n - 2] % 256 + "), " + otro + ")")
+                _dg_sitio(cs, sitios[0], tipo, em)
+                cs.push(m)
+                cs.push((cs[n - 1] + css_alfa(otro)) / 2)
+                continue
+            end
+            return nada
+        end
+        alfa = css_alfa(color)
+        j = 0
+        while j == 0 or j < sitios.length
+            if j < sitios.length
+                _dg_sitio(cs, sitios[j], tipo, em)
+            else
+                cs.push(-1)
+                cs.push(0)
+            end
+            cs.push(c)
+            cs.push(alfa)
+            j = j + 1
+        end
+    end
+    if cs.length < 8 or cs.length > 63 * 4
+        return nada
+    end
+    return r
+end
+
+# La posición de una parada: 0 y diezmilésimas del largo (o de la vuelta), o 3 y centésimas de px
+func _dg_sitio(cs: [Int], t: String, tipo: Int, em: Int)
+    if tipo == 2
+        cs.push(0)
+        cs.push(Int(_dg_vuelta(t) * 10000.0 + 0.5))
+    elif str_ends(t, "%")
+        cs.push(0)
+        cs.push(Int(str_to_double(t[:t.length - 1]) * 100.0))
+    else
+        cs.push(3)
+        cs.push(Int(_dg_px(t, em, 0.0) * 100.0))
+    end
+end
+
+# Un ángulo (o un %) en vueltas
+func _dg_vuelta(t: String) -> Double
+    var n: Double = str_to_double(t)
+    if str_ends(t, "%")
+        return n / 100.0
+    elif str_ends(t, "turn")
+        return n
+    elif str_ends(t, "grad")
+        return n / 400.0
+    elif str_ends(t, "rad")
+        return n / 6.283185307179586
+    end
+    return n / 360.0
+end
+
+# Una longitud en px, sin redondear, con % de cien
+func _dg_px(t: String, em: Int, cien: Double) -> Double
+    i = 0
+    while i < t.length and (str_code(t, i) >= 48 and str_code(t, i) <= 57 or str_code(t, i) == 45 or str_code(t, i) == 43 or str_code(t, i) == 46)
+        i = i + 1
+    end
+    if i == 0
+        return Double(estilo_px(t, em, Int(cien)))
+    end
+    var n: Double = str_to_double(t[:i])
+    u = t[i:]
+    if u == "" or u == "px"
+        return n
+    elif u == "%"
+        return n * cien / 100.0
+    end
+    return n * Double(estilo_px("1000" + u, em, 0)) / 1000.0
+end
+
+# El centro ("at 30% 40%", "at right 10px top"...), en px
+var _dg_cx: Double = 0.0
+var _dg_cy: Double = 0.0
+
+func _dg_centro(ps: [String], desde: Int, w: Double, h: Double, em: Int)
+    _dg_cx = w / 2.0
+    _dg_cy = h / 2.0
+    var p: [String] = []
+    i = desde
+    while i < ps.length
+        p.push(ps[i])
+        i = i + 1
+    end
+    if p.length == 0
+        return
+    elif p.length <= 2
+        a = p[0]
+        b = "center"
+        if p.length == 2
+            b = p[1]
+        end
+        if a == "top" or a == "bottom" or b == "left" or b == "right"
+            c = a
+            a = b
+            b = c
+        end
+        _dg_cx = _dg_lugar(a, em, w)
+        _dg_cy = _dg_lugar(b, em, h)
+        return
+    end
+    i = 0
+    while i < p.length
+        lado = p[i]
+        i = i + 1
+        var d: Double = 0.0
+        largo = w
+        if lado == "top" or lado == "bottom"
+            largo = h
+        end
+        if lado != "center" and i < p.length and p[i] != "center" and p[i] != "left" and p[i] != "right" and p[i] != "top" and p[i] != "bottom"
+            d = _dg_px(p[i], em, largo)
+            i = i + 1
+        end
+        if lado == "left"
+            _dg_cx = d
+        elif lado == "right"
+            _dg_cx = w - d
+        elif lado == "top"
+            _dg_cy = d
+        elif lado == "bottom"
+            _dg_cy = h - d
+        end
+    end
+end
+
+func _dg_lugar(t: String, em: Int, largo: Double) -> Double
+    if t == "left" or t == "top"
+        return 0.0
+    elif t == "right" or t == "bottom"
+        return largo
+    elif t == "center"
+        return largo / 2.0
+    end
+    return _dg_px(t, em, largo)
+end
+
+func _dg_abs(a: Double) -> Double
+    if a < 0.0
+        return 0.0 - a
+    end
+    return a
+end
+
+# Los radios de uno radial (rx en _dg_rx, ry en _dg_ry)
+var _dg_rx: Double = 0.0
+var _dg_ry: Double = 0.0
+
+func _dg_radios(ps: [String], w: Double, h: Double, em: Int)
+    circulo = false
+    elipse = false
+    tam = "farthest-corner"
+    var l: [String] = []
+    for t in ps
+        if t == "circle"
+            circulo = true
+        elif t == "ellipse"
+            elipse = true
+        elif t == "closest-side" or t == "farthest-side" or t == "closest-corner" or t == "farthest-corner"
+            tam = t
+        else
+            l.push(t)
+        end
+    end
+    if l.length >= 2
+        _dg_rx = _dg_px(l[0], em, w)
+        _dg_ry = _dg_px(l[1], em, h)
+    elif l.length == 1
+        _dg_rx = _dg_px(l[0], em, w)
+        _dg_ry = _dg_rx
+    else
+        x1 = _dg_abs(_dg_cx)
+        x2 = _dg_abs(w - _dg_cx)
+        y1 = _dg_abs(_dg_cy)
+        y2 = _dg_abs(h - _dg_cy)
+        cerca = str_starts(tam, "closest")
+        # (el lado y la esquina que tocan, el más cercano o el más lejano en cada eje)
+        if (x1 < x2) != cerca
+            x1 = x2
+        end
+        if (y1 < y2) != cerca
+            y1 = y2
+        end
+        if str_ends(tam, "side")
+            _dg_rx = x1
+            _dg_ry = y1
+            if circulo
+                if (y1 < x1) == cerca
+                    _dg_rx = y1
+                end
+                _dg_ry = _dg_rx
+            end
+        elif circulo
+            _dg_rx = Double(sqrt(x1 * x1 + y1 * y1))
+            _dg_ry = _dg_rx
+        else
+            _dg_rx = x1 * 1.4142135623730951
+            _dg_ry = y1 * 1.4142135623730951
+        end
+    end
+    if _dg_rx < 0.02
+        _dg_rx = 0.02
+    end
+    if _dg_ry < 0.02
+        _dg_ry = 0.02
+    end
+end
+
+# Lo que hace falta para componerlo o para saber el color de un punto, en un mosaico de w x h
+struct RicoListo
+    tipo: Int
+    repite: Bool
+    cx: Double
+    cy: Double
+    p: Double               # lineal: lo que avanza por px en x y en y; radial: 1/rx y 1/ry; cónico: dónde empieza
+    q: Double
+    en: [Double]            # dónde cae cada parada, de 0 a 1
+    paradas: [Int]
+end
+
+func degradado_listo(tipo: Int, repite: Bool, forma: String, paradas: [Int], w: Int, h: Int, em: Int) -> RicoListo
+    var ps: [String] = []
+    var pos: [String] = []
+    at = -1
+    for t in css_partir(forma, 32)
+        if t == "at"
+            at = ps.length
+        elif t != ""
+            ps.push(t)
+        end
+    end
+    fw = Double(w)
+    fh = Double(h)
+    if at >= 0
+        i = at
+        while i < ps.length
+            pos.push(ps[i])
+            i = i + 1
+        end
+        ps = ps[:at]
+    end
+    _dg_centro(pos, 0, fw, fh, em)
+    var largo: Double = 1.0
+    var p: Double = 0.0
+    var q: Double = 0.0
+    if tipo == 1
+        _dg_radios(ps, fw, fh, em)
+        p = 1.0 / _dg_rx
+        q = 1.0 / _dg_ry
+        largo = _dg_rx
+    elif tipo == 2
+        if ps.length >= 2 and ps[0] == "from"
+            p = _dg_vuelta(ps[1])
+        end
+    else
+        _dg_cx = fw / 2.0
+        _dg_cy = fh / 2.0
+        var dx: Double = 0.0
+        var dy: Double = 1.0
+        if ps.length >= 2 and ps[0] == "to"
+            dy = 0.0
+            for t in ps
+                if t == "left"
+                    dx = -1.0
+                elif t == "right"
+                    dx = 1.0
+                elif t == "top"
+                    dy = -1.0
+                elif t == "bottom"
+                    dy = 1.0
+                end
+            end
+            if dx != 0.0 and dy != 0.0
+                # (a una esquina: el color de en medio pasa por las otras dos)
+                var r: Double = Double(sqrt(fw * fw + fh * fh))
+                dx = dx * fh / r
+                dy = dy * fw / r
+            end
+        elif ps.length == 1
+            var g: Double = _dg_vuelta(ps[0]) * 6.283185307179586
+            dx = Double(sin(g))
+            dy = 0.0 - Double(cos(g))
+        end
+        largo = _dg_abs(fw * dx) + _dg_abs(fh * dy)
+        if largo < 0.02
+            largo = 0.02
+        end
+        p = dx / largo
+        q = dy / largo
+    end
+    # las que no dicen su sitio se reparten entre sus vecinas, y ninguna va antes que la anterior
+    n = paradas.length / 4
+    var en: [Double] = []
+    var tope: Double = -1000.0
+    for i in (0..n - 1)
+        var s: Double = -2000.0
+        if paradas[i * 4] == 0
+            s = Double(paradas[i * 4 + 1]) / 10000.0
+        elif paradas[i * 4] == 3
+            s = Double(paradas[i * 4 + 1]) / 100.0 / largo
+        elif i == 0
+            s = 0.0
+        elif i == n - 1
+            s = 1.0
+        end
+        if s > -2000.0
+            if s < tope
+                s = tope
+            end
+            tope = s
+        end
+        en.push(s)
+    end
+    i = 1
+    while i < n
+        if en[i] <= -2000.0
+            j = i
+            while en[j] <= -2000.0
+                j = j + 1
+            end
+            var a: Double = en[i - 1]
+            var b: Double = en[j]
+            for k in (i..j - 1)
+                en[k] = a + (b - a) * Double(k - i + 1) / Double(j - i + 1)
+            end
+            i = j
+        end
+        i = i + 1
+    end
+    return RicoListo(tipo, repite, _dg_cx, _dg_cy, p, q, en, paradas)
+end
+
+# Las filas fila..fila + h - 1 de una caja de w de ancho, en b (k bytes por píxel), con su mosaico de sw x sh en ox, oy, que se
+# repite (rep: 1 en horizontal, 2 en vertical)
+func degradado_banda(l: RicoListo, b: Int, w: Int, h: Int, k: Int, fila: Int, sw: Int, sh: Int, ox: Int, oy: Int, rep: Int)
+    for i in (0..l.en.length - 1)
+        var s: Double = l.en[i]
+        if s > 2000.0
+            s = 2000.0
+        end
+        capa_parada(i, Int(s * 1048576.0), l.paradas[i * 4 + 2], l.paradas[i * 4 + 3])
+    end
+    repite = 0
+    if l.repite
+        repite = 1
+    end
+    capa_rica(b, w, h, k, fila, l.tipo, repite, Int(l.cx * 256.0), Int(l.cy * 256.0), Int(l.p * 16777216.0), Int(l.q * 16777216.0), sw, sh, ox, oy, rep)
+end
+
+# ¿Tapa del todo lo de debajo?
+func degradado_opaco(paradas: [Int]) -> Bool
+    i = 3
+    while i < paradas.length
+        if paradas[i] != 255
+            return false
+        end
+        i = i + 4
+    end
+    return true
+end
+
+# El color en un punto (las letras rellenas con él)
+func degradado_punto(l: RicoListo, px: Int, py: Int) -> Int
+    var x: Double = Double(px) - l.cx
+    var y: Double = Double(py) - l.cy
+    var t: Double = 0.0
+    if l.tipo == 0
+        t = x * l.p + y * l.q + 0.5
+    elif l.tipo == 1
+        t = Double(sqrt(x * x * l.p * l.p + y * y * l.q * l.q))
+    else
+        t = Double(atan2(x, 0.0 - y)) / 6.283185307179586 - l.p
+        t = t - Double(floor(t))
+    end
+    n = l.en.length
+    var a: Double = l.en[0]
+    var z: Double = l.en[n - 1]
+    if l.repite and z > a
+        t = (t - a) / (z - a)
+        t = a + (t - Double(floor(t))) * (z - a)
+    end
+    if t <= a
+        return l.paradas[2]
+    end
+    for i in (1..n - 1)
+        if t < l.en[i]
+            var f: Double = (t - l.en[i - 1]) / (l.en[i] - l.en[i - 1])
+            c1 = l.paradas[i * 4 - 2]
+            c2 = l.paradas[i * 4 + 2]
+            m = Int(f * 256.0)
+            return (c1 / 65536 * (256 - m) + c2 / 65536 * m) / 256 * 65536 + (c1 / 256 % 256 * (256 - m) + c2 / 256 % 256 * m) / 256 * 256 + (c1 % 256 * (256 - m) + c2 % 256 * m) / 256
+        end
+    end
+    return l.paradas[n * 4 - 2]
+end

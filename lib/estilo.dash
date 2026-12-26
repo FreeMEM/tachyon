@@ -3803,6 +3803,14 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
             estilo_usa_contorno = true
         end
         _proponer(ganadoras, p, Candidata(v, d.importante, autor, esp, orden))
+    elif p == "background-image"
+        # (varias capas: las pinta lib/maqueta.dash, con las listas de background-size, -position y -repeat)
+        capas = v
+        if str_find(v, ",") < 0 or css_partir(v, 44).length < 2
+            capas = "none"
+        end
+        _proponer(ganadoras, "background-capas", Candidata(capas, d.importante, autor, esp, orden))
+        _proponer(ganadoras, p, Candidata(v, d.importante, autor, esp, orden))
     elif p == "background"
         color = "transparent"
         imagen = "none"
@@ -3825,7 +3833,7 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
                 end
             end
             for t in _palabras(capas[capas.length - 1])
-                if _es_color(t) and not str_starts(str_lower(t), "linear-gradient(") and not str_starts(str_lower(t), "-webkit-linear-gradient(") and not str_starts(t, "/")
+                if _es_color(t) and str_find(str_lower(t), "gradient(") < 0 and not str_starts(str_lower(t), "linear-gradient(") and not str_starts(str_lower(t), "-webkit-linear-gradient(") and not str_starts(t, "/")
                     color = t
                 end
             end
@@ -3855,7 +3863,7 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
                     tam = tam + " " + tl
                 end
                 tras_barra = tras_barra + 1
-            elif str_starts(tl, "url(") or str_starts(tl, "linear-gradient(") or str_starts(tl, "-webkit-linear-gradient(") or str_starts(tl, "-moz-linear-gradient(") or str_starts(tl, "-o-linear-gradient(")
+            elif str_starts(tl, "url(") or str_find(tl, "-gradient(") > 0 or str_starts(tl, "linear-gradient(") or str_starts(tl, "-webkit-linear-gradient(") or str_starts(tl, "-moz-linear-gradient(") or str_starts(tl, "-o-linear-gradient(")
                 imagen = t
             elif tl == "repeat" or tl == "no-repeat" or tl == "repeat-x" or tl == "repeat-y"
                 repetir = tl

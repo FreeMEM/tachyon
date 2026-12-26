@@ -1,0 +1,117 @@
+# Los degradados radiales, cónicos y repetidos (lib/degradados.dash): su forma, sus paradas y los píxeles que salen
+# memcheck
+# expect-out: 1 [circle at 70% 20%] 3:0 0:7000
+# expect-out: 1 [circle farthest-corner at center] 0:0 0:10000
+# expect-out: 2 [from 45deg] 0:0 0:2500 0:2500 -1:0
+# expect-out: 0r [135deg] 3:0 3:1000 3:1000 3:1100
+# expect-out: 1 [] 3:200 3:250
+# expect-out: mal: 1 1 1
+# expect-out: circle: ff0000 7f007f 0000ff
+# expect-out: closest-side: ffffff 000000
+# expect-out: cónico: ff0000 00ff00 0000ff
+# expect-out: puntos: 69c 0 0 69c | 0 0 0 0 | 69c 0 0 69c
+# expect-out: rayas: 000 000 fff 000 000 fff
+# expect-out: capas: 2 [20px 20px] [0% 0%] repeat *1  | v
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func rico(v: String)
+    r = degradado_leer(v, 16)
+    s = "" + r.tipo
+    if r.repite
+        s = s + "r"
+    end
+    s = s + " [" + r.forma + "]"
+    i = 0
+    while i < r.paradas.length
+        s = s + " " + r.paradas[i] + ":" + r.paradas[i + 1]
+        i = i + 4
+    end
+    Print s
+end
+
+func mal(v: String) -> Int
+    if degradado_leer(v, 16) == nil
+        return 1
+    end
+    return 0
+end
+
+func hex(c: Int) -> String
+    cifras = "0123456789abcdef"
+    r = ""
+    x = c
+    for i in (1..6)
+        r = cifras[x % 16:x % 16 + 1] + r
+        x = x / 16
+    end
+    return r
+end
+
+# El píxel x, y de una banda de w de ancho (k bytes por píxel), en corto; "0" si es transparente
+func pixel(b: Int, w: Int, k: Int, x: Int, y: Int) -> String
+    p = (y * w + x) * k
+    if k == 4 and buffer_get_byte(b, p + 3) == 0
+        return "0"
+    end
+    h = hex(buffer_get_byte(b, p) * 65536 + buffer_get_byte(b, p + 1) * 256 + buffer_get_byte(b, p + 2))
+    return h[:1] + h[2:3] + h[4:5]
+end
+
+func listo(v: String, w: Int, h: Int) -> RicoListo
+    r = degradado_leer(v, 16)
+    return degradado_listo(r.tipo, r.repite, r.forma, r.paradas, w, h, 16)
+end
+
+Main
+    rico("radial-gradient(circle at 70% 20%, #4a5a73 0, #1d2533 70%)")
+    rico("-webkit-radial-gradient(center, circle cover, #fff 0%, #0a0 100%)")
+    rico("conic-gradient(from 45deg, #f06 0 25%, #fc0 .25turn, #0af)")
+    rico("repeating-linear-gradient(135deg, transparent 0 10px, #141414 10px 11px)")
+    rico("radial-gradient(#69c 2px, transparent 2.5px)")
+    Print "mal: " + mal("radial-gradient(red)") + " " + mal("conic-gradient(red, nada)") + " " + mal("radial-gradient(circle)")
+    l = listo("radial-gradient(circle farthest-side, red, blue)", 100, 100)
+    Print "circle: " + hex(degradado_punto(l, 50, 50)) + " " + hex(degradado_punto(l, 75, 50)) + " " + hex(degradado_punto(l, 50, 0))
+    l = listo("radial-gradient(closest-side circle at 30% 50%, #fff, #000)", 100, 40)
+    Print "closest-side: " + hex(degradado_punto(l, 30, 20)) + " " + hex(degradado_punto(l, 50, 20))
+    l = listo("conic-gradient(red 25%, lime 0 50%, blue 0)", 100, 100)
+    Print "cónico: " + hex(degradado_punto(l, 60, 10)) + " " + hex(degradado_punto(l, 90, 60)) + " " + hex(degradado_punto(l, 10, 50))
+    # un mosaico de 12 x 12, repetido: el centro de cada uno y lo de entre medias
+    b = buffer_alloc(36 * 36 * 4)
+    degradado_banda(listo("radial-gradient(#69c 2px, transparent 2.5px)", 12, 12), b, 36, 36, 4, 0, 12, 12, 0, 0, 3)
+    s = "puntos:"
+    for y in [6, 12, 18]
+        for x in [6, 12, 24, 30]
+            s = s + " " + pixel(b, 36, 4, x, y)
+        end
+        if y != 18
+            s = s + " |"
+        end
+    end
+    Print s
+    degradado_banda(listo("repeating-linear-gradient(90deg, #000 0 4px, #fff 4px 6px)", 36, 4), b, 36, 4, 3, 0, 36, 4, 0, 0, 0)
+    s = "rayas:"
+    for x in [0, 2, 4, 6, 9, 11]
+        s = s + " " + pixel(b, 36, 3, x, 1)
+    end
+    Print s
+    buffer_free(b)
+    d = documento_html("http://a.b/", "<style>div{height:60px;background-image:radial-gradient(#fc0 2px, transparent 3px), linear-gradient(#123, #456);background-size:20px 20px, auto}</style><div>x</div>")
+    documento_maquetar(d, 300)
+    n = 0
+    s = ""
+    for g in d.pagina.dibujos
+        if g.tipo == D_DEGRADADO
+            n = n + 1
+            t = g.texto
+            if g.mosaico != nil
+                s = " [" + g.mosaico[0] + "] [" + g.mosaico[1] + "] " + g.mosaico[2] + " " + t + " |" + s
+            else
+                s = s + " " + t
+            end
+        end
+    end
+    Print "capas: " + n + s
+    documento_liberar(d)
+end

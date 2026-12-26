@@ -309,3 +309,62 @@ LONG capa_degradado(LONG b, LONG w, LONG h, LONG x, LONG y, LONG cw, LONG ch, LO
         }
     return 0;
 }
+
+/* Un degradado radial, cónico o que se repite (lib/degradados.dash): sus paradas (pos: 1/2^20 del largo), y las filas fila..fila + h - 1
+   de una caja de w de ancho, k bytes por píxel (3, tapa del todo; 4, con su transparencia). El mosaico, de sw x sh, en ox, oy;
+   rep: 1, se repite en horizontal; 2, en vertical */
+static LONG _ric_n; static float _ric_en[64]; static ULONG _ric_c[64]; static UBYTE _ric_a[64];
+static UBYTE _ric_tono[1026][4];
+LONG capa_parada(LONG i, LONG pos, LONG rgb, LONG alfa)
+{
+    if (i >= 0 && i < 64) { _ric_en[i] = pos / 1048576.0f; _ric_c[i] = (ULONG)rgb; _ric_a[i] = (UBYTE)alfa; _ric_n = i + 1; }
+    return 0;
+}
+static void _ric_poner(UBYTE *p, LONG i) { p[0] = (_ric_c[i] >> 16) & 255; p[1] = (_ric_c[i] >> 8) & 255; p[2] = _ric_c[i] & 255; p[3] = _ric_a[i]; }
+LONG capa_rica(LONG b, LONG w, LONG h, LONG k, LONG fila, LONG tipo, LONG repite, LONG cx16, LONG cy16, LONG p16, LONG q16,
+    LONG sw, LONG sh, LONG ox, LONG oy, LONG rep)
+{
+    float cx = cx16 / 256.0f, cy = cy16 / 256.0f, p = p16 / 16777216.0f, q = q16 / 16777216.0f, a, z, esc;
+    LONG i, j, m, c;
+    if (_ric_n < 2 || sw < 1 || sh < 1 || w < 1) return 0;
+    a = _ric_en[0]; z = _ric_en[_ric_n - 1];
+    /* los colores del tramo, ya mezclados: 0, antes del primero; 1025, desde el último */
+    _ric_poner(_ric_tono[0], 0); _ric_poner(_ric_tono[1025], _ric_n - 1);
+    esc = z > a ? 1024.0f / (z - a) : 0;
+    for (m = 0, i = 1; m < 1024 && esc > 0; m++) {
+        float t = a + (m + 0.5f) / esc, f, u, v, s;
+        UBYTE *o = _ric_tono[m + 1];
+        while (i < _ric_n - 1 && t >= _ric_en[i]) i++;
+        f = _ric_en[i] > _ric_en[i - 1] ? (t - _ric_en[i - 1]) / (_ric_en[i] - _ric_en[i - 1]) : 1.0f;
+        f = f < 0 ? 0 : f > 1 ? 1 : f;
+        u = _ric_a[i - 1] * (1 - f); v = _ric_a[i] * f; s = u + v;
+        if (s <= 0) { o[0] = o[1] = o[2] = o[3] = 0; continue; }
+        for (c = 0; c < 3; c++) o[c] = (UBYTE)((((_ric_c[i - 1] >> (16 - 8 * c)) & 255) * u + ((_ric_c[i] >> (16 - 8 * c)) & 255) * v) / s + 0.5f);
+        o[3] = (UBYTE)(s + 0.5f);
+    }
+    ox %= sw; if (ox > 0 && (rep & 1)) ox -= sw;
+    for (j = 0; j < h; j++) {
+        UBYTE *d = (UBYTE *)b + j * w * k;
+        LONG ty = fila + j - oy; float y;
+        if (rep & 2) {
+            if (j >= sh) { UBYTE *de = d - sh * w * k; for (i = w * k; i > 0; i--) *d++ = *de++; continue; }
+            ty %= sh; if (ty < 0) ty += sh;
+        } else if (ty < 0 || ty >= sh) { for (i = w * k; i > 0; i--) *d++ = 0; continue; }
+        y = ty + 0.5f - cy;
+        for (i = 0; i < w; i++, d += k) {
+            LONG tx = i - ox; float x, t; const UBYTE *o;
+            if (rep & 1) { if (i >= sw) { const UBYTE *de = d - sw * k; for (c = 0; c < k; c++) d[c] = de[c]; continue; } if (tx >= sw) tx -= sw; }
+            else if (tx < 0 || tx >= sw) { for (c = 0; c < k; c++) d[c] = 0; continue; }
+            x = tx + 0.5f - cx;
+            if (tipo == 0) t = x * p + y * q + 0.5f;
+            else if (tipo == 1) t = (float)sqrt(x * x * p * p + y * y * q * q);
+            else { t = (float)atan2(x, -y) / 6.2831853f - p; t -= (float)floor(t); }
+            if (esc <= 0) m = repite || t >= a ? 1025 : 0;
+            else if (t = (t - a) * esc, repite) { t -= (float)floor(t / 1024.0f) * 1024.0f; m = (LONG)t + 1; if (m > 1024) m = 1024; }
+            else m = t < 0 ? 0 : t >= 1024.0f ? 1025 : (LONG)t + 1;
+            o = _ric_tono[m];
+            for (c = 0; c < k; c++) d[c] = o[c];
+        }
+    }
+    return 0;
+}

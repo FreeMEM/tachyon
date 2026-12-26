@@ -10324,11 +10324,10 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - `getComputedStyle` los da como los navegadores, y `style.color` los guarda como se escriben (`colDicho`).
 - WPT: css/css-color/parsing, 5879 → 11997 de 12156; css/css-color, 81 → 103 de 226.
 - Falta: en `style.color`, un `hsl()` dentro de otra función se guarda ya redondeado; los colores del sistema con
-  `color-scheme: dark`; los degradados radiales y cónicos, que no se pintan.
+  `color-scheme: dark`.
 - Tests: `test_color5`; `test_colores4`, con los valores exactos.
 - `overflow: clip` recorta sin hacer un contexto aparte: junta los márgenes con los de dentro y deja pasar los flotantes
   (`margin-collapsing-dynamic`, que fallaba al pintarse ya los `outline`).
-
 
 ### 2026-12-26 — `<base href>` no cambia de quién es la página
 
@@ -10338,3 +10337,15 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - `documento_base_de`: una página de internet no puede poner su base en un fichero del disco, ni nadie en `data:` o
   `javascript:`; entonces vale la de la página.
 - Test `test_seguridad_base`. WPT domparsing cuenta otra vez las dos `url-base` (salían con el mismo nombre).
+
+### 2026-12-26 — Degradados radiales, cónicos y repetidos
+
+- **`lib/degradados.dash`** (nuevo): `radial-gradient` (forma, tamaño y centro de CSS Images 3), `conic-gradient` y los tres
+  `repeating-*`, y el `-webkit-radial-gradient` de antes. No se pintaban. Son un D_DEGRADADO con `texto` "*", su tipo y su forma;
+  los compone `capa_rica` (`src_c/capas.c`) por bandas de 256 filas, solo las que se ven, y el pintor las guarda
+  (`_rico_pintar`, 32 bandas). Con `background-size`, el mosaico se hace en la misma banda.
+- Una capa de un fondo con varias se repite si lo dice (`Dibujo.mosaico`); antes salía una vez. Y `background-image` con varias
+  capas toma su tamaño, su sitio y su repetición de las listas de las otras propiedades.
+- `background-clip: text` con `color: transparent` (antes solo con `-webkit-text-fill-color`): las letras no se veían.
+- Falta: en las letras rellenas, un color por letra; `background-attachment: fixed`.
+- Test: `test_degradados`.

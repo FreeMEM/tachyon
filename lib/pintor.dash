@@ -12,6 +12,7 @@ import "imagenes.dash"
 import "videos.dash"
 import "lienzo.dash"
 import "sombra.dash"
+import "degradados.dash"
 
 # El campo de formulario con el foco: se dibuja con el borde azul y el cursor
 var pintor_foco: Nodo = nil
@@ -1682,6 +1683,10 @@ func _degradado_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1:
         _degradado_redondo(d, x, y, a, b, c, e)
         return
     end
+    if str_starts(d.texto, "*")
+        _rico_pintar(d, x, y, a, b, c, e, d.ancho, d.alto, 0, 0, 0)
+        return
+    end
     if d.texto != "v" and d.texto != "h"
         _degradado_inclinado(d, x, y, a, b, c, e)
         return
@@ -1710,7 +1715,15 @@ func _degradado_mosaico(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: In
     bh = d.alto
     sw = bw
     sh = bh
-    partes = css_partir(imagenes_tamano_fondo(d.texto, _fondo_valor(es, d, "size", "auto")), 32)
+    tam = _fondo_valor(es, d, "size", "auto")
+    lugar = _fondo_valor(es, d, "position", "0% 0%")
+    rep = _fondo_valor(es, d, "repeat", "repeat")
+    if d.mosaico != nil
+        tam = d.mosaico[0]
+        lugar = d.mosaico[1]
+        rep = d.mosaico[2]
+    end
+    partes = css_partir(imagenes_tamano_fondo(d.texto, tam), 32)
     em = _em_de(es)
     if partes.length > 0 and partes[0] != "auto"
         sw = estilo_px(partes[0], em, bw)
@@ -1721,12 +1734,22 @@ func _degradado_mosaico(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: In
     if sw < 1 or sh < 1
         return
     end
-    sitio = _fondo_sitio(_fondo_valor(es, d, "position", "0% 0%"), bw - sw, bh - sh, es)
+    sitio = _fondo_sitio(lugar, bw - sw, bh - sh, es)
     px = sitio[0]
     py = sitio[1]
-    rep = _fondo_valor(es, d, "repeat", "repeat")
     en_x = rep == "repeat" or rep == "repeat-x"
     en_y = rep == "repeat" or rep == "repeat-y"
+    if str_starts(d.texto, "*")
+        veces = 0
+        if en_x
+            veces = 1
+        end
+        if en_y
+            veces = veces + 2
+        end
+        _rico_pintar(d, x, y, a, b, c, e, sw, sh, px, py, veces)
+        return
+    end
     # (a lo largo de donde no cambia de color, una sola tira)
     if en_x and d.texto == "v"
         px = 0
@@ -1775,6 +1798,75 @@ func _degradado_mosaico(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: In
     d.borde = 1
     d.ancho = bw
     d.alto = bh
+end
+
+# Un degradado radial, cónico o repetido, con su mosaico de sw x sh en px, py de su caja: por bandas de BANDA_ALTO filas, ya
+# compuestas y guardadas, solo las que se ven
+const BANDA_ALTO = 256
+const BANDAS_MAX = 32
+var _bandas: {String: Int} = nil       # por su clave
+var _bandas_orden: [String] = nil      # las usadas hace menos, al final
+
+func _rico_pintar(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: Int, sw: Int, sh: Int, px: Int, py: Int, rep: Int)
+    if _bandas == nil
+        var m: {String: Int} = {}
+        _bandas = m
+        var o: [String] = []
+        _bandas_orden = o
+    end
+    var listo: RicoListo = nil
+    clave = d.texto + "|" + d.ancho + "x" + d.alto + "|" + sw + "x" + sh + "|" + px + "," + py + "," + rep
+    for v in d.paradas
+        clave = clave + "," + v
+    end
+    k = 4
+    if degradado_opaco(d.paradas) and (rep == 3 or (sw >= d.ancho and sh >= d.alto))
+        k = 3
+    end
+    i = (b - y) / BANDA_ALTO
+    while i * BANDA_ALTO <= e - y
+        fila = i * BANDA_ALTO
+        alto = _menor(BANDA_ALTO, d.alto - fila)
+        i = i + 1
+        if alto <= 0
+            break
+        end
+        ck = clave + "#" + fila
+        if not _bandas.has(ck)
+            if listo == nil
+                listo = _rico_listo(d, sw, sh)
+            end
+            img = 0
+            t = buffer_alloc(d.ancho * alto * k)
+            if t != 0
+                degradado_banda(listo, t, d.ancho, alto, k, fila, sw, sh, px, py, rep)
+                img = image_from_rgb(t, d.ancho, alto, k == 4)
+                buffer_free(t)
+            end
+            if _bandas_orden.length >= BANDAS_MAX
+                vieja = _bandas_orden[0]
+                if _bandas[vieja] != 0
+                    image_free(_bandas[vieja])
+                end
+                _bandas.remove(vieja)
+                _bandas_orden.remove(0)
+            end
+            _bandas[ck] = img
+            _bandas_orden.push(ck)
+        end
+        if _bandas[ck] != 0
+            _imagen_recortada(_bandas[ck], x, y + fila, d.ancho, alto, a, b, c, e)
+        end
+    end
+end
+
+# Con su forma y sus paradas puestas en un mosaico de w x h
+func _rico_listo(d: Dibujo, w: Int, h: Int) -> RicoListo
+    em = 16
+    if d.nodo != nil and d.nodo.estilo != nil
+        em = _em_de(d.nodo.estilo)
+    end
+    return degradado_listo(str_code(d.texto, 1) - 48, str_code(d.texto, 2) == 114, d.texto[3:], d.paradas, w, h, em)
 end
 
 # Un degradado con border-radius: las filas de las esquinas, una a una y más cortas, y lo del medio de una vez
@@ -1881,6 +1973,9 @@ end
 
 # El color de un degradado en px, py de su caja
 func _degradado_color(d: Dibujo, px: Int, py: Int) -> Int
+    if str_starts(d.texto, "*")
+        return degradado_punto(_rico_listo(d, d.ancho, d.alto), px, py)
+    end
     p = _paradas_todas(d)
     donde = py
     largo = d.alto
@@ -2600,6 +2695,15 @@ end
 # Un linear-gradient en la capa: sus tonos, y la caja
 func _capa_tonos(b: Int, w: Int, h: Int, c: Dibujo)
     if c.ancho <= 0 or c.alto <= 0
+        return
+    end
+    if str_starts(c.texto, "*")
+        t = buffer_alloc(c.ancho * c.alto * 4)
+        if t != 0
+            degradado_banda(_rico_listo(c, c.ancho, c.alto), t, c.ancho, c.alto, 4, 0, c.ancho, c.alto, 0, 0, 0)
+            capa_imagen(b, w, h, c.x, c.y, c.ancho, c.alto, t, c.ancho, c.alto, 4, c.radio)
+            buffer_free(t)
+        end
         return
     end
     vx = 0.0

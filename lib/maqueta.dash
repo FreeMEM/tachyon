@@ -15,6 +15,7 @@
 
 import "estilo.dash"
 import "colores.dash"
+import "degradados.dash"
 import "fuente_web.dash"
 import "letras.dash"
 
@@ -140,6 +141,7 @@ struct Dibujo
                          # su alfa
     relleno: Dibujo = nil   # un texto relleno con un degradado (background-clip: text): el de su caja, que no está en la
                          # página; cw y ch, dónde cae el texto en ella
+    mosaico: [String] = nil # D_DEGRADADO de una capa con borde 1: su background-size, background-position y background-repeat
     giro: Giro = nil     # D_GIRADO, y los dibujos que van dentro (no se pintan si giro.listo)
     color0: Int = -1     # el color de un texto (o de su subrayado) sin la opacity de fuera; -1: sin ella (_opacar)
 end
@@ -3439,6 +3441,7 @@ func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int,
         var lugar: [String] = []
         var tam: [String] = []
         img = ""
+        rep = "repeat"
         tras_barra = false
         for t in css_partir(str_trim(capas[i]), 32)
             tl = str_lower(str_trim(t))
@@ -3458,13 +3461,37 @@ func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int,
                 tras_barra = true
                 tl = tl[b + 1:]
             end
-            if tras_barra and tam.length < 2 and (tl == "auto" or _es_longitud_css(tl))
+            if tl == "no-repeat" or tl == "repeat-x" or tl == "repeat-y"
+                rep = tl
+            elif tras_barra and tam.length < 2 and (tl == "auto" or _es_longitud_css(tl))
                 tam.push(tl)
             elif not tras_barra and _es_lugar(tl)
                 lugar.push(tl)
             end
         end
-        if img != ""
+        # (background-image con varias: el tamaño, el sitio y la repetición van en sus propiedades, cada uno con su lista)
+        if v == _val(n.estilo, "background-image", "")
+            tam = _capa_de_lista(n.estilo, "background-size", i)
+            lugar = _capa_de_lista(n.estilo, "background-position", i)
+            r = _capa_de_lista(n.estilo, "background-repeat", i)
+            if r.length > 0
+                rep = r[0]
+            end
+            if tam.length > 0 and (tam[0] == "cover" or tam[0] == "contain")
+                tam = []
+            end
+        end
+        if img != "" and rep != "no-repeat" and tam.length > 0 and (tam[0] != "auto" or (tam.length > 1 and tam[1] != "auto"))
+            # con su tamaño y repetida: en toda la caja, y el mosaico lo pone el pintor
+            dg = _degradado(img, x, y, ancho)
+            if dg != nil
+                dg.nodo = n
+                dg.borde = 1
+                dg.mosaico = [_junto(tam, "auto"), _junto(lugar, "0% 0%"), rep]
+                llenas.push(dg)
+                m.pagina.dibujos.push(dg)
+            end
+        elif img != ""
             w = ancho
             if tam.length >= 1 and tam[0] != "auto"
                 w = estilo_px(tam[0], em, ancho)
@@ -3491,6 +3518,33 @@ func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int,
         end
         i = i - 1
     end
+end
+
+# Lo que le toca a la capa i de una propiedad con lista (las listas cortas se repiten)
+func _capa_de_lista(e: {String: String}, k: String, i: Int) -> [String]
+    var r: [String] = []
+    l = css_partir(str_lower(_val(e, k, "")), 44)
+    if l.length > 0
+        for t in css_partir(str_trim(l[i % l.length]), 32)
+            if t != ""
+                r.push(t)
+            end
+        end
+    end
+    return r
+end
+
+func _junto(l: [String], siempre: String) -> String
+    if l.length == 0
+        return siempre
+    end
+    r = l[0]
+    i = 1
+    while i < l.length
+        r = r + " " + l[i]
+        i = i + 1
+    end
+    return r
 end
 
 # Una capa de fondo con su alto: su sitio en vertical se sabe cuando se sabe el alto de la caja (_capas_colocar)
@@ -3595,6 +3649,9 @@ end
 
 func _es_degradado(v: String) -> Bool
     l = str_lower(str_trim(v))
+    if degradado_es_rico(l)
+        return true
+    end
     return str_starts(l, "linear-gradient(") or str_starts(l, "-webkit-linear-gradient(") or str_starts(l, "-moz-linear-gradient(") or str_starts(l, "-o-linear-gradient(")
 end
 
@@ -3602,6 +3659,26 @@ end
 # son más de dos o llevan posición; nil si no se entiende
 func _degradado(v: String, x: Int, y: Int, ancho: Int) -> Dibujo
     var nada: Dibujo = nil
+    if degradado_es_rico(v)
+        # radial, cónico o repetido (texto: "*", su tipo, si se repite y su forma): lo compone el pintor
+        rico = degradado_leer(v, 16)
+        if rico == nil
+            return nada
+        end
+        p = rico.paradas
+        g = _dibujo(D_DEGRADADO, x, y, ancho, 0, p[2])
+        g.estilo = p[3]
+        g.fuente = p[p.length - 2]
+        g.espaciado = p[p.length - 1]
+        g.paradas = p
+        g.texto = "*" + rico.tipo
+        if rico.repite
+            g.texto = g.texto + "r" + rico.forma
+        else
+            g.texto = g.texto + " " + rico.forma
+        end
+        return g
+    end
     a = str_find(v, "(")
     z = str_find_from(v, ")", a)
     k = v.length - 1
@@ -10474,6 +10551,9 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             elif elemento != nil
                 color = _color_recortado(elemento, color)
             end
+        elif color == -2 and elemento != nil
+            # (y con color: transparent, igual)
+            color = _color_recortado(elemento, color)
         end
         if propia
             _letra_guardar(LetraDe(e, tam, transformar, ls, f, estilo, tachado, color, sub_color, sub_grosor, sub_sep, sub_raya))

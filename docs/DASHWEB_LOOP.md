@@ -9924,6 +9924,7 @@ mismos tiempos de maqueta.
 - Arreglado de paso, en el escritorio: los títulos con acentos perdían esas letras en las pestañas y en la ventana (iban en Latin-1
   y el kit los quiere en UTF-8).
 - No se guarda: el historial de atrás y adelante de cada pestaña, ni lo escrito en los formularios.
-- Tests: `test_sesion`. Comprobado en Linux con teclado y ratón de verdad en una pantalla virtual. Batería: 272 de 294, 19 saltados;
-  un fallo más que antes, `test_maqueta_tabla_columnas`, que ya falla en su commit (ed5e393; avisada la sesión del motor).
+- Tests: `test_sesion`. Comprobado en Linux con teclado y ratón de verdad en una pantalla virtual. Batería: 273 de 294 y 19
+  saltados, con los mismos fallos que antes. (Tras traer ed5e393 hay que rehacer las librerías con tools/build_anfitrion.sh, y para
+  el Amiga tools/build_img.sh: cambia third_party/hubbub. Sin ello falla `test_maqueta_tabla_columnas`.)
   Sin probar: el Amiga (MUI 5 y 3.8), Windows, ARM64 y el reinicio tras instalar una versión de verdad.

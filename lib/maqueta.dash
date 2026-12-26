@@ -80,6 +80,7 @@ struct Dibujo
     ry0: Int = 0
     rx1: Int = 0
     ry1: Int = 0
+    redondeo: Int = 0    # los radios (como radio) de las esquinas del recorte: overflow: hidden con border-radius
     # animaciones (lib/animacion.dash): el elemento animado que lo dibujó (o uno de sus antepasados), dónde
     # estaba antes de animarse y si la animación lo esconde ahora (opacity)
     anim: Nodo = nil
@@ -108,6 +109,8 @@ struct Dibujo
     paradas: [Int] = nil # D_DEGRADADO con más de dos colores o con posiciones: de cuatro en cuatro, 0 si la posición va en
                          # diezmilésimas del largo, 1 en px, 2 en px desde el final, -1 sin ella; la posición, el color y
                          # su alfa
+    relleno: Dibujo = nil   # un texto relleno con un degradado (background-clip: text): el de su caja, que no está en la
+                         # página; cw y ch, dónde cae el texto en ella
     color0: Int = -1     # el color de un texto (o de su subrayado) sin la opacity de fuera; -1: sin ella (_opacar)
 end
 const BORDE_RAYAS = 1
@@ -462,7 +465,7 @@ end
 
 # Lo que falta por hacer con la letra f: la negrita o la cursiva que su fichero ya lleva, no
 func _estilo_con(f: Int, estilo: Int) -> Int
-    if estilo == 0 or fuentes_web == nil or fuentes_web.length == 0
+    if estilo == 0
         return estilo
     end
     lleva = fuente_web_lleva(f)
@@ -473,6 +476,11 @@ func _estilo_con(f: Int, estilo: Int) -> Int
         estilo = estilo - EST_CURSIVA
     end
     return estilo
+end
+
+# La negrita y la cursiva que le faltan a la letra f para escribir lo de un control
+func maqueta_estilo_letra(n: Nodo, f: Int) -> Int
+    return _estilo_con(f, _estilo_texto(n.estilo))
 end
 
 # Con font-stretch (ancho en %, _estiramiento): solo en las fuentes de la página (las del Amiga no se estiran)
@@ -516,7 +524,7 @@ func _fuente_ancha_buscar(m: Maquetador, familia: String, tam: Int, ancho: Int) 
         m.fuentes[cruda] = h
         return h
     end
-    h = _fuente_de(m, familia, tam)
+    h = _fuente_de(m, familia, tam, ancho / 1000)
     m.fuentes[cruda] = h
     return h
 end
@@ -596,7 +604,7 @@ func _familia_del_sistema(familia: String) -> String
     return "helvetica"
 end
 
-func _fuente_de(m: Maquetador, familia: String, tam: Int) -> Int
+func _fuente_de(m: Maquetador, familia: String, tam: Int, estilo: Int) -> Int
     nombre = _familia_del_sistema(familia)
     vectorial = "CGTriumvirate"
     if nombre == "courier"
@@ -605,6 +613,18 @@ func _fuente_de(m: Maquetador, familia: String, tam: Int) -> Int
         vectorial = "CGTimes"
     end
     clave = nombre + "/" + tam
+    if _hay_libres and estilo != 0
+        # (la negrita y la cursiva de verdad: con la normal repintada salían demasiado finas y estrechas)
+        clave = clave + "/" + estilo / 2
+        if m.fuentes.has(clave)
+            return m.fuentes[clave]
+        end
+        h = _fuente_libre(nombre, tam, estilo)
+        if h != 0
+            m.fuentes[clave] = h
+            return h
+        end
+    end
     if m.fuentes.has(clave)
         return m.fuentes[clave]
     end
@@ -618,7 +638,14 @@ func _fuente_de(m: Maquetador, familia: String, tam: Int) -> Int
         h = font_open(nombre + ".font", tam)
     end
     if h == 0
-        h = _fuente_libre(nombre, tam)
+        h = _fuente_libre(nombre, tam, 0)
+        if h != 0
+            _hay_libres = true
+            if estilo != 0
+                m.fuentes[clave] = h
+                return _fuente_de(m, familia, tam, estilo)
+            end
+        end
     end
     if h == 0
         h = m.topaz
@@ -630,14 +657,33 @@ end
 # En el escritorio (Linux, Windows) no hay helvetica.font ni las vectoriales del Amiga: solo la topaz de 8, y toda la
 # página salía con letra de máquina de escribir. El paquete lleva las Liberation (SIL OFL, con las medidas de Arial,
 # Times y Courier) en fuentes/; en el Amiga no hay esa carpeta y esto da 0
-func _fuente_libre(nombre: String, tam: Int) -> Int
+var _hay_libres: Bool = false
+
+func _fuente_libre(nombre: String, tam: Int, estilo: Int) -> Int
     f = "LiberationSans"
     if nombre == "times"
         f = "LiberationSerif"
     elif nombre == "courier"
         f = "LiberationMono"
     end
-    return fuente_web("PROGDIR:fuentes/" + f + "-Regular.ttf", tam)
+    lleva = 0
+    cara = ""
+    if estilo % 4 >= EST_NEGRITA
+        cara = "Bold"
+        lleva = 1
+    end
+    if estilo >= EST_CURSIVA
+        cara = cara + "Italic"
+        lleva = lleva + 2
+    end
+    if cara == ""
+        cara = "Regular"
+    end
+    h = fuente_web("PROGDIR:fuentes/" + f + "-" + cara + ".ttf", tam)
+    if h != 0 and lleva != 0
+        fuente_web_lleva_poner(h, lleva)
+    end
+    return h
 end
 
 # El subrayado de una pieza en x (y: arriba de la línea): sigue al de la pieza de antes si es de la misma línea, color y
@@ -2389,13 +2435,28 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             caja_fondo.estilo = 0
         end
     end
-    if radios != 0
-        if degradado != nil
-            degradado.radio = radios
+    radios_c = radios
+    if redonda
+        radios_c = _radios_iguales(_menor_de(interior + bl + br + pl + pr, alto_caja) / 2)
+    end
+    if radios_c != 0
+        if degradado != nil and degradado.borde == 1
+            _recortar_uno(degradado, x + ml, caja_y, x + ml + interior + bl + br + pl + pr - 1, caja_y + alto_caja - 1)
+            degradado.redondeo = radios_c
+        elif degradado != nil
+            degradado.radio = radios_c
         end
         for dg in capas_llenas
-            dg.radio = radios
+            dg.radio = radios_c
         end
+        # (la imagen de fondo, bajo el borde)
+        if imagen_fondo != nil
+            _recortar_uno(imagen_fondo, x + ml, caja_y, x + ml + interior + bl + br + pl + pr - 1, caja_y + alto_caja - 1)
+            imagen_fondo.redondeo = radios_c
+        end
+    end
+    if _clip_visto
+        _rellenar_letras(m, n, inicio, x + ml, caja_y, interior + bl + br + pl + pr, alto_caja)
     end
     if imagen_mascara != nil
         imagen_mascara.alto = bt + pt + alto + pb + bb
@@ -2454,6 +2515,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     _cat_fondo = false
     # overflow (hidden, clip, auto, scroll): lo de dentro, recortado a su caja
     if _recorta(e)
+        if radios_c != 0
+            _recortar_redondo(m, n, inicio, x + ml + bl, caja_y + bt, x + ml + bl + interior + pl + pr - 1, caja_y + alto_caja - bb - 1, _radios_menos(radios_c, _mayor_de(_mayor_de(bt, bb), _mayor_de(bl, br))))
+        end
         _recortar(m, inicio, x + ml, y + mt, x + ml + interior + bl + br + pl + pr - 1, y + mt + alto_caja + cap_a + cap_b - 1)
     end
     # su caja para el JavaScript (no al medir: _ancho_flotante maqueta en 0,0 para saber el ancho)
@@ -2490,6 +2554,84 @@ func _recortar(m: Maquetador, inicio: Int, x0: Int, y0: Int, x1: Int, y1: Int)
         _recortar_uno(m.pagina.dibujos[i], x0, y0, x1, y1)
         i = i + 1
     end
+end
+
+# Lo de dentro de una caja con esquinas redondas y overflow: a su caja del relleno, con esas esquinas. Uno que ya tenía
+# las suyas (de otra caja de dentro) conserva las que sigan en su sitio
+func _recortar_redondo(m: Maquetador, n: Nodo, inicio: Int, x0: Int, y0: Int, x1: Int, y1: Int, radios: Int)
+    if radios == 0
+        return
+    end
+    i = inicio
+    while i < m.pagina.dibujos.length
+        d = m.pagina.dibujos[i]
+        i = i + 1
+        if d.nodo == n and d.tipo != D_IMAGEN
+            continue
+        end
+        antes = d.redondeo
+        ax0 = d.rx0
+        ay0 = d.ry0
+        ax1 = d.rx1
+        ay1 = d.ry1
+        _recortar_uno(d, x0, y0, x1, y1)
+        r = 0
+        for k in (0..3)
+            cx = d.rx0
+            tx = x0
+            ox = ax0
+            if k == 1 or k == 2
+                cx = d.rx1
+                tx = x1
+                ox = ax1
+            end
+            cy = d.ry0
+            ty = y0
+            oy = ay0
+            if k >= 2
+                cy = d.ry1
+                ty = y1
+                oy = ay1
+            end
+            uno = 0
+            if cx == tx and cy == ty
+                uno = maqueta_radio_de(radios, k)
+            end
+            if antes != 0 and cx == ox and cy == oy
+                uno = _mayor_de(uno, maqueta_radio_de(antes, k))
+            end
+            r = r * 256 + uno
+        end
+        d.redondeo = r
+    end
+end
+
+# El radio k (0 arriba a la izquierda, 1 arriba a la derecha, 2 abajo a la derecha, 3 abajo a la izquierda)
+func maqueta_radio_de(radios: Int, k: Int) -> Int
+    if k == 0
+        return radios / 16777216 % 256
+    elif k == 1
+        return radios / 65536 % 256
+    elif k == 2
+        return radios / 256 % 256
+    end
+    return radios % 256
+end
+
+func _radios_iguales(r: Int) -> Int
+    b = _byte127(r)
+    return b * 16777216 + b * 65536 + b * 256 + b
+end
+
+func _radios_menos(radios: Int, menos: Int) -> Int
+    if menos == 0
+        return radios
+    end
+    r = 0
+    for k in (0..3)
+        r = r * 256 + _mayor_de(maqueta_radio_de(radios, k) - menos, 0)
+    end
+    return r
 end
 
 func _recortar_uno(d: Dibujo, x0: Int, y0: Int, x1: Int, y1: Int)
@@ -2621,7 +2763,8 @@ func _degradado(v: String, x: Int, y: Int, ancho: Int) -> Dibujo
             end
         end
     end
-    if str_starts(d, "to ") or str_ends(d, "deg") or str_ends(d, "turn")
+    inclinado = ""
+    if str_starts(d, "to ") or str_ends(d, "deg") or str_ends(d, "turn") or str_ends(d, "rad")
         primera = 1
         if d == "to top"
             al_reves = true
@@ -2630,15 +2773,31 @@ func _degradado(v: String, x: Int, y: Int, ancho: Int) -> Dibujo
         elif d == "to left"
             vertical = false
             al_reves = true
-        elif str_ends(d, "deg")
-            g = ((Int(d[:d.length - 3]) % 360) + 360) % 360
-            if g < 45 or g >= 315
+        elif str_starts(d, "to ")
+            # a una esquina: con la inclinación que hace que el color de en medio pase por las otras dos
+            arriba = str_find(d, "top") > 0
+            if (arriba or str_find(d, "bottom") > 0) and (str_find(d, "left") > 0 or str_find(d, "right") > 0)
+                al_reves = str_find(d, "left") > 0
+                inclinado = "baja"
+                if arriba != al_reves
+                    inclinado = "sube"
+                end
+            end
+        else
+            g = ((_grados(d) % 360) + 360) % 360
+            if str_code(str_trim(v), 0) == 45
+                # (con prefijo, 0 es hacia la derecha y crece al revés que el reloj)
+                g = (450 - g) % 360
+            end
+            if g > 180 or g == 0
                 al_reves = true
-            elif g < 135
+                g = (g + 180) % 360
+            end
+            # (ahora, de 1 a 180: hacia la derecha o hacia abajo)
+            if g == 90
                 vertical = false
-            elif g >= 225
-                vertical = false
-                al_reves = true
+            elif g != 180
+                inclinado = "" + g
             end
         end
     end
@@ -2663,6 +2822,9 @@ func _degradado(v: String, x: Int, y: Int, ancho: Int) -> Dibujo
     r.texto = "v"
     if not vertical
         r.texto = "h"
+    end
+    if inclinado != ""
+        r.texto = inclinado
     end
     if r.color < 0 or r.fuente < 0 or (r.estilo == 0 and r.espaciado == 0 and paradas == nil)
         return nada
@@ -2755,6 +2917,7 @@ func _color_recortado(n: Nodo, defecto: Int) -> Int
     k = 0
     while a != nil and k < 6
         if a.tipo == DOM_ELEMENTO and _clip_texto(a.estilo)
+            _clip_visto = true
             e = a.estilo
             if e.has("background-image") and _es_degradado(e["background-image"])
                 v = e["background-image"]
@@ -2785,6 +2948,86 @@ func _color_recortado(n: Nodo, defecto: Int) -> Int
         k = k + 1
     end
     return defecto
+end
+
+# Si en alguna página ha habido letras rellenas con el fondo
+var _clip_visto: Bool = false
+
+# Las letras de n con background-clip: text en él o en uno en línea de dentro, rellenas con su degradado: la caja del
+# bloque o, en línea, lo que ocupan sus letras (en varias líneas, todas juntas)
+func _rellenar_letras(m: Maquetador, n: Nodo, inicio: Int, x: Int, y: Int, w: Int, h: Int)
+    var de: [Nodo] = []
+    var cajas: [Dibujo] = []
+    i = inicio
+    while i < m.pagina.dibujos.length
+        d = m.pagina.dibujos[i]
+        i = i + 1
+        if d.tipo != D_TEXTO or d.relleno != nil or d.nodo == nil
+            continue
+        end
+        a = d.nodo
+        if a.tipo != DOM_ELEMENTO
+            a = a.padre
+        end
+        if a == nil or not _letras_huecas(a.estilo)
+            continue
+        end
+        while a != nil and a != n and not _clip_texto(a.estilo)
+            a = a.padre
+        end
+        if a == nil or not _clip_texto(a.estilo) or not a.estilo.has("background-image") or not _es_degradado(a.estilo["background-image"])
+            continue
+        end
+        var caja: Dibujo = nil
+        for k in (0..de.length - 1)
+            if de[k] == a
+                caja = cajas[k]
+            end
+        end
+        if caja == nil
+            caja = _degradado(a.estilo["background-image"], x, y, w)
+            if caja == nil
+                continue
+            end
+            caja.alto = h
+            if a != n
+                caja.x = d.x
+                caja.y = d.y
+                caja.ancho = d.ancho
+                caja.alto = d.alto
+            end
+            de.push(a)
+            cajas.push(caja)
+        elif a != n
+            x1 = _mayor_de(caja.x + caja.ancho, d.x + d.ancho)
+            y1 = _mayor_de(caja.y + caja.alto, d.y + d.alto)
+            caja.x = _menor_de(caja.x, d.x)
+            caja.y = _menor_de(caja.y, d.y)
+            caja.ancho = x1 - caja.x
+            caja.alto = y1 - caja.y
+        end
+        d.relleno = caja
+    end
+    i = inicio
+    while cajas.length > 0 and i < m.pagina.dibujos.length
+        d = m.pagina.dibujos[i]
+        i = i + 1
+        for caja in cajas
+            if d.relleno == caja
+                d.cw = d.x - caja.x
+                d.ch = d.y - caja.y
+            end
+        end
+    end
+end
+
+# Si las letras son transparentes (se ve por ellas el fondo recortado)
+func _letras_huecas(e: {String: String}) -> Bool
+    c = _val(e, "-webkit-text-fill-color", "")
+    if c == "" or str_lower(c) == "currentcolor"
+        c = _val(e, "color", "")
+    end
+    return c == "transparent" or (c != "" and css_color_opaco(c) >= 0 and css_alfa(c) == 0)
 end
 
 func _parada(p: String) -> String
@@ -6829,17 +7072,10 @@ func _radios_imagen(e: {String: String}, w: Int, h: Int) -> Int
         w = w + mc[1] + mc[3] + mc[5] + mc[7]
         h = h + mc[0] + mc[2] + mc[4] + mc[6]
     end
-    rs = 0
     if _redonda(e, w, h)
-        r = _byte127(_menor_de(w, h) / 2)
-        rs = r * 16777216 + r * 65536 + r * 256 + r
-    else
-        rs = _radios(e, w, h)
+        return _radios_menos(_radios_iguales(_menor_de(w, h) / 2), menos)
     end
-    if rs == 0 or menos == 0
-        return rs
-    end
-    return _mayor_de(rs / 16777216 % 256 - menos, 0) * 16777216 + _mayor_de(rs / 65536 % 256 - menos, 0) * 65536 + _mayor_de(rs / 256 % 256 - menos, 0) * 256 + _mayor_de(rs % 256 - menos, 0)
+    return _radios_menos(_radios(e, w, h), menos)
 end
 
 func _mayor_de(a: Int, b: Int) -> Int
@@ -7140,9 +7376,9 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         return
     end
     tam = estilo_px(e["font-size"], 0, 0)
-    f = _fuente(m, e["font-family"], tam)
+    f = _fuente_ancha(m, e["font-family"], tam, _cara_de(e))
     font_use(f)
-    font_style(0)
+    font_style(maqueta_estilo_letra(n, f))
     alto_texto = font_height()
     base = font_baseline()
     # (con line-height: normal, el de su letra; un line-height de la página no cambia un campo de una línea)
@@ -8972,7 +9208,7 @@ end
 func _marca(m: Maquetador, n: Nodo, x: Int, y: Int)
     tipo = _val(n.estilo, "list-style-type", "disc")
     tam = estilo_px(n.estilo["font-size"], 0, 0)
-    f = _fuente(m, n.estilo["font-family"], tam)
+    f = _fuente_ancha(m, n.estilo["font-family"], tam, _cara_de(n.estilo))
     font_use(f)
     font_style(0)
     alto_linea = _lh_de(m, n.estilo, tam, f)
@@ -13977,6 +14213,9 @@ func _maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
             _mover(d, dx, dy)
         end
         if ref.recorte
+            if d.redondeo == 0 and (not d.recorte or (d.rx0 <= ref.rx0 and d.ry0 <= ref.ry0 and d.rx1 >= ref.rx1 and d.ry1 >= ref.ry1))
+                d.redondeo = ref.redondeo
+            end
             _recortar_uno(d, ref.rx0, ref.ry0, ref.rx1, ref.ry1)
         end
         if con_capa

@@ -9616,3 +9616,22 @@ mismos tiempos de maqueta.
 - Test nuevo: `test_maqueta_sombras`. Reftests 492/524 y 297/306; Acid3 igual.
 - Quedan: esquinas redondas del contenido con `overflow: hidden`, `background-clip: text`, `filter: drop-shadow`, el
   difuminado de las sombras animadas y los laterales de una `inset` sin difuminar en las esquinas redondas.
+
+### 2026-12-26 — Degradados inclinados, letras con degradado, recorte redondo y negrita de verdad
+
+- Un `linear-gradient` con cualquier ángulo, o hacia una esquina, se pinta inclinado (iba al más cercano de los cuatro
+  lados): cada fila es uno horizontal más largo, corrido. `Dibujo.texto` guarda los grados (1 a 179), "baja" o "sube".
+- `background-clip: text`: cada letra toma el color del degradado donde cae (`Dibujo.relleno`); en un elemento en línea,
+  sobre lo que ocupan sus letras.
+- `overflow: hidden` con `border-radius`: lo de dentro se recorta también a las esquinas (`Dibujo.redondeo`, los radios del
+  recorte; el pintor lo pinta por franjas de filas, solo si toca una esquina). Lo mismo las imágenes de fondo.
+- Los círculos se pintan fila a fila, justo a su medida: los de medida par salían 1 px más pequeños y corridos, y no se
+  recortaban.
+- Escritorio: las Liberation van también en negrita, cursiva y las dos; antes la normal repintada. También en botones y
+  campos.
+- `screen.width` y `screen.height` dan la pantalla de verdad (eran 640x480 fijos).
+- `tests/run.py`: los tests de más de 5 MB llevan 4 MB más de memoria; en los 8 del A1200 cabían según el test de antes.
+- Amiga emulado (040 con JIT): GitHub se pinta en 591 ms (504 antes de las sombras y los degradados inclinados); 460 son sus
+  35 iconos SVG.
+- Test nuevo: `test_maqueta_degradados`. Reftests 492/524 y 297/306; Acid3, 100/100 con la negrita buena.
+- Quedan: degradados radiales, `filter: drop-shadow` y el kerning.

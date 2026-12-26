@@ -10191,3 +10191,14 @@ mismos tiempos de maqueta.
 - `documento_base_de`: una página de internet no puede poner su base en un fichero del disco, ni nadie en `data:` o
   `javascript:`; entonces vale la de la página.
 - Test `test_seguridad_base`. WPT domparsing cuenta otra vez las dos `url-base` (salían con el mismo nombre).
+
+### 2026-12-26 — En Linux y Windows, la versión nueva ya no se instala encima
+
+- Fallo de siempre en el escritorio (visto en la 0.13.15 y la 0.14.0 publicadas): el actualizador no distinguía sistemas y ponía
+  Tachyon.gz, el programa del Amiga, en lugar del suyo. Tachyon dejaba de arrancar; el bueno quedaba como .old. Reproducido en Linux y
+  en Windows (Wine) contra el GitHub de verdad. No se había visto porque la actualización solo se probaba en el Amiga.
+- Ahora, fuera del Amiga, el icono verde abre la página de descargas en una pestaña (actualizar_pagina), y actualizar_instalar se niega
+  aunque se le pida (actualizar_se_instala). Texto 572 en los nueve catálogos (el 571 es de la página de inicio).
+- Tests: test_actualizar_sistema (los dos sistemas); test_actualizar, que instala, queda solo para el Amiga.
+- Quien siga con una versión de escritorio anterior verá el icono de siempre, y le hará daño: se avisa en las notas de cada versión.
+- Desde ahora, antes de publicar se prueba el icono de actualizar en los cuatro sistemas, desde la versión publicada anterior.

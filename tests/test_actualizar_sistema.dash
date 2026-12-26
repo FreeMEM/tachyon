@@ -1,0 +1,41 @@
+# Test: la versión nueva solo se instala en el Amiga (lib/actualizar.dash). Tachyon.gz es su programa: hasta la 0.14.1 los de
+# Linux y Windows lo ponían en lugar del suyo y dejaban de arrancar. Aquí, con la descarga y su firma buenas: en el Amiga
+# se cambia; en los demás, ni se toca el programa ni queda nada al lado. Y la página de descargas, en cada idioma.
+# emu-server: http.py 40880
+# memcheck
+# expect-out: novedad: 9.9.0-alfa
+# expect-out: bajada: true
+# expect-out: cambia solo en el Amiga: true true true
+# expect-out: página: https://tachyon.freemem.space/#descarga https://tachyon.freemem.space/en/#descarga
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/actualizar.dash"
+
+func esperar(c: Carga)
+    while not http_avanzar(c)
+        time_delay(1)
+    end
+end
+
+Main
+    amiga = os_name() == "AmigaOS"
+    # (la clave pública de prueba: semilla 11...11, tests/servers/http.py)
+    actualizar_clave = "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+    actualizar_api = "http://127.0.0.1:40880/act/releases"
+    c = actualizar_empezar()
+    esperar(c)
+    n = actualizar_leer(http_texto(c.respuesta), "0.4.0-alfa")
+    Print "novedad: " + n.version
+    file_delete("T:prueba_sistema.old")
+    file_write_text("T:prueba_sistema", "el de antes")
+    d = actualizar_bajar(n)
+    esperar(d)
+    Print "bajada: " + (file_size(ACTUALIZAR_GZ) > 0)
+    error = actualizar_instalar("T:prueba_sistema")
+    igual = file_read_text("T:prueba_sistema") == "el de antes"
+    Print "cambia solo en el Amiga: " + ((error == "") == amiga) + " " + (igual != amiga) + " " + (file_exists("T:prueba_sistema.old") == amiga)
+    Print "página: " + actualizar_pagina("español") + " " + actualizar_pagina("")
+    file_delete("T:prueba_sistema")
+    file_delete("T:prueba_sistema.old")
+    file_delete(ACTUALIZAR_GZ)
+end

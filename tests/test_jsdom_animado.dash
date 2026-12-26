@@ -1,5 +1,6 @@
 # Test: lo que lee getComputedStyle a mitad de una animación de las hojas, de una transición y de element.animate():
-# medidas, colores, sombras, transform, lo que no se mezcla, composite, var(), una transición de una clase y lo que da getAnimations().
+# medidas, colores, sombras, transform, lo que no se mezcla, composite, var(), una transición de una clase y lo que da getAnimations(), commitStyles()
+# y las transformaciones (cómo se escriben, qué se rechaza y cómo se mezclan).
 # expect-out: hoja m: 40px rgb(255, 255, 255)
 # expect-out: hoja n: 15px rgb(0, 0, 0)
 # expect-out: hoja s: 15px rgb(0, 0, 0)
@@ -30,6 +31,10 @@
 # expect-out: paused
 # expect-out: idle 10px 0
 # expect-out: CSSTransition height {"offset":1,"computedOffset":1,"easing":"linear","composite":"auto","height":"40px"} 20px
+# expect-out: valen: translate(5px)|x 90deg|2|left center|matrix(1, 0, 0, 1, 5, 0)
+# expect-out: no valen: ||||
+# expect-out: rotateX(45deg)|translate(5px, 10px)|scale(1.5)|rotate3d(1, 0, 0, 45deg)
+# expect-out: matrix3d(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1)
 
 import "../lib/maqueta.dash"
 import "../lib/jsdom.dash"
@@ -64,7 +69,11 @@ Main
     s = s + "e.className = ''; e.style.cssText = ''; l('margin-left'); e.className = 'g'; l('margin-left'); e.className = ''; b.offsetWidth; e.className = 'g'; r.push('con medida en medio: ' + l('margin-left'));"
     s = s + "b.style.cssText = 'display:none;height:0px;transition:height 100s -50s linear'; getComputedStyle(b).height; b.style.height = '10px'; r.push('sin caja: ' + getComputedStyle(b).height);"
     s = s + "e.className = ''; e.style.cssText = 'animation:m 100s linear'; var A = e.getAnimations()[0]; A.currentTime = 25000; r.push([A.constructor.name, A.animationName, A.effect.getKeyframes().length, A.effect.getTiming().duration, l('margin-left')].join(' ')); A.pause(); r.push(A.playState); A.cancel(); r.push(A.playState + ' ' + l('margin-left') + ' ' + document.getAnimations().length);"
-    s = s + "b.style.cssText = 'height:0px'; getComputedStyle(b).height; b.style.cssText = 'height:0px;transition:height 100s linear'; getComputedStyle(b).height; b.style.height = '40px'; var T = b.getAnimations()[0]; T.currentTime = 50000; r.push([T.constructor.name, T.transitionProperty, JSON.stringify(T.effect.getKeyframes()[1]), getComputedStyle(b).height].join(' ')); r.join('~')"
+    s = s + "b.style.cssText = 'height:0px'; getComputedStyle(b).height; b.style.cssText = 'height:0px;transition:height 100s linear'; getComputedStyle(b).height; b.style.height = '40px'; var T = b.getAnimations()[0]; T.currentTime = 50000; r.push([T.constructor.name, T.transitionProperty, JSON.stringify(T.effect.getKeyframes()[1]), getComputedStyle(b).height].join(' ')); "
+    s = s + "b.style.cssText = ''; function p(k, v) { b.style.cssText = ''; b.style[k] = v; return b.style[k]; } r.push('valen: ' + [p('transform', 'translate(5px, 0)'), p('rotate', '90deg 2 0 0'), p('scale', '200% 2 1'), p('transformOrigin', 'center left'), (p('transform', 'translateX(5px)'), getComputedStyle(b).transform)].join('|'));"
+    s = s + "r.push('no valen: ' + [p('transform', 'none scale(2)'), p('transform', 'translateX(1px, 2px)'), p('rotate', '1 2 45deg'), p('scale', '100px'), p('transformOrigin', 'left right')].join('|'));"
+    s = s + "function c(x, y) { b.style.cssText = ''; var a = b.animate({transform: [x, y]}, 1000); a.pause(); a.currentTime = 500; a.commitStyles(); a.cancel(); return b.style.transform; } r.push([c('rotateX(0deg)', 'rotateX(90deg)'), c('translateX(10px)', 'translateY(20px)'), c('none', 'scale(2)'), c('rotate(0deg)', 'rotateX(90deg)')].join('|'));"
+    s = s + "p('transform', 'rotateY(180deg)'); r.push(getComputedStyle(b).transform); r.join('~')"
     for l in str_split(js_evaluar(js, s, "t.js"), "~")
         Print l
     end

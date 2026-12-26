@@ -10434,3 +10434,19 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
   se hace al pedirlo. Lo que se pinta va por su lado: pararlas desde un script no las para en la pantalla.
 - `document.timeline.currentTime` no se mueve mientras corre un script. `AnimationEvent` y `TransitionEvent`, con sus tipos.
 - Falta: las de los seudoelementos, acortar la transición que da la vuelta, y los nombres con escapes.
+
+### 2026-12-26 — transform: lo que se acepta, cómo se escribe, cómo se mezcla y las caras de atrás
+
+- `transform`, `translate`, `rotate`, `scale`, `transform-origin`, `perspective-origin`, `backface-visibility` y `transform-style`
+  se validan al ponerlos desde un script y se escriben en su forma corta (`CSS_GIRO` en `lib/jsdom_preludio.js`:
+  "90deg 2 0 0" es "x 90deg", "200% 2 1" es "2"). `getComputedStyle(e).transform` da `matrix3d()` cuando algo sale del plano
+  (`matrizT`, por columnas) y `matrix()` si no.
+- Entre dos transform, de dos en dos mientras sean de la misma clase; lo que quede, por matrices (`transforma`, `unT`,
+  `matrices`, `partes3`; los giros de ejes distintos, por cuaterniones). `commitStyles()` escribe el valor de ese momento.
+- Pintado: `rotateX`, `rotateY` y `rotate3d` estrechan la caja por su coseno (visto de frente, sin perspectiva: `perspective`
+  sigue sin declararse), y `backface-visibility: hidden` quita lo que queda de espaldas, contando los giros de los padres con
+  `preserve-3d` (`_de_espaldas` en `lib/maqueta.dash`): las tarjetas que se dan la vuelta enseñan la cara que toca.
+- La línea base de un inline-block girado es la de antes de girar (`_sin_girar`): `scale` y `rotateX` movían su línea.
+- `getAnimations()` de un elemento mira siempre sus transiciones, también si ya se gastaron los 100 ms de la tarea (en el Amiga).
+- Tests: `test_maqueta_caras` y más líneas en `test_jsdom_animado`. WPT css-transforms: parsing 147 → 343 de 386, animation
+  2134 → 4123 de 4750.

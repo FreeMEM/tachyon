@@ -2193,8 +2193,8 @@ func _bloque_de_ya(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedo
     if _midiendo == 0
         t = _transformacion(n.estilo)
     end
-    if t != ""
-        _transformar(m, n, t, antes)
+    if _midiendo == 0 and n != _sin_girar
+        _girar_caja(m, n, t, antes)
     end
     # con animation: lo dibujado se marca con el elemento (lib/animacion.dash lo mueve en cada fotograma)
     if n.estilo.has("animation") or n.estilo.has("animation-name") or n.estilo.has("-webkit-animation")
@@ -4370,6 +4370,106 @@ end
 # transform (CSS Transforms 1 y 2): translate, scale y matrix sin giro mueven y escalan lo dibujado alrededor de
 # transform-origin (el texto, con la letra de ese tamaño; scale(0) lo oculta). rotate gira una barra (una caja que es un solo
 # rectángulo alargado) al múltiplo de 45 grados más cercano y, de verdad, lo que son cajas, imágenes y textos (_girar_grupo); skew y los giros 3D no se pintan
+# Una caja en linea se gira despues de saber su linea base, que es la de antes de girar (_pieza_caja)
+var _sin_girar: Nodo = nil
+
+# El transform t de n a lo dibujado desde antes; de espaldas y con backface-visibility: hidden, nada
+func _girar_caja(m: Maquetador, n: Nodo, t: String, antes: Int)
+    if (n.estilo.has("backface-visibility") or n.estilo.has("-webkit-backface-visibility")) and _de_espaldas(n)
+        # (con preserve-3d, solo lo suyo: lo de dentro mira hacia donde diga cada uno)
+        queda = _val(n.estilo, "transform-style", _val(n.estilo, "-webkit-transform-style", "")) == "preserve-3d"
+        var otros: [Dibujo] = []
+        while m.pagina.dibujos.length > antes
+            d = m.pagina.dibujos.pop()
+            if queda and d.nodo != nil and d.nodo != n and not (d.nodo.tipo == DOM_TEXTO and d.nodo.padre == n)
+                otros.push(d)
+            end
+        end
+        while otros.length > 0
+            m.pagina.dibujos.push(otros.pop())
+        end
+    end
+    if t != ""
+        _transformar(m, n, t, antes)
+    end
+end
+
+func _valor_abs(x: Int) -> Int
+    if x < 0
+        return 0 - x
+    end
+    return x
+end
+
+func _coseno(milgrados: Int) -> Int
+    return Int(floor(cos(Double(milgrados % 360000) * 0.00001745329252) * 1000.0 + 0.5))
+end
+
+# rotate3d(x, y, z, ángulo) visto de frente, en milésimas: [lo ancho, lo alto, hacia dónde mira la cara]
+func _giro3(args: [String]) -> [Int]
+    x = Double(_mil_signo(args[0]))
+    y = Double(_mil_signo(args[1]))
+    z = Double(_mil_signo(args[2]))
+    l = x * x + y * y + z * z
+    if l <= 0.0
+        return [1000, 1000, 1000]
+    end
+    c = Double(_coseno(_milgrados(args[3])))
+    k = 1000.0 - c
+    return [Int(x * x / l * k + c), Int(y * y / l * k + c), Int(z * z / l * k + c)]
+end
+
+# backface-visibility: hidden y vuelto de espaldas (contando los giros de los de fuera que son preserve-3d): no se ve
+func _de_espaldas(n: Nodo) -> Bool
+    if _val(n.estilo, "backface-visibility", _val(n.estilo, "-webkit-backface-visibility", "")) != "hidden"
+        return false
+    end
+    gx = 0
+    gy = 0
+    cara = 1
+    a = n
+    while a != nil and a.tipo == DOM_ELEMENTO and a.estilo != nil
+        if a != n and _val(a.estilo, "transform-style", _val(a.estilo, "-webkit-transform-style", "")) != "preserve-3d"
+            break
+        end
+        resto = str_lower(_transformacion(a.estilo))
+        while true
+            p = str_find(resto, "(")
+            if p < 0
+                break
+            end
+            c = _cierre(resto, p)
+            if c < 0
+                break
+            end
+            f = str_trim(resto[:p])
+            args = _transform_args(resto[p + 1:c])
+            resto = resto[c + 1:]
+            if f == "rotatex" and args.length > 0
+                gx = gx + _milgrados(args[0])
+            elif f == "rotatey" and args.length > 0
+                gy = gy + _milgrados(args[0])
+            elif f == "rotate3d" and args.length > 3
+                if _giro3(args)[2] < 0
+                    cara = 0 - cara
+                end
+            elif f == "matrix3d" and args.length > 10
+                if _mil_signo(args[10]) < 0
+                    cara = 0 - cara
+                end
+            end
+        end
+        a = a.padre
+    end
+    if _coseno(gx) < 0
+        cara = 0 - cara
+    end
+    if _coseno(gy) < 0
+        cara = 0 - cara
+    end
+    return cara < 0
+end
+
 func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
     total = m.pagina.dibujos.length - antes
     if total <= 0
@@ -4465,6 +4565,23 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
         elif f == "rotate" or f == "rotatez"
             giro = giro + _grados(a)
             fino = fino + _milgrados(a)
+        elif f == "rotatex"
+            sy = sy * _coseno(_milgrados(a)) / 1000
+        elif f == "rotatey"
+            sx = sx * _coseno(_milgrados(a)) / 1000
+        elif f == "rotate3d" and args.length > 3
+            if _mil_signo(args[0]) == 0 and _mil_signo(args[1]) == 0
+                if str_starts(args[2], "-")
+                    fino = fino - _milgrados(args[3])
+                else
+                    fino = fino + _milgrados(args[3])
+                end
+                giro = fino / 1000
+            else
+                g3 = _giro3(args)
+                sx = sx * g3[0] / 1000
+                sy = sy * g3[1] / 1000
+            end
         elif f == "matrix" or f == "matrix3d"
             # sin giro ni sesgo (b y c a 0): escala y desplazamiento; con giro, solo el desplazamiento
             ia = 0
@@ -4551,7 +4668,15 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
         end
         nx = ox + dx + (d.x - ox) * sx / 1000
         ny = oy + dy + (d.y - oy) * sy / 1000
-        if not texto
+        if texto
+            # (vuelto del reves, empieza donde acababa)
+            if sx < 0
+                nx = nx + d.ancho * sx / 1000
+            end
+            if sy < 0
+                ny = ny + d.alto * sy / 1000
+            end
+        else
             fx = ox + dx + (d.x + d.ancho - ox) * sx / 1000
             fy = oy + dy + (d.y + d.alto - oy) * sy / 1000
             if fx < nx
@@ -5294,6 +5419,10 @@ func maqueta_escala(t: String) -> [Int]
             sx = sx * _mil(args[0]) / 1000
         elif f == "scaley" and args.length > 0
             sy = sy * _mil(args[0]) / 1000
+        elif f == "rotatex" and args.length > 0
+            sy = sy * _valor_abs(_coseno(_milgrados(args[0]))) / 1000
+        elif f == "rotatey" and args.length > 0
+            sx = sx * _valor_abs(_coseno(_milgrados(args[0]))) / 1000
         end
     end
     return [sx, sy]
@@ -5466,8 +5595,17 @@ func _transformacion(e: {String: String}) -> String
     end
     if e.has("rotate") and e["rotate"] != "none"
         partes = _transform_args(e["rotate"])
-        if partes.length > 0
-            t = t + "rotate(" + partes[partes.length - 1] + ") "
+        if partes.length == 1
+            t = t + "rotate(" + partes[0] + ") "
+        elif partes.length == 2
+            # (el eje puede ir delante o detras del angulo)
+            if partes[1] == "x" or partes[1] == "y" or partes[1] == "z"
+                t = t + "rotate" + partes[1] + "(" + partes[0] + ") "
+            else
+                t = t + "rotate" + partes[0] + "(" + partes[1] + ") "
+            end
+        elif partes.length == 4
+            t = t + "rotate3d(" + partes[0] + "," + partes[1] + "," + partes[2] + "," + partes[3] + ") "
         end
     end
     if e.has("scale") and e["scale"] != "none"
@@ -6124,9 +6262,7 @@ func _transformar_media(m: Maquetador, n: Nodo, antes: Int)
         end
     end
     t = _transformacion(e)
-    if t != ""
-        _transformar(m, n, t, antes)
-    end
+    _girar_caja(m, n, t, antes)
 end
 
 # Dónde va en la lista lo que se pinta sobre el fondo de anc y bajo lo demás suyo: tras el primero de los dibujos de anc
@@ -9224,7 +9360,13 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
         caj0 = m.cajas.length
     end
     _en_pieza = _en_pieza + 1
+    girar0 = _sin_girar
+    girar = _midiendo == 0 and not n.estilo.has("animation") and not n.estilo.has("animation-name") and not n.estilo.has("-webkit-animation")
+    if girar
+        _sin_girar = n
+    end
     h = _bloque_de(m, n, 0, 0, w, m.ancho_linea)
+    _sin_girar = girar0
     _en_pieza = _en_pieza - 1
     caj1 = 0
     if m.cajas != nil
@@ -9282,6 +9424,9 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
             end
             i = i - 1
         end
+    end
+    if girar
+        _girar_caja(m, n, _transformacion(n.estilo), antes)
     end
     # (lo maquetado se guarda y se mueve a su sitio al poner la línea, como los elementos de un flex: maquetarlo otra
     # vez allí era el doble de trabajo; 2400 inline-block, 14 ms en vez de 8)

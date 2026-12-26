@@ -1,0 +1,38 @@
+# Test: una tarjeta que gira (rotateY y rotateX) enseña la cara de delante o la de detrás (backface-visibility), y una caja
+# girada en una línea no mueve a las demás.
+# expect-out: Delante
+# expect-out: Detras
+# expect-out: Detras
+# expect-out: 25,50 y 0
+# expect-out: 100,100 y 0
+
+import "../lib/documento.dash"
+
+func textos(clase: String) -> String
+    h = "<!DOCTYPE html><style>.t{width:160px;height:100px;position:relative;transform-style:preserve-3d}.t div{position:absolute;top:0;left:0;width:160px;height:100px;backface-visibility:hidden}.b{transform:rotateY(180deg)}.v{transform:rotateY(180deg)}.x{transform:rotateX(180deg)}.x .b{transform:rotateX(180deg)}</style><body><div class='t " + clase + "'><div class=a>Delante</div><div class=b>Detras</div></div>"
+    d = documento_html("p.html", h)
+    documento_maquetar(d, 400)
+    r = ""
+    for q in d.pagina.dibujos
+        if q.tipo == D_TEXTO
+            r = r + q.texto
+        end
+    end
+    documento_liberar(d)
+    return r
+end
+
+Main
+    Print textos("")
+    Print textos("v")
+    Print textos("x")
+    h = "<!DOCTYPE html><style>body{margin:0}i{display:inline-block;width:100px;height:40px;background:#f00}</style><body><i style='transform:rotateY(60deg)'>a</i><i style='background:#00f'>b</i>"
+    d = documento_html("p.html", h)
+    documento_maquetar(d, 400)
+    for q in d.pagina.dibujos
+        if q.tipo == D_RECT and q.ancho <= 100
+            Print "" + q.x + "," + q.ancho + " y " + q.y
+        end
+    end
+    documento_liberar(d)
+end

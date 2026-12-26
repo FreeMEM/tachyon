@@ -9989,3 +9989,16 @@ mismos tiempos de maqueta.
   es 0 (antes, 1).
 - Generation Amiga: el logotipo ya no lleva cuadro blanco y la cinta de "Top stories" acaba en diagonal, como en Chrome.
 - Test: `test_maqueta_forma`. WPT css-sizing 571 → 588 y css-flexbox 1610 → 1611; css-tables y css-position, sin bajar.
+
+### 2026-12-26 — Las funciones nuevas, probadas en los tres sistemas
+
+- Con dev en 36f9375, Dash 399d6ce7 y DashOS 0e8a643c. Linux x64 y Windows x64 (Wine), con los paquetes de
+  tools/paquete_escritorio.sh: seleccionar, copiar y pegar en la barra con otro programa, buscar en la página, reabrir y recuperar
+  pestañas, acentos. Amiga emulado (68040, RTG, 3.2.3) con MUI 5 y MUI 3.8: buscar, el aviso tras un cierre malo, Amiga-Z, cerrar,
+  reabrir y las pestañas al arrancar con dos ventanas. Todo bien.
+- Arreglado: la cuenta de "buscar en la página" se quedaba con la de antes al reabrir una pestaña quieta (nadie pedía el reloj que
+  la pone al día).
+- Con MUI 3.8, el campo donde está el cursor se queda Amiga-Q (no sale); también en la barra de direcciones. Pulsando antes en la
+  página, sí. Con MUI 5 sale siempre.
+- Sin probar: Linux ARM64, un Windows y un Amiga de verdad, seleccionar con el ratón en el campo de MUI 5 y las pestañas tras
+  instalar una versión desde Tachyon.

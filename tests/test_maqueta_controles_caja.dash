@@ -1,0 +1,57 @@
+# Test: los campos y botones con display: block, inline-block, float o position: absolute tienen su caja entera; los
+# valores de fábrica de un botón al que la página le pone fondo; max-width y min-width; ch, calc() con cuatro
+# decimales; background: center / 16px; un absoluto con max-width y margin-left: auto.
+# expect-out: bloque: alto igual true, ancho igual true
+# expect-out: bloque 100%: 200 | border-box con relleno 4: alto + 6
+# expect-out: centrado: 47,106
+# expect-out: boton de bloque igual que en linea: true
+# expect-out: flota a la derecha: true | absoluto a la derecha: true
+# expect-out: estirado: 10,180,32
+# expect-out: topes: 98 80
+# expect-out: boton con fondo: outset 2px 6px 1px | center: 16px center
+# expect-out: calc: 14 | absoluto con max-width: 280,100
+# expect-out: ch: true
+
+import "../lib/documento.dash"
+
+func nodo_de(d: Documento, id: String) -> Nodo
+    return dom_por_id(d.doc, id)
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0}</style><div style='width:200px;position:relative'>"
+    h = h + "<span><input id=l value=hola></span><input id=b value=hola style='display:block'>"
+    h = h + "<input id=c value=hola style='display:block;width:100%;box-sizing:border-box;padding:4px'>"
+    h = h + "<input id=m style='display:block;width:100px;margin:0 auto;border:1px solid red'>"
+    h = h + "<input type=submit id=s1 value=Go><input type=submit id=s2 value=Go style='display:block'>"
+    h = h + "<input type=submit id=f value=Go style='float:right'><input type=submit id=a value=Go style='position:absolute;right:0;top:0'>"
+    h = h + "<div style='position:relative;height:36px'><input id=e style='position:absolute;left:10px;right:10px;top:2px;bottom:2px'></div>"
+    h = h + "<input id=x style='max-width:90px'><input id=y type=submit value=a style='min-width:80px'>"
+    h = h + "<button id=k style='background:#fdd no-repeat center / 16px url(a.png)'>Uno</button>"
+    h = h + "<div id=z style='font-size:calc(1em * 0.875)'>a</div></div>"
+    h = h + "<div id=q style='position:absolute;left:20px;right:20px;top:0;max-width:100px;margin-left:auto'>a</div>"
+    h = h + "<p><span id=u>0000000000</span></p><p id=w style='width:10ch'>a</p>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    l = nodo_de(d, "l")
+    b = nodo_de(d, "b")
+    c = nodo_de(d, "c")
+    m = nodo_de(d, "m")
+    Print "bloque: alto igual " + (l.caja_h == b.caja_h and l.caja_h > 0) + ", ancho igual " + (l.caja_w == b.caja_w and l.caja_w > 0)
+    Print "bloque 100%: " + c.caja_w + " | border-box con relleno 4: alto + " + (c.caja_h - l.caja_h)
+    Print "centrado: " + m.caja_x + "," + m.caja_w
+    s1 = nodo_de(d, "s1")
+    s2 = nodo_de(d, "s2")
+    f = nodo_de(d, "f")
+    a = nodo_de(d, "a")
+    Print "boton de bloque igual que en linea: " + (s1.caja_w == s2.caja_w and s1.caja_h == s2.caja_h and s2.caja_h > 0)
+    Print "flota a la derecha: " + (f.caja_x + f.caja_w == 200 and f.caja_w == s1.caja_w) + " | absoluto a la derecha: " + (a.caja_x + a.caja_w == 200 and a.caja_w == s1.caja_w)
+    e = nodo_de(d, "e")
+    Print "estirado: " + e.caja_x + "," + e.caja_w + "," + e.caja_h
+    Print "topes: " + nodo_de(d, "x").caja_w + " " + nodo_de(d, "y").caja_w
+    k = nodo_de(d, "k").estilo
+    Print "boton con fondo: " + k["border-top-style"] + " " + k["border-left-width"] + " " + k["padding-left"] + " " + k["padding-top"] + " | center: " + k["background-size"] + " " + k["background-position"]
+    q = nodo_de(d, "q")
+    Print "calc: " + estilo_px(nodo_de(d, "z").estilo["font-size"], 0, 0) + " | absoluto con max-width: " + q.caja_x + "," + q.caja_w
+    Print "ch: " + (nodo_de(d, "u").caja_w == nodo_de(d, "w").caja_w)
+end

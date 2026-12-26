@@ -479,10 +479,6 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
     claro = _lapiz(16777215)
     oscuro = _lapiz(6316128)
     texto_visible = y >= y0 and y + h - 1 <= y1
-    if d.estilo == 1
-        _campo_propio_pintar(d, n, tipo, x, y, w, h, y0, y1)
-        return
-    end
     if d.estilo == 3
         # un campo en la línea con el fondo o el borde de la página: su caja ya está puesta (salvo el marco, si no dice
         # nada de él); aquí, su texto, entre sus rellenos
@@ -513,7 +509,12 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
     end
     if d.estilo == 2
         # un botón que dibuja la página: su caja ya está puesta (lib/maqueta.dash _caja_de_pieza); aquí, su texto
-        if texto_visible
+        sangria = 0
+        if n.estilo.has("text-indent")
+            sangria = estilo_px(n.estilo["text-indent"], 13, w)
+        end
+        # (un text-indent muy negativo esconde el texto y deja solo el icono del fondo: la lupa de las MediaWiki)
+        if texto_visible and sangria > -w
             font_use(d.fuente)
             font_style(0)
             etiqueta = formulario_etiqueta(n)
@@ -538,6 +539,20 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
             etiqueta = formulario_etiqueta(n)
             gfx_pen(_lapiz(0))
             gfx_text_at(x + (w - font_text_width(etiqueta)) / 2, y + (h - font_height()) / 2 + font_baseline(), etiqueta)
+        end
+        return
+    end
+    if tipo == "radio" and d.fuente != 0 and y >= y0 and y + h - 1 <= y1 and x >= x0 and x + w - 1 <= x1
+        # (redondo, con su punto si está elegido)
+        r = (w - 1) / 2
+        gfx_pen(claro)
+        gfx_ellipse_fill(x + r, y + r, r, r)
+        gfx_pen(oscuro)
+        gfx_ellipse(x + r, y + r, r, r)
+        if dom_marcado(n) and r > 3
+            gfx_pen(_lapiz(0))
+            gfx_ellipse_fill(x + r, y + r, r - 3, r - 3)
+            gfx_ellipse(x + r, y + r, r - 3, r - 3)
         end
         return
     end
@@ -1211,6 +1226,10 @@ func _degradado_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1:
     if a > c or b > e
         return
     end
+    if d.borde == 1
+        _degradado_mosaico(d, x, y, a, b, c, e)
+        return
+    end
     if d.radio != 0
         _degradado_redondo(d, x, y, a, b, c, e)
         return
@@ -1229,6 +1248,98 @@ func _degradado_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1:
         hasta = c - x
     end
     gfx_gradient_rect(a, b, c, e, _color_en(d.color, d.fuente, desde, largo), d.estilo + (d.espaciado - d.estilo) * desde / largo, _color_en(d.color, d.fuente, hasta, largo), d.estilo + (d.espaciado - d.estilo) * hasta / largo, vertical)
+end
+
+# Un degradado con background-size: de ese tamaño, en su background-position y repetido según background-repeat, dentro
+# de a..c, b..e (las líneas de las pestañas y los títulos del menú de MediaWiki son degradados de 1 px)
+func _degradado_mosaico(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: Int)
+    es = d.nodo.estilo
+    bw = d.ancho
+    bh = d.alto
+    sw = bw
+    sh = bh
+    partes = css_partir(_fondo_valor(es, d, "size", "auto"), 32)
+    if partes.length > 0 and partes[0] != "auto"
+        sw = estilo_px(partes[0], 16, bw)
+    end
+    if partes.length > 1 and partes[1] != "auto"
+        sh = estilo_px(partes[1], 16, bh)
+    end
+    if sw < 1 or sh < 1
+        return
+    end
+    px = 0
+    py = 0
+    partes = css_partir(_fondo_valor(es, d, "position", "0% 0%"), 32)
+    if partes.length == 1
+        if partes[0] == "top" or partes[0] == "bottom"
+            partes.insert(0, "center")
+        else
+            partes.push("center")
+        end
+    end
+    if partes.length >= 2
+        p = partes[0]
+        q = partes[1]
+        if p == "top" or p == "bottom" or q == "left" or q == "right"
+            p = partes[1]
+            q = partes[0]
+        end
+        px = _fondo_lugar(p, bw - sw)
+        py = _fondo_lugar(q, bh - sh)
+    end
+    rep = _fondo_valor(es, d, "repeat", "repeat")
+    en_x = rep == "repeat" or rep == "repeat-x"
+    en_y = rep == "repeat" or rep == "repeat-y"
+    vertical = d.texto != "h"
+    # (a lo largo de donde no cambia de color, una sola tira)
+    if en_x and vertical
+        px = 0
+        sw = bw
+        en_x = false
+    end
+    if en_y and not vertical
+        py = 0
+        sh = bh
+        en_y = false
+    end
+    ax = x + px
+    ay = y + py
+    if en_x
+        ax = ax - (px / sw + 1) * sw
+        if ax + sw <= a
+            ax = ax + (a - ax) / sw * sw
+        end
+    end
+    if en_y
+        ay = ay - (py / sh + 1) * sh
+        if ay + sh <= b
+            ay = ay + (b - ay) / sh * sh
+        end
+    end
+    d.borde = 0
+    d.ancho = sw
+    d.alto = sh
+    cuantos = 0
+    ty = ay
+    while ty <= e and cuantos < 4000
+        tx = ax
+        while tx <= c and cuantos < 4000
+            _degradado_pintar(d, tx, ty, a, b, c, e)
+            cuantos = cuantos + 1
+            tx = tx + sw
+            if not en_x
+                tx = c + 1
+            end
+        end
+        ty = ty + sh
+        if not en_y
+            ty = e + 1
+        end
+    end
+    d.borde = 1
+    d.ancho = bw
+    d.alto = bh
 end
 
 # Un degradado con border-radius: las filas de las esquinas, una a una y más cortas, y lo del medio de una vez

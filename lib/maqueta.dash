@@ -103,7 +103,7 @@ struct Dibujo
     bcy: Int = 0
     lim: Nodo = nil      # la caja que se puede maquetar sola que lo puso (la de más dentro; tarea 48h)
     sub_de: Nodo = nil   # un subrayado: el elemento que lo pone (Pieza.sub_de)
-    borde: Int = 0       # D_RECT, un lado de un borde que no es liso: BORDE_RAYAS, BORDE_PUNTOS o BORDE_BISEL (sus puntas, en
+    borde: Int = 0       # (D_DEGRADADO: 1, con background-size) D_RECT, un lado de un borde que no es liso: BORDE_RAYAS, BORDE_PUNTOS o BORDE_BISEL (sus puntas, en
                          # diagonal), más BORDE_VERTICAL y, en el de abajo y el de la derecha, BORDE_FIN
     paradas: [Int] = nil # D_DEGRADADO con más de dos colores o con posiciones: de cuatro en cuatro, 0 si la posición va en
                          # diezmilésimas del largo, 1 en px, 2 en px desde el final, -1 sin ella; la posición, el color y
@@ -700,7 +700,27 @@ func _px(e: {String: String}, prop: String, cien: Int) -> Int
             return estilo_px(v, em * x / 500, cien)
         end
     end
+    if str_ends(v, "ch") and _maquetador != nil and str_find(v, "(") < 0
+        # ch: el ancho del 0 de su letra (con medio em, un párrafo de 62ch salía una décima parte más estrecho)
+        return estilo_px(v, _diez_ceros(e, em) * 2, cien) / 10
+    end
     return estilo_px(v, em, cien)
+end
+
+# Lo que miden diez ceros con la letra de e
+var _maquetador: Maquetador = nil
+var _ceros: {String: Int} = {}
+func _diez_ceros(e: {String: String}, em: Int) -> Int
+    f = _fuente_ancha(_maquetador, _val(e, "font-family", ""), em, _cara_de(e))
+    clave = "" + f + " " + em
+    if _ceros.has(clave)
+        return _ceros[clave]
+    end
+    font_use(f)
+    font_style(0)
+    w = font_text_width("0000000000")
+    _ceros[clave] = w
+    return w
 end
 
 # ¿Un valor que se pasa a px sin la letra? "12px", "50%", "0", "auto" (sin calc ni em/ch/ex)
@@ -1077,6 +1097,8 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     end
     _lh_letras.clear()
     m = Maquetador(p, _fuentes_abiertas, _topaz)
+    _maquetador = m
+    _ceros.clear()
     var cajas: [CajaNodo] = []
     m.cajas = cajas
     estilo_modo_de(doc)
@@ -1853,6 +1875,9 @@ func _mitades(n: Nodo) -> Int
 end
 
 func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: Int) -> Int
+    if _es_control(n)
+        return _control_en_bloque(m, n, x, y, ancho, contenedor)
+    end
     _si_colapsa(n)
     e = n.estilo
     inicio = m.pagina.dibujos.length
@@ -2050,6 +2075,14 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         degradado = _degradado(e["background-image"], x + ml, y + mt, interior + bl + br + pl + pr)
         if degradado != nil
             degradado.nodo = n
+            tam_fondo = str_trim(_val(e, "background-size", "auto"))
+            if tam_fondo != "" and tam_fondo != "auto" and tam_fondo != "cover" and tam_fondo != "contain" and tam_fondo != "100%" and tam_fondo != "100% 100%"
+                # con su tamaño, en su sitio y repetido, en la caja del relleno: lo pone el pintor (_degradado_mosaico)
+                degradado.borde = 1
+                degradado.x = degradado.x + bl
+                degradado.y = degradado.y + bt
+                degradado.ancho = degradado.ancho - bl - br
+            end
             m.pagina.dibujos.push(degradado)
         end
     end
@@ -2122,6 +2155,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         _alto_definido = _alto_con_topes(e, _alto_definido, bt + bb + pt + pb)
     end
     alto = 0
+    ini_contenido = 0
+    ini_cajas = 0
+    alto_contenido = 0
     cap_a = 0
     cap_b = 0
     if e["display"] == "table" or e["display"] == "inline-table"
@@ -2197,13 +2233,13 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         _cat_fondo = true
         alto = _imagen_en_bloque(m, n, cx, cy, interior)
         _cat_fondo = false
-    elif n.nombre == "select"
-        # un desplegable con display block (DuckDuckGo): sus opciones no se maquetan; una línea con la elegida (su
-        # control, abajo; tarea 45h)
-        font_use(_fuente(m, e["font-family"], estilo_px(e["font-size"], 0, 0)))
-        alto = font_height() + 2
     else
+        ini_contenido = m.pagina.dibujos.length
+        if m.cajas != nil
+            ini_cajas = m.cajas.length
+        end
         alto = _contenido(m, n, cx, cy, interior)
+        alto_contenido = alto
     end
     _alto_definido = antes_definido
     if alto_pct >= 0
@@ -2253,6 +2289,17 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     if alto < 0
         alto = 0
+    end
+    if n.nombre == "button" and alto > alto_contenido and str_find(_val(e, "display", ""), "flex") < 0 and str_find(_val(e, "display", ""), "grid") < 0
+        # (lo de dentro de un botón, en medio de su alto)
+        i = ini_contenido
+        while i < m.pagina.dibujos.length
+            _mover(m.pagina.dibujos[i], 0, (alto - alto_contenido) / 2)
+            i = i + 1
+        end
+        if m.cajas != nil
+            _mover_cajas(m, ini_cajas, m.cajas.length, 0, (alto - alto_contenido) / 2)
+        end
     end
     # los hijos con position absolute o fixed, encima, respecto a esta caja (su relleno); también los que van dentro
     # de algo en línea (el <img> absoluto de un <picture> en las tarjetas de xataka.com salía debajo, en la línea)
@@ -2379,16 +2426,6 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     if imagen_mascara != nil
         imagen_mascara.alto = bt + pt + alto + pb + bb
     end
-    # un campo de texto que maqueta su CSS (display block, inline-block...: su caja, fondo y borde son de la página):
-    # su texto, su placeholder y su cursor, en un control sin marco en la caja de contenido (el buscador de Wikipedia
-    # no enseñaba nada, ni lo que se escribía; tarea 42h)
-    if _campo_de_texto(n) or n.nombre == "select"
-        ctl = _dibujo(D_CONTROL, cx, cy, interior, alto, 0)
-        ctl.fuente = _fuente(m, e["font-family"], estilo_px(e["font-size"], 0, 0))
-        ctl.nodo = n
-        ctl.estilo = 1
-        m.pagina.dibujos.push(ctl)
-    end
     if n.nombre == "iframe" and not dom_es_youtube(dom_atributo(n, "src"))
         hueco = _dibujo(D_MARCO, cx, cy, interior, alto_caja - bt - bb - pt - pb, 0)
         hueco.nodo = n
@@ -2399,6 +2436,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     if degradado != nil
         degradado.alto = alto_caja
+        if degradado.borde == 1
+            degradado.alto = alto_caja - bt - bb
+        end
     end
     for dc in capas_llenas
         dc.alto = pt + alto + pb
@@ -3389,6 +3429,17 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     es_tabla = _val(e, "display", "") == "table"
     if tiene_l and tiene_r and not (e.has("width") and e["width"] != "auto") and not es_tabla and js == ""
         w = cw - l - r
+        # (con max-width, los márgenes auto se reparten lo que él deja: el aviso de cookies de freemem.space, con
+        # margin-left: auto, salía a la izquierda)
+        if e.has("max-width") and e["max-width"] != "none"
+            mx = _px(e, "max-width", cw)
+            if _val(e, "box-sizing", "content-box") != "border-box"
+                mx = mx + _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", cw) + _px(e, "padding-right", cw)
+            end
+            if mx > 0 and w > mx
+                w = mx
+            end
+        end
     elif _val(e, "width", "auto") == "auto"
         # sin width, lo que pide su contenido sin pasar de lo que queda hasta el borde (CSS 2.1 10.3.7: el
         # contenedor menos left o right): el diálogo de cookies de YouTube (iron-fit) se mide con el left de la vez
@@ -3548,7 +3599,14 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     end
     if estirado
         h = ch - at - ab - _px(e, "margin-top", cw) - _px(e, "margin-bottom", cw)
-        if _val(e, "box-sizing", "content-box") != "border-box"
+        if _es_control(n)
+            # (lo que _control le suma a su height)
+            if (n.nombre == "input" and not _es_boton(n)) or n.nombre == "textarea"
+                if _val(e, "box-sizing", "content-box") != "border-box"
+                    h = h - _altos_campo(n, e)
+                end
+            end
+        elif _val(e, "box-sizing", "content-box") != "border-box"
             h = h - _borde(e, "top") - _borde(e, "bottom") - _px(e, "padding-top", cw) - _px(e, "padding-bottom", cw)
         end
         if h < 0
@@ -4119,7 +4177,7 @@ func _medida_de(m: Maquetador, md: Medida, n: Nodo, alto: Int, antes: Int, x: In
         # (lo que cuenta para un ancho, como en _ancho_flotante_medir: de dentro, nunca es lo medido; también los fondos
         # de tablas y celdas, que ya están a su ancho de verdad: si no, su relleno y border-spacing de la derecha no
         # contaban y la tabla de Aminet de amigaworld.net se salía 27 px de su columna; tarea 71)
-        decoracion = d.tipo == D_RECT or d.tipo == D_LINEA or d.tipo == D_FONDO or d.tipo == D_DEGRADADO or d.tipo == D_REDONDO or d.tipo == D_ELIPSE or (d.tipo == D_CONTROL and d.estilo == 1)
+        decoracion = d.tipo == D_RECT or d.tipo == D_LINEA or d.tipo == D_FONDO or d.tipo == D_DEGRADADO or d.tipo == D_REDONDO or d.tipo == D_ELIPSE
         cuenta = not decoracion
         if decoracion and d.nodo != nil
             w = _val(d.nodo.estilo, "width", "auto")
@@ -4720,6 +4778,13 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     if e.get("display", "") != "table-cell"
         extra = _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho)
     end
+    if _es_control(h)
+        pz = _control_medido(m, h, ancho)
+        if pz == nil
+            return 0
+        end
+        return pz.ancho + extra
+    end
     caja = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
     # (con min-width, nunca menos: en el contenido, sin la caja)
     mn = _min_ancho(e, ancho, caja)
@@ -4879,7 +4944,7 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
         d = m.pagina.dibujos[i]
         # el contenido cuenta siempre; las cajas (fondos, bordes) solo las de un elemento con width fijado (las
         # demás se estiran a lo que haya)
-        decoracion = d.tipo == D_RECT or d.tipo == D_LINEA or d.tipo == D_FONDO or d.tipo == D_DEGRADADO or d.tipo == D_REDONDO or d.tipo == D_ELIPSE or (d.tipo == D_CONTROL and d.estilo == 1)
+        decoracion = d.tipo == D_RECT or d.tipo == D_LINEA or d.tipo == D_FONDO or d.tipo == D_DEGRADADO or d.tipo == D_REDONDO or d.tipo == D_ELIPSE
         cuenta = not decoracion
         # (un inline-block no se estira: su caja mide lo suyo y cuenta; el separador de las migas de github.com, un
         # ::after vacío con borde y margen, se iba a la línea de abajo)
@@ -6516,12 +6581,17 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     if e["display"] == "inline" and dom_marcos.length > 0 and dom_con_marco(n) and not dom_es_youtube(dom_atributo(n, "src"))
         boton_caja = true
     end
-    if (e["display"] == "inline-block" or e["display"] == "inline-flex" or e["display"] == "inline-grid" or e["display"] == "inline-table" or boton_caja) and not (e.has("float") and (e["float"] == "left" or e["float"] == "right"))
-        _pieza_caja(m, n, piezas, enlace)
+    if _es_control(n)
+        # (con márgenes arriba o abajo o con vertical-align, como un inline-block)
+        if _val(e, "vertical-align", "baseline") != "baseline" or _px(e, "margin-top", m.ancho_linea) != 0 or _px(e, "margin-bottom", m.ancho_linea) != 0
+            _pieza_caja(m, n, piezas, enlace)
+        else
+            _control(m, n, e, piezas, enlace)
+        end
         return
     end
-    if (n.nombre == "input" or n.nombre == "select" or n.nombre == "button" or n.nombre == "textarea") and not _boton_propio(n)
-        _control(m, n, e, piezas, enlace)
+    if (e["display"] == "inline-block" or e["display"] == "inline-flex" or e["display"] == "inline-grid" or e["display"] == "inline-table" or boton_caja) and not (e.has("float") and (e["float"] == "left" or e["float"] == "right"))
+        _pieza_caja(m, n, piezas, enlace)
         return
     end
     destino = enlace
@@ -6652,6 +6722,9 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
             if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and not _fuera_de_flujo(d.nodo, n) and not _en_tabla(d.nodo, n)
                 font_use(d.fuente)
                 base = d.y + font_baseline()
+                break
+            elif d.tipo == D_CONTROL and d.nodo == n
+                base = d.y + _control_base
                 break
             elif d.tipo == D_IMAGEN and _imagen_en_linea(d.nodo) and not _fuera_de_flujo(d.nodo, n) and not _en_tabla(d.nodo, n)
                 # (su última línea solo lleva una imagen: la línea base es la de esa línea)
@@ -6835,13 +6908,13 @@ func _boton_propio(n: Nodo) -> Bool
     return str_trim(dom_texto(n)) == ""
 end
 
-# Lo que suman a los lados el relleno y el borde de un campo: los de la página o, sin ellos, 1 y 2 px
+# Lo que suman a los lados el relleno y el borde de un campo: los de la página o, sin ellos, 2 y 2 px (un <select>, 1)
 func _lados_campo(e: {String: String}) -> Int
     return _hueco_campo(e, "left") + _hueco_campo(e, "right")
 end
 
 func _hueco_campo(e: {String: String}, l: String) -> Int
-    r = 1
+    r = 2
     if e.has("padding-" + l)
         r = _px(e, "padding-" + l, 0)
     end
@@ -6855,6 +6928,40 @@ end
 # suyo)
 var _algo_estirado: Bool = false
 
+# Lo que se le suma a su width: nada con box-sizing: border-box (los botones y los <select>, de fábrica); un <textarea>
+# lleva 1 px de borde
+func _lados_control(n: Nodo, e: {String: String}) -> Int
+    if _val(e, "box-sizing", "content-box") == "border-box"
+        return 0
+    elif n.nombre == "textarea" and not e.has("border-left-style")
+        return _lados_campo(e) - 2
+    end
+    return _lados_campo(e)
+end
+
+# Lo que miden arriba y abajo el relleno y el borde de un campo: los de la página o, sin ellos, 1 y 2 px (un <textarea>,
+# 2 y 1)
+func _altos_campo(n: Nodo, e: {String: String}) -> Int
+    r = 0
+    for l in ["top", "bottom"]
+        if e.has("padding-" + l)
+            r = r + _px(e, "padding-" + l, 0)
+        elif n.nombre == "textarea"
+            r = r + 2
+        else
+            r = r + 1
+        end
+        if e.has("border-" + l + "-style")
+            r = r + _borde(e, l)
+        elif n.nombre == "textarea"
+            r = r + 1
+        else
+            r = r + 2
+        end
+    end
+    return r
+end
+
 # El ancho de n letras de un campo de texto, como en los navegadores: la media de la letra y, en las que no son de ancho
 # fijo, lo que le saca la más ancha. Con otra letra que no sea del sistema, el de sus "n"
 func _ancho_campo(m: Maquetador, e: {String: String}, f: Int, tam: Int, n: Int) -> Int
@@ -6862,14 +6969,140 @@ func _ancho_campo(m: Maquetador, e: {String: String}, f: Int, tam: Int, n: Int) 
         nombre = _familia_del_sistema(_val(e, "font-family", ""))
         if nombre == "helvetica"
             if tam == 13
-                return n * 8 + 19
+                return n * 8 + 17
             end
-            return n * tam * 579 / 1000 + tam * 145 / 100
+            return n * tam * 579 / 1000 + tam * 145 / 100 - 2
         elif nombre == "times"
-            return n * tam * 9 / 16 + tam * 14 / 10
+            return n * tam * 9 / 16 + tam * 14 / 10 - 2
         end
     end
-    return n * font_text_width("n")
+    return n * font_text_width("n") - 2
+end
+
+# ¿Un control que dibuja el pintor? (un <button> con estilo de la página es una caja como las demás)
+func _es_control(n: Nodo) -> Bool
+    if n.tipo != DOM_ELEMENTO
+        return false
+    end
+    if n.nombre == "input"
+        return not dom_es_imagen(n)
+    end
+    return n.nombre == "select" or n.nombre == "textarea" or (n.nombre == "button" and not _boton_propio(n))
+end
+
+func _es_boton(n: Nodo) -> Bool
+    if n.nombre == "button"
+        return true
+    end
+    tipo = str_lower(dom_atributo(n, "type"))
+    return n.nombre == "input" and (tipo == "submit" or tipo == "reset" or tipo == "button")
+end
+
+# La pieza de un control en un sitio de ese ancho; nil si no ocupa nada (type=hidden)
+func _control_medido(m: Maquetador, n: Nodo, ancho: Int) -> Pieza
+    var r: Pieza = nil
+    var piezas: [Pieza] = []
+    linea = m.ancho_linea
+    blanco = m.blanco
+    m.ancho_linea = ancho
+    _control(m, n, n.estilo, piezas, "")
+    m.ancho_linea = linea
+    m.blanco = blanco
+    for p in piezas
+        if p.control
+            r = p
+        end
+    end
+    return r
+end
+
+# Un control que es un bloque, flota, es absoluto o va en una caja en línea: del mismo tamaño y con el mismo dibujo que
+# en la línea (salía sin marco y con el alto a 0, o no salía)
+var _control_base: Int = 0
+func _control_en_bloque(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: Int) -> Int
+    e = n.estilo
+    pz = _control_medido(m, n, contenedor)
+    if pz == nil
+        return 0
+    end
+    c = _caja_leida(n, contenedor)
+    mt = c[0]
+    mb = c[1]
+    ml = c[2]
+    mr = c[3]
+    w = pz.ancho
+    tipo = str_lower(dom_atributo(n, "type"))
+    if (tipo == "checkbox" or tipo == "radio") and n.nombre == "input"
+        if not e.has("margin-top")
+            mt = 3
+        end
+        if not e.has("margin-bottom") and tipo == "checkbox"
+            mb = 3
+        end
+    end
+    if _fuera_del_flujo(n) and _val(e, "width", "auto") == "auto" and str_lower(dom_atributo(n, "type")) != "checkbox" and str_lower(dom_atributo(n, "type")) != "radio"
+        # (con left y right, el hueco entre los dos)
+        w = ancho - ml - mr
+    end
+    if _flota(n) == "" and not _fuera_del_flujo(n)
+        sobra = ancho - ml - mr - w
+        auto_i = _val(e, "margin-left", "0") == "auto"
+        auto_d = _val(e, "margin-right", "0") == "auto"
+        if sobra > 0
+            if auto_i and auto_d
+                ml = ml + sobra / 2
+            elif auto_i or (not auto_d and _contenedor_rtl(n))
+                ml = ml + sobra
+            elif not auto_d
+                ml = ml + sobra * _mitades(n) / 2
+            end
+        end
+    end
+    _control_base = pz.base
+    antes = m.pagina.dibujos.length
+    _control_dibujar(m, n, pz.fuente, "", x + ml, y + mt, w, pz.alto, contenedor)
+    if _midiendo == 0 and m.cajas != nil
+        ref = m.pagina.dibujos[antes]
+        m.cajas.push(CajaNodo(n, ref, ref.x, ref.y, x + ml, y + mt, w, pz.alto))
+    end
+    return mt + pz.alto + mb
+end
+
+# El dibujo de un control en x, y, de ancho x alto: su caja, si la pone la página, y el control
+func _control_dibujar(m: Maquetador, n: Nodo, fuente: Int, enlace: String, x: Int, y: Int, w: Int, h: Int, contenedor: Int)
+    campo = _campo_de_pagina(n)
+    propio = _boton_de_pagina(n)
+    if propio or campo
+        mb = _img_marco(n.estilo, contenedor)
+        if mb == nil and campo
+            var sin_marco: [Int] = [0, 0, 0, 0, 0, 0, 0, 0]
+            mb = sin_marco
+        end
+        if mb != nil and not _invisible(n)
+            _caja_de_pieza(m, n, mb, x, y, w, h)
+        end
+    end
+    ctl = _dibujo(D_CONTROL, x, y, w, h, 0)
+    ctl.fuente = fuente
+    ctl.nodo = n
+    ctl.enlace = enlace
+    if propio
+        ctl.estilo = 2
+    elif campo
+        # (su caja ya está puesta; el pintor, el texto, entre estos dos huecos)
+        ctl.estilo = 3
+        ctl.espaciado = _hueco_campo(n.estilo, "left")
+        ctl.radio = _hueco_campo(n.estilo, "right")
+        if n.nombre == "select"
+            ctl.espaciado = ctl.espaciado + 3
+        end
+    end
+    # (con opacity: 0 o visibility: hidden, velado: la casilla invisible que abre los menús de Wikipedia salía
+    # como un recuadro junto a sus iconos; tarea 42g)
+    if _invisible(n)
+        ctl.velado = true
+    end
+    m.pagina.dibujos.push(ctl)
 end
 
 # Un control de formulario: una pieza de su tamaño (lo dibuja el pintor con lo que tenga el nodo)
@@ -6945,7 +7178,7 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
                 rr = _px(e, "padding-right", 0)
             end
             w = font_text_width(formulario_etiqueta(n)) + rl + rr + _borde(e, "left") + _borde(e, "right")
-            h = alto_texto + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0) + _borde(e, "top") + _borde(e, "bottom") + 2
+            h = alto_texto + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0) + _borde(e, "top") + _borde(e, "bottom")
             b = (h - alto_texto) / 2 + base
         end
     elif tipo == "checkbox" or tipo == "radio"
@@ -6967,7 +7200,7 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         if filas <= 0
             filas = 2
         end
-        w = cols * font_text_width("n") + _lados_campo(e)
+        w = cols * font_text_width("n") + _lados_campo(e) - 2
         h = filas * alto_texto + 6
         if f != m.topaz
             # (con el sitio de su barra; se apoya entero en la línea)
@@ -6990,10 +7223,7 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         w = _forzado_w - _px(e, "margin-left", 0) - _px(e, "margin-right", 0)
         _algo_estirado = true
     elif tipo != "checkbox" and tipo != "radio" and ancho_css != "auto" and not str_ends(ancho_css, "%")
-        wc = _px(e, "width", 0)
-        if _val(e, "box-sizing", "content-box") != "border-box"
-            wc = wc + _px(e, "padding-left", 0) + _px(e, "padding-right", 0) + _borde(e, "left") + _borde(e, "right")
-        end
+        wc = _px(e, "width", 0) + _lados_control(n, e)
         if wc > 0
             w = wc
         end
@@ -7004,9 +7234,7 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         if m.ancho_linea > 1
             wc = _px(e, "width", m.ancho_linea)
         end
-        if _val(e, "box-sizing", "content-box") != "border-box"
-            wc = wc + _px(e, "padding-left", 0) + _px(e, "padding-right", 0) + _borde(e, "left") + _borde(e, "right")
-        end
+        wc = wc + _lados_control(n, e)
         if (wc > 0 or m.ancho_linea <= 1) and not (_midiendo > 0 and wc > w)
             # (al medir una caja que encoge, como mucho lo suyo de siempre)
             w = wc
@@ -7017,28 +7245,50 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
     # relleno: tan alto como su botón; el texto va centrado; tarea 45f)
     if (n.nombre == "input" and tipo != "checkbox" and tipo != "radio" and tipo != "submit" and tipo != "reset" and tipo != "button") or n.nombre == "select"
         hc = alto_texto + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0) + _borde(e, "top") + _borde(e, "bottom")
-        if hc > h
-            b = b + (hc - h) / 2
-            h = hc
+        if n.nombre == "input"
+            hc = alto_texto + _altos_campo(n, e)
+        elif hc < h
+            hc = h
         end
+        b = b + (hc - h) / 2
+        h = hc
     end
     # su height de la página en px (un botón es border-box; un campo, con su relleno y su borde, 2 px si no pone otro);
     # el texto va centrado (el buscador de Google, height: 25px, salía bajo)
-    if n.nombre == "input" and tipo != "checkbox" and tipo != "radio" and (_alto_puesto(e) or (_alto_definido >= 0 and _alto_en_cien(e)))
+    boton = _es_boton(n)
+    if tipo != "checkbox" and tipo != "radio" and (_alto_puesto(e) or (_alto_definido >= 0 and _alto_en_cien(e)))
         # (en %, del alto de su contenedor si es fijo)
         hp = _px(e, "height", _alto_definido)
-        if hp > 0 and tipo != "submit" and tipo != "reset" and tipo != "button" and _val(e, "box-sizing", "content-box") != "border-box"
-            hp = hp + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0)
-            if e.has("border-top-style")
-                hp = hp + _borde(e, "top") + _borde(e, "bottom")
-            else
-                hp = hp + 4
-            end
+        if hp > 0 and not boton and n.nombre != "select" and _val(e, "box-sizing", "content-box") != "border-box"
+            hp = hp + _altos_campo(n, e)
         end
         # (no menos que su letra: el pintor no escribe un texto que se sale)
         if hp >= alto_texto
             b = (hp - alto_texto) / 2 + base
+            if n.nombre == "textarea"
+                b = hp
+            end
             h = hp
+        end
+    end
+    # (max-width y min-width; en %, no al medir lo mínimo o lo máximo)
+    if e.has("max-width") and e["max-width"] != "none" and not (_con_pc(e, "max-width") and (m.ancho_linea <= 1 or m.ancho_linea >= FLEX_GRANDE))
+        tope = _px(e, "max-width", m.ancho_linea) + _lados_control(n, e)
+        if tope > 0 and w > tope
+            w = tope
+        end
+    end
+    if e.has("min-width") and _medida_puesta(e["min-width"])
+        tope = _px(e, "min-width", 0) + _lados_control(n, e)
+        if w < tope
+            w = tope
+        end
+    end
+    if e.has("min-height") and _medida_puesta(e["min-height"])
+        tope = _px(e, "min-height", 0)
+        if h < tope
+            b = b + (tope - h) / 2
+            h = tope
         end
     end
     # (sus márgenes a los lados, como los de una imagen)
@@ -8111,39 +8361,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             end
             actual = nil
         elif p.control
-            campo = p.nodo != nil and _campo_de_pagina(p.nodo)
-            propio = p.nodo != nil and _boton_de_pagina(p.nodo)
-            if propio or campo
-                mb = _img_marco(p.nodo.estilo, ancho)
-                if mb == nil and campo
-                    var sin_marco: [Int] = [0, 0, 0, 0, 0, 0, 0, 0]
-                    mb = sin_marco
-                end
-                if mb != nil and not _invisible(p.nodo)
-                    _caja_de_pieza(m, p.nodo, mb, cx, y + base - pbase + uno, p.ancho, p.alto)
-                end
-            end
-            ctl = _dibujo(D_CONTROL, cx, y + base - pbase + uno, p.ancho, p.alto, 0)
-            ctl.fuente = p.fuente
-            ctl.nodo = p.nodo
-            ctl.enlace = p.enlace
-            if propio
-                ctl.estilo = 2
-            elif campo
-                # (su caja ya está puesta; el pintor, el texto, entre estos dos huecos)
-                ctl.estilo = 3
-                ctl.espaciado = _hueco_campo(p.nodo.estilo, "left")
-                ctl.radio = _hueco_campo(p.nodo.estilo, "right")
-                if p.nodo.nombre == "select"
-                    ctl.espaciado = ctl.espaciado + 3
-                end
-            end
-            # (con opacity: 0 o visibility: hidden, velado: la casilla invisible que abre los menús de Wikipedia salía
-            # como un recuadro junto a sus iconos; tarea 42g)
-            if p.nodo != nil and p.nodo.tipo == DOM_ELEMENTO and _invisible(p.nodo)
-                ctl.velado = true
-            end
-            m.pagina.dibujos.push(ctl)
+            _control_dibujar(m, p.nodo, p.fuente, p.enlace, cx, y + base - pbase + uno, p.ancho, p.alto, ancho)
             actual = nil
         elif p.video and p.nodo != nil and p.nodo.nombre == "canvas"
             # (lo transparente deja ver lo de detrás: primero, su fondo)

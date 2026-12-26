@@ -9576,3 +9576,26 @@ Amiga: maqueta 60/60, estilo 26/26, css 12/12, fuente 2/2, documento 20/20.
 
 Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; Amiga: maqueta 61/61, estilo 26/26, documento 20/20,
 imagenes 6/6, formularios 5/5, pintor 3/3 (fondo_fijo, aparte: comparte puerto con imagenes), jsdom 71/71.
+
+### 2026-12-26 — Los campos y botones que no van en la línea, y los degradados con tamaño
+
+- Un `<input>`, `<select>`, `<textarea>` o `<button>` con `display: block` o `inline-block`, `float` o `position: absolute`
+  se maquetaba como una caja vacía: alto 0, sin marco y, si era un botón, sin texto. Ahora `_control_en_bloque`
+  (lib/maqueta.dash) usa la misma medida y el mismo dibujo que en la línea (`_control`, `_control_dibujar`). El control sin
+  marco (estilo 1) desaparece.
+- Medidas de los controles, las de Chrome: 2 px de relleno a los lados y 2 de borde en un campo si la página no dice otros
+  (`_lados_control`, `_altos_campo`), `max-width`, `min-width` y `min-height`, `height` también en `<select>`, `<textarea>` y
+  `<button>`.
+- Un botón al que la página le cambia el fondo, el borde o `appearance`, o que lleva elementos dentro, toma lo que falte de
+  los navegadores: borde de 2 px en relieve, relleno de 1 y 6 px y gris (`_boton_de_fabrica`, lib/estilo.dash). Lo de dentro,
+  en medio de su alto. `input type=radio`, redondo.
+- `background: ... center / 16px`, con la barra suelta: el tamaño se tomaba por la posición.
+- Un `linear-gradient` con `background-size` se repite y se coloca como una imagen (`_degradado_mosaico`, lib/pintor.dash):
+  las líneas de las pestañas y del menú de las MediaWiki.
+- `calc()` lleva los números sin unidad con cuatro decimales (`1em * 0.875` daba 13 px y no 14) y `ch` mide el 0 de la letra.
+- Un absoluto con `left`, `right` y `max-width` reparte lo que sobra entre sus márgenes `auto`.
+- Un `text-indent` muy negativo esconde el texto de un botón.
+- Test: `test_maqueta_controles_caja`; `test_maqueta_campo`, al día. Reftests, 492/524 y 297/306; Acid3, igual.
+
+Linux sin fallos nuevos; Amiga: maqueta 62/62, estilo 26/26, documento 20/20, formularios 5/5, pintor 3/3, jsdom 72/72; los
+mismos tiempos de maqueta.

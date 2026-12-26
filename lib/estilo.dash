@@ -306,6 +306,7 @@ func _estilo_leer_navegador() -> HojaCSS
     # (los controles no heredan la letra ni el color: 13,33 px, como en los navegadores)
     c = c + "input, select, button, textarea { font-size: 13.3333px; font-family: Arial; font-weight: normal; font-style: normal; "
     c = c + "line-height: normal; letter-spacing: normal; text-transform: none; color: black } select, button, input[type=submit], input[type=reset], input[type=button], input[type=checkbox], input[type=radio] { box-sizing: border-box } textarea { font-family: monospace } "
+    c = c + "button, input[type=submit], input[type=reset], input[type=button] { text-align: center } "
     c = c + "input[type=checkbox] { margin-left: 4px; margin-right: 3px } input[type=radio] { margin-left: 5px; margin-right: 3px } "
     c = c + "img { display: inline }"
     hoja = css_leer(c, -10000)
@@ -3701,16 +3702,35 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         else
             _proponer(ganadoras, "background-capas", Candidata("none", d.importante, autor, esp, orden))
         end
+        # (la barra del tamaño, suelta o pegada: "center / 16px" también vale)
+        var trozos: [String] = []
         for t in _palabras(uno)
+            if str_find(t, "/") >= 0 and str_find(t, "(") < 0
+                for q in _palabras(str_replace(t, "/", " / "))
+                    trozos.push(q)
+                end
+            else
+                trozos.push(t)
+            end
+        end
+        tras_barra = 0
+        for t in trozos
             tl = str_lower(t)
-            if str_starts(tl, "url(") or str_starts(tl, "linear-gradient(") or str_starts(tl, "-webkit-linear-gradient(") or str_starts(tl, "-moz-linear-gradient(") or str_starts(tl, "-o-linear-gradient(")
+            if tl == "/"
+                tras_barra = 1
+            elif tras_barra > 0 and tras_barra < 3 and (tl == "auto" or tl == "cover" or tl == "contain" or _es_longitud(tl) or str_starts(tl, "calc("))
+                if tras_barra == 1
+                    tam = tl
+                else
+                    tam = tam + " " + tl
+                end
+                tras_barra = tras_barra + 1
+            elif str_starts(tl, "url(") or str_starts(tl, "linear-gradient(") or str_starts(tl, "-webkit-linear-gradient(") or str_starts(tl, "-moz-linear-gradient(") or str_starts(tl, "-o-linear-gradient(")
                 imagen = t
             elif tl == "repeat" or tl == "no-repeat" or tl == "repeat-x" or tl == "repeat-y"
                 repetir = tl
             elif tl == "center" or tl == "top" or tl == "bottom" or tl == "left" or tl == "right" or str_ends(tl, "%")
                 lugar.push(tl)
-            elif str_starts(tl, "/")
-                tam = tl[1:]
             elif tl == "cover" or tl == "contain"
                 tam = tl
             elif tl == "fixed" or tl == "scroll" or tl == "local"
@@ -5828,6 +5848,48 @@ func _her_de(e: {String: String}) -> Int
     return _her_sig
 end
 
+func _boton_con_elementos(n: Nodo) -> Bool
+    hay = false
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            return true
+        elif str_trim(dom_texto(h)) != ""
+            hay = true
+        end
+    end
+    return not hay
+end
+
+# Un botón al que la página le cambia algo (fondo, borde, appearance) o que es una caja: lo que no diga, lo de los
+# navegadores (borde de 2 px en relieve, 1 y 6 px de relleno y su gris). El que no, lo dibuja entero el pintor
+func _boton_de_fabrica(e: {String: String}, con_caja: Bool)
+    if not (con_caja or e.has("background-color") or e.has("border-top-style") or (e.has("background-image") and e["background-image"] != "none") or (e.has("appearance") and e["appearance"] == "none") or (e.has("-webkit-appearance") and e["-webkit-appearance"] == "none"))
+        return
+    end
+    for lado in ["top", "right", "bottom", "left"]
+        k = "border-" + lado
+        if not e.has(k + "-style")
+            e[k + "-style"] = "outset"
+            if not e.has(k + "-width")
+                e[k + "-width"] = "2px"
+            end
+            if not e.has(k + "-color")
+                e[k + "-color"] = "#000000"
+            end
+        end
+        if not e.has("padding-" + lado)
+            if lado == "top" or lado == "bottom"
+                e["padding-" + lado] = "1px"
+            else
+                e["padding-" + lado] = "6px"
+            end
+        end
+    end
+    if not e.has("background-color")
+        e["background-color"] = "#efefef"
+    end
+end
+
 func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, debajo: [Declaracion], padre: {String: String}, padre_vars: {String: String})
     clave = n.gan_clave
     var e: {String: String} = nil
@@ -5836,8 +5898,18 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
     # (el padre con su estilo de ahora: el que se le pasa)
     valido = pa != nil and pa.her != 0 and pa.estilo == padre and (pa.vars == padre_vars or (pa.vid == 0 and padre_vars.length == 0))
     gk = ""
+    es_boton = n.nombre == "button" or n.nombre == "input"
+    if es_boton and n.nombre == "input"
+        tipo = str_lower(dom_atributo(n, "type"))
+        es_boton = tipo == "submit" or tipo == "reset" or tipo == "button"
+    end
+    # (un <button> con elementos dentro, o vacío, es una caja aunque la página no le ponga nada)
+    con_caja = es_boton and n.nombre == "button" and _boton_con_elementos(n)
     if clave != nil and debajo == nil and valido
         gk = clave + "@" + pa.her + "@" + pa.vid
+        if con_caja
+            gk = gk + "@b"
+        end
         if _memo_e.has(gk) and _memo_gan[gk] == ganadoras
             e = _memo_e[gk]
             vars = _memo_vars[gk]
@@ -5851,6 +5923,9 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
             _calc_clave = clave
         end
         e = _calcular(ganadoras, padre, padre_vars, "inline")
+        if es_boton
+            _boton_de_fabrica(e, con_caja)
+        end
         if debajo != nil
             for d in debajo
                 e["~" + d.propiedad] = d.valor
@@ -7039,7 +7114,7 @@ func estilo_alto_linea(v: String, em_px: Int) -> Int
         end
         return r.v / 100
     end
-    return r.v * em_px / 100
+    return r.v * em_px / 10000
 end
 
 # text-align sin lo que solo dice de dónde viene (-webkit-center: de <center> o de align=center)
@@ -7063,7 +7138,11 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
     # calc(), min(), max(), clamp() (empiezan por letra; lo demás que empieza por letra, como auto, vale 0)
     if i < n and (str_code(v, i) == 99 or str_code(v, i) == 109 or str_code(v, i) == 67 or str_code(v, i) == 77)
         l = Calc(v[i:n], 0, em_px, cien)
-        return _calc_suma(l).v / 100
+        t = _calc_suma(l)
+        if not t.unidad
+            return t.v / 10000
+        end
+        return t.v / 100
     end
     signo = 1
     if i < n and str_code(v, i) == 45
@@ -7183,7 +7262,7 @@ struct Calc
 end
 
 struct CalcValor
-    v: Int              # px x 100, o el número x 100 si no tiene unidad
+    v: Int              # px x 100, o el número x 10000 si no tiene unidad (con dos cifras, 0.875 era 0.87)
     unidad: Bool
 end
 
@@ -7231,12 +7310,35 @@ func _calc_producto(l: Calc) -> CalcValor
         b = _calc_factor(l)
         if c == 42
             # uno de los dos es un número
-            a = CalcValor(a.v * b.v / 100, a.unidad or b.unidad)
+            if b.unidad
+                a = CalcValor(_calc_por(b.v, a.v), true)
+            else
+                a = CalcValor(_calc_por(a.v, b.v), a.unidad)
+            end
         elif b.v != 0
-            a = CalcValor(a.v * 100 / b.v, a.unidad)
+            a = CalcValor(_calc_entre(a.v, b.v), a.unidad)
         end
     end
     return a
+end
+
+# a * n / 10000 y a * 10000 / n sin pasarse de 32 bits
+func _calc_por(a: Int, n: Int) -> Int
+    r = a % 10000
+    return a / 10000 * n + (r * (n / 100) + r * (n % 100) / 100) / 100
+end
+
+func _calc_entre(a: Int, n: Int) -> Int
+    if n % 10000 == 0
+        return a / (n / 10000)
+    end
+    if a < 200000 and a > -200000
+        return a * 10000 / n
+    end
+    if n % 100 == 0 or n > 100000 or n < -100000
+        return a / 100 * (1000000 / (n / 100)) + a % 100 * 10000 / n
+    end
+    return a / n * 10000 + a % n * 10000 / n
 end
 
 func _calc_factor(l: Calc) -> CalcValor
@@ -7314,7 +7416,47 @@ func _calc_factor(l: Calc) -> CalcValor
         # en centésimas: la misma conversión que fuera de calc, con el valor x 100
         return CalcValor(estilo_px(_calc_por_cien(t), l.em, l.cien), true)
     end
-    return CalcValor(estilo_px(_calc_por_cien(t), 0, 0), false)
+    return CalcValor(_calc_numero(t), false)
+end
+
+# "0.875" -> 8750
+func _calc_numero(t: String) -> Int
+    i = 0
+    signo = 1
+    if t.length > 0 and (str_code(t, 0) == 45 or str_code(t, 0) == 43)
+        if str_code(t, 0) == 45
+            signo = -1
+        end
+        i = 1
+    end
+    r = 0
+    cifras = -1
+    while i < t.length and cifras < 4
+        c = str_code(t, i)
+        if c == 46 and cifras < 0
+            cifras = 0
+        elif c >= 48 and c <= 57 and r < 20000000
+            r = r * 10 + c - 48
+            if cifras >= 0
+                cifras = cifras + 1
+            end
+        else
+            break
+        end
+        i = i + 1
+    end
+    if cifras < 0
+        cifras = 0
+    end
+    while cifras < 4
+        # (como mucho, 20000: para no pasarse de 32 bits)
+        if r > 20000000
+            return signo * 200000000
+        end
+        r = r * 10
+        cifras = cifras + 1
+    end
+    return signo * r
 end
 
 func _calc_cerrar(l: Calc)

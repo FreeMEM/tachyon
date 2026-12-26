@@ -1,0 +1,62 @@
+# Test: lo que lee getComputedStyle a mitad de una animación de las hojas, de una transición y de element.animate():
+# medidas, colores, sombras, transform, lo que no se mezcla, composite, var() y una transición de una clase.
+# expect-out: hoja m: 40px rgb(255, 255, 255)
+# expect-out: hoja n: 15px rgb(0, 0, 0)
+# expect-out: hoja s: 15px rgb(0, 0, 0)
+# expect-out: hoja nadie: 10px rgb(0, 0, 0)
+# expect-out: sin: 10px
+# expect-out: width 125px
+# expect-out: width 25px
+# expect-out: backgroundColor rgba(255, 0, 0, 0.75)
+# expect-out: boxShadow rgba(255, 0, 0, 0.25) 1px 1px 2px 0px
+# expect-out: transform matrix(0, 1, -1, 0, 10, 0)
+# expect-out: transform matrix(1.5, 0, 0, 1.5, 2, 0)
+# expect-out: display block
+# expect-out: opacity 0.75
+# expect-out: zIndex 3
+# expect-out: scale 1.5
+# expect-out: visibility visible
+# expect-out: margin 1px 7px
+# expect-out: aspectRatio 2 / 1
+# expect-out: gridTemplateColumns 20px auto
+# expect-out: de 10px a 30px: 20px
+# expect-out: de 10px a 30px: 30px
+# expect-out: de left a right: right
+# expect-out: de left a right: left
+# expect-out: clase: 20px
+
+import "../lib/maqueta.dash"
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    h = "<!DOCTYPE html><html><head><style>#a{margin-left:10px;color:#000;--c:#fff} #a.g{transition:margin-left 100s -50s linear;margin-left:30px}"
+    h = h + "@keyframes m{from{margin-left:20px;color:#fff}to{margin-left:60px;color:var(--c)}} @keyframes n{to{margin-left:20px}} @keyframes s{from{margin-left:5px;animation-composition:add}to{margin-left:15px}}</style></head><body><div id=a></div><div id=b></div></body></html>"
+    doc = dom_desde_html5(h)
+    css_vista(400, 300)
+    estilo_vars_todas = true
+    hojas = estilo_hojas(doc, "p.html")
+    estilo_aplicar(doc, hojas)
+    jsdom_poner_hojas(doc, hojas)
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    p = maquetar(doc, 400)
+    jsdom_vista(js, 400, 300, 0, p.alto)
+    # (con los cambios apuntados, el estilo se calcula al momento, como en una página abierta)
+    var nada: [Toque] = []
+    doc.toques = nada
+    s = "var e = document.getElementById('a'), b = document.getElementById('b'), r = [];"
+    s = s + "function l(k) { return getComputedStyle(e).getPropertyValue(k); }"
+    s = s + "['m', 'n', 's', 'nadie'].forEach(function (n) { e.style.cssText = 'animation:' + n + ' 100s -50s linear'; r.push('hoja ' + n + ': ' + l('margin-left') + ' ' + l('color')); });"
+    s = s + "e.style.cssText = ''; r.push('sin: ' + l('margin-left'));"
+    s = s + "function w(k, x, y, c) { var a = b.animate([{[k]: x, composite: c || 'auto'}, {[k]: y}], 100000); a.pause(); a.currentTime = 25000; r.push(k + ' ' + getComputedStyle(b)[k]); a.cancel(); }"
+    s = s + "w('width', '100px', '200px'); w('width', '0%', '100px'); w('backgroundColor', 'red', 'rgba(0, 0, 255, 0)'); w('boxShadow', 'none', '4px 4px 8px red'); w('transform', 'translateX(0px) rotate(0deg)', 'translateX(40px) rotate(360deg)'); w('transform', 'none', 'matrix(3, 0, 0, 3, 8, 0)');"
+    s = s + "w('display', 'block', 'flex'); w('opacity', '1', '0'); w('zIndex', '1', '10'); w('scale', 'none', '3'); w('visibility', 'hidden', 'visible'); w('margin', '0px 8px', '4px'); w('aspectRatio', '1 / 1', '16 / 1'); w('gridTemplateColumns', '10px auto', '50px 1fr');"
+    s = s + "function t(k, x, y, q) { b.style.cssText = k + ':' + x; getComputedStyle(b).getPropertyValue(k); b.style.transition = q; b.style.setProperty(k, y); r.push('de ' + x + ' a ' + y + ': ' + getComputedStyle(b).getPropertyValue(k)); }"
+    s = s + "t('height', '10px', '30px', 'height 100s -50s linear'); t('height', '10px', '30px', 'width 100s -50s linear'); t('float', 'left', 'right', 'all 100s -75s linear'); t('float', 'left', 'right', 'float 100s -25s linear allow-discrete');"
+    s = s + "l('margin-left'); e.className = 'g'; r.push('clase: ' + l('margin-left')); r.join('~')"
+    for l in str_split(js_evaluar(js, s, "t.js"), "~")
+        Print l
+    end
+    js_liberar(js)
+end

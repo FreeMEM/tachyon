@@ -1209,6 +1209,52 @@ func _jsdom_de_fabrica(n: Nodo, p: String) -> String
     return ""
 end
 
+# Para las animaciones que lee getComputedStyle: "@hay", si las hojas traen @keyframes (a) o transiciones (t);
+# "@animado", si n tiene ahora alguna animación, y "@cuadros nombre", los fotogramas de unos @keyframes (sitio,
+# propiedad, valor... y el carácter 30 tras cada uno)
+func _jsdom_animado(n: Nodo, e: {String: String}, que: String) -> String
+    if e == nil and que != "@hay"
+        return ""
+    end
+    r = ""
+    if que == "@animado"
+        for k in ["animation-name", "animation", "-webkit-animation", "-webkit-animation-name"]
+            if e.has(k) and e[k] != "none"
+                return "a"
+            end
+        end
+        return ""
+    end
+    doc = n
+    while doc.padre != nil
+        doc = doc.padre
+    end
+    i = 0
+    while i < _jsdom_docs.length
+        if _jsdom_docs[i] == doc and _jsdom_hojas[i] != nil and _jsdom_hojas[i].cuadros != nil
+            c = _jsdom_hojas[i].cuadros
+            if que == "@hay" and c.length > 0
+                r = "a"
+            end
+            nombre = que[9:]
+            if c.has(nombre)
+                for f in c[nombre]
+                    r = r + f.pos
+                    for d in f.decl
+                        r = r + str_char(31) + d.propiedad + str_char(31) + d.valor
+                    end
+                    r = r + str_char(30)
+                end
+            end
+        end
+        i = i + 1
+    end
+    if que == "@hay" and css_hay_transicion
+        r = r + "t"
+    end
+    return r
+end
+
 @export func jsdom_estilo_calculado(n: Nodo, propiedad: String) -> String
     _jsdom_estilo_aparte(n)
     e = n.estilo
@@ -1229,6 +1275,9 @@ end
             a = a.padre
         end
         return ""
+    end
+    if propiedad[:1] == "@"
+        return _jsdom_animado(n, e, propiedad)
     end
     if e != nil and e.has(propiedad)
         # (lo calculado no lleva el zoom)

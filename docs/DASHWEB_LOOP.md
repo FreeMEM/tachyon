@@ -10414,3 +10414,14 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
   máquina virtual); en el Amiga (FS-UAE, MUI 3.8), la actualización desde la 0.14.1-beta contra el GitHub de verdad, y Aminet por HTTPS.
 - Sin probar: un Amiga y un ARM64 de verdad.
 - Falta para la 1.0: que Linux y Windows se actualicen solos, cada uno con su programa firmado (docs/META_1.0.md).
+
+### 2026-12-26 — getComputedStyle a mitad de una animación
+
+- Un script que lee un estilo mientras algo se mueve recibe el valor de ese momento, no el final: transiciones, @keyframes
+  y `element.animate()` (`animado`, `lib/jsdom_preludio.js`). Mezcla medidas, colores, sombras, transform, filter, rejillas
+  y proporciones, con `composite` y `animation-composition`. No cambia lo que se pinta.
+- Solo se mira si la página tiene transiciones o animaciones (`@hay`, `lib/jsdom.dash`): sin ellas, leer un estilo tarda lo
+  mismo que antes; con ellas, unos 6 microsegundos más por lectura en el PC.
+- Una transición solo se nota si el valor de antes se leyó en la misma tarea. En una animación en pausa vale lo pintado.
+- WPT, animaciones: css-backgrounds 1146 → 4915 de 5129, css-sizing 1261 → 2913 de 3223, css-grid 760 → 1798 de 2092,
+  css-position 267 → 883 de 883, css-flexbox 162 → 786 de 786, css-color 30 → 308 de 332, css-images 24 → 240 de 372.

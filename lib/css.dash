@@ -185,6 +185,9 @@ struct Registrada
 end
 
 # Un fotograma de un @keyframes: su sitio (0-1000, por mil) y sus declaraciones
+# ¿Ha salido ya alguna transición? (getComputedStyle solo recuerda lo leído si las hay: lib/jsdom_preludio.js)
+var css_hay_transicion: Bool = false
+
 struct Fotograma
     pos: Int
     decl: [Declaracion]
@@ -1476,6 +1479,10 @@ end
 
 # Lo mismo, para una hoja que entra con @import en una capa, con unas condiciones o en un @scope
 func css_leer_en(texto: String, orden: Int, capa: String, medios: [String], ambitos: [Ambito]) -> HojaCSS
+    # (en el texto: las declaraciones de una regla no se leen hasta que hacen falta)
+    if not css_hay_transicion and str_find(texto, "transition") >= 0
+        css_hay_transicion = true
+    end
     var reglas: [Regla] = []
     var importes: [String] = []
     hoja = HojaCSS(reglas, importes)

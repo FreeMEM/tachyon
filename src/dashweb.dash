@@ -27,6 +27,7 @@ import "../lib/certificados.dash"
 import "../lib/sombra.dash"
 import "../lib/buscar.dash"
 import "../lib/sesion.dash"
+import "../lib/control.dash"
 
 # desde el icono del Workbench, lo que escribe (console.log de las páginas, «entera en») no abre una consola
 @workbench_output "NIL:"
@@ -838,7 +839,7 @@ func buscar_texto(w: Ventana)
     if w.busca == nil
         return
     end
-    nueva = busqueda_nueva(mui_get_text(w.v.busca_texto))
+    nueva = busqueda_nueva(control_a_texto(mui_get_text(w.v.busca_texto)))
     if nueva.texto == w.busca.texto and w.busca.pagina != nil
         # (el campo avisa también al volver a él: la elegida se queda)
         return
@@ -940,7 +941,7 @@ func abrir(w: Ventana, direccion: String)
             w.pasos[w.visto] = resultados
         end
         direccion = resultados
-        mui_set_text(w.v.url, direccion)
+        mui_set_text(w.v.url, direccion_de_control(direccion))
     end
     if not str_starts(direccion, "tachyon:")
         registro_anotar("open " + informe_sin_parametros(direccion))
@@ -1009,7 +1010,7 @@ func abrir(w: Ventana, direccion: String)
                 e = archivo_extraer(ruta, destino)
                 if e == ""
                     direccion = url_de_ruta(destino + "/")
-                    mui_set_text(w.v.url, direccion)
+                    mui_set_text(w.v.url, direccion_de_control(direccion))
                     if w.visto >= 0 and w.visto < w.pasos.length
                         w.pasos[w.visto] = direccion
                     end
@@ -1103,7 +1104,7 @@ func abrir_post(w: Ventana, direccion: String, cuerpo: String)
     parar_carga(w)
     dw_estado(w, hueco(tr(106, "Sending to %1..."), direccion))
     mui_set_value(w.v.progreso, 5)
-    mui_set_text(w.v.url, direccion)
+    mui_set_text(w.v.url, direccion_de_control(direccion))
     w.carga = http_empezar_post(direccion, cuerpo, "", 20000)
     w.carga_dir = direccion
     modo_carga(w, true)
@@ -1252,7 +1253,7 @@ func accion_certificado(w: Ventana, destino: String) -> Bool
         dw_estado(w, tr(174, "Couldn't accept the certificate"))
         return true
     end
-    mui_set_text(w.v.url, direccion)
+    mui_set_text(w.v.url, direccion_de_control(direccion))
     abrir(w, direccion)
     return true
 end
@@ -1281,7 +1282,7 @@ func empezar_descarga(w: Ventana, r: Respuesta)
         direccion = r.url
     end
     if w.actual != nil
-        mui_set_text(w.v.url, w.actual.direccion)
+        mui_set_text(w.v.url, direccion_de_control(w.actual.direccion))
     end
     # un PDF: a T: y, al acabar, con el visor del sistema, sin preguntar dónde (como en Amelinium; tarea 63h)
     if documento_es_pdf(r)
@@ -1463,7 +1464,10 @@ end
 func pegar(w: Ventana)
     activo = mui_active_object(w.v.window)
     if activo == w.v.url
-        texto = utf8_to_latin1(clip_read_text())
+        texto = clip_read_text()
+        if not control_en_utf8()
+            texto = utf8_to_latin1(texto)
+        end
         i = str_find(texto, "\n")
         if i >= 0
             texto = texto[:i]
@@ -1474,15 +1478,29 @@ func pegar(w: Ventana)
         end
         antes = mui_get_text(w.v.url)
         p = mui_string_pos(w.v.url)
-        if p < 0 or p > antes.length
-            p = antes.length
+        # (en letras; en UTF-8 una puede ser de varios bytes)
+        letras = texto.length
+        pb = 0
+        if control_en_utf8()
+            letras = utf8_length(texto)
+            if p >= 0
+                pb = utf8_byte_de(antes, p)
+            else
+                pb = antes.length
+                p = utf8_length(antes)
+            end
+        else
+            if p < 0 or p > antes.length
+                p = antes.length
+            end
+            pb = p
         end
-        nuevo = antes[:p] + texto + antes[p:]
+        nuevo = antes[:pb] + texto + antes[pb:]
         if nuevo.length > 1024
             return
         end
         mui_set_text(w.v.url, nuevo)
-        mui_set_string_pos(w.v.url, p + texto.length)
+        mui_set_string_pos(w.v.url, p + letras)
     elif (activo == 0 or activo == w.v.pagina) and w.foco != nil
         # (la página no es un objeto activo de MUI: con ella, el de la ventana es 0)
         if formulario_pegar(w.foco, utf8_to_latin1(clip_read_text())) == FORM_CAMBIO
@@ -1657,14 +1675,6 @@ func parar_carga(w: Ventana)
     end
 end
 
-# Un texto de la página (Latin-1) para un control: en el escritorio van en UTF-8
-func texto_de_control(t: String) -> String
-    if os_name() == "AmigaOS"
-        return t
-    end
-    return latin1_to_utf8(t)
-end
-
 # El título de la página en la ventana ("... - Tachyon"), si cambió
 func poner_titulo(w: Ventana)
     t = ""
@@ -1691,7 +1701,7 @@ func mostrar(w: Ventana, d: Documento, direccion: String)
     w.fotograma = 0
     w.animando = false
     if direccion != ""
-        mui_set_text(w.v.url, w.actual.direccion)
+        mui_set_text(w.v.url, direccion_de_control(w.actual.direccion))
     end
     w.js_cuando = -1
     w.desde = 0
@@ -2427,7 +2437,7 @@ func navegar(w: Ventana, destino: String)
         return
     end
     destino = destino_permitido(w, destino)
-    mui_set_text(w.v.url, tachyon_sin_accion(destino))
+    mui_set_text(w.v.url, direccion_de_control(tachyon_sin_accion(destino)))
     abrir(w, destino)
     apuntar(w, tachyon_sin_accion(destino))
 end
@@ -2459,7 +2469,7 @@ func historia_del_js(w: Ventana)
                 d.paso0 = w.visto
             end
             d.direccion = arg
-            mui_set_text(w.v.url, arg)
+            mui_set_text(w.v.url, direccion_de_control(arg))
             apuntar(w, arg)
             d.pason = w.visto
             # (otra página sin recargar: "entera en" cuenta desde aquí; contaba desde la primera carga, y una
@@ -2467,7 +2477,7 @@ func historia_del_js(w: Ventana)
             w.empezada = time_ms()
         elif op == "replace"
             d.direccion = arg
-            mui_set_text(w.v.url, arg)
+            mui_set_text(w.v.url, direccion_de_control(arg))
             if w.visto >= 0 and w.visto < w.pasos.length
                 w.pasos[w.visto] = arg
             end
@@ -2476,7 +2486,7 @@ func historia_del_js(w: Ventana)
             if v >= 0 and v < w.pasos.length
                 w.visto = v
                 d.direccion = w.pasos[v]
-                mui_set_text(w.v.url, d.direccion)
+                mui_set_text(w.v.url, direccion_de_control(d.direccion))
                 botones(w)
             end
         elif op == "fuera"
@@ -3073,7 +3083,7 @@ func paso_historial(w: Ventana, n: Int, con_js: Bool)
     end
     w.visto = v
     direccion = w.pasos[w.visto]
-    mui_set_text(w.v.url, direccion)
+    mui_set_text(w.v.url, direccion_de_control(direccion))
     abrir(w, direccion)
     botones(w)
 end
@@ -3125,7 +3135,7 @@ func ir_a(w: Ventana, destino: String, sustituir: Bool)
         return
     end
     destino = destino_permitido(w, destino)
-    mui_set_text(w.v.url, tachyon_sin_accion(destino))
+    mui_set_text(w.v.url, direccion_de_control(tachyon_sin_accion(destino)))
     abrir(w, destino)
     w.pasos[w.visto] = tachyon_sin_accion(destino)
     botones(w)
@@ -3304,7 +3314,7 @@ func _pestana_nombre(w: Ventana, i: Int) -> String
         d = w.pestanas[i].actual
         url = w.pestanas[i].url
     end
-    t = url
+    t = control_a_texto(url)
     if d != nil and d.titulo != ""
         t = d.titulo
     elif d == nil and i != w.pestana and w.pestanas[i].titulo != ""
@@ -3546,7 +3556,7 @@ func sesion_a_pestana(g: PestanaGuardada) -> Pestana
     p.pasos = pasos
     p.visto = 0
     p.desde = g.desde
-    p.url = g.direccion
+    p.url = direccion_de_control(g.direccion)
     p.titulo = g.titulo
     p.descartada = true
     return p
@@ -3771,7 +3781,7 @@ func leer_pagina(w: Ventana)
     if w.actual.direccion == "tachyon:lectura"
         if w.visto > 0
             w.visto = w.visto - 1
-            mui_set_text(w.v.url, w.pasos[w.visto])
+            mui_set_text(w.v.url, direccion_de_control(w.pasos[w.visto]))
             abrir(w, w.pasos[w.visto])
             botones(w)
         end
@@ -4255,7 +4265,11 @@ Main
                 direccion = str_trim(mui_get_text(w.v.url))
                 if es_busqueda(direccion)
                     # unas palabras: se buscan con el buscador elegido, como en Chrome
-                    direccion = buscar_url(buscador_elegido(), direccion)
+                    if control_en_utf8()
+                        direccion = buscar_url_utf8(buscador_elegido(), direccion)
+                    else
+                        direccion = buscar_url(buscador_elegido(), direccion)
+                    end
                 elif direccion != ""
                     direccion = con_esquema(direccion)
                 end

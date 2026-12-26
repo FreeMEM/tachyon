@@ -44,6 +44,11 @@ func buscar_url(id: String, texto: String) -> String
     return str_replace(buscador_de(id).plantilla, "%s", url_codificar(str_trim(texto)))
 end
 
+# Lo mismo con el texto en UTF-8 (lo escrito en el escritorio, con letras de cualquier alfabeto)
+func buscar_url_utf8(id: String, texto: String) -> String
+    return str_replace(buscador_de(id).plantilla, "%s", url_codificar_utf8(str_trim(texto)))
+end
+
 # Si lo escrito en la barra es una búsqueda y no una dirección: con espacios, o sin punto, dos puntos ni barra
 # ("amiga", "amiga 1200"; no "aminet.net", "localhost:8080", "file:///a")
 func es_busqueda(t: String) -> Bool

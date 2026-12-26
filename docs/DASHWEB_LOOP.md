@@ -9947,3 +9947,14 @@ mismos tiempos de maqueta.
 - Test: `test_estilo_fondo_currentcolor`. WPT css-tables 345 y css-cascade 1115, sin bajar; reftests 493/524 y 297/306;
   Acid3 igual; Linux sin fallos nuevos; Amiga: maqueta 76, estilo 27 y svg 8. Sin probar: Windows, ARM64 y `--gcc`.
 - Sin hacer: una máscara no recorta el texto de dentro, solo el fondo.
+
+### 2026-12-26 — Los acentos en los campos del escritorio
+
+- La selección en la barra de direcciones ya está en los `main`: DashOS #219 (0e8a643c) y Dash #313 (399d6ce7). Tachyon,
+  compilado con ellos, la trae; comprobado otra vez en Linux.
+- En el escritorio los controles van en UTF-8 y Tachyon por dentro en Latin-1. Buscar "canción" en la barra se mandaba mal
+  codificado, "música" no se encontraba en la página, y Pegar del menú perdía los acentos. Las conversiones, en lib/control.dash.
+- Las búsquedas de la barra valen con cualquier alfabeto en el escritorio (`buscar_url_utf8`).
+- Pegar del menú pone el texto en el cursor pero no quita lo seleccionado; Ctrl+V sí.
+- Tests: `test_control`. Batería: 275 de 296 y 19 saltados, con los mismos fallos que antes. Sin probar: el Amiga (allí no cambia
+  nada), Windows y ARM64.

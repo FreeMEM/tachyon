@@ -1,35 +1,165 @@
 ; Instalador de Tachyon para el Installer del sistema (AmigaOS 3.1 a 3.2).
 ; Copia el cajón Tachyon (con sus iconos) donde se elija y avisa de lo que falta para usarlo.
+; Este fichero se escribe en UTF-8 y tools/paquete.sh lo pasa a ISO-8859-1, que es lo que lee el Amiga.
 
 (set @app-name "Tachyon")
+
+; --- El idioma: el del sistema (@language), con el nombre que le da Locale ("deutsch") o el inglés ("german"); el que no
+; esté aquí, en inglés. Cada texto es un (select #habla ...) en este orden: inglés, español, alemán, francés, italiano,
+; portugués, sueco, finlandés, neerlandés, noruego y danés. Los que no son inglés ni español no los ha revisado un nativo ---
+; (el Installer del 3.1 no mira Locale y dice siempre "english": entonces, el de ENV:Language, que pone IPrefs)
+(set #lengua @language)
+(if (= #lengua "english") (set #lengua (getenv "Language")))
+(set #habla 0)
+(if (OR (= #lengua "español") (= #lengua "spanish")) (set #habla 1))
+(if (OR (= #lengua "deutsch") (= #lengua "german")) (set #habla 2))
+(if (OR (= #lengua "français") (= #lengua "french")) (set #habla 3))
+(if (OR (= #lengua "italiano") (= #lengua "italian")) (set #habla 4))
+(if (OR (= #lengua "português") (= #lengua "portuguese")) (set #habla 5))
+(if (OR (= #lengua "svenska") (= #lengua "swedish")) (set #habla 6))
+(if (OR (= #lengua "suomi") (= #lengua "finnish")) (set #habla 7))
+(if (OR (= #lengua "nederlands") (= #lengua "dutch")) (set #habla 8))
+(if (OR (= #lengua "norsk") (= #lengua "norwegian")) (set #habla 9))
+(if (OR (= #lengua "dansk") (= #lengua "danish")) (set #habla 10))
+
 (set #avisos "")
 
-(welcome "Este programa instala Tachyon, un navegador web para AmigaOS escrito en Dash.")
+(welcome (select #habla
+             "This program installs Tachyon, a web browser for AmigaOS written in Dash."
+             "Este programa instala Tachyon, un navegador web para AmigaOS escrito en Dash."
+             "Dieses Programm installiert Tachyon, einen Webbrowser für AmigaOS, geschrieben in Dash."
+             "Ce programme installe Tachyon, un navigateur web pour AmigaOS écrit en Dash."
+             "Questo programma installa Tachyon, un browser web per AmigaOS scritto in Dash."
+             "Este programa instala o Tachyon, um navegador web para AmigaOS escrito em Dash."
+             "Det här programmet installerar Tachyon, en webbläsare för AmigaOS skriven i Dash."
+             "Tämä ohjelma asentaa Tachyonin, Dashilla kirjoitetun verkkoselaimen AmigaOS:lle."
+             "Dit programma installeert Tachyon, een webbrowser voor AmigaOS, geschreven in Dash."
+             "Dette programmet installerer Tachyon, en nettleser for AmigaOS skrevet i Dash."
+             "Dette program installerer Tachyon, en webbrowser til AmigaOS skrevet i Dash."))
 
 ; --- Lo que necesita (solo avisa: se instala igual) ---
 (if (= (database "fpu") "NOFPU")
-    (set #avisos (cat #avisos "- No hay FPU: Tachyon necesita un 68881/68882 o un 68040/68060.\n")))
+    (set #avisos (cat #avisos (select #habla
+                                  "- There is no FPU: Tachyon needs a 68881/68882 or a 68040/68060.\n"
+                                  "- No hay FPU: Tachyon necesita un 68881/68882 o un 68040/68060.\n"
+                                  "- Keine FPU: Tachyon benötigt einen 68881/68882 oder einen 68040/68060.\n"
+                                  "- Pas de FPU : Tachyon nécessite un 68881/68882 ou un 68040/68060.\n"
+                                  "- Manca la FPU: Tachyon richiede un 68881/68882 o un 68040/68060.\n"
+                                  "- Não há FPU: o Tachyon precisa de um 68881/68882 ou de um 68040/68060.\n"
+                                  "- Ingen FPU: Tachyon kräver en 68881/68882 eller en 68040/68060.\n"
+                                  "- FPU puuttuu: Tachyon vaatii 68881/68882:n tai 68040/68060:n.\n"
+                                  "- Geen FPU: Tachyon heeft een 68881/68882 of een 68040/68060 nodig.\n"
+                                  "- Ingen FPU: Tachyon trenger en 68881/68882 eller en 68040/68060.\n"
+                                  "- Ingen FPU: Tachyon kræver en 68881/68882 eller en 68040/68060.\n"))))
 (if (< (/ (getversion "exec.library" (resident)) 65536) 39)
-    (set #avisos (cat #avisos "- Tachyon necesita AmigaOS 3.0 o superior.\n")))
+    (set #avisos (cat #avisos (select #habla
+                                  "- Tachyon needs AmigaOS 3.0 or later.\n"
+                                  "- Tachyon necesita AmigaOS 3.0 o superior.\n"
+                                  "- Tachyon benötigt AmigaOS 3.0 oder neuer.\n"
+                                  "- Tachyon nécessite AmigaOS 3.0 ou plus récent.\n"
+                                  "- Tachyon richiede AmigaOS 3.0 o successivo.\n"
+                                  "- O Tachyon precisa do AmigaOS 3.0 ou superior.\n"
+                                  "- Tachyon kräver AmigaOS 3.0 eller senare.\n"
+                                  "- Tachyon vaatii AmigaOS 3.0:n tai uudemman.\n"
+                                  "- Tachyon heeft AmigaOS 3.0 of nieuwer nodig.\n"
+                                  "- Tachyon trenger AmigaOS 3.0 eller nyere.\n"
+                                  "- Tachyon kræver AmigaOS 3.0 eller nyere.\n"))))
 (if (not (exists "LIBS:muimaster.library"))
-    (set #avisos (cat #avisos "- Falta MUI (muimaster.library): https://muidev.de\n")))
+    (set #avisos (cat #avisos (select #habla
+                                  "- MUI is missing (muimaster.library): https://muidev.de\n"
+                                  "- Falta MUI (muimaster.library): https://muidev.de\n"
+                                  "- MUI fehlt (muimaster.library): https://muidev.de\n"
+                                  "- MUI est absent (muimaster.library): https://muidev.de\n"
+                                  "- Manca MUI (muimaster.library): https://muidev.de\n"
+                                  "- Falta o MUI (muimaster.library): https://muidev.de\n"
+                                  "- MUI saknas (muimaster.library): https://muidev.de\n"
+                                  "- MUI puuttuu (muimaster.library): https://muidev.de\n"
+                                  "- MUI ontbreekt (muimaster.library): https://muidev.de\n"
+                                  "- MUI mangler (muimaster.library): https://muidev.de\n"
+                                  "- MUI mangler (muimaster.library): https://muidev.de\n"))))
 (if (not (exists "AmiSSL:" (noreq)))
-    (set #avisos (cat #avisos "- Falta AmiSSL 5 (sin él, no hay HTTPS): https://github.com/jens-maus/amissl\n")))
+    (set #avisos (cat #avisos (select #habla
+                                  "- AmiSSL 5 is missing (without it there is no HTTPS): https://github.com/jens-maus/amissl\n"
+                                  "- Falta AmiSSL 5 (sin él, no hay HTTPS): https://github.com/jens-maus/amissl\n"
+                                  "- AmiSSL 5 fehlt (ohne AmiSSL kein HTTPS): https://github.com/jens-maus/amissl\n"
+                                  "- AmiSSL 5 est absent (sans lui, pas de HTTPS): https://github.com/jens-maus/amissl\n"
+                                  "- Manca AmiSSL 5 (senza, niente HTTPS): https://github.com/jens-maus/amissl\n"
+                                  "- Falta o AmiSSL 5 (sem ele não há HTTPS): https://github.com/jens-maus/amissl\n"
+                                  "- AmiSSL 5 saknas (utan det ingen HTTPS): https://github.com/jens-maus/amissl\n"
+                                  "- AmiSSL 5 puuttuu (ilman sitä ei ole HTTPS:ää): https://github.com/jens-maus/amissl\n"
+                                  "- AmiSSL 5 ontbreekt (zonder AmiSSL geen HTTPS): https://github.com/jens-maus/amissl\n"
+                                  "- AmiSSL 5 mangler (uten det ingen HTTPS): https://github.com/jens-maus/amissl\n"
+                                  "- AmiSSL 5 mangler (uden det ingen HTTPS): https://github.com/jens-maus/amissl\n"))))
 ; (en LIBS: o ya en memoria: Miami, Genesis o AmiNetXDuo la tienen en su cajón y no en LIBS:, y el aviso salía con
 ; la red en marcha; lo contó Ingloriond)
 (if (and (not (exists "LIBS:bsdsocket.library")) (= (getversion "bsdsocket.library" (resident)) 0))
-    (set #avisos (cat #avisos "- No se encuentra bsdsocket.library: hace falta una pila TCP/IP (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo) en marcha. Si la arrancas luego, no pasa nada.\n")))
+    (set #avisos (cat #avisos (select #habla
+                                  "- bsdsocket.library was not found: a running TCP/IP stack is needed (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). It is fine to start it later.\n"
+                                  "- No se encuentra bsdsocket.library: hace falta una pila TCP/IP (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo) en marcha. Si la arrancas luego, no pasa nada.\n"
+                                  "- bsdsocket.library wurde nicht gefunden: Ein laufender TCP/IP-Stack wird benötigt (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). Er kann auch später gestartet werden.\n"
+                                  "- bsdsocket.library est introuvable : il faut une pile TCP/IP en marche (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). Elle peut être lancée plus tard.\n"
+                                  "- bsdsocket.library non trovata: serve uno stack TCP/IP in funzione (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). Si può avviare anche dopo.\n"
+                                  "- Não se encontra a bsdsocket.library: é precisa uma pilha TCP/IP em execução (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). Pode ser arrancada depois.\n"
+                                  "- bsdsocket.library hittades inte: en TCP/IP-stack måste vara igång (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). Den kan startas senare.\n"
+                                  "- bsdsocket.library ei löytynyt: tarvitaan käynnissä oleva TCP/IP-pino (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). Sen voi käynnistää myöhemminkin.\n"
+                                  "- bsdsocket.library is niet gevonden: er moet een TCP/IP-stack actief zijn (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). Die mag ook later gestart worden.\n"
+                                  "- Fant ikke bsdsocket.library: en TCP/IP-stakk må være i gang (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). Den kan startes senere.\n"
+                                  "- bsdsocket.library blev ikke fundet: en TCP/IP-stak skal være i gang (Roadshow, AmiTCP, Genesis, Miami, AmiNetXDuo). Den kan startes senere.\n"))))
 (if (exists "SYS:Classes/DataTypes/picture.datatype")
     (if (< (/ (getversion "SYS:Classes/DataTypes/picture.datatype") 65536) 43)
-        (set #avisos (cat #avisos "- picture.datatype es anterior a la 43 (AmigaOS 3.5): las páginas se verán sin imágenes.\n")))
-    (set #avisos (cat #avisos "- No se encuentra picture.datatype: las páginas se verán sin imágenes.\n")))
+        (set #avisos (cat #avisos (select #habla
+                                      "- picture.datatype is older than 43 (AmigaOS 3.5): pages will be shown without images.\n"
+                                      "- picture.datatype es anterior a la 43 (AmigaOS 3.5): las páginas se verán sin imágenes.\n"
+                                      "- picture.datatype ist älter als 43 (AmigaOS 3.5): Seiten werden ohne Bilder angezeigt.\n"
+                                      "- picture.datatype est antérieur à la version 43 (AmigaOS 3.5) : les pages s'afficheront sans images.\n"
+                                      "- picture.datatype è precedente alla 43 (AmigaOS 3.5): le pagine si vedranno senza immagini.\n"
+                                      "- picture.datatype é anterior à 43 (AmigaOS 3.5): as páginas aparecerão sem imagens.\n"
+                                      "- picture.datatype är äldre än 43 (AmigaOS 3.5): sidorna visas utan bilder.\n"
+                                      "- picture.datatype on vanhempi kuin 43 (AmigaOS 3.5): sivut näkyvät ilman kuvia.\n"
+                                      "- picture.datatype is ouder dan 43 (AmigaOS 3.5): pagina's worden zonder afbeeldingen getoond.\n"
+                                      "- picture.datatype er eldre enn 43 (AmigaOS 3.5): sidene vises uten bilder.\n"
+                                      "- picture.datatype er ældre end 43 (AmigaOS 3.5): siderne vises uden billeder.\n"))))
+    (set #avisos (cat #avisos (select #habla
+                                  "- picture.datatype was not found: pages will be shown without images.\n"
+                                  "- No se encuentra picture.datatype: las páginas se verán sin imágenes.\n"
+                                  "- picture.datatype wurde nicht gefunden: Seiten werden ohne Bilder angezeigt.\n"
+                                  "- picture.datatype est introuvable : les pages s'afficheront sans images.\n"
+                                  "- picture.datatype non trovato: le pagine si vedranno senza immagini.\n"
+                                  "- Não se encontra o picture.datatype: as páginas aparecerão sem imagens.\n"
+                                  "- picture.datatype hittades inte: sidorna visas utan bilder.\n"
+                                  "- picture.datatype ei löytynyt: sivut näkyvät ilman kuvia.\n"
+                                  "- picture.datatype is niet gevonden: pagina's worden zonder afbeeldingen getoond.\n"
+                                  "- Fant ikke picture.datatype: sidene vises uten bilder.\n"
+                                  "- picture.datatype blev ikke fundet: siderne vises uden billeder.\n"))))
 (if (<> #avisos "")
-    (message (cat "Se instalará igual, pero ojo:\n\n" #avisos)))
+    (message (cat (select #habla
+                      "It will be installed anyway, but please note:\n\n"
+                      "Se instalará igual, pero ojo:\n\n"
+                      "Es wird trotzdem installiert, aber bitte beachten:\n\n"
+                      "L'installation se fera quand même, mais attention :\n\n"
+                      "Verrà installato comunque, ma attenzione:\n\n"
+                      "Será instalado na mesma, mas atenção:\n\n"
+                      "Det installeras ändå, men observera:\n\n"
+                      "Asennus tehdään silti, mutta huomaa:\n\n"
+                      "Er wordt toch geïnstalleerd, maar let op:\n\n"
+                      "Det installeres likevel, men merk:\n\n"
+                      "Det installeres alligevel, men bemærk:\n\n") #avisos)))
 
 ; --- Dónde ---
 (set #destino
     (askdir
-        (prompt "¿Dónde instalo Tachyon? Se creará ahí el cajón \"Tachyon\".")
+        (prompt (select #habla
+                    "Where should Tachyon go? The \"Tachyon\" drawer will be made there."
+                    "¿Dónde instalo Tachyon? Se creará ahí el cajón \"Tachyon\"."
+                    "Wohin soll Tachyon? Dort wird die Schublade \"Tachyon\" angelegt."
+                    "Où installer Tachyon ? Le tiroir \"Tachyon\" y sera créé."
+                    "Dove installo Tachyon? Lì verrà creato il cassetto \"Tachyon\"."
+                    "Onde instalo o Tachyon? Será criada aí a gaveta \"Tachyon\"."
+                    "Var ska Tachyon installeras? Lådan \"Tachyon\" skapas där."
+                    "Mihin Tachyon asennetaan? Sinne luodaan laatikko \"Tachyon\"."
+                    "Waar moet Tachyon komen? Daar wordt de lade \"Tachyon\" gemaakt."
+                    "Hvor skal Tachyon installeres? Skuffen \"Tachyon\" lages der."
+                    "Hvor skal Tachyon installeres? Skuffen \"Tachyon\" oprettes der."))
         (help @askdir-help)
         (default (if (exists "Work:" (noreq)) "Work:" "SYS:"))))
 (set @default-dest (tackon #destino "Tachyon"))
@@ -39,7 +169,18 @@
 ; otro sitio entero; @icon es el guion con su ruta, desde el Workbench y desde el Shell)
 (set #origen (pathonly @icon))
 (if (not (exists (tackon #origen "Tachyon")))
-    (abort (cat "No encuentro el programa Tachyon junto a este Instalar (" #origen "). Descomprime tachyon.lha y abre el Instalar de su cajón Tachyon.")))
+    (abort (select #habla
+               (cat "The Tachyon program is not next to this Instalar (" #origen "). Unpack tachyon.lha and open the Instalar in its Tachyon drawer.")
+               (cat "No encuentro el programa Tachyon junto a este Instalar (" #origen "). Descomprime tachyon.lha y abre el Instalar de su cajón Tachyon.")
+               (cat "Das Programm Tachyon liegt nicht neben diesem Instalar (" #origen "). Bitte tachyon.lha entpacken und Instalar in der Schublade Tachyon öffnen.")
+               (cat "Le programme Tachyon n'est pas à côté de cet Instalar (" #origen "). Décompressez tachyon.lha et ouvrez l'Instalar de son tiroir Tachyon.")
+               (cat "Il programma Tachyon non è accanto a questo Instalar (" #origen "). Decomprimi tachyon.lha e apri l'Instalar nel suo cassetto Tachyon.")
+               (cat "O programa Tachyon não está junto a este Instalar (" #origen "). Descomprime o tachyon.lha e abre o Instalar da sua gaveta Tachyon.")
+               (cat "Programmet Tachyon finns inte bredvid denna Instalar (" #origen "). Packa upp tachyon.lha och öppna Instalar i dess låda Tachyon.")
+               (cat "Tachyon-ohjelma ei ole tämän Instalarin vieressä (" #origen "). Pura tachyon.lha ja avaa sen Tachyon-laatikossa oleva Instalar.")
+               (cat "Het programma Tachyon staat niet naast deze Instalar (" #origen "). Pak tachyon.lha uit en open Instalar in de lade Tachyon.")
+               (cat "Programmet Tachyon ligger ikke ved siden av denne Instalar (" #origen "). Pakk ut tachyon.lha og åpne Instalar i skuffen Tachyon.")
+               (cat "Programmet Tachyon ligger ikke ved siden af denne Instalar (" #origen "). Udpak tachyon.lha og åbn Instalar i skuffen Tachyon."))))
 (makedir @default-dest (infos))
 (foreach #origen "#?"
     (if (and (<> @each-name "Instalar") (<> @each-name "Instalar.info"))
@@ -47,4 +188,15 @@
             (copyfiles (source (tackon #origen @each-name)) (dest (tackon @default-dest @each-name)) (all) (infos))
             (copyfiles (source (tackon #origen @each-name)) (dest @default-dest)))))
 
-(exit (cat "Tachyon está en " @default-dest ".\n\nPara abrirlo: doble clic en su icono, o desde el Shell: Tachyon http://aminet.net/"))
+(exit (select #habla
+          (cat "Tachyon is in " @default-dest ".\n\nTo open it: double-click its icon, or from the Shell: Tachyon http://aminet.net/")
+          (cat "Tachyon está en " @default-dest ".\n\nPara abrirlo: doble clic en su icono, o desde el Shell: Tachyon http://aminet.net/")
+          (cat "Tachyon ist in " @default-dest ".\n\nZum Öffnen: Doppelklick auf das Symbol oder aus der Shell: Tachyon http://aminet.net/")
+          (cat "Tachyon est dans " @default-dest ".\n\nPour l'ouvrir : double-clic sur son icône, ou depuis le Shell: Tachyon http://aminet.net/")
+          (cat "Tachyon è in " @default-dest ".\n\nPer aprirlo: doppio clic sulla sua icona, o dalla Shell: Tachyon http://aminet.net/")
+          (cat "O Tachyon está em " @default-dest ".\n\nPara o abrir: duplo clique no seu ícone, ou a partir da Shell: Tachyon http://aminet.net/")
+          (cat "Tachyon finns i " @default-dest ".\n\nÖppna det: dubbelklicka på ikonen, eller från Shell: Tachyon http://aminet.net/")
+          (cat "Tachyon on paikassa " @default-dest ".\n\nAvaaminen: kaksoisnapsauta sen kuvaketta, tai Shellistä: Tachyon http://aminet.net/")
+          (cat "Tachyon staat in " @default-dest ".\n\nOpenen: dubbelklik op het pictogram, of vanuit de Shell: Tachyon http://aminet.net/")
+          (cat "Tachyon ligger i " @default-dest ".\n\nÅpne det: dobbeltklikk på ikonet, eller fra Shell: Tachyon http://aminet.net/")
+          (cat "Tachyon ligger i " @default-dest ".\n\nÅbn det: dobbeltklik på ikonet, eller fra Shell: Tachyon http://aminet.net/")))

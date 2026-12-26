@@ -1,0 +1,60 @@
+# Test: los fondos, los degradados, border-image, las sombras y object-fit leídos y escritos desde el JavaScript: lo que no
+# vale no cambia nada, lo que vale queda en su forma normal, y getComputedStyle da px, % y rgb().
+# expect-out: linear-gradient(rgb(255, 0, 0), blue 0px 50%) = linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255) 0px 50%)
+# expect-out: linear-gradient(45deg in hsl, red, 10%, blue) = linear-gradient(45deg in hsl, rgb(255, 0, 0), 10%, rgb(0, 0, 255))
+# expect-out: radial-gradient(50% 1em at right center, red, blue) = radial-gradient(50% 40px at 100% 50%, rgb(255, 0, 0), rgb(0, 0, 255))
+# expect-out: radial-gradient(circle, red, currentcolor) = radial-gradient(circle, rgb(255, 0, 0), rgb(0, 0, 255))
+# expect-out: conic-gradient(from 1turn at right 10px top 5px, red, blue) = conic-gradient(from 360deg at calc(100% - 10px) 5px, rgb(255, 0, 0), rgb(0, 0, 255))
+# expect-out: background-image linear-gradient(in, red, blue): NO
+# expect-out: background-image linear-gradient(red, 10%): NO
+# expect-out: background-image radial-gradient(-1px, red, blue): NO
+# expect-out: background-image conic-gradient(45deg, red, blue): NO
+# expect-out: image(red) = image(rgb(255, 0, 0))
+# expect-out: background-image none, auto: NO
+# expect-out: url("a.png"), none = url("a.png"), none
+# expect-out: url("a.png") center center / 50% auto no-repeat red = url("a.png") 50% 50% / 50% auto no-repeat rgb(255, 0, 0)
+# expect-out: url("a.png"), url("b.png") white = url("a.png"), url("b.png") rgb(255, 255, 255)
+# expect-out: background red, blue: NO
+# expect-out: background 0 url(a.png) 0: NO
+# expect-out: right 1em bottom = calc(100% - 40px) 100%
+# expect-out: background-position left right: NO
+# expect-out: 1px auto = 1px auto
+# expect-out: repeat-x = repeat-x
+# expect-out: border-area text = border-area text
+# expect-out: url("a.png") 1 fill / 2px round = url("a.png") 1 fill / 2px round
+# expect-out: border-image fill: NO
+# expect-out: border-image-width -1px: NO
+# expect-out: solid none = solid none
+# expect-out: 1em / 2px 3px = 40px / 2px 3px
+# expect-out: border-radius 1px /: NO
+# expect-out: red 1px 0.5em inset = rgb(255, 0, 0) 1px 20px 0px 0px inset
+# expect-out: box-shadow 1px: NO
+# expect-out: cover scale-down = cover scale-down
+# expect-out: object-fit cover fill: NO
+# expect-out: center top = 50% 0%
+# expect-out: 1px 2px, 0% 0% | padding-box, content-box | transparent
+# expect-out: true,true,true,false
+
+import "../lib/maqueta.dash"
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    doc = dom_desde_html5("<!DOCTYPE html><html><head><style>#a{font-size:40px;color:#00f}</style></head><body><div id=a></div></body></html>")
+    css_vista(400, 300)
+    estilo_aplicar(doc, estilo_hojas(doc, "p.html"))
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    p = maquetar(doc, 400)
+    jsdom_vista(js, 400, 300, 0, p.alto)
+    s = "var e = document.getElementById('a'), r = [];"
+    s = s + "function p(k, v) { e.style.cssText = ''; e.style.setProperty(k, v); var d = e.style.getPropertyValue(k); r.push(d === '' ? k + ' ' + v + ': NO' : d + ' = ' + getComputedStyle(e).getPropertyValue(k)); }"
+    s = s + "var I = 'background-image'; ['linear-gradient(to bottom, #f00, blue 0 50%)', 'linear-gradient(45deg in hsl shorter hue, red, 10%, blue)', 'radial-gradient(ellipse 50% 1em at right, red, blue)', 'radial-gradient(circle farthest-corner at center, red, currentcolor)', 'conic-gradient(from 1turn at top 5px right 10px, red, blue)', 'linear-gradient(in, red, blue)', 'linear-gradient(red, 10%)', 'radial-gradient(-1px, red, blue)', 'conic-gradient(45deg, red, blue)', 'image(red)', 'none, auto', 'url(a.png), none'].forEach(function (v) { p(I, v); });"
+    s = s + "[['background', 'red url(a.png) center/50% no-repeat'], ['background', 'url(a.png), url(b.png) white'], ['background', 'red, blue'], ['background', '0 url(a.png) 0'], ['background-position', 'right 1em bottom'], ['background-position', 'left right'], ['background-size', '1px'], ['background-repeat', 'repeat no-repeat'], ['background-clip', 'text border-area'], ['border-image', 'url(a.png) fill 1 1 / 2px / 0 round round'], ['border-image', 'fill'], ['border-image-width', '-1px'], ['border-style', 'solid none'], ['border-radius', '1em / 2px 3px'], ['border-radius', '1px /'], ['box-shadow', 'inset 1px 0.5em red'], ['box-shadow', '1px'], ['object-fit', 'cover scale-down'], ['object-fit', 'cover fill'], ['object-position', 'top']].forEach(function (x) { p(x[0], x[1]); });"
+    s = s + "e.style.cssText = 'background: url(a.png) 1px 2px, url(b.png) content-box'; r.push(e.style.backgroundPosition + ' | ' + e.style.backgroundOrigin + ' | ' + e.style.backgroundColor);"
+    s = s + "r.push([CSS.supports('border-image-width', '1'), CSS.supports('background-clip', 'text'), CSS.supports('(border-top-left-radius: 1px)'), CSS.supports('background', 'x y')].join()); r.join('~')"
+    for l in str_split(js_evaluar(js, s, "t.js"), "~")
+        Print l
+    end
+    js_liberar(js)
+end

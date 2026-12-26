@@ -10368,3 +10368,13 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - WPT (reftests): css-backgrounds 143 → 254 de 314; css-images 40 → 169 de 287. Falta: colores con nombre en los SVG (los
   de nanosvg), `background-attachment: local`, radios de más de 127 px.
 - Test: `test_fondos_cajas`.
+
+### 2026-12-26 — Los fondos y los degradados, desde el JavaScript
+
+- `el.style`, `getComputedStyle` y `CSS.supports` leen de verdad un degradado (`degCanon`), `image()`, `cross-fade()`, los
+  fondos por capas (`fondoAbrir`, `fondoJuntar`), `border-image`, las sombras (`sombraCanon`) y `object-fit`: lo mal escrito
+  no cambia nada, y lo demás queda en su forma normal (`CSS_CAPA`, `CSS_IMAGEN`, `listaCanon`; lo calculado, `fondoCalc`).
+- `@supports` conoce las sueltas de `border`, `border-image`, `outline`, las de `background`, `columns`... (`CSS_CONOCIDAS`):
+  solo las que se pintan.
+- WPT: css-images/parsing 664 → 2803 de 2836; css-backgrounds/parsing 415 → 816 de 832; css-backgrounds 78 → 97 de 110.
+- Test: `test_jsdom_estilo_fondos`.

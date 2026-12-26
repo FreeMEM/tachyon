@@ -10110,3 +10110,18 @@ mismos tiempos de maqueta.
 - Comparado con Chrome en 186 casos (flex, grid, botones y flotantes): iguales. Test: `test_maqueta_encoge`.
 - WPT (Linux): css-sizing 608/658 (era 595), css-position 234/256 (232), css-flexbox 1614/1787 (1613).
 - Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — Campos de formulario en flex y grid, y los textarea
+
+- Un campo dentro de un flex o un grid se estira con su fila (el de un buscador, al lado de su botón), crece en una columna y
+  hace caso de `height` en %, `max-height` y, en un grid, de su columna y de `justify-self` (`_control`, `_flex_hijos`).
+- `line-height` cuenta en los campos de texto si es mayor que el de su letra. `min-height` suma relleno y borde sin border-box.
+- Un elemento de un grid con `height: 100%` mide el alto de su área (salía con el de su contenido); y `max-height` lo limita.
+- Una caja absoluta con `height` en % y `box-sizing: border-box` perdía su borde y su relleno.
+- `textarea`: parte las líneas largas por los blancos (las cortaba), enseña su `placeholder`, respeta su relleno y su
+  `line-height`, y empieza por la primera línea; con el cursor, por las últimas.
+- `aspect-ratio` se lee como en los navegadores ("1.5" es "1.5 / 1", sin negativos). Un `<video>` sin fuente no tiene proporción.
+- Comparado con Chrome en 684 casos: quedan redondeos, el relleno del `textarea` con border-box y min-height, e inline-flex con % de ancho.
+- WPT (Linux): css-sizing 617/658, css-flexbox 1618/1787. Test: `test_maqueta_campos_flex`.
+- Un `<iframe>` en línea que no se pinta sigue sin ocupar sitio, a propósito.
+- Sin probar: Windows, ARM64 y `--gcc`.

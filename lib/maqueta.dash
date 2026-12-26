@@ -4879,9 +4879,6 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         e["height"] = "" + h + "px"
     elif en_cien
         h = _alto_de_cien(e, ch, _borde(e, "top") + _borde(e, "bottom") + _px(e, "padding-top", cw) + _px(e, "padding-bottom", cw))
-        if _val(e, "box-sizing", "content-box") == "border-box"
-            h = h - _borde(e, "top") - _borde(e, "bottom") - _px(e, "padding-top", cw) - _px(e, "padding-bottom", cw)
-        end
         if h < 0
             h = 0
         end
@@ -8665,6 +8662,14 @@ func _control_dibujar(m: Maquetador, n: Nodo, fuente: Int, enlace: String, x: In
     m.pagina.dibujos.push(ctl)
 end
 
+func _padre_grid(n: Nodo) -> Bool
+    if n.padre == nil or n.padre.tipo != DOM_ELEMENTO
+        return false
+    end
+    d = _val(n.padre.estilo, "display", "")
+    return d == "grid" or d == "inline-grid"
+end
+
 # Un control de formulario: una pieza de su tamaño (lo dibuja el pintor con lo que tenga el nodo)
 func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enlace: String)
     tipo = str_lower(dom_atributo(n, "type"))
@@ -8677,11 +8682,19 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
     font_style(maqueta_estilo_letra(n, f))
     alto_texto = font_height()
     base = font_baseline()
-    # (con line-height: normal, el de su letra; un line-height de la página no cambia un campo de una línea)
+    alto_letra = alto_texto
+    # (con line-height: normal, el de su letra; en un campo de texto, el de la página si es mayor, como en Chrome)
     if f != m.topaz and _val(e, "line-height", "normal") == "normal"
         al = _lh_de(m, e, tam, f)
         base = base + (al - alto_texto) / 2
         alto_texto = al
+        alto_letra = al
+    elif _val(e, "line-height", "normal") != "normal" and (n.nombre == "textarea" or (n.nombre == "input" and tipo != "checkbox" and tipo != "radio" and tipo != "submit" and tipo != "reset" and tipo != "button"))
+        al = _lh_de(m, e, tam, f)
+        if al > alto_texto
+            base = base + (al - alto_texto) / 2
+            alto_texto = al
+        end
     end
     w = 0
     h = alto_texto + 6
@@ -8777,7 +8790,11 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
     # su width de la página en px (o el que le da un flex: _flex_maquetar lo pone en px), con su relleno y su borde si
     # no es border-box: el campo con flex: 1 del buscador de la página de inicio se quedaba en sus 20 letras (tarea 45f)
     ancho_css = _val(e, "width", "auto")
-    if _forzado != nil and _forzado_w >= 0 and _forzado.hijos.length == 1 and _forzado.hijos[0] == n and tipo != "checkbox" and tipo != "radio" and (_val(e, "flex-grow", "0") != "0" or _val(e, "flex-shrink", "1") != "1" or _val(e, "flex-basis", "auto") != "auto" or (str_ends(ancho_css, "%") and _forzado_w < FLEX_GRANDE / 2))
+    if _forzado != nil and _forzado.hijos.length == 1 and _forzado.hijos[0] == n and tipo != "checkbox" and tipo != "radio" and ancho_css == "auto" and _midiendo == 0 and m.ancho_linea > 1 and m.ancho_linea < FLEX_GRANDE and _padre_grid(n)
+        # en un grid, el ancho de su columna (con justify-self: center y demás, su caja ya viene de lo suyo)
+        w = m.ancho_linea - _px(e, "margin-left", 0) - _px(e, "margin-right", 0)
+        _algo_estirado = true
+    elif _forzado != nil and _forzado_w >= 0 and _forzado.hijos.length == 1 and _forzado.hijos[0] == n and tipo != "checkbox" and tipo != "radio" and not _padre_grid(n) and (_val(e, "flex-grow", "0") != "0" or _val(e, "flex-shrink", "1") != "1" or _val(e, "flex-basis", "auto") != "auto" or (str_ends(ancho_css, "%") and _forzado_w < FLEX_GRANDE / 2))
         # el elemento de un flex (en su caja anónima) que crece o encoge: del ancho que le dio el flex, menos sus
         # márgenes
         w = _forzado_w - _px(e, "margin-left", 0) - _px(e, "margin-right", 0)
@@ -8823,12 +8840,41 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
             hp = hp + _altos_campo(n, e)
         end
         # (no menos que su letra: el pintor no escribe un texto que se sale)
-        if hp >= alto_texto
+        if hp >= alto_letra
             b = (hp - alto_texto) / 2 + base
             if n.nombre == "textarea"
                 b = hp
             end
             h = hp
+        end
+    end
+    # el elemento de un flex o de un grid, en su caja anónima: del alto que esa tiene si se estira con la fila (el campo
+    # de un buscador al lado de su botón), si crece en una columna o si el suyo va en %
+    en_caja = _forzado != nil and _forzado.hijos.length == 1 and _forzado.hijos[0] == n and tipo != "checkbox" and tipo != "radio"
+    alto_caja = -1
+    if en_caja and _con_algun_pc(e, "height")
+        alto_caja = _alto_definido
+    elif en_caja and _forzado_h >= 0 and (_val(e, "height", "auto") == "auto" or _val(e, "flex-grow", "0") != "0")
+        alto_caja = _forzado_h
+    end
+    if alto_caja >= 0
+        hp = alto_caja - _px(e, "margin-top", m.ancho_linea) - _px(e, "margin-bottom", m.ancho_linea)
+        if hp >= alto_letra
+            b = (hp - alto_texto) / 2 + base
+            if n.nombre == "textarea"
+                b = hp
+            end
+            h = hp
+        end
+    end
+    if e.has("max-height") and e["max-height"] != "none" and (_medida_puesta(e["max-height"]) or (_alto_definido >= 0 and _medida_en_cien(e["max-height"])))
+        tope = _px(e, "max-height", _alto_definido)
+        if not boton and n.nombre != "select" and _val(e, "box-sizing", "content-box") != "border-box"
+            tope = tope + _altos_campo(n, e)
+        end
+        if tope > 0 and h > tope
+            b = b - (h - tope) / 2
+            h = tope
         end
     end
     # (max-width y min-width; en %, no al medir lo mínimo o lo máximo)
@@ -8846,6 +8892,9 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
     end
     if e.has("min-height") and _medida_puesta(e["min-height"])
         tope = _px(e, "min-height", 0)
+        if not boton and n.nombre != "select" and _val(e, "box-sizing", "content-box") != "border-box"
+            tope = tope + _altos_campo(n, e)
+        end
         if h < tope
             b = b + (tope - h) / 2
             h = tope
@@ -8967,6 +9016,16 @@ func _escala_px(v: Int, a: Int, b: Int) -> Int
     return x
 end
 
+# ¿Un <video> con algún <source> dentro?
+func _con_fuentes(n: Nodo) -> Bool
+    for h in n.hijos
+        if h.nombre == "source"
+            return true
+        end
+    end
+    return false
+end
+
 # El tamaño natural de n (_es_media), sin CSS: [ancho, alto, sin proporción (1)]. ancho: el de la línea
 func _media_natural(n: Nodo, e: {String: String}, ancho: Int) -> [Int]
     w = Int(dom_atributo(n, "width"))
@@ -9022,6 +9081,11 @@ func _media_natural(n: Nodo, e: {String: String}, ancho: Int) -> [Int]
             if n.nombre != "canvas"
                 h = w / 2
             end
+        end
+        # (un <video> sin nada que poner y sin width y height no tiene proporción: 300 de ancho con height: 100px. Con
+        # vídeo, sí: suele ser más o menos esa)
+        if n.nombre == "video" and not dom_tiene_atributo(n, "src") and not (dom_tiene_atributo(n, "width") and dom_tiene_atributo(n, "height")) and not _con_fuentes(n)
+            return [w, h, 1]
         end
         return [w, h, 0]
     end
@@ -14134,7 +14198,7 @@ func _flex_hijos(n: Nodo) -> [Nodo]
             caja.hijos.push(h)
             # el elemento flex es él: lo que dice cómo crece y dónde va, a su caja (un campo con flex: 1 no crecía;
             # tarea 45f). Su ancho y sus márgenes se quedan en él (dentro de la caja)
-            for k in ["flex-grow", "flex-shrink", "flex-basis", "order", "align-self"]
+            for k in ["flex-grow", "flex-shrink", "flex-basis", "order", "align-self", "justify-self", "grid-column-start", "grid-column-end", "grid-row-start", "grid-row-end", "grid-column", "grid-row", "grid-area"]
                 if h.estilo.has(k)
                     caja.estilo[k] = h.estilo[k]
                 end
@@ -14145,6 +14209,14 @@ func _flex_hijos(n: Nodo) -> [Nodo]
                 caja.estilo["min-width"] = "0"
             elif h.estilo.has("min-width") and _es_cero(h.estilo["min-width"])
                 caja.estilo["min-width"] = "0"
+            end
+            # (y con su alto en %, que es del alto del flex; dentro de su caja, toda ella: _control)
+            if _con_algun_pc(h.estilo, "height") and _es_control(h)
+                caja.estilo["height"] = h.estilo["height"]
+                # (sin border-box, más su relleno y su borde)
+                if h.nombre != "select" and not _es_boton(h) and _val(h.estilo, "box-sizing", "content-box") != "border-box"
+                    caja.estilo["height"] = "calc(" + h.estilo["height"] + " + " + _altos_campo(h, h.estilo) + "px)"
+                end
             end
             r.push(caja)
         else
@@ -16326,11 +16398,19 @@ func _grid(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, alto_fijo: Int) -
             al = ai
         end
         ne = it.nodo.estilo
-        if (al == "stretch" or (al == "normal" and not _es_media(it.nodo))) and _val(ne, "height", "auto") == "auto" and it.alto != area_h
+        if (al == "stretch" or (al == "normal" and not _es_media(it.nodo))) and _val(ne, "height", "auto") == "auto" and it.alto != area_h or (_con_algun_pc(ne, "height") and not _es_media(it.nodo))
             mv = _px(ne, "margin-top", area_w) + _px(ne, "margin-bottom", area_w)
             bpv = _borde(ne, "top") + _borde(ne, "bottom") + _px(ne, "padding-top", area_w) + _px(ne, "padding-bottom", area_w)
             h = area_h - mv - bpv
+            if _con_algun_pc(ne, "height")
+                # (un height en %, del alto de su área, ya sabido: las tarjetas con height: 100%)
+                h = _px(ne, "height", area_h)
+                if _val(ne, "box-sizing", "content-box") == "border-box"
+                    h = h - bpv
+                end
+            end
             if h >= 0
+                h = _alto_con_topes(ne, h, bpv)
                 fh = FlexHijo(it.nodo)
                 it.alto = _flex_maquetar(m, fh, it.ancho_ext, area_w, it.ancho_ext - _px(ne, "margin-left", area_w) - _px(ne, "margin-right", area_w) - _borde(ne, "left") - _borde(ne, "right") - _px(ne, "padding-left", area_w) - _px(ne, "padding-right", area_w), h)
                 it.dibujos = fh.dibujos

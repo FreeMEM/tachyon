@@ -9900,3 +9900,12 @@ mismos tiempos de maqueta.
 - Fuera del catálogo los textos 535 a 537 (YouTube de escritorio), que el programa ya no usa.
 - Tests: `test_buscar`. Comprobado en Linux, con teclado y ratón de verdad en una pantalla virtual; la batería, sin fallos nuevos.
   Sin probar: el Amiga (MUI 5 y 3.8), Windows y ARM64.
+
+### 2026-12-26 — Seleccionar, copiar y pegar en la barra de direcciones (Linux)
+
+- El campo de texto del escritorio es el del kit de DashOS: no seleccionaba, el clic no movía el cursor y Ctrl+C no llegaba al
+  portapapeles. Arreglado allí (rama `campo-seleccion`, ca4050b1) y, en Dash, 27 líneas de `kit_ventanas.c` para el portapapeles
+  de SDL (parche entregado a jefe-dash). Tachyon no cambia: lo coge al compilar cuando los dos estén en sus `main`.
+- Comprobado en Linux con las dos piezas juntas, copiando a un programa GTK y pegando de él. Sin probar: Windows.
+- En el Amiga, el campo es el String de MUI: con MUI 5 selecciona él; con MUI 3.8 no hay selección, solo Ctrl con C, X y V sobre
+  el campo entero.

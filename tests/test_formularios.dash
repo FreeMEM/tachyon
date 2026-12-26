@@ -7,7 +7,7 @@
 # expect-out: q = [Hola ñ] tras retroceso [Hola ]
 # expect-out: return: 3
 # expect-out: casilla: 1 [] radio: 1 [] [x]
-# expect-out: select: 1 [b]
+# expect-out: select: 0 [b]
 # expect-out: http://ej.org/buscar?q=Hola+&clave=s%C3%AD&r=dos&s=b&oculto=1&ir=Buscar
 # expect-out: desde el campo: http://ej.org/buscar?q=Hola+&clave=s%C3%AD&r=dos&s=b&oculto=1
 # expect-out: fuera de un form: []
@@ -64,7 +64,9 @@ Main
     casilla = inputs[2]
     Print "casilla: " + formulario_clic(casilla) + " " + marcado(casilla) + " radio: " + formulario_clic(dom_por_id(doc, "r2")) + " " + marcado(dom_por_id(doc, "r1")) + " " + marcado(dom_por_id(doc, "r2"))
     sel = dom_buscar(doc, "select")
+    # (un clic abre su lista: lib/desplegable.dash; aquí, elegir la segunda)
     r = formulario_clic(sel)
+    formulario_marcar(formulario_filas(sel)[1], true)
     o = formulario_opcion(sel)
     Print "select: " + r + " [" + dom_atributo(o, "value") + "]"
     boton = inputs[inputs.length - 1]

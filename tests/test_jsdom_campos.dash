@@ -1,0 +1,64 @@
+# Lo que hace quien usa la página en un formulario llega a su JavaScript: el foco al pulsar, keydown, keypress, input y keyup
+# al escribir, change al dejar el campo o con Return, las etiquetas y las casillas, <details> y el botón de limpiar
+# memcheck
+# expect-out: mousedown@t focus@t click@t
+# expect-out: sigue true
+# expect-out: keydown(h/72)@t keypress(h/104)@t input(insertText/h)@t=h keyup(h/72)@t
+# expect-out: parada: false keydown(x/88)@t
+# expect-out: Return: true keydown(Enter/13)@t keypress(Enter/13)@t change@t=h click@ir
+# expect-out: etiqueta: false mousedown@sp blur@t click@sp focus@c click@c input()@c=true change@c=true
+# expect-out: otra vez: false false
+# expect-out: details: false true
+# expect-out: limpiar: false reset [de fábrica]
+# expect-out: select: input()@s=b change@s=b
+# expect-out: desactivado: false
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/jsdom.dash"
+import "../lib/maqueta.dash"
+
+Window W
+    title "Campos"
+    width 300
+    height 100
+end
+
+const PAGINA = "<html><body><form id=f><input id=t value='de fábrica'><button id=ir>Ir</button><input type=reset id=re><input id=no disabled><label id=l><span id=sp>x</span><input type=checkbox id=c></label><select id=s><option>a</option><option>b</option></select></form><details id=d><summary id=su>r</summary>dentro</details><script>var L=[];['mousedown','focus','blur','keydown','keypress','input','change','keyup','click','reset'].forEach(function(t){document.addEventListener(t,function(e){var n=e.target;L.push(t=='reset'?t:t+(e.key?'('+e.key+'/'+e.keyCode+')':t=='input'?'('+(e.inputType||'')+(e.data?'/'+e.data:'')+')':'')+'@'+(n.id||n.nodeName)+(t=='input'||t=='change'?'='+(n.type=='checkbox'?n.checked:n.value):''));if(e.key=='x')e.preventDefault()},true)});function toma(){var r=L.join(' ');L=[];return r}</script></body></html>"
+
+func avisos(js: Int, que: String)
+    js_evaluar(js, "console.log('" + que + "' + toma())", "x")
+end
+
+Main
+    W.open
+    doc = dom_desde_html(PAGINA)
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    jsdom_ejecutar_scripts(js, doc, "file:///x.html")
+    t = dom_por_id(doc, "t")
+    sigue = jsdom_clic(js, t)
+    avisos(js, "")
+    Print "sigue " + sigue
+    jsdom_evento(js, doc, "campo:tecla:37:0:h")
+    formulario_poner_valor(t, "h")
+    jsdom_evento(js, t, "campo:escrito:insertText:h")
+    jsdom_evento(js, doc, "campo:suelta:37:0:h")
+    avisos(js, "")
+    avisos(js, "parada: " + jsdom_evento(js, doc, "campo:tecla:50:0:x") + " ")
+    jsdom_evento(js, doc, "campo:tecla:68:0:")
+    avisos(js, "Return: " + jsdom_evento(js, t, "campo:entrar") + " ")
+    avisos(js, "etiqueta: " + jsdom_clic(js, dom_por_id(doc, "sp")) + " ")
+    r = "otra vez: " + jsdom_clic(js, dom_por_id(doc, "sp"))
+    Print r + " " + dom_marcado(dom_por_id(doc, "c"))
+    r = "details: " + jsdom_clic(js, dom_por_id(doc, "su"))
+    Print r + " " + dom_tiene_atributo(dom_por_id(doc, "d"), "open")
+    js_evaluar(js, "toma()", "x")
+    r = "limpiar: " + jsdom_clic(js, dom_por_id(doc, "re"))
+    js_evaluar(js, "console.log('" + r + " ' + L.filter(function (x) { return x == 'reset' }).join(' ') + ' [' + document.getElementById('t').value + ']'); toma()", "x")
+    formulario_marcar(formulario_filas(dom_por_id(doc, "s"))[1], true)
+    jsdom_evento(js, dom_por_id(doc, "s"), "campo:elegido")
+    avisos(js, "select: ")
+    avisos(js, "desactivado: " + jsdom_clic(js, dom_por_id(doc, "no")))
+    js_liberar(js)
+    W.close
+end

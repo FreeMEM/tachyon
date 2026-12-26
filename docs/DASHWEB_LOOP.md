@@ -10182,3 +10182,32 @@ mismos tiempos de maqueta.
 - El ratón del Windows 11: `mouse_move` del monitor de QEMU va en relativo; sirve raton.exe de Dash (tools/windows/raton.c) lanzado con
   una tarea programada interactiva y wscript, sin consola que tape.
 - Pendiente: Aminet (la última subida fue el 24-12; una por semana).
+
+### 2026-12-26 — Los formularios avisan al JavaScript y los desplegables se abren
+
+Con el ratón y el teclado de verdad, el JavaScript de una página solo veía `mousedown`, `click` y `submit`. Una etiqueta no
+marcaba su casilla, una casilla no lanzaba `change`, escribir no avisaba de nada, `<summary>` no abría su `<details>`, el
+botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en cada clic.
+
+- **Ratón** (`clicCompleto`, en `lib/jsdom_preludio.js`): al apretar, el foco va al primer elemento de fuera que lo admita
+  (o lo suelta quien lo tuviera), con `focus`, `blur`, `focusin` y `focusout`. Las casillas, las etiquetas, `<summary>` y
+  el botón de limpiar hacen lo suyo ahí, con `input` y `change`; un control desactivado no recibe nada. Los enlaces, el
+  envío y los desplegables siguen en `src/dashweb.dash`.
+- **Teclado** (`campoAviso`): `keydown`, `keypress`, `input` (con `inputType` y `data`), `keyup`, y `change` al dejar el
+  campo o con Return. Si la página cancela `keydown`, la tecla no hace nada, tampoco mover la página. El envío con Return
+  pasa por el botón de enviar; sin botón y con varios campos no se envía, como manda HTML.
+- **Foco**: `focus()` y `blur()` del JavaScript mueven dónde se escribe (`foco_al_dia`).
+- **Desplegables** (`lib/desplegable.dash`): la lista se pinta encima de la página, debajo del campo o encima si no cabe,
+  con grupos, opciones desactivadas y barra. Ratón, rueda, flechas, Inicio, Fin, página, Intro, Esc y la letra con la que
+  empieza. `multiple` y `size` son una lista a la vista, con Ctrl o Mayúsculas para sumar; el envío lleva todas las
+  elegidas.
+- Sin JavaScript funcionan igual las etiquetas, `<button><span>`, limpiar y `<details>` (`formulario_control_de`).
+- **Marcas dentro de la línea**: `list-style-position: inside` no se respetaba. Ahora la marca ocupa su sitio en la primera
+  línea y se centra con ella; `<summary>` lleva así su triángulo, y `::marker { content: '' }` lo quita.
+- `<input type=file>` se ve como su botón y su texto (elegir el fichero, pendiente); `<abbr title>` va subrayado de
+  puntos, y valen `text-decoration-style: dotted` y `dashed`; `select.selectedOptions`.
+- Tests: `test_desplegable`, `test_jsdom_campos`, `test_maqueta_marcas_dentro`; en `test_formularios`, un clic en un
+  `<select>` ya no cambia su valor.
+- `tests/run.py`: 8 MB de memoria extra, y no 4, para los programas de más de 5 MB. Su código es un solo trozo de más de
+  5 MB y, tras varios tests en la misma sesión del emulador, no quedaba un hueco seguido tan grande: once de maqueta
+  acababan con RC=10 sin escribir nada.

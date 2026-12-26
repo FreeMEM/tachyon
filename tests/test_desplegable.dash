@@ -1,0 +1,95 @@
+# lib/desplegable.dash y los <select>: la lista que se abre (filas, grupos, lo desactivado, ratón y teclado), las listas a la
+# vista (multiple) y lo que envía el formulario
+# memcheck
+# expect-out: filas: uno|dos|Grupo*|tres|cuatro*|cinco| ven 6 marcada 0
+# expect-out: bajo el ratón: 1 fuera: -1
+# expect-out: abajo: 1 marcada 1; abajo: 1 marcada 3; abajo: 1 marcada 5; abajo: 0 marcada 5
+# expect-out: letra t: 1 marcada 3; esc: 3; return: 2
+# expect-out: el grupo: false; tres: true; otra vez: false; valor 3
+# expect-out: sin sitio debajo: encima true ven 3 primera 1
+# expect-out: lista: 3 filas, clic 1: [b], con Ctrl: [b,c], sin Ctrl en c: [c]
+# expect-out: datos s=3&m=b&m=c
+# expect-out: limpiar: s=uno
+# expect-out: etiqueta de c true, de span ir, de enlace true
+# expect-out: details abierto 1 true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/desplegable.dash"
+import "../lib/estilo.dash"
+
+func control(p: Pagina, n: Nodo) -> Dibujo
+    for d in p.dibujos
+        if d.tipo == D_CONTROL and d.nodo == n
+            return d
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+func elegidas(n: Nodo) -> String
+    r = ""
+    for o in formulario_filas(n)
+        if o.nombre == "option" and dom_marcado(o)
+            if r != ""
+                r = r + ","
+            end
+            r = r + dom_texto(o)
+        end
+    end
+    return "[" + r + "]"
+end
+
+Main
+    h = "<body><form id=f action=x><select id=s name=s><option>uno</option><option>dos</option><optgroup label=Grupo><option value=3>tres</option><option disabled>cuatro</option></optgroup><option>cinco</option></select>"
+    h = h + "<select id=m name=m multiple size=3><option>a<option>b<option>c<option>d</select>"
+    h = h + "<label id=l>x<input type=checkbox id=c></label><button name=ir id=ir><span id=sp>Ir</span></button><label><a href=y id=en>y</a><input></label></form>"
+    h = h + "<details id=de><summary id=su>r</summary>dentro</details></body>"
+    doc = dom_desde_html(h)
+    estilo_aplicar(doc, estilo_hojas(doc, "http://ej.org/x.html"))
+    p = maquetar(doc, 400)
+    s = dom_por_id(doc, "s")
+    d = control(p, s)
+    l = desplegable_abrir(s, d, 10, 10, 400, 300)
+    r = ""
+    for o in l.filas
+        r = r + formulario_fila_texto(o)
+        if formulario_fila_apagada(o)
+            r = r + "*"
+        end
+        r = r + "|"
+    end
+    Print "filas: " + r + " ven " + l.vistas + " marcada " + l.marcada
+    Print "bajo el ratón: " + desplegable_fila(l, 15, l.y + 1 + l.alto_fila + 2) + " fuera: " + desplegable_fila(l, 15, 5)
+    r = ""
+    for i in (1..4)
+        q = desplegable_tecla(l, 0x4D, "")
+        if r != ""
+            r = r + "; "
+        end
+        r = r + "abajo: " + q + " marcada " + l.marcada
+    end
+    Print r
+    q = desplegable_tecla(l, 0x14, "t")
+    Print "letra t: " + q + " marcada " + l.marcada + "; esc: " + desplegable_tecla(l, 0x45, "") + "; return: " + desplegable_tecla(l, 0x44, "")
+    a = desplegable_elegir(l, 2)
+    b = desplegable_elegir(l, 3)
+    c = desplegable_elegir(l, 3)
+    Print "el grupo: " + a + "; tres: " + b + "; otra vez: " + c + "; valor " + formulario_valor(s)
+    l = desplegable_abrir(s, d, 10, 40, 400, 60)
+    Print "sin sitio debajo: encima " + (l.y < 40) + " ven " + l.vistas + " primera " + (l.primera - 1)
+    m = dom_por_id(doc, "m")
+    dm = control(p, m)
+    fila = (dm.alto - 2) / 3
+    r = "lista: " + formulario_lista(m) + " filas, clic " + formulario_lista_clic(m, fila + 3, dm.alto, false, false) + ": " + elegidas(m)
+    formulario_lista_clic(m, fila * 2 + 3, dm.alto, false, true)
+    r = r + ", con Ctrl: " + elegidas(m)
+    datos = formulario_datos(dom_por_id(doc, "f"), s)
+    formulario_lista_clic(m, fila * 2 + 3, dm.alto, false, false)
+    Print r + ", sin Ctrl en c: " + elegidas(m)
+    Print "datos " + datos
+    formulario_restablecer(dom_por_id(doc, "f"))
+    Print "limpiar: " + formulario_datos(dom_por_id(doc, "f"), s)
+    Print "etiqueta de c " + (formulario_control_de(dom_por_id(doc, "l")) == dom_por_id(doc, "c")) + ", de span " + dom_id(formulario_control_de(dom_por_id(doc, "sp"))) + ", de enlace " + (formulario_control_de(dom_por_id(doc, "en")) == nil)
+    r = "details abierto " + formulario_clic(dom_por_id(doc, "su"))
+    Print r + " " + dom_tiene_atributo(dom_por_id(doc, "de"), "open")
+end

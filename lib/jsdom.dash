@@ -293,7 +293,13 @@ end
 
 # El foco (document.activeElement): n lo tiene ahora (nil: nadie), viejo lo tenía. ve: también cumple :focus-visible
 # (con el teclado, desde el JavaScript o en un campo donde se escribe)
+# (y para la ventana: dónde se escribe)
+var jsdom_enfocado: Nodo = nil
+var jsdom_foco_cambio: Bool = false
+
 @export func jsdom_foco(n: Nodo, viejo: Nodo, ve: Bool)
+    jsdom_enfocado = n
+    jsdom_foco_cambio = true
     p = viejo
     while p != nil and p.tipo != DOM_DOCUMENTO
         if p.foco != 0

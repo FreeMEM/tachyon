@@ -1,0 +1,237 @@
+# La lista abierta de un <select>: se pinta encima de la página (Dash no añade objetos MUI mientras corre, como con las
+# sugerencias de la barra), debajo del campo o encima de él si no cabe, y se maneja con el ratón, la rueda y el teclado.
+#   l = desplegable_abrir(sel, dib, x, y, vw, vh)      # x, y: el campo en la vista, de vw x vh; nil si no tiene opciones
+#   desplegable_pintar(l, ox, oy)                      # ox, oy: la esquina de la vista
+#   desplegable_fila(l, mx, my)                        # la fila bajo el ratón, -1 fuera de la lista, -2 en su barra
+#   desplegable_tecla(l, raw, caracter)                # LISTA_NADA, LISTA_PINTAR, LISTA_ELEGIR o LISTA_CERRAR
+#   desplegable_elegir(l, fila)                        # ¿cambió la opción elegida?
+
+import "formularios.dash"
+
+const LISTA_NADA = 0
+const LISTA_PINTAR = 1
+const LISTA_ELEGIR = 2
+const LISTA_CERRAR = 3
+const LISTA_BARRA = 12     # el ancho de la barra de una lista que no cabe entera
+
+struct Desplegable
+    sel: Nodo
+    filas: [Nodo]          # sus <option> y los títulos de sus <optgroup>
+    x: Int
+    y: Int
+    ancho: Int
+    alto: Int
+    alto_fila: Int
+    vistas: Int            # las filas que se ven a la vez
+    primera: Int           # la primera que se ve
+    marcada: Int           # la que está bajo el ratón o eligió el teclado
+    fuente: Int
+    letra: Int
+end
+
+func _dentro_de(n: Int, menos: Int, mas: Int) -> Int
+    if n > mas
+        n = mas
+    end
+    if n < menos
+        n = menos
+    end
+    return n
+end
+
+func desplegable_abrir(sel: Nodo, dib: Dibujo, x: Int, y: Int, vw: Int, vh: Int) -> Desplegable
+    var nada: Desplegable = nil
+    filas = formulario_filas(sel)
+    if filas.length == 0
+        return nada
+    end
+    letra = maqueta_estilo_letra(sel, dib.fuente)
+    font_use(dib.fuente)
+    font_style(letra)
+    alto_fila = font_height() + 4
+    ancho = 0
+    for o in filas
+        w = font_text_width(formulario_fila_texto(o))
+        if o.padre != sel and o.nombre == "option"
+            w = w + 12
+        end
+        if w > ancho
+            ancho = w
+        end
+    end
+    ancho = ancho + 12
+    # (debajo si cabe o si hay más sitio que encima)
+    debajo = vh - (y + dib.alto) - 2
+    encima = y - 2
+    pide = filas.length * alto_fila + 2
+    sitio = debajo
+    abajo = true
+    if pide > debajo and encima > debajo
+        sitio = encima
+        abajo = false
+    end
+    vistas = _dentro_de((sitio - 2) / alto_fila, 1, filas.length)
+    if vistas > 20
+        vistas = 20
+    end
+    if vistas < filas.length
+        ancho = ancho + LISTA_BARRA
+    end
+    ancho = _dentro_de(ancho, dib.ancho, _dentro_de(vw - 4, 20, 2000))
+    alto = vistas * alto_fila + 2
+    ly = y + dib.alto
+    if not abajo
+        ly = y - alto
+    end
+    marcada = -1
+    elegida = formulario_opcion(sel)
+    i = 0
+    while i < filas.length
+        if filas[i] == elegida
+            marcada = i
+        end
+        i = i + 1
+    end
+    l = Desplegable(sel, filas, _dentro_de(x, 0, vw - ancho), ly, ancho, alto, alto_fila, vistas, 0, marcada, dib.fuente, letra)
+    if marcada >= vistas
+        l.primera = _dentro_de(marcada - vistas / 2, 0, filas.length - vistas)
+    end
+    return l
+end
+
+func desplegable_pintar(l: Desplegable, ox: Int, oy: Int)
+    x = ox + l.x
+    y = oy + l.y
+    gfx_pen(color_pen(118, 118, 118))
+    gfx_rect(x, y, x + l.ancho - 1, y + l.alto - 1)
+    gfx_pen(color_pen(255, 255, 255))
+    gfx_rect(x + 1, y + 1, x + l.ancho - 2, y + l.alto - 2)
+    font_use(l.fuente)
+    font_style(l.letra)
+    derecha = x + l.ancho - 2
+    if l.vistas < l.filas.length
+        # su barra: el carril y la parte que se ve
+        derecha = derecha - LISTA_BARRA
+        gfx_pen(color_pen(225, 225, 225))
+        gfx_rect(derecha + 1, y + 1, x + l.ancho - 2, y + l.alto - 2)
+        largo = l.alto - 2
+        tramo = _dentro_de(largo * l.vistas / l.filas.length, 10, largo)
+        by = y + 1 + (largo - tramo) * l.primera / (l.filas.length - l.vistas)
+        gfx_pen(color_pen(140, 140, 140))
+        gfx_rect(derecha + 3, by, x + l.ancho - 4, by + tramo - 1)
+    end
+    i = 0
+    while i < l.vistas and l.primera + i < l.filas.length
+        o = l.filas[l.primera + i]
+        fy = y + 1 + i * l.alto_fila
+        tx = x + 5
+        tinta = color_pen(0, 0, 0)
+        if o.nombre == "optgroup"
+            tinta = color_pen(90, 90, 90)
+        elif o.padre != l.sel
+            tx = tx + 12
+        end
+        if formulario_fila_apagada(o)
+            tinta = color_pen(150, 150, 150)
+        elif l.primera + i == l.marcada
+            gfx_pen(color_pen(25, 103, 210))
+            gfx_rect(x + 1, fy, derecha, fy + l.alto_fila - 1)
+            tinta = color_pen(255, 255, 255)
+        end
+        t = formulario_fila_texto(o)
+        while t != "" and tx + font_text_width(t) > derecha
+            t = t[:t.length - 1]
+        end
+        if t != ""
+            gfx_pen(tinta)
+            gfx_text_at(tx, fy + 2 + font_baseline(), t)
+        end
+        i = i + 1
+    end
+end
+
+func desplegable_fila(l: Desplegable, mx: Int, my: Int) -> Int
+    if mx < l.x or mx >= l.x + l.ancho or my < l.y or my >= l.y + l.alto
+        return -1
+    end
+    if l.vistas < l.filas.length and mx >= l.x + l.ancho - 1 - LISTA_BARRA
+        return -2
+    end
+    return l.primera + _dentro_de((my - l.y - 1) / l.alto_fila, 0, l.vistas - 1)
+end
+
+# Baja (o sube) la lista unas filas; ¿se movió?
+func desplegable_mover(l: Desplegable, filas: Int) -> Bool
+    p = _dentro_de(l.primera + filas, 0, l.filas.length - l.vistas)
+    if p == l.primera
+        return false
+    end
+    l.primera = p
+    return true
+end
+
+# Un clic en su barra: esa parte de la lista
+func desplegable_barra(l: Desplegable, my: Int) -> Bool
+    return desplegable_mover(l, (my - l.y) * l.filas.length / l.alto - l.vistas / 2 - l.primera)
+end
+
+# La marca pasa a la opción i (o, si no se puede elegir, a la siguiente en ese sentido)
+func _desplegable_marcar(l: Desplegable, i: Int, paso: Int) -> Int
+    while i >= 0 and i < l.filas.length and formulario_fila_apagada(l.filas[i])
+        i = i + paso
+    end
+    if i < 0 or i >= l.filas.length or i == l.marcada
+        return LISTA_NADA
+    end
+    l.marcada = i
+    if i < l.primera
+        l.primera = i
+    elif i >= l.primera + l.vistas
+        l.primera = i - l.vistas + 1
+    end
+    return LISTA_PINTAR
+end
+
+func desplegable_tecla(l: Desplegable, raw: Int, caracter: String) -> Int
+    if raw == 0x45
+        return LISTA_CERRAR
+    elif raw == 0x44 or raw == 0x43 or raw == 0x40
+        return LISTA_ELEGIR
+    elif raw == 0x4D or raw == 0x4E
+        return _desplegable_marcar(l, l.marcada + 1, 1)
+    elif raw == 0x4C or raw == 0x4F
+        return _desplegable_marcar(l, l.marcada - 1, -1)
+    elif raw == 0x49
+        return _desplegable_marcar(l, _dentro_de(l.marcada + l.vistas, 0, l.filas.length - 1), -1)
+    elif raw == 0x48
+        return _desplegable_marcar(l, _dentro_de(l.marcada - l.vistas, 0, l.filas.length - 1), 1)
+    elif raw == 0x70
+        return _desplegable_marcar(l, 0, 1)
+    elif raw == 0x71
+        return _desplegable_marcar(l, l.filas.length - 1, -1)
+    end
+    if caracter.length == 1 and str_code(caracter, 0) > 32
+        # una letra: la siguiente opción que empieza por ella
+        c = str_lower(caracter)
+        k = 1
+        while k <= l.filas.length
+            i = (l.marcada + k) % l.filas.length
+            if i >= 0 and not formulario_fila_apagada(l.filas[i]) and str_starts(str_lower(formulario_fila_texto(l.filas[i])), c)
+                return _desplegable_marcar(l, i, 1)
+            end
+            k = k + 1
+        end
+    end
+    return LISTA_NADA
+end
+
+func desplegable_elegir(l: Desplegable, fila: Int) -> Bool
+    if fila < 0 or fila >= l.filas.length or formulario_fila_apagada(l.filas[fila])
+        return false
+    end
+    if formulario_opcion(l.sel) == l.filas[fila]
+        return false
+    end
+    formulario_marcar(l.filas[fila], true)
+    return true
+end

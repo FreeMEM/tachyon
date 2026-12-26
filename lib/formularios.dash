@@ -74,6 +74,116 @@ func _form_quitar(n: Nodo, nombre: String)
     end
 end
 
+# El control al que va un clic: el elemento pulsado o el de fuera (el <span> de un botón); de una <label>, el suyo; nil si
+# ninguno, o si antes hay un enlace
+func formulario_control_de(n: Nodo) -> Nodo
+    var nada: Nodo = nil
+    p = n
+    while p != nil and p.tipo != DOM_DOCUMENTO
+        if p.tipo == DOM_ELEMENTO
+            t = p.nombre
+            if t == "input" or t == "button" or t == "select" or t == "textarea" or t == "summary"
+                return p
+            elif t == "a" and dom_tiene_atributo(p, "href")
+                return nada
+            elif t == "label"
+                return _form_de_etiqueta(p)
+            end
+        end
+        p = p.padre
+    end
+    return nada
+end
+
+func _form_de_etiqueta(n: Nodo) -> Nodo
+    id = dom_atributo(n, "for")
+    if id == ""
+        return _form_primero(n)
+    end
+    raiz = n
+    while raiz.padre != nil
+        raiz = raiz.padre
+    end
+    return dom_por_id(raiz, id)
+end
+
+func _form_primero(n: Nodo) -> Nodo
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            if h.nombre == "select" or h.nombre == "textarea" or h.nombre == "button" or (h.nombre == "input" and str_lower(dom_atributo(h, "type")) != "hidden")
+                return h
+            end
+            r = _form_primero(h)
+            if r != nil
+                return r
+            end
+        end
+    end
+    var nada: Nodo = nil
+    return nada
+end
+
+# Los campos de un formulario, como estaban al llegar la página
+func formulario_restablecer(n: Nodo)
+    var sin: String = nil
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            if h.nombre == "input"
+                h.valor = sin
+                h.marcado = 0
+                dom_tocar(h)
+            elif h.nombre == "option"
+                h.marcado = 0
+                dom_tocar(h)
+            end
+            formulario_restablecer(h)
+        end
+    end
+end
+
+# Un clic en una lista a la vista (y: dentro de ella, de alto px de alto; barra: en su barra; mas: con Ctrl o Mayúsculas)
+func formulario_lista_clic(n: Nodo, y: Int, alto: Int, barra: Bool, mas: Bool) -> Int
+    ven = formulario_lista(n)
+    filas = formulario_filas(n)
+    if ven <= 0 or filas.length == 0 or alto <= 2 or dom_tiene_atributo(n, "disabled")
+        return FORM_NADA
+    end
+    desde = formulario_lista_desde(n, filas)
+    if barra and filas.length > ven
+        nuevo = y * filas.length / alto - ven / 2
+        if nuevo > filas.length - ven
+            nuevo = filas.length - ven
+        end
+        if nuevo < 0
+            nuevo = 0
+        end
+        formulario_lista_poner(n, nuevo)
+        return FORM_FOCO
+    end
+    i = desde + (y - 1) * ven / (alto - 2)
+    if i < 0 or i >= filas.length or formulario_fila_apagada(filas[i])
+        return FORM_NADA
+    end
+    # (se queda donde está)
+    formulario_lista_poner(n, desde)
+    if mas and dom_tiene_atributo(n, "multiple")
+        formulario_marcar(filas[i], not dom_marcado(filas[i]))
+        return FORM_CAMBIO
+    end
+    solo = dom_marcado(filas[i])
+    for o in filas
+        if o != filas[i] and o.nombre == "option" and dom_marcado(o)
+            formulario_marcar(o, false)
+            solo = false
+        end
+    end
+    if solo
+        return FORM_NADA
+    end
+    formulario_marcar(filas[i], true)
+    return FORM_CAMBIO
+end
+
 func formulario_clic(n: Nodo) -> Int
     if n == nil or n.tipo != DOM_ELEMENTO or dom_tiene_atributo(n, "disabled")
         return FORM_NADA
@@ -91,24 +201,27 @@ func formulario_clic(n: Nodo) -> Int
         return FORM_CAMBIO
     end
     if n.nombre == "select"
-        # cada clic pasa a la opción siguiente (y de la última a la primera)
-        var opciones: [Nodo] = []
-        for o in n.hijos
-            if o.tipo == DOM_ELEMENTO and o.nombre == "option"
-                opciones.push(o)
-            end
-        end
-        if opciones.length == 0
+        # (un desplegable lo abre la ventana: lib/desplegable.dash)
+        return FORM_NADA
+    end
+    if (n.nombre == "input" or n.nombre == "button") and t == "reset"
+        form = formulario_de(n)
+        if form == nil
             return FORM_NADA
         end
-        actual = formulario_opcion(n)
-        siguiente = 0
-        for i in (0..opciones.length - 1)
-            if opciones[i] == actual
-                siguiente = (i + 1) % opciones.length
-            end
+        formulario_restablecer(form)
+        return FORM_CAMBIO
+    end
+    if n.nombre == "summary"
+        if n.padre == nil or n.padre.nombre != "details"
+            return FORM_NADA
         end
-        formulario_marcar(opciones[siguiente], true)
+        if dom_tiene_atributo(n.padre, "open")
+            _form_quitar(n.padre, "open")
+        else
+            _form_poner(n.padre, "open", "")
+        end
+        dom_apuntar(n.padre, TOQUE_CONTENIDO, "", "", "")
         return FORM_CAMBIO
     end
     if _form_es_boton_envio(n)
@@ -452,13 +565,16 @@ func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
                 partes.push(url_codificar(nombre) + "=" + _form_codificado(n, dom_atributo(n, "value")))
             end
         elif n.nombre == "select"
-            o = formulario_opcion(n)
-            if o != nil
-                v = str_trim(dom_texto(o))
-                if dom_tiene_atributo(o, "value")
-                    v = dom_atributo(o, "value")
+            unica = formulario_opcion(n)
+            for o in formulario_filas(n)
+                # (de una lista, todas las elegidas)
+                if o.nombre == "option" and not formulario_fila_apagada(o) and (o == unica or (dom_marcado(o) and dom_tiene_atributo(n, "multiple")))
+                    v = str_trim(dom_texto(o))
+                    if dom_tiene_atributo(o, "value")
+                        v = dom_atributo(o, "value")
+                    end
+                    partes.push(url_codificar(nombre) + "=" + _form_codificado(n, v))
                 end
-                partes.push(url_codificar(nombre) + "=" + _form_codificado(n, v))
             end
         elif n.nombre == "textarea"
             partes.push(url_codificar(nombre) + "=" + _form_codificado(n, dom_texto(n)))

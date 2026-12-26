@@ -237,6 +237,7 @@ struct Pieza
     desde: Nodo = nil        # en uno de varios juntos (_aplanar): lo primero (o lo último) de dentro de ellos; nodo, el de fuera
     caj0: Int = 0            # (y sus cajas en m.cajas, como en FlexHijo)
     caj1: Int = 0
+    sub_raya: Int = 0        # de puntos o de rayas (BORDE_PUNTOS, BORDE_RAYAS)
     sub_de: Nodo = nil       # el elemento que pone el subrayado: el blanco entre dos solo se subraya si es el mismo
     sub_menos: Int = 0       # lo que su raya (subrayado o tachado) no cubre al final: un blanco de fuera de ese elemento
     dibs: [Dibujo] = nil     # los dibujos de un inline-block maquetado al medirlo (en 0,0): se mueven a su sitio, una vez
@@ -386,6 +387,7 @@ struct LetraDe
     sub_color: Int
     sub_grosor: Int
     sub_sep: Int
+    sub_raya: Int
 end
 const LETRAS_DE = 12
 var _letras_de: [LetraDe] = nil
@@ -782,6 +784,7 @@ func _subrayar(m: Maquetador, p: Pieza, x: Int, y: Int)
     end
     ln = _dibujo(D_LINEA, x, y, largo, p.sub_grosor, p.sub_color)
     ln.estilo = 7       # (un subrayado: los de la misma línea se juntan)
+    ln.borde = p.sub_raya
     ln.nodo = p.nodo
     ln.sub_de = p.sub_de
     ln.enlace = p.enlace
@@ -2181,6 +2184,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     _si_colapsa(n)
     e = n.estilo
+    if e["display"] == "list-item" and _val(e, "list-style-position", "outside") == "inside"
+        _marca_dentro = n
+    end
     inicio = m.pagina.dibujos.length
     pend_inicio = _abs_pend.length
     c = _caja_leida(n, contenedor)
@@ -2633,7 +2639,17 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         alto = alto_pct
     end
     if e["display"] == "list-item"
-        _marca(m, n, cx, cy)
+        if _marca_dentro == n
+            # (sin nada escrito delante: en una línea para ella)
+            var nadie: Nodo = nil
+            _marca_dentro = nadie
+            _marca(m, n, cx, cy, false)
+            if alto == 0 and _val(e, "list-style-type", "disc") != "none"
+                alto = _alto_de_linea(m, e)
+            end
+        elif _val(e, "list-style-position", "outside") != "inside"
+            _marca(m, n, cx, cy, false)
+        end
     end
     if _alto_puesto(e)
         if cap_a != 0 or cap_b != 0 or e["display"] == "table" or e["display"] == "inline-table"
@@ -8631,6 +8647,9 @@ end
 
 # ¿Un campo (de texto, <select> o <textarea>) en la línea con el fondo o el borde de la página?
 func _campo_de_pagina(n: Nodo) -> Bool
+    if formulario_es_fichero(n)
+        return true
+    end
     if not (n.nombre == "select" or n.nombre == "textarea" or _campo_de_texto(n))
         return false
     end
@@ -8888,9 +8907,14 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
     h = alto_texto + 6
     b = 3 + base
     if n.nombre == "select"
-        for o in n.hijos
-            if o.tipo == DOM_ELEMENTO and o.nombre == "option" and font_text_width(str_trim(dom_texto(o))) > w
-                w = font_text_width(str_trim(dom_texto(o)))
+        for o in formulario_filas(n)
+            wo = font_text_width(formulario_fila_texto(o))
+            if o.padre != n and o.nombre == "option"
+                # (las de un <optgroup>, con su sangría)
+                wo = wo + 12
+            end
+            if wo > w
+                w = wo
             end
         end
         # (con el sitio de su flecha, su relleno y sus bordes; de 1 px si la página no dice)
@@ -8903,6 +8927,12 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         if f != m.topaz
             h = alto_texto + 4
             b = 2 + base
+        end
+        if formulario_lista(n) > 0
+            # (una lista a la vista: sus filas, con el sitio de su barra; se apoya entera en la línea)
+            w = w - 1
+            h = formulario_lista(n) * _mayor_de(alto_texto + 1, tam * 12 / 10 + 1) + 2
+            b = h
         end
     elif n.nombre == "button" or tipo == "submit" or tipo == "reset" or tipo == "button"
         w = font_text_width(formulario_etiqueta(n)) + 16
@@ -8968,6 +8998,8 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
             w = w + 15
             b = h
         end
+    elif tipo == "file" and n.nombre == "input"
+        w = font_text_width(formulario_fichero_boton(n)) + 20 + font_text_width(FICHERO_NINGUNO) + _lados_campo(e)
     else
         cols = Int(dom_atributo(n, "size"))
         if cols <= 0
@@ -9012,6 +9044,9 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         hc = alto_texto + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0) + _borde(e, "top") + _borde(e, "bottom")
         if n.nombre == "input"
             hc = alto_texto + _altos_campo(n, e)
+            if tipo == "file"
+                hc = hc + 6
+            end
         elif hc < h
             hc = h
         end
@@ -9117,6 +9152,19 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
 end
 
 # El texto de un botón: el del <button> o el value; si no, el de siempre
+func formulario_es_fichero(n: Nodo) -> Bool
+    return n.nombre == "input" and str_lower(dom_atributo(n, "type")) == "file"
+end
+
+const FICHERO_NINGUNO = "Ningún archivo seleccionado"
+
+func formulario_fichero_boton(n: Nodo) -> String
+    if dom_tiene_atributo(n, "multiple")
+        return "Elegir archivos"
+    end
+    return "Seleccionar archivo"
+end
+
 func formulario_etiqueta(n: Nodo) -> String
     if n.nombre == "button"
         t = str_trim(dom_texto(n))
@@ -9137,17 +9185,131 @@ end
 # La opción elegida de un <select> (la que tiene selected, si no la primera); nil si no tiene
 func formulario_opcion(n: Nodo) -> Nodo
     var primera: Nodo = nil
-    for o in n.hijos
-        if o.tipo == DOM_ELEMENTO and o.nombre == "option"
+    for o in formulario_filas(n)
+        if o.nombre == "option"
             if dom_marcado(o)
                 return o
             end
-            if primera == nil
+            if primera == nil and not formulario_fila_apagada(o)
                 primera = o
             end
         end
     end
+    if formulario_lista(n) > 0
+        # (en una lista a la vista puede no haber ninguna elegida)
+        var ninguna: Nodo = nil
+        return ninguna
+    end
     return primera
+end
+
+# Las filas de un <select>: sus <option> y los <optgroup> con las suyas, menos lo escondido
+func formulario_filas(n: Nodo) -> [Nodo]
+    var r: [Nodo] = []
+    for o in n.hijos
+        if o.tipo != DOM_ELEMENTO or (o.nombre != "option" and o.nombre != "optgroup") or _fila_oculta(o)
+            continue
+        end
+        r.push(o)
+        if o.nombre == "optgroup"
+            for h in o.hijos
+                if h.tipo == DOM_ELEMENTO and h.nombre == "option" and not _fila_oculta(h)
+                    r.push(h)
+                end
+            end
+        end
+    end
+    return r
+end
+
+func _fila_oculta(o: Nodo) -> Bool
+    return dom_tiene_atributo(o, "hidden") or (o.estilo != nil and _val(o.estilo, "display", "") == "none")
+end
+
+# Lo escrito en una fila: el label de un <optgroup> (o de un <option> que lo tenga) o el texto
+func formulario_fila_texto(o: Nodo) -> String
+    if o.nombre == "optgroup" or dom_atributo(o, "label") != ""
+        return dom_atributo(o, "label")
+    end
+    return str_trim(dom_texto(o))
+end
+
+# ¿Una fila que no se puede elegir? (un <optgroup>, lo desactivado)
+func formulario_fila_apagada(o: Nodo) -> Bool
+    return o.nombre == "optgroup" or dom_tiene_atributo(o, "disabled") or (o.padre != nil and o.padre.nombre == "optgroup" and dom_tiene_atributo(o.padre, "disabled"))
+end
+
+# Las filas que enseña un <select> que es una lista a la vista (multiple, o size mayor que 1); 0 si es un desplegable
+func formulario_lista(n: Nodo) -> Int
+    if n.nombre != "select"
+        return 0
+    end
+    s = Int(dom_atributo(n, "size"))
+    if s > 1
+        return s
+    elif not dom_tiene_atributo(n, "multiple")
+        return 0
+    elif s == 1
+        return 1
+    end
+    return 4
+end
+
+# La primera fila que se ve de una lista: la que se eligió con su barra o, si no, la que enseña su opción elegida
+var _listas: [Nodo] = nil
+var _listas_desde: [Int] = nil
+
+func formulario_lista_desde(n: Nodo, filas: [Nodo]) -> Int
+    ven = formulario_lista(n)
+    desde = -1
+    if _listas != nil
+        i = 0
+        while i < _listas.length
+            if _listas[i] == n
+                desde = _listas_desde[i]
+            end
+            i = i + 1
+        end
+    end
+    if desde < 0
+        desde = 0
+        i = 0
+        while i < filas.length
+            if filas[i].nombre == "option" and dom_marcado(filas[i])
+                if i >= ven
+                    desde = i - ven + 1
+                end
+                break
+            end
+            i = i + 1
+        end
+    end
+    if desde > filas.length - ven
+        desde = filas.length - ven
+    end
+    if desde < 0
+        desde = 0
+    end
+    return desde
+end
+
+func formulario_lista_poner(n: Nodo, desde: Int)
+    if _listas == nil or _listas.length > 20
+        var l: [Nodo] = []
+        var d: [Int] = []
+        _listas = l
+        _listas_desde = d
+    end
+    i = 0
+    while i < _listas.length
+        if _listas[i] == n
+            _listas_desde[i] = desde
+            return
+        end
+        i = i + 1
+    end
+    _listas.push(n)
+    _listas_desde.push(desde)
 end
 
 # El tamaño de una <img> en la línea: el suyo (w x h: sus atributos, o lo que mide la imagen ya cargada) con el
@@ -9696,6 +9858,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
     sub_color = -1
     sub_grosor = 1
     sub_sep = 1
+    sub_raya = 0
     sub_de = elemento
     propia = _letra_propia(e, elemento)
     var ld: LetraDe = nil
@@ -9713,6 +9876,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         sub_color = ld.sub_color
         sub_grosor = ld.sub_grosor
         sub_sep = ld.sub_sep
+        sub_raya = ld.sub_raya
     else
         tam = estilo_px(e["font-size"], 0, 0)
         if e.has("text-transform")
@@ -9754,6 +9918,18 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
                     sub_color = css_color(w)
                 elif str_ends(w, "px")
                     sub_grosor = estilo_px(w, tam, 0)
+                elif w == "dotted"
+                    sub_raya = BORDE_PUNTOS
+                elif w == "dashed"
+                    sub_raya = BORDE_RAYAS
+                end
+            end
+            if ed.has("text-decoration-style")
+                sub_raya = 0
+                if ed["text-decoration-style"] == "dotted"
+                    sub_raya = BORDE_PUNTOS
+                elif ed["text-decoration-style"] == "dashed"
+                    sub_raya = BORDE_RAYAS
                 end
             end
             dc = _val(ed, "text-decoration-color", "currentcolor")
@@ -9782,7 +9958,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             end
         end
         if propia
-            _letra_guardar(LetraDe(e, tam, transformar, ls, f, estilo, tachado, color, sub_color, sub_grosor, sub_sep))
+            _letra_guardar(LetraDe(e, tam, transformar, ls, f, estilo, tachado, color, sub_color, sub_grosor, sub_sep, sub_raya))
         end
     end
     if transformar == "uppercase"
@@ -9864,6 +10040,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
                     pz.sub_color = sub_color
                     pz.sub_grosor = sub_grosor
                     pz.sub_sep = sub_sep
+                    pz.sub_raya = sub_raya
                     pz.sub_de = sub_de
                     pz.pegada = i > 0
                     piezas.push(pz)
@@ -10056,6 +10233,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         pz.sub_color = sub_color
         pz.sub_grosor = sub_grosor
         pz.sub_sep = sub_sep
+        pz.sub_raya = sub_raya
         pz.sub_de = sub_de
         if not hubo_blanco and piezas.length > 0 and blancos[k] != 2
             anterior = piezas[piezas.length - 1]
@@ -10266,6 +10444,16 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
     if not _sin_sangria and e.has("text-indent") and e["text-indent"] != "0" and e["text-indent"] != "0px"
         sangria = estilo_px(e["text-indent"], estilo_px(_val(e, "font-size", "16px"), 0, 0), ancho)
     end
+    # (la marca de una lista con list-style-position: inside, delante de su primera línea)
+    if _marca_dentro != nil and _marca_dentro.estilo == e
+        _marca_ancha = _marca_ancho(m, _marca_dentro)
+        sangria = sangria + _marca_ancha
+        if not _lineas_ensayo
+            _marca_pon = _marca_dentro
+            var nadie: Nodo = nil
+            _marca_dentro = nadie
+        end
+    end
     # text-wrap: balance: las mismas líneas, lo más iguales que se pueda (menos: lo que se les quita de ancho)
     menos = 0
     if e.has("text-wrap") and e["text-wrap"] == "balance" and _flot_linea == nil and _midiendo == 0 and not de_una and piezas.length < 200
@@ -10465,6 +10653,7 @@ func _palabras_partidas(piezas: [Pieza], ancho: Int) -> [Pieza]
             pz.sub_color = p.sub_color
             pz.sub_grosor = p.sub_grosor
             pz.sub_sep = p.sub_sep
+            pz.sub_raya = p.sub_raya
             pz.sub_de = p.sub_de
             if primero
                 pz.espacio = p.espacio
@@ -10496,7 +10685,7 @@ func _caja_de_pieza(m: Maquetador, nodo: Nodo, mc: [Int], x: Int, y: Int, ancho:
         if alfa_fondo > 0
             color_fondo = css_color_opaco(ne["background-color"])
         end
-    elif _campo_de_pagina(nodo)
+    elif _campo_de_pagina(nodo) and not formulario_es_fichero(nodo)
         # (un campo es blanco si la página no dice otra cosa)
         color_fondo = 16777215
     end
@@ -10777,6 +10966,12 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
         _primera_base = y + base + uno
     end
     cx = x + desplaza
+    if _marca_pon != nil
+        mn = _marca_pon
+        var nadie: Nodo = nil
+        _marca_pon = nadie
+        _marca(m, mn, cx - _marca_ancha, y + base + uno, true)
+    end
     var actual: Dibujo = nil
     var sombra: Dibujo = nil
     inicio = m.pagina.dibujos.length
@@ -11436,8 +11631,50 @@ func marca_texto(tipo: String, numero: Int) -> String
     return ""
 end
 
-# La marca de un elemento de lista, a la izquierda de su primera línea
-func _marca(m: Maquetador, n: Nodo, x: Int, y: Int)
+# La marca de una lista que va dentro de su primera línea: la que espera a sus líneas, la que se pone con la primera y lo
+# que ocupa
+var _marca_dentro: Nodo = nil
+var _marca_pon: Nodo = nil
+var _marca_ancha: Int = 0
+
+func _marca_ancho(m: Maquetador, n: Nodo) -> Int
+    if n.estilo.has("-marca-no")
+        return 0
+    end
+    tipo = _val(n.estilo, "list-style-type", "disc")
+    tam = estilo_px(n.estilo["font-size"], 0, 0)
+    if _url_en(n.estilo, "list-style-image")
+        return 22
+    elif tipo == "none"
+        return 0
+    elif str_starts(tipo, "disclosure-")
+        return (tam * 1059 + 500) / 1000
+    elif marca_texto(tipo, 1) == ""
+        return (tam * 4 + 2) / 3
+    end
+    font_use(_fuente_ancha(m, n.estilo["font-family"], tam, _cara_de(n.estilo)))
+    font_style(0)
+    return font_text_width(marca_texto(tipo, _marca_numero(n)) + " ")
+end
+
+func _alto_de_linea(m: Maquetador, e: {String: String}) -> Int
+    tam = estilo_px(e["font-size"], 0, 0)
+    f = _fuente_ancha(m, e["font-family"], tam, _cara_de(e))
+    r = _lh_de(m, e, tam, f)
+    if r < 0
+        font_use(f)
+        r = font_height()
+    end
+    return r
+end
+
+# La marca de un elemento de lista, a la izquierda de su primera línea (y: su principio) o, con list-style-position:
+# inside, desde x (y: su línea base si en_base)
+func _marca(m: Maquetador, n: Nodo, x: Int, y: Int, en_base: Bool)
+    if n.estilo.has("-marca-no")
+        return
+    end
+    dentro = _val(n.estilo, "list-style-position", "outside") == "inside"
     tipo = _val(n.estilo, "list-style-type", "disc")
     tam = estilo_px(n.estilo["font-size"], 0, 0)
     f = _fuente_ancha(m, n.estilo["font-family"], tam, _cara_de(n.estilo))
@@ -11446,6 +11683,13 @@ func _marca(m: Maquetador, n: Nodo, x: Int, y: Int)
     alto_linea = _lh_de(m, n.estilo, tam, f)
     if alto_linea <= 0
         alto_linea = font_height()
+    end
+    if en_base
+        y = y - font_baseline() - (alto_linea - font_height()) / 2
+    end
+    if dentro
+        # (lo de fuera va a la izquierda de x: aquí, x corrida lo que ocupa)
+        x = x + _marca_corrida(n, tipo, tam)
     end
     # la imagen (list-style-image): D_FONDO de estilo 2, que el pintor pone una vez, a la derecha y abajo del todo de su
     # hueco (hasta la base de la letra)
@@ -11470,9 +11714,31 @@ func _marca(m: Maquetador, n: Nodo, x: Int, y: Int)
     end
     # (la letra de la primera línea empieza en medio de su alto)
     arriba = (alto_linea - font_height()) / 2
+    if str_starts(tipo, "disclosure-")
+        # (un triángulo: hacia abajo si está abierto; un borde en bisel que se come sus dos puntas)
+        ancho = (tam * 65 + 50) / 100
+        hondo = (tam * 57 + 50) / 100
+        if not dentro
+            x = x - ancho - 4
+        end
+        tr = _dibujo(D_RECT, x, y + arriba + font_baseline() - ancho, hondo, ancho, color)
+        tr.borde = BORDE_BISEL + BORDE_VERTICAL
+        if tipo == "disclosure-open"
+            tr.borde = BORDE_BISEL
+            tr.ancho = ancho
+            tr.alto = hondo
+        end
+        tr.cw = ancho
+        tr.ch = ancho
+        m.pagina.dibujos.push(tr)
+        return
+    end
     texto = marca_texto(tipo, 1)
     if texto != ""
         texto = marca_texto(tipo, _marca_numero(n))
+        if dentro
+            x = x + font_text_width(texto) + 4
+        end
         d = _dibujo(D_TEXTO, x - font_text_width(texto) - 4, y + arriba, font_text_width(texto), font_height(), color)
         d.texto = texto
         d.fuente = f
@@ -11503,6 +11769,16 @@ func _marca(m: Maquetador, n: Nodo, x: Int, y: Int)
         end
         m.pagina.dibujos.push(d)
     end
+end
+
+# Lo que se corre a la derecha una marca de dentro: la imagen y el punto se ponen a la izquierda de su x
+func _marca_corrida(n: Nodo, tipo: String, tam: Int) -> Int
+    if _url_en(n.estilo, "list-style-image")
+        return 22
+    elif str_starts(tipo, "disclosure-") or marca_texto(tipo, 1) != ""
+        return 0
+    end
+    return (tam * 9 + 5) / 10 * 2 / 3 + 7
 end
 
 # Bordes como rectángulos llenos

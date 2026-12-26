@@ -11,7 +11,7 @@
 # expect-out: seguir: false
 # expect-out: onclick del atributo
 # expect-out: seguir: false
-# expect-out: cambios: 1
+# expect-out: cambios: true
 # expect-out: t0
 # expect-out: texto
 # expect-out: iv 1
@@ -55,7 +55,7 @@ Main
     js_evaluar(js, "bloquear = true", "x")
     Print "seguir: " + jsdom_clic(js, dom_por_id(doc, "a"))
     Print "seguir: " + jsdom_clic(js, dom_por_id(doc, "b"))
-    Print "cambios: " + jsdom_cambios(js)
+    Print "cambios: " + (jsdom_cambios(js) >= 1)
     js_evaluar(js, "setTimeout(function () { console.log('t1000') }, 1000); setTimeout(function () { console.log('t0') }, 0); var n = 0; var iv = setInterval(function () { n++; console.log('iv ' + n); if (n == 3) clearInterval(iv) }, 100); setTimeout(\"console.log('texto')\", 30)", "x")
     espera = jsdom_temporizadores(js)
     vueltas = 0

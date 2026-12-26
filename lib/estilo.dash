@@ -280,6 +280,9 @@ func _estilo_leer_navegador() -> HojaCSS
     # (noscript: dashweb ejecuta el JavaScript, y con él el HTML pide esconderlo; su contenido es texto crudo: el
     # <iframe> de Google Tag Manager de eldiario.es salía escrito arriba)
     c = c + "head, script, style, title, meta, link, base, template, noscript, [hidden] { display: none } "
+    # (la marca de <summary>, dentro de su línea; un <input type=file>, sin marco: su botón y su texto)
+    c = c + "details > summary:first-of-type { display: list-item; list-style: disclosure-closed inside } details[open] > summary:first-of-type { list-style-type: disclosure-open } "
+    c = c + "abbr[title], acronym[title] { text-decoration: underline dotted } input[type=file] { padding: 0; border: 0 none } "
     c = c + "li { display: list-item } table { display: table } tr { display: table-row } "
     c = c + "td, th { display: table-cell; padding: 1px; vertical-align: middle } tbody { display: table-row-group } thead { display: table-header-group } tfoot { display: table-footer-group } "
     # (las columnas no tienen caja: sin esto, un <col> iba en una fila anónima; CSS 2.1, 17.2)
@@ -3839,14 +3842,18 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         _mascara_atajo(ganadoras, p, css_partir(v, 44)[0], d.importante, autor, esp, orden)
     elif p == "list-style"
         con_imagen = false
+        sitio = "outside"
         for t in _palabras(v)
             if str_starts(str_lower(t), "url(")
                 _proponer(ganadoras, "list-style-image", Candidata(t, d.importante, autor, esp, orden))
                 con_imagen = true
             elif t != "inside" and t != "outside"
                 _proponer(ganadoras, "list-style-type", Candidata(t, d.importante, autor, esp, orden))
+            else
+                sitio = t
             end
         end
+        _proponer(ganadoras, "list-style-position", Candidata(sitio, d.importante, autor, esp, orden))
         if not con_imagen
             _proponer(ganadoras, "list-style-image", Candidata("none", d.importante, autor, esp, orden))
         end
@@ -4265,7 +4272,7 @@ var _heredables_todas: {String: Int} = nil      # y las de las tablas (estilo_he
 func _se_hereda(p: String) -> Bool
     if _heredables == nil
         var h: {String: Int} = {}
-        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "font-variant", "-zoom", "-letra-fija"]
+        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "list-style-position", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "font-variant", "-zoom", "-letra-fija"]
             h[k] = 1
         end
         _heredables = h
@@ -7280,7 +7287,13 @@ func _con_marca(n: Nodo, hojas: Hojas, e: {String: String}, vars: {String: Strin
         end
     end
     _con_pseudo_elemento = false
-    if not ganadoras.has("color")
+    # (sin nada en su content, no hay marca)
+    sin = false
+    if ganadoras.has("content")
+        v = str_lower(str_trim(ganadoras["content"].valor))
+        sin = v == "none" or v == "''" or v == "\"\""
+    end
+    if not sin and not ganadoras.has("color")
         return e
     end
     me = _calcular(ganadoras, e, vars, "inline")
@@ -7289,6 +7302,9 @@ func _con_marca(n: Nodo, hojas: Hojas, e: {String: String}, vars: {String: Strin
         r[k] = e[k]
     end
     r["-marca-color"] = me["color"]
+    if sin
+        r["-marca-no"] = "1"
+    end
     return r
 end
 

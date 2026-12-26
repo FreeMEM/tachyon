@@ -1,0 +1,76 @@
+# list-style-position: inside (la marca va en la primera línea y se centra con ella), el triángulo de <summary>, ::marker sin
+# content, el subrayado de puntos de <abbr title> y la caja de un <input type=file>
+# memcheck
+# expect-out: cerrado: triángulo vertical 9x10 en 0, texto en 17
+# expect-out: abierto: triángulo 10x9 en 0, texto en 17
+# expect-out: sin marca: texto en 0; con ::marker vacío, en 0; en bloque, en 0
+# expect-out: li: punto en 0, texto en 22, segunda línea en 0
+# expect-out: centrado: la marca pegada a su texto true
+# expect-out: li vacío de alto 18
+# expect-out: abbr de puntos true, u liso true
+# expect-out: fichero de una línea true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/maqueta.dash"
+import "../lib/estilo.dash"
+
+func primero(p: Pagina, n: Nodo, tipo: Int) -> Dibujo
+    for d in p.dibujos
+        m = d.nodo
+        while m != nil and m != n
+            m = m.padre
+        end
+        if d.tipo == tipo and m == n and n != nil
+            return d
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+# La marca de n: el dibujo de antes de su primer texto
+func de_marca(p: Pagina, n: Nodo) -> Dibujo
+    t = primero(p, n, D_TEXTO)
+    var antes: Dibujo = nil
+    for d in p.dibujos
+        if d == t
+            return antes
+        end
+        antes = d
+    end
+    return antes
+end
+
+Main
+    h = "<style>body{margin:0;font:16px/18px topaz}ul,ol{margin:0;padding:0}.v::marker{content:''}li{list-style-position:inside}</style><body>"
+    h = h + "<details><summary id=a>aa</summary>x</details><details open><summary id=b>bb</summary>x</details>"
+    h = h + "<details><summary id=c style='list-style:none'>cc</summary></details><details><summary id=d class=v>dd</summary></details><details><summary id=e style='display:block'>ee</summary></details>"
+    h = h + "<ul><li id=f>ff<br>gg</li></ul><ol style='text-align:center'><li id=g>hh</li></ol><ul><li id=h></li></ul>"
+    h = h + "<p><abbr id=i title=x>ii</abbr> <u id=j>jj</u></p><p><input id=k type=file></p></body>"
+    doc = dom_desde_html(h)
+    estilo_aplicar(doc, estilo_hojas(doc, "http://ej.org/x.html"))
+    p = maquetar(doc, 400)
+    a = de_marca(p, dom_por_id(doc, "a"))
+    r = "cerrado: triángulo"
+    if a.borde == BORDE_BISEL + BORDE_VERTICAL
+        r = r + " vertical"
+    end
+    Print r + " " + a.ancho + "x" + a.alto + " en " + a.x + ", texto en " + primero(p, dom_por_id(doc, "a"), D_TEXTO).x
+    b = de_marca(p, dom_por_id(doc, "b"))
+    Print "abierto: triángulo " + b.ancho + "x" + b.alto + " en " + b.x + ", texto en " + primero(p, dom_por_id(doc, "b"), D_TEXTO).x
+    Print "sin marca: texto en " + primero(p, dom_por_id(doc, "c"), D_TEXTO).x + "; con ::marker vacío, en " + primero(p, dom_por_id(doc, "d"), D_TEXTO).x + "; en bloque, en " + primero(p, dom_por_id(doc, "e"), D_TEXTO).x
+    f = de_marca(p, dom_por_id(doc, "f"))
+    segunda = -1
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and d.texto == "gg"
+            segunda = d.x
+        end
+    end
+    Print "li: punto en " + f.x + ", texto en " + primero(p, dom_por_id(doc, "f"), D_TEXTO).x + ", segunda línea en " + segunda
+    g = de_marca(p, dom_por_id(doc, "g"))
+    tg = primero(p, dom_por_id(doc, "g"), D_TEXTO)
+    Print "centrado: la marca pegada a su texto " + (g.texto == "1." and tg.x - g.x < 40 and tg.x > 150)
+    Print "li vacío de alto " + (primero(p, dom_por_id(doc, "i"), D_TEXTO).y - tg.y - 16 - 18)
+    Print "abbr de puntos " + (primero(p, dom_por_id(doc, "i"), D_LINEA).borde == BORDE_PUNTOS) + ", u liso " + (primero(p, dom_por_id(doc, "j"), D_LINEA).borde == 0)
+    k = primero(p, dom_por_id(doc, "k"), D_CONTROL)
+    Print "fichero de una línea " + (k.estilo == 3 and k.ancho > 150 and k.alto < 30)
+end

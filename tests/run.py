@@ -192,11 +192,12 @@ def main():
             # (--memcheck se lleva 2,7 MB del A1200 de 8 MB para su cuenta de cada bloque: se le dan 4 MB más, para que
             # el programa tenga lo de un A1200 de verdad y no la mitad; con el preludio compilándose, los de JavaScript
             # se quedaban sin memoria según la suerte; tarea 61)
-            if (args.memcheck or any(l.strip() == "# memcheck" for l in src.read_text().splitlines())) and "zorro_iii_memory" not in cfg:
-                cfg += "zorro_iii_memory = 4096\n"
             # (y a los que llevan el navegador casi entero, más de 5 MB de programa: en los 8 del A1200 cabían o no según lo
-            # que dejara partido el test de antes, y acababan con RC=10 sin escribir nada)
-            elif "zorro_iii_memory" not in cfg and exe.stat().st_size > 5000000:
+            # que dejara partido el test de antes, y acababan con RC=10 sin escribir nada. Su código es un solo trozo de más
+            # de 5 MB: 8 MB seguidos, que en 4 no entra)
+            if "zorro_iii_memory" not in cfg and exe.stat().st_size > 5000000:
+                cfg += "zorro_iii_memory = 8192\n"
+            elif (args.memcheck or any(l.strip() == "# memcheck" for l in src.read_text().splitlines())) and "zorro_iii_memory" not in cfg:
                 cfg += "zorro_iii_memory = 4096\n"
             # (la Zorro III solo la ve un 68020 entero: el del A1200 de FS-UAE es un 68EC020, de 24 bits, y sin esto no
             # había memoria de más, tampoco en los que pedían 64 MB)

@@ -29,6 +29,7 @@ import "../lib/buscar.dash"
 import "../lib/sesion.dash"
 import "../lib/control.dash"
 import "../lib/sugerencias.dash"
+import "../lib/desplegable.dash"
 
 # desde el icono del Workbench, lo que escribe (console.log de las páginas, «entera en») no abre una consola
 @workbench_output "NIL:"
@@ -193,6 +194,8 @@ struct Ventana
     # las sugerencias de la barra de la dirección, pintadas encima de la página (nil: cerradas)
     url_puesta: String = ""        # lo último que puso el programa en la barra: lo demás es de quien escribe
     sug: Documento = nil
+    lista: Desplegable = nil       # la lista abierta de un <select>, pintada encima de la página
+    lista_desde: Int = 0           # (y el desplazamiento de la página cuando se abrió: si cambia, se cierra)
     sug_filas: [SugerenciaFila] = nil
     sug_indice: Sugerencias = nil  # los marcadores y lo visto, leídos al empezar a escribir
     sug_solo: Bool = false         # el repintado pedido es solo de la lista
@@ -793,6 +796,7 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
             # (lo repintado puede haber tapado lo marcado; marcarlo otra vez encima da lo mismo)
             buscar_pintar(w, x, y, ancho, alto)
         end
+        lista_pintar(w, x, y, ancho)
         sugerencias_pintar(w, x, y, ancho, alto)
         traza("pintada la zona " + d.zx0 + "," + d.zy0 + " " + (d.zx1 - d.zx0) + "x" + (d.zy1 - d.zy0) + " en " + (time_ms() - t0) + " ms")
         return
@@ -803,6 +807,7 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
             pintar_videos(w.actual.pagina, w.actual.im, w.desde, x, y, ancho, alto)
         end
         w.sug_solo = false
+        lista_pintar(w, x, y, ancho)
         sugerencias_pintar(w, x, y, ancho, alto)
         return
     end
@@ -813,6 +818,7 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
     if w.insp_abierto
         insp_marcar(w, x, y, ancho, alto)
     end
+    lista_pintar(w, x, y, ancho)
     sugerencias_pintar(w, x, y, ancho, alto)
     traza("pintada en " + (time_ms() - t0) + " ms")
     if w.preparando == nil
@@ -1018,6 +1024,188 @@ func sugerencias_clic(w: Ventana) -> Bool
         navegar(w, direccion)
     end
     return true
+end
+
+# === La lista abierta de un <select> (lib/desplegable.dash) ===
+
+# El dibujo de un control en la página y dónde cae en la vista (_control_x, _control_y); nil si no está
+var _control_x: Int = 0
+var _control_y: Int = 0
+
+func dibujo_de_control(w: Ventana, n: Nodo) -> Dibujo
+    var nada: Dibujo = nil
+    if w.actual == nil or w.actual.pagina == nil
+        return nada
+    end
+    for d in w.actual.pagina.dibujos
+        if d.tipo == D_CONTROL and d.nodo == n
+            _control_x = d.x
+            _control_y = d.y
+            if not d.fijo
+                _control_y = d.y - w.desde
+                if d.pega != nil
+                    _control_y = _control_y + maqueta_pega_dy(d.pega, w.desde)
+                end
+            end
+            return d
+        end
+    end
+    return nada
+end
+
+func lista_abrir(w: Ventana, n: Nodo)
+    d = dibujo_de_control(w, n)
+    if d == nil
+        return
+    end
+    lista_cerrar(w)
+    w.lista = desplegable_abrir(n, d, _control_x, _control_y, mui_width(w.v.pagina), mui_height(w.v.pagina))
+    w.lista_desde = w.desde
+    lista_repintar(w)
+end
+
+# Solo la lista, encima de lo que hay
+func lista_repintar(w: Ventana)
+    if w.insp_abierto
+        mui_canvas_redraw(w.v.pagina)
+        return
+    end
+    w.sug_solo = true
+    mui_canvas_update(w.v.pagina)
+end
+
+# ¿Sigue valiendo? (la página se movió, cambió de ancho o ya no tiene ese campo)
+func lista_vale(w: Ventana) -> Bool
+    return w.lista != nil and w.actual != nil and w.lista_desde == w.desde and nodo_en_documento(w.actual.doc, w.lista.sel)
+end
+
+func lista_cerrar(w: Ventana)
+    l = w.lista
+    if l == nil
+        return
+    end
+    var nada: Desplegable = nil
+    w.lista = nada
+    if w.actual != nil and w.actual.pagina != nil
+        repintar_trozo(w, l.x, l.y, l.x + l.ancho, l.y + l.alto)
+    end
+end
+
+func lista_pintar(w: Ventana, x: Int, y: Int, ancho: Int)
+    if w.lista == nil
+        return
+    end
+    if not lista_vale(w) or w.lista.x + w.lista.ancho > ancho + 20
+        var nada: Desplegable = nil
+        w.lista = nada
+        return
+    end
+    desplegable_pintar(w.lista, x, y)
+end
+
+func lista_elegir(w: Ventana, fila: Int)
+    l = w.lista
+    cambio = desplegable_elegir(l, fila)
+    lista_cerrar(w)
+    if cambio
+        mui_canvas_redraw(w.v.pagina)
+        js_campo(w, l.sel, "campo:elegido")
+    end
+end
+
+# Un clic con la lista abierta; ¿era para ella? (fuera, se cierra y no hace nada más, como en los navegadores)
+func lista_clic(w: Ventana) -> Bool
+    if w.lista == nil
+        return false
+    end
+    if not lista_vale(w)
+        lista_cerrar(w)
+        return false
+    end
+    i = desplegable_fila(w.lista, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina))
+    if i == -2
+        if desplegable_barra(w.lista, mui_canvas_mouse_y(w.v.pagina))
+            lista_repintar(w)
+        end
+    elif i == -1
+        lista_cerrar(w)
+    elif not formulario_fila_apagada(w.lista.filas[i])
+        lista_elegir(w, i)
+    end
+    return true
+end
+
+func lista_tecla(w: Ventana, tecla: Int)
+    r = desplegable_tecla(w.lista, tecla, mui_canvas_char(w.v.pagina))
+    if r == LISTA_PINTAR
+        lista_repintar(w)
+    elif r == LISTA_ELEGIR
+        lista_elegir(w, w.lista.marcada)
+    elif r == LISTA_CERRAR
+        lista_cerrar(w)
+    end
+end
+
+# === El teclado y los campos, para el JavaScript de la página (campoAviso, en lib/jsdom_preludio.js) ===
+
+# Lo que hizo el JavaScript tras un aviso: la página, sus temporizadores, el foco y un envío
+func js_despues(w: Ventana)
+    if documento_al_dia(w.actual)
+        ajustar_barra(w)
+        mui_canvas_redraw(w.v.pagina)
+    end
+    temporizadores(w)
+    foco_al_dia(w)
+end
+
+# Un aviso en n; false si alguien lo canceló
+func js_campo(w: Ventana, n: Nodo, aviso: String) -> Bool
+    if w.actual == nil or w.actual.js == 0 or w.carga != nil
+        return true
+    end
+    sigue = jsdom_evento(w.actual.js, n, aviso)
+    js_despues(w)
+    return sigue
+end
+
+# La tecla de ahora ("tecla", al pulsarla; "suelta", al soltarla: el lienzo no dice cuándo, va detrás)
+func js_tecla(w: Ventana, que: String, tecla: Int) -> Bool
+    if w.actual == nil or w.actual.js == 0 or w.actual.doc == nil or w.carga != nil
+        return true
+    end
+    letra = mui_canvas_char(w.v.pagina)
+    if letra.length == 1 and str_code(letra, 0) < 32
+        # (con Ctrl, una letra llega como su código de control)
+        letra = str_char(str_code(letra, 0) + 96)
+    end
+    return js_campo(w, w.actual.doc, "campo:" + que + ":" + tecla + ":" + mui_canvas_qualifiers(w.v.pagina) + ":" + latin1_to_utf8(letra))
+end
+
+# El foco que movió el JavaScript (focus(), blur(), un clic en una etiqueta): dónde se escribe
+func foco_al_dia(w: Ventana)
+    if not jsdom_foco_cambio or w.actual == nil
+        return
+    end
+    jsdom_foco_cambio = false
+    n = jsdom_enfocado
+    var nadie: Nodo = nil
+    # (sin retenerlo: con él se quedaría en memoria su página entera)
+    jsdom_enfocado = nadie
+    if n != nil and (not formulario_es_texto(n) or not nodo_en_documento(w.actual.doc, n))
+        n = nadie
+    end
+    if n != w.foco
+        w.foco = n
+        mui_canvas_redraw(w.v.pagina)
+    end
+end
+
+# ¿Una tecla que mueve la página aunque se esté escribiendo? (las flechas, en un campo de una línea)
+func tecla_de_pagina(campo: Nodo, tecla: Int) -> Bool
+    if tecla == 0x48 or tecla == 0x49
+        return true
+    end
+    return campo.nombre != "textarea" and (tecla == 0x4C or tecla == 0x4D)
 end
 
 # === Buscar en la página (lib/buscar.dash): una barra encima de la de estado, con el texto, atrás, adelante y cuántas ===
@@ -2238,9 +2426,15 @@ func lienzos_al_dia(w: Ventana)
             end
         end
     end
-    if x1 < 0
-        return
+    if x1 >= 0
+        repintar_trozo(w, x0, y0, x1, y1)
     end
+end
+
+# Un rectángulo de la vista, otra vez
+func repintar_trozo(w: Ventana, x0: Int, y0: Int, x1: Int, y1: Int)
+    d = w.actual
+    alto = mui_height(w.v.pagina)
     # (la zona del documento, la de un momento: la de los cambios del DOM se queda como estaba)
     zona = d.zona
     zx0 = d.zx0
@@ -2436,6 +2630,14 @@ func raton(w: Ventana)
     end
     if w.insp_eligiendo
         insp_raton(w)
+        return
+    end
+    if w.lista != nil and lista_vale(w)
+        i = desplegable_fila(w.lista, mui_canvas_pointer_x(w.v.pagina), mui_canvas_pointer_y(w.v.pagina))
+        if i >= 0 and i != w.lista.marcada and not formulario_fila_apagada(w.lista.filas[i])
+            w.lista.marcada = i
+            lista_repintar(w)
+        end
         return
     end
     if mui_canvas_pointer_inside(w.v.pagina)
@@ -2645,6 +2847,7 @@ func clic(w: Ventana)
             mui_canvas_redraw(w.v.pagina)
         end
         temporizadores(w)
+        foco_al_dia(w)
         envio_del_js(w)
     end
     # (el vídeo de la página de YouTube va con el reproductor de Tachyon aunque el JavaScript del suyo cancele el clic)
@@ -2680,6 +2883,14 @@ func clic(w: Ventana)
         return
     end
     # el formulario: foco, marcar, elegir, enviar
+    c = formulario_control_de(n)
+    if c != nil
+        n = c
+    end
+    if n.nombre == "select" and not dom_tiene_atributo(n, "disabled")
+        clic_select(w, n)
+        return
+    end
     r = formulario_clic(n)
     var nadie: Nodo = nil
     foco = nadie
@@ -2691,6 +2902,9 @@ func clic(w: Ventana)
         mui_canvas_redraw(w.v.pagina)
     end
     if r == FORM_CAMBIO
+        if documento_al_dia(w.actual)
+            ajustar_barra(w)
+        end
         mui_canvas_redraw(w.v.pagina)
     elif r == FORM_ENVIAR
         enviar(w, n)
@@ -2704,6 +2918,27 @@ func clic(w: Ventana)
                 navegar(w, destino)
             end
         end
+    end
+end
+
+# Un <select>: su lista abierta, o la fila pulsada si está a la vista
+func clic_select(w: Ventana, n: Nodo)
+    if formulario_lista(n) == 0
+        lista_abrir(w, n)
+        return
+    end
+    d = dibujo_de_control(w, n)
+    if d == nil
+        return
+    end
+    x = mui_canvas_mouse_x(w.v.pagina) - _control_x
+    y = mui_canvas_mouse_y(w.v.pagina) - _control_y
+    r = formulario_lista_clic(n, y, d.alto, x > d.ancho - 15, (mui_canvas_qualifiers(w.v.pagina) & 11) != 0)
+    if r != FORM_NADA
+        mui_canvas_redraw(w.v.pagina)
+    end
+    if r == FORM_CAMBIO
+        js_campo(w, n, "campo:elegido")
     end
 end
 
@@ -4730,15 +4965,27 @@ Main
                     sugerencias_cerrar(w)
                 elif tecla == 0x45 and w.busca != nil
                     buscar_cerrar(w)
+                elif w.lista != nil and lista_vale(w) and rueda != 0
+                    if desplegable_mover(w.lista, 0 - rueda)
+                        lista_repintar(w)
+                    end
+                elif w.lista != nil and lista_vale(w) and tecla >= 0
+                    lista_tecla(w, tecla)
                 elif rueda != 0
                     desplazar(w, 0 - rueda * 30)
-                elif tecla >= 0 and w.foco != nil
+                elif tecla >= 0 and not js_tecla(w, "tecla", tecla)
+                    # (la canceló el JavaScript de la página)
+                    js_tecla(w, "suelta", tecla)
+                elif tecla >= 0 and w.foco != nil and not tecla_de_pagina(w.foco, tecla)
+                    campo = w.foco
+                    aviso = "insertText:"
                     r = FORM_NADA
                     # Amiga (las dos) o Ctrl con V pega, C copia y X corta (tarea 59): el portapapeles va en UTF-8 y
                     # el DOM en Latin-1
                     atajo = (mui_canvas_qualifiers(w.v.pagina) & 10) != 0 and (tecla == 0x34 or tecla == 0x33 or tecla == 0x32)
                     if atajo and tecla == 0x34
                         r = formulario_pegar(w.foco, utf8_to_latin1(clip_read_text()))
+                        aviso = "insertFromPaste:"
                     elif atajo and tecla == 0x33
                         copia = formulario_copiable(w.foco)
                         if copia != ""
@@ -4750,15 +4997,25 @@ Main
                         if copia != "" and clip_write_text(latin1_to_utf8(copia))
                             formulario_poner_valor(w.foco, "")
                             r = FORM_CAMBIO
+                            aviso = "deleteByCut:"
                         end
                     elif (mui_canvas_qualifiers(w.v.pagina) & 8) == 0
                         # (Amiga con otra tecla no escribe: con el puntero sobre la página llegan aquí los atajos)
                         r = formulario_tecla(w.foco, mui_canvas_char(w.v.pagina), tecla)
+                        if tecla == 0x41
+                            aviso = "deleteContentBackward:"
+                        elif tecla == 0x44 or tecla == 0x43
+                            aviso = "insertLineBreak:"
+                        else
+                            aviso = aviso + latin1_to_utf8(mui_canvas_char(w.v.pagina))
+                        end
                     end
                     if r == FORM_CAMBIO
                         mui_canvas_redraw(w.v.pagina)
-                    elif r == FORM_ENVIAR
-                        enviar(w, w.foco)
+                        js_campo(w, campo, "campo:escrito:" + aviso)
+                        js_tecla(w, "suelta", tecla)
+                    elif r == FORM_ENVIAR and js_campo(w, campo, "campo:entrar") and w.foco == campo
+                        enviar(w, campo)
                     end
                 elif (tecla == 0x4E or tecla == 0x4F) and w.actual != nil and videos_en_marcha(documento_videos(w.actual)) != nil
                     # las flechas de los lados con un vídeo en marcha: 10 s adelante o atrás, como en YouTube (tarea 64d)
@@ -4785,7 +5042,7 @@ Main
                 elif tecla == 0x71 and w.actual != nil
                     desplazar(w, w.actual.pagina.alto)
                 elif mui_canvas_button(w.v.pagina) == 1
-                    if not sugerencias_clic(w)
+                    if not lista_clic(w) and not sugerencias_clic(w)
                         clic(w)
                     end
                 end

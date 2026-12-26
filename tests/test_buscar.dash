@@ -1,0 +1,70 @@
+# Test: buscar en la página (lib/buscar.dash): sin mayúsculas ni acentos, frases partidas en dos líneas o con una parte
+# en negrita, nada de lo escondido, y pasar de una a otra dando la vuelta
+# expect-out: musica: 2
+# expect-out: MÚSICA: 2
+# expect-out: frase con negrita: 1
+# expect-out: palabra partida por una etiqueta: 1
+# expect-out: frase en dos líneas: 1, en 2 dibujos: true
+# expect-out: escondido: 0
+# expect-out: dos párrafos: 1
+# expect-out: vacío: 0
+# expect-out: no está: 0
+# expect-out: vueltas: 0 1 0 1
+# expect-out: baja: true
+# expect-out: desde abajo: 1
+# expect-out: misma página: false
+# expect-out: otra página: true 1
+
+import "../lib/documento.dash"
+import "../lib/buscar.dash"
+
+func abre(h: String) -> Documento
+    d = documento_html("tachyon:prueba", h)
+    documento_maquetar(d, 300)
+    return d
+end
+
+func cuenta_de(d: Documento, t: String) -> Busqueda
+    b = busqueda_nueva(t)
+    busqueda_al_dia(b, d.pagina)
+    return b
+end
+
+Main
+    h = "<html><body><p>La M&uacute;sica del Amiga</p><p>foo<b>bar</b> y un <b>texto en</b> negrita</p>"
+    h = h + "<p style='width:120px'>primera segunda tercera cuarta quinta sexta</p><p style='display:none'>secreto</p>"
+    h = h + "<div style='height:900px'></div><p>Otra musica</p><p>final</p></body></html>"
+    d = abre(h)
+    Print "musica: " + cuenta_de(d, "musica").hallados.length
+    Print "MÚSICA: " + cuenta_de(d, "M" + str_char(218) + "SICA").hallados.length
+    Print "frase con negrita: " + cuenta_de(d, "un texto en  negrita").hallados.length
+    Print "palabra partida por una etiqueta: " + cuenta_de(d, "foobar").hallados.length
+    b = cuenta_de(d, "segunda tercera cuarta quinta")
+    varios = false
+    if b.hallados.length > 0
+        varios = b.hallados[0].ultimo > b.hallados[0].primero
+    end
+    Print "frase en dos líneas: " + b.hallados.length + ", en 2 dibujos: " + varios
+    Print "escondido: " + cuenta_de(d, "secreto").hallados.length
+    Print "dos párrafos: " + cuenta_de(d, "musica final").hallados.length
+    Print "vacío: " + cuenta_de(d, "  ").hallados.length
+    Print "no está: " + cuenta_de(d, "atari").hallados.length
+    b = cuenta_de(d, "musica")
+    y0 = busqueda_ir(b, 0, 1)
+    r = "" + b.actual
+    y1 = busqueda_ir(b, 0, 1)
+    r = r + " " + b.actual
+    busqueda_ir(b, 0, 1)
+    r = r + " " + b.actual
+    busqueda_ir(b, 0, -1)
+    r = r + " " + b.actual
+    Print "vueltas: " + r
+    Print "baja: " + (y1 > y0 + 900)
+    b = cuenta_de(d, "musica")
+    busqueda_ir(b, 500, 1)
+    Print "desde abajo: " + b.actual
+    Print "misma página: " + busqueda_al_dia(b, d.pagina)
+    d2 = abre("<html><body>sin musica</body></html>")
+    otra = busqueda_al_dia(b, d2.pagina)
+    Print "otra página: " + otra + " " + b.hallados.length
+end

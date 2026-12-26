@@ -714,6 +714,16 @@ tarea, con el estilo de Dash.
       PROGDIR:Tachyon (Dash 2.20: mui_app_iconify, mui_app_iconified, mui_app_icon); (a) Navegar > Texto más grande,
       más pequeño y normal (Amiga +, - y 0), del 50 al 300 % con los pasos de Firefox, guardado en Tachyon.prefs
       (zoom_texto). La fuente por omisión queda para más adelante.
+- [~] 82. **Funciones del programa para la 1.0** (rama `funciones`; menús, ventanas y ajustes, no el pintado). En este
+      orden; lo que pide algo de Dash o del motor va al final:
+      a. [x] buscar en la página; b. [ ] recuperar las pestañas al arrancar y reabrir la última cerrada; c. [ ]
+      sugerencias y atajos de búsqueda en la dirección; d. [ ] instalar desde Aminet (bajar, descomprimir y abrir el
+      cajón); e. [ ] copiar texto, enlace e imagen, y guardar imagen, con el botón derecho (la imagen al portapapeles
+      necesita Dash); f. [ ] ventana de preferencias; g. [ ] marcadores con carpetas, importar y exportar; h. [ ]
+      favicon (la 74); i. [ ] pestaña privada y borrar datos; j. [ ] más ARexx y scripts en el menú; k. [ ] lector de
+      RSS; l. [ ] JavaScript, imágenes y rastreadores por web (toca el motor); m. [ ] capturar la página entera
+      (necesita Dash: dibujar fuera de la pantalla y leer los píxeles); n. [ ] imprimir (la 63 f; printer.device en
+      Dash); ñ. [ ] traducir; o. [ ] contraseñas cifradas (la 63 g; AES, derivar la clave y un azar seguro en Dash).
 - [ ] 81. **Avisos de Ferrán García en el grupo Dash Amiga (los pasó freememlang-46 el 2026-12-01).** Van con su
       nombre (regla de reconocimiento). (a) 2026-11-28: https://ko-fi.com/post/Sculptor-for-Amiga-W8B12BF4YC no carga
       entera: se ve el principio y el final, falta lo de en medio, y "se queda pillado descargando 7 imágenes que
@@ -9877,3 +9887,16 @@ mismos tiempos de maqueta.
   Acid3 igual; Linux sin fallos nuevos; Amiga: maqueta 76, html 9, estilo 26 y svg 8. Sin probar: Windows, ARM64, `--gcc`
   y los tiempos en el Amiga.
 - Sin hacer: tablas en vertical, bordes de `<col>` con `border-collapse`, `frame` y `rules` con su gris.
+
+### 2026-12-26 — Tarea 82a: buscar en la página
+
+- Navegar > Buscar en la página (Amiga-F) abre una barra encima de la de estado; busca con cada letra. Amiga-G, Return o ">", la
+  siguiente; "<" o Mayúsculas-Return, la de antes; Esc sobre la página o la "x", cerrarla.
+- lib/buscar.dash trabaja sobre los dibujos de texto de la maqueta, sin tocar el motor: sin mirar mayúsculas ni acentos, y con las
+  frases partidas en dos líneas o por una etiqueta. Se busca otra vez cuando la página se maqueta de nuevo. Lo marcado se pinta
+  encima de la página; lo que tapa otra cosa (una cabecera fija) no se marca.
+- No busca dentro de los `<iframe>` ni en lo escrito en los formularios.
+- En Linux, Mayúsculas-Return va hacia delante: `input_qualifiers()` de Dash no ve la tecla al llegar el Return de un campo.
+- Fuera del catálogo los textos 535 a 537 (YouTube de escritorio), que el programa ya no usa.
+- Tests: `test_buscar`. Comprobado en Linux, con teclado y ratón de verdad en una pantalla virtual; la batería, sin fallos nuevos.
+  Sin probar: el Amiga (MUI 5 y 3.8), Windows y ARM64.

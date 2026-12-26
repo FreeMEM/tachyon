@@ -25,6 +25,7 @@ import "../lib/lectura.dash"
 import "../lib/inspeccionar.dash"
 import "../lib/certificados.dash"
 import "../lib/sombra.dash"
+import "../lib/buscar.dash"
 
 # desde el icono del Workbench, lo que escribe (console.log de las páginas, «entera en») no abre una consola
 @workbench_output "NIL:"
@@ -77,6 +78,12 @@ const ID_CERRAR_PESTANA = 50   # (Amiga-W)
 const ID_PANTALLA = 51         # menú Herramientas: en su propia pantalla (la próxima vez que se abra)
 const ID_ENLACE_PESTANA = 66   # el del botón derecho: el enlace donde se pulsó, en una pestaña nueva (tarea 81c)
 const ID_EXTERNAS_PESTANA = 67 # menú Herramientas: las direcciones de otros programas (ARexx OPEN), en pestaña nueva
+const ID_BUSCAR = 68            # menú Navegar (Amiga-F): buscar en la página (lib/buscar.dash)
+const ID_BUSCAR_SIG = 69        # (Amiga-G) y el ">" de su barra
+const ID_BUSCAR_ANT = 70        # el "<"
+const ID_BUSCAR_CERRAR = 71     # su "x", o Esc sobre la página
+const ID_BUSCAR_TEXTO = 72      # se escribe en su campo: se busca con cada letra
+const ID_BUSCAR_RETURN = 73     # Return en él: la siguiente; con Mayúsculas, la de antes
 const ID_INSPECCIONAR = 35     # menú Herramientas: Inspeccionar la página (Amiga-U; tarea 65; era Amiga-I)
 const ID_TEXTO_MAS = 39        # menú Navegar: el texto más grande (Amiga-+; issue #18, PerspexSphinx)
 const ID_TEXTO_MENOS = 52      # (Amiga--)
@@ -173,6 +180,8 @@ struct Ventana
     insp_ir: Bool = false          # al pintar el panel, bajar hasta el elegido del árbol
     insp_lado: Documento = nil     # el lado de Elementos: el elegido con su caja y su estilo (como los estilos de Chrome)
     insp_lado_desde: Int = 0
+    busca_cuenta: Bool = false # su "3 de 12", por poner al día (no se toca MUI mientras se pinta)
+    busca: Busqueda = nil      # la barra de buscar en la página, abierta (nil: cerrada)
 end
 
 # Lo de una pestaña de detrás (lo mismo que en Ventana para la de delante); quieta: sin temporizadores ni carga
@@ -755,6 +764,10 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         end
         pintar(d.pagina, d.im, w.desde, x, y, ancho, alto)
         pintor_zona = false
+        if w.busca != nil
+            # (lo repintado puede haber tapado lo marcado; marcarlo otra vez encima da lo mismo)
+            buscar_pintar(w, x, y, ancho, alto)
+        end
         traza("pintada la zona " + d.zx0 + "," + d.zy0 + " " + (d.zx1 - d.zx0) + "x" + (d.zy1 - d.zy0) + " en " + (time_ms() - t0) + " ms")
         return
     end
@@ -764,6 +777,9 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         return
     end
     pintar(w.actual.pagina, w.actual.im, w.desde, x, y, ancho, alto)
+    if w.busca != nil
+        buscar_pintar(w, x, y, ancho, alto)
+    end
     if w.insp_abierto
         insp_marcar(w, x, y, ancho, alto)
     end
@@ -771,6 +787,84 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
     if w.preparando == nil
         http_soltar_freno()
     end
+end
+
+# === Buscar en la página (lib/buscar.dash): una barra encima de la de estado, con el texto, atrás, adelante y cuántas ===
+
+func buscar_abrir(w: Ventana)
+    if w.busca == nil
+        w.busca = busqueda_nueva("")
+        mui_set_visible(w.v.busca, true)
+    end
+    mui_set_string_pos(w.v.busca_texto, mui_get_text(w.v.busca_texto).length)
+    activar(w.v.window, w.v.busca_texto)
+    buscar_texto(w)
+end
+
+func buscar_cerrar(w: Ventana)
+    if w.busca == nil
+        return
+    end
+    var ninguna: Busqueda = nil
+    w.busca = ninguna
+    mui_set_visible(w.v.busca, false)
+    mui_canvas_redraw(w.v.pagina)
+end
+
+# "3 de 12" al lado del campo
+func buscar_cuantos(w: Ventana)
+    t = " "
+    if w.busca.texto != ""
+        if w.busca.hallados.length == 0
+            t = tr(552, "Not found")
+        else
+            t = "" + w.busca.hallados.length
+            if w.busca.actual >= 0
+                t = hueco2(tr(551, "%1 of %2"), "" + (w.busca.actual + 1), t)
+            end
+        end
+    end
+    if mui_get_text(w.v.busca_cuantos) != t
+        mui_set_text(w.v.busca_cuantos, t)
+    end
+end
+
+# Lo escrito en el campo: la primera desde lo que se ve
+func buscar_texto(w: Ventana)
+    if w.busca == nil
+        return
+    end
+    nueva = busqueda_nueva(mui_get_text(w.v.busca_texto))
+    if nueva.texto == w.busca.texto and w.busca.pagina != nil
+        # (el campo avisa también al volver a él: la elegida se queda)
+        return
+    end
+    w.busca = nueva
+    buscar_mover(w, 1)
+end
+
+# A la siguiente (1) o la de antes (-1), a la vista
+func buscar_mover(w: Ventana, paso: Int)
+    if w.actual != nil and w.actual.pagina != nil
+        busqueda_al_dia(w.busca, w.actual.pagina)
+        y = busqueda_ir(w.busca, w.desde, paso)
+        alto = mui_height(w.v.pagina)
+        if y >= 0 and (y < w.desde or y > w.desde + alto - 40)
+            # (a un tercio de la vista, con lo de alrededor; la barra avisa con ID_SCROLL y se repinta)
+            mui_set_value(w.v.barra, y - alto / 3)
+        end
+    end
+    buscar_cuantos(w)
+    mui_canvas_redraw(w.v.pagina)
+end
+
+func buscar_pintar(w: Ventana, x: Int, y: Int, ancho: Int, alto: Int)
+    if busqueda_al_dia(w.busca, w.actual.pagina)
+        # (otra página, u otra maqueta de la misma: la cuenta, al salir de pintar)
+        w.busca_cuenta = true
+        programar()
+    end
+    busqueda_marcar(w.busca, w.desde, x, y, ancho, alto)
 end
 
 # Barra de desplazamiento: total de la página y lo que se ve
@@ -1438,8 +1532,8 @@ func atajo_de_menu(w: Ventana) -> Int
     if c == ""
         return 0
     end
-    letras = "nktwlosqrhybdj?eiu+-0"
-    eventos = [ID_NUEVA, ID_CERRAR, ID_NUEVA_PESTANA, ID_CERRAR_PESTANA, ID_IR_DIRECCION, ID_ABRIR_FICHERO, ID_GUARDAR_PAGINA, ID_SALIR, ID_RECARGAR, ID_INICIO, ID_VER_HISTORIAL, ID_MARCADORES, ID_ANADIR, ID_DESCARGAS, ID_ACERCA, ID_LECTURA, ID_ICONIFICAR, ID_INSPECCIONAR, ID_TEXTO_MAS, ID_TEXTO_MENOS, ID_TEXTO_NORMAL]
+    letras = "nktwlosqrhybdj?eiu+-0fg"
+    eventos = [ID_NUEVA, ID_CERRAR, ID_NUEVA_PESTANA, ID_CERRAR_PESTANA, ID_IR_DIRECCION, ID_ABRIR_FICHERO, ID_GUARDAR_PAGINA, ID_SALIR, ID_RECARGAR, ID_INICIO, ID_VER_HISTORIAL, ID_MARCADORES, ID_ANADIR, ID_DESCARGAS, ID_ACERCA, ID_LECTURA, ID_ICONIFICAR, ID_INSPECCIONAR, ID_TEXTO_MAS, ID_TEXTO_MENOS, ID_TEXTO_NORMAL, ID_BUSCAR, ID_BUSCAR_SIG]
     i = str_find(letras, str_lower(c[:1]))
     if i < 0
         return 0
@@ -1579,6 +1673,9 @@ func mostrar(w: Ventana, d: Documento, direccion: String)
         documento_liberar(w.actual)
     end
     w.actual = d
+    if w.busca != nil
+        busqueda_soltar(w.busca)
+    end
     w.fotograma = 0
     w.animando = false
     if direccion != ""
@@ -3740,6 +3837,12 @@ Main
                             ajustar_barra(t)
                         else
                             tic(t)
+                            if t.busca_cuenta
+                                t.busca_cuenta = false
+                                if t.busca != nil
+                                    buscar_cuantos(t)
+                                end
+                            end
                             # (el título que puso después el JavaScript: document.title, como en YouTube)
                             if t.actual != nil and t.actual.titulo != t.titulo_puesto
                                 poner_titulo(t)
@@ -3913,6 +4016,29 @@ Main
             if ev == ID_INSPECCIONAR
                 inspeccionar(w)
             end
+            if ev == ID_BUSCAR or (ev == ID_BUSCAR_SIG and w.busca == nil)
+                buscar_abrir(w)
+                continue
+            end
+            if ev >= ID_BUSCAR_SIG and ev <= ID_BUSCAR_RETURN
+                if w.busca == nil
+                    continue
+                end
+                if ev == ID_BUSCAR_CERRAR
+                    buscar_cerrar(w)
+                elif ev == ID_BUSCAR_TEXTO
+                    buscar_texto(w)
+                elif ev == ID_BUSCAR_ANT or (ev == ID_BUSCAR_RETURN and (modificadoras() & 3) != 0)
+                    buscar_mover(w, -1)
+                else
+                    buscar_mover(w, 1)
+                end
+                if ev == ID_BUSCAR_RETURN
+                    # (Return saca el cursor del campo: otra vez dentro, para seguir con la siguiente)
+                    activar(w.v.window, w.v.busca_texto)
+                end
+                continue
+            end
             if ev == ID_VER_HISTORIAL
                 navegar(w, "tachyon:historial")
             end
@@ -3992,7 +4118,9 @@ Main
                     # YouTube: las teclas se perdían y la página no bajaba con el espacio)
                     w.foco = nil
                 end
-                if rueda != 0
+                if tecla == 0x45 and w.busca != nil
+                    buscar_cerrar(w)
+                elif rueda != 0
                     desplazar(w, 0 - rueda * 30)
                 elif tecla >= 0 and w.foco != nil
                     r = FORM_NADA

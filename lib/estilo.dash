@@ -6761,10 +6761,32 @@ func _estilo_pseudo(n: Nodo, hojas: Hojas, e: {String: String}, vars: {String: S
     end
     # un content vacío solo cuenta si es una caja que se ve (los iconos dibujados con CSS) o que ocupa: un relleno
     # vertical da la proporción de su caja (las miniaturas de YouTube: display: block; padding-top: 56.11%)
-    if (c == "\"\"" or c == "''") and not (pe.has("width") or pe.has("height") or pe.has("min-height") or pe.has("background-color") or pe.has("border-top-style") or _relleno_vertical(pe))
+    if (c == "\"\"" or c == "''") and not (pe.has("width") or pe.has("height") or pe.has("min-height") or pe.has("background-color") or pe.has("border-top-style") or _relleno_vertical(pe) or _vacio_influye(pe, e))
         return nada
     end
     return pe
+end
+
+# ¿Un ::before o ::after vacío cambia la página sin tener alto? El clearfix de siempre (clear: both, sin nada más: la
+# barra de amigafuture.de se quedaba en 10 px, con sus flotantes fuera), display: table (separa márgenes), un elemento
+# más de una caja flex o grid, un fondo con imagen, una sombra, o hueco a los lados
+func _vacio_influye(pe: {String: String}, padre: {String: String}) -> Bool
+    if pe.has("clear") and pe["clear"] != "none"
+        return true
+    end
+    if pe.has("display") and pe["display"] == "table"
+        return true
+    end
+    for k in ["background-image", "box-shadow", "border-left-style", "border-right-style", "border-bottom-style", "margin-left", "margin-right", "padding-left", "padding-right"]
+        if pe.has(k)
+            return true
+        end
+    end
+    if padre != nil and padre.has("display") and not (pe.has("position") and (pe["position"] == "absolute" or pe["position"] == "fixed"))
+        d = padre["display"]
+        return d == "flex" or d == "inline-flex" or d == "grid" or d == "inline-grid"
+    end
+    return false
 end
 
 # ¿Un relleno arriba o abajo que no es cero?
@@ -7548,7 +7570,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         _pista(r, "height", _html_largo(dom_atributo(n, "height")))
     end
     # (<img width="50%">: del ancho del contenedor, como CSS; en píxeles los lee la maqueta; WPT inline-replaced-width-006)
-    if nombre == "img" and estilo_img_en_cien(n)
+    if (nombre == "img" or dom_input_imagen(n)) and estilo_img_en_cien(n)
         _pista(r, "width", _html_largo(dom_atributo(n, "width")))
         _pista(r, "height", _html_largo(dom_atributo(n, "height")))
     end
@@ -7560,6 +7582,11 @@ func _pistas_html(n: Nodo) -> [Declaracion]
     end
     if nombre == "body"
         _pista(r, "color", str_trim(dom_atributo(n, "text")))
+        # (los márgenes de antes de CSS: los de IE y los de Netscape, cada uno para los dos lados)
+        for par in [["marginwidth", "left", "right"], ["leftmargin", "left", "right"], ["marginheight", "top", "bottom"], ["topmargin", "top", "bottom"]]
+            _pista(r, "margin-" + par[1], _html_largo(dom_atributo(n, par[0])))
+            _pista(r, "margin-" + par[2], _html_largo(dom_atributo(n, par[0])))
+        end
         if dom_atributo(n, "link") != ""
             _hay_link = true
         end
@@ -7582,7 +7609,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             elif al == "left" or al == "right"
                 _pista(r, "float", al)
             end
-        elif nombre == "img" or nombre == "iframe" or nombre == "object" or nombre == "embed"
+        elif nombre == "img" or nombre == "iframe" or nombre == "object" or nombre == "embed" or dom_input_imagen(n)
             if al == "left" or al == "right"
                 _pista(r, "float", al)
             elif al == "top" or al == "texttop"
@@ -7613,7 +7640,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             _pista(r, "clear", cl)
         end
     end
-    if nombre == "img" or nombre == "object" or nombre == "embed"
+    if nombre == "img" or nombre == "object" or nombre == "embed" or dom_input_imagen(n)
         hs = _html_largo(dom_atributo(n, "hspace"))
         _pista(r, "margin-left", hs)
         _pista(r, "margin-right", hs)

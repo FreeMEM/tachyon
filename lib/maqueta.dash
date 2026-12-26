@@ -6918,6 +6918,22 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
             h = alto_texto + 6
             b = 3 + base
         end
+        if (e.has("padding-left") or e.has("padding-top")) and not _boton_de_pagina(n)
+            # (el dibujado por el sistema también lleva el relleno de la página, con su borde de 2 px)
+            rl = 6
+            rr = 6
+            if e.has("padding-left")
+                rl = _px(e, "padding-left", 0)
+            end
+            if e.has("padding-right")
+                rr = _px(e, "padding-right", 0)
+            end
+            w = font_text_width(formulario_etiqueta(n)) + rl + rr + 4
+            if e.has("padding-top")
+                h = alto_texto + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0) + 4
+                b = (h - alto_texto) / 2 + base
+            end
+        end
         if _boton_de_pagina(n)
             # (con el relleno y los bordes de la página; sin relleno suyo, el de los navegadores, 6 px a los lados)
             rl = 6
@@ -7561,7 +7577,12 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
     var linea: [Pieza] = []
     ocupado = 0
     piezas = todas
-    if _partir_palabras(e)
+    # (writing-mode: vertical-* con text-orientation: upright: las letras, derechas, una debajo de otra. Solo esto de la
+    # escritura en vertical: el "Navigation" de amigafuture.de)
+    de_una = e.has("writing-mode") and str_starts(e["writing-mode"], "vertical") and _val(e, "text-orientation", "mixed") == "upright"
+    if de_una
+        piezas = _palabras_partidas(todas, 1)
+    elif _partir_palabras(e)
         piezas = _palabras_partidas(todas, ancho)
     end
     # text-indent: la primera línea empieza tanto más a la derecha (o a la izquierda, si es negativo: -9999px
@@ -7614,7 +7635,7 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
                 bajo = _hbajo
             end
         end
-        if linea.length > 0 and ocupado + hueco + p.ancho > lw - sangria and ocupado + hueco + p.ancho - _cuelga(p) > lw - sangria and not _sin_corte_antes(p)
+        if linea.length > 0 and (de_una or (ocupado + hueco + p.ancho > lw - sangria and ocupado + hueco + p.ancho - _cuelga(p) > lw - sangria and not _sin_corte_antes(p)))
             # (el blanco del final de una palabra cuelga fuera de la línea: no cuenta para ver si cabe)
             # se corta antes de la última pieza no pegada: las pegadas pasan juntas a la siguiente
             k = linea.length
@@ -8960,6 +8981,38 @@ func _celda_base(cel: Celda) -> Int
     return cel.alto - _borde(ce, "bottom") - _px(ce, "padding-bottom", 0)
 end
 
+# Lo más estrecho del contenido de una celda, sin mirar su width. Se guarda con sus demás medidas (_ancho_flotante), con
+# un ancho que no pide nadie
+const SUELO = -7
+func _celda_suelo(m: Maquetador, h: Nodo) -> Int
+    ce = h.estilo
+    if not ce.has("width") or ce["width"] == "auto"
+        return _ancho_flotante(m, h, 1)
+    end
+    if h.af_pase == _maqueta_epoca and h.sub_cambio <= h.af_reloj
+        l = h.af_lista
+        i = 0
+        while i < l.length
+            if l[i] == SUELO and l[i + 1] == _alto_definido
+                return l[i + 2]
+            end
+            i = i + 3
+        end
+    end
+    alto = _alto_definido
+    # (con la lista ya puesta al día de esta maqueta)
+    _ancho_flotante(m, h, FLEX_GRANDE)
+    guardado = ce["width"]
+    ce["width"] = "auto"
+    v = _ancho_flotante_medir(m, h, 1)
+    _celda_otra = -1
+    ce["width"] = guardado
+    h.af_lista.push(SUELO)
+    h.af_lista.push(alto)
+    h.af_lista.push(v)
+    return v
+end
+
 # Lo más estrecho del contenido de cada columna, sin mirar los width de sus celdas (la medida de una celda con width es
 # ese width: aquí, la de lo de dentro). Solo se pide si la tabla no cabe
 func _tabla_suelos(m: Maquetador, celdas: [Celda], ncols: Int, esp: Int) -> [Int]
@@ -8972,17 +9025,7 @@ func _tabla_suelos(m: Maquetador, celdas: [Celda], ncols: Int, esp: Int) -> [Int
             if cel.cols != span
                 continue
             end
-            ce = cel.nodo.estilo
-            mc = 0
-            if ce.has("width") and ce["width"] != "auto"
-                guardado = ce["width"]
-                ce["width"] = "auto"
-                mc = _ancho_flotante_medir(m, cel.nodo, 1)
-                _celda_otra = -1
-                ce["width"] = guardado
-            else
-                mc = _ancho_flotante(m, cel.nodo, 1)
-            end
+            mc = _celda_suelo(m, cel.nodo)
             tiene = esp * (span - 1)
             for j in (cel.col..cel.col + span - 1)
                 tiene = tiene + suelo[j]
@@ -9191,9 +9234,18 @@ func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) ->
         ce["width"] = "" + w + "px"
         # (su height era del contenido: con border-box, con sus bordes y su relleno; si no, la celda de height: 80px
         # con bordes medía 80 en total; WPT blocks-025, la referencia)
-        if antes_bs != "border-box" and _alto_puesto(ce)
+        # (en modo antiguo, el height de una celda es ya con su relleno y sus bordes: la de height="100" y cellpadding="30"
+        # de apollo-computer.com medía 160)
+        if antes_bs != "border-box" and not estilo_raro and _alto_puesto(ce)
             antes_h = ce["height"]
             ce["height"] = "" + (_px(ce, "height", 0) + _borde(ce, "top") + _borde(ce, "bottom") + _px(ce, "padding-top", ancho) + _px(ce, "padding-bottom", ancho)) + "px"
+        end
+        ce["box-sizing"] = "border-box"
+    end
+    bs_raro = estilo_raro and not con_w and _alto_puesto(ce)
+    if bs_raro
+        if ce.has("box-sizing")
+            antes_bs = ce["box-sizing"]
         end
         ce["box-sizing"] = "border-box"
     end
@@ -9229,6 +9281,8 @@ func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) ->
         if antes_h != ""
             ce["height"] = antes_h
         end
+    end
+    if con_w or bs_raro
         if antes_bs != ""
             ce["box-sizing"] = antes_bs
         else
@@ -9401,7 +9455,8 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 mx = mn
                 if not fijo
                     # el contenido no cabe en menos que su mínimo
-                    minimo = _ancho_flotante(m, cel.nodo, 1)
+                    # (sin su width: con él se medía ese width, y una celda de 60 px con cuatro banderas de 18 no crecía)
+                    minimo = _celda_suelo(m, cel.nodo)
                     if span == 1 and str_ends(_val(ce, "width", ""), "%")
                         # (lo mínimo de su contenido: si las columnas no caben, las de % ceden hasta ahí)
                         pct[cel.col] = true
@@ -9496,9 +9551,15 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
             suma_min = 0
             suma_max = 0
+            # (cada una, su parte de lo llevado hasta ella: redondeando por separado, doce columnas se pasaban 8 px)
+            llevo = 0
+            quitado = 0
             for i in (0..ncols - 1)
                 if fija[i] and not pct[i] and minc[i] > suelo[i]
-                    minc[i] = minc[i] - (minc[i] - suelo[i]) * sobra / cede
+                    llevo = llevo + minc[i] - suelo[i]
+                    quita = llevo * sobra / cede - quitado
+                    quitado = quitado + quita
+                    minc[i] = minc[i] - quita
                     maxc[i] = minc[i]
                 end
                 suma_min = suma_min + minc[i]
@@ -9520,9 +9581,14 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
             suma_min = 0
             suma_max = 0
+            llevo = 0
+            quitado = 0
             for i in (0..ncols - 1)
                 if pct[i] and minc[i] > minpc[i]
-                    minc[i] = minc[i] - (minc[i] - minpc[i]) * sobra / cede
+                    llevo = llevo + minc[i] - minpc[i]
+                    quita = llevo * sobra / cede - quitado
+                    quitado = quitado + quita
+                    minc[i] = minc[i] - quita
                     if maxc[i] > minc[i] and maxc[i] > minpc[i]
                         maxc[i] = minc[i]
                     end
@@ -9597,7 +9663,8 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         # hasta sus bordes, como el min-content y el max-content de una tabla en CSS)
         # (con width en %, como auto: lo que piden sus columnas, no los 4000 del sitio de mentira de la medida)
         total = px - x
-        if not (con_ancho_tabla and not str_ends(_val(e, "width", ""), "%")) and total > suma_max + esp * (ncols + 1)
+        # (sin width y con columnas en %, sí: ancho_pc es lo que pide para que cada una sea su parte)
+        if not (con_ancho_tabla and not str_ends(_val(e, "width", ""), "%")) and not (tabla_auto and ancho_pc > suma_max) and total > suma_max + esp * (ncols + 1)
             total = suma_max + esp * (ncols + 1)
         end
         marca = _dibujo(D_TEXTO, x, cy, total, filas.length, 0)

@@ -313,6 +313,15 @@ func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
         return
     end
     nombre = dom_atributo(n, "name")
+    if n == enviado_por and dom_input_imagen(n) and not dom_tiene_atributo(n, "disabled")
+        # (un botón con imagen manda dónde se ha pulsado, no su value; aquí, siempre su esquina)
+        pre = ""
+        if nombre != ""
+            pre = url_codificar(nombre) + "."
+        end
+        partes.push(pre + "x=0")
+        partes.push(pre + "y=0")
+    end
     if nombre != "" and not dom_tiene_atributo(n, "disabled")
         t = str_lower(dom_atributo(n, "type"))
         if n.nombre == "input"
@@ -324,7 +333,10 @@ func _form_recoger(n: Nodo, enviado_por: Nodo, partes: [String])
                     end
                     partes.push(url_codificar(nombre) + "=" + url_codificar(v))
                 end
-            elif t == "submit" or t == "image" or t == "button" or t == "reset"
+            elif t == "image"
+                # (ya está)
+                nombre = ""
+            elif t == "submit" or t == "button" or t == "reset"
                 if n == enviado_por
                     partes.push(url_codificar(nombre) + "=" + url_codificar(formulario_etiqueta(n)))
                 end

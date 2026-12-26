@@ -932,7 +932,7 @@ end
 # reducía a eso al llegar y ya no crecía (la foto de un post de Ko-fi, 780x942, se quedaba en 16x19; lo vio
 # freememlang-46, tarea 81a)
 func imagenes_vista_vale(n: Nodo) -> Bool
-    if n == nil or n.tipo != DOM_ELEMENTO or n.nombre != "img"
+    if n == nil or n.tipo != DOM_ELEMENTO or (n.nombre != "img" and not dom_input_imagen(n))
         return true
     end
     if _imagen_estilo_fija(n)

@@ -9553,3 +9553,26 @@ estilo 26/26, svg 6/6, documento 20/20, imagenes 6/6, pintor 3/3, sombra 2/2.
 
 Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; ocho de diez páginas guardadas, sin un píxel distinto;
 Amiga: maqueta 60/60, estilo 26/26, css 12/12, fuente 2/2, documento 20/20.
+
+### 2026-12-26 — Tablas, clearfix, botones con imagen y márgenes de body
+
+- `::before` y `::after` con `content: ""`: solo existían si se veían o tenían tamaño. Ahora también si llevan `clear`,
+  `display: table`, un fondo con imagen, una sombra o hueco a los lados, y si son un elemento de una caja flex o grid
+  (`_vacio_influye`). Sin eso el clearfix más corriente no abarcaba sus flotantes (amigafuture.de, amigaimpact.org).
+- Una celda con `width` en px crece hasta lo más estrecho de su contenido (`_celda_suelo`, guardado con las demás medidas);
+  se medía su propio `width`. Las que ceden se reparten sin acumular redondeos (apollo-computer.com: 980 px justos).
+- Al medir una tabla sin `width` con una columna en `%`, vale lo que pide ese `%`: el `.input-group` de Bootstrap 3 (una
+  celda de `width: 1%`) se quedaba en 58 px y el campo no se veía.
+- En modo antiguo, el `height` de una celda incluye su relleno y sus bordes.
+- `<body>`: `topmargin`, `leftmargin`, `marginwidth` y `marginheight`.
+- `<input type="image">` es una imagen que envía el formulario, con `nombre.x` y `nombre.y` (siempre 0); salía como un
+  campo de texto.
+- Los botones dibujados por el sistema llevan el relleno de la página.
+- `writing-mode: vertical-*` con `text-orientation: upright`: una letra por línea. El resto de la escritura en vertical
+  sigue sin hacerse.
+- Quedan: `getBoundingClientRect` de un `<a>` en línea con bloques dentro da 0x0; en amigafuture.de, un script con
+  "unexpected token" y la flecha de las páginas girada.
+- Test: `test_maqueta_tabla_minimos`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; Amiga: maqueta 61/61, estilo 26/26, documento 20/20,
+imagenes 6/6, formularios 5/5, pintor 3/3 (fondo_fijo, aparte: comparte puerto con imagenes), jsdom 71/71.

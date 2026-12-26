@@ -9523,3 +9523,17 @@ Linux sin fallos nuevos; Amiga: documento 20/20, jsdom_ 71/71, js_ 15/15.
 
 Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; Amiga: js_ 16/16, jsdom_ 71/71, documento 20/20,
 imagenes 6/6, http 13/13, recursos 2/2.
+
+### 2026-12-26 — Reglas por atributo dentro de :where(), y los <svg> al pintarlos
+
+- Las reglas con `[atributo]` dentro de `:is()` o `:where()` van al índice por el nombre del atributo (`_claves_dentro`):
+  WordPress trae decenas de `:where([style^=border-color], ...)` que se probaban en cada elemento. En amigatronics.com, de
+  200 000 selectores probados, 137 000 eran de reglas sin clave. Además `:host` ya solo se mira en el anfitrión y `*` se da
+  por cumplido sin probarlo. No van al índice `[href]` ni `[lang]`, que también valen con prefijo (`xlink:href`).
+- Los `<svg>` de la página se rasterizan la primera vez que se pintan (`_svg_al_verlo`), no antes de maquetar: en
+  amigatronics.com son 32 y casi todos están en cajas cerradas (0,84 s).
+- Primera pintada de amigatronics.com en el Amiga emulado, con red: de 15,0 a 13,6 s; con logotipo y fondo, a los 20,4.
+- Test: `test_estilo_indice_atributo`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; diez páginas guardadas, sin un píxel distinto; Amiga:
+estilo 26/26, svg 6/6, documento 20/20, imagenes 6/6, pintor 3/3, sombra 2/2.

@@ -1920,6 +1920,10 @@ func _entrada_directa(e: Entrada, s: SelSimple, clave: String)
             e.raton = true
         end
     end
+    if clave == "" and e.sel.partes.length == 1 and e.regla.ambitos == nil and s.pseudo.length == 0 and s.atributos.length == 0
+        e.segura = true                              # (el universal, "*")
+        return
+    end
     if clave == "" or clave == ":root" or e.sel.partes.length != 1 or e.regla.ambitos != nil or s.pseudo.length > 0 or s.atributos.length > 0
         return
     end
@@ -1954,8 +1958,16 @@ func _claves_dentro(s: SelSimple) -> [String]
             if k != "" and k != "*"
                 var una: [String] = [k]
                 suyas = una
-            elif k == "" and dentro.pseudo.length > 0
-                suyas = _claves_dentro(dentro)
+            elif k == ""
+                if dentro.pseudo.length > 0
+                    suyas = _claves_dentro(dentro)
+                end
+                # (por su atributo: WordPress trae decenas de :where([style^=border-color], ...). href y lang también valen
+                # con su prefijo: _cumple_atributo)
+                if suyas == nil and dentro.atributos.length > 0 and dentro.atributos[0].nombre != "href" and dentro.atributos[0].nombre != "lang"
+                    var con_at: [String] = ["[" + str_lower(dentro.atributos[0].nombre)]
+                    suyas = con_at
+                end
             end
             if suyas == nil
                 bien = false
@@ -2992,6 +3004,10 @@ func _estilo_indexar(h: Hojas)
                             del_host = dh
                         end
                         del_host.push(e)
+                        # (:host solo lo cumple el anfitrión, que mira esa lista)
+                        if regla.ambitos == nil
+                            continue
+                        end
                     end
                     # (:root solo lo cumple la raíz: las hojas de GitHub traen ~100 y se probaban en cada elemento)
                     if clave == "" and _pseudo_root(ultima)
@@ -3003,6 +3019,9 @@ func _estilo_indexar(h: Hojas)
                         if otras != nil
                             e.varias = otras.length > 1
                             for k_o in otras
+                                if str_starts(k_o, "[")
+                                    h.con_atributos = true
+                                end
                                 if indice.has(k_o)
                                     indice[k_o].push(e)
                                 else

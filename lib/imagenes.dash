@@ -50,6 +50,7 @@ struct Imagenes
     letras: Bool = false        # (entre ellos, una fuente: lo medido ya no vale)
     # solo las imágenes de lo que se ve; las fuentes y las demás esperan (documento_scripts)
     solo_vistas: Bool = false
+    svg_luego: {String: Int} = nil # los <svg> de la página por rasterizar: al pintarlos (_svg_al_verlo)
     y0: Int = 0                 # lo que se ve de la página (imagenes_hasta)
     y1: Int = 0
     tocados: [Nodo] = nil       # esos <img>
@@ -1294,6 +1295,7 @@ end
 
 # La imagen de src a ancho x alto (la cargada o una copia escalada, que se guarda); 0 si no hay
 func imagenes_a_tamano(im: Imagenes, src: String, ancho: Int, alto: Int) -> Int
+    _svg_al_verlo(im, src)
     if not im.por_src.has(src)
         return 0
     end
@@ -1458,6 +1460,7 @@ end
 
 # La imagen ya cargada de src a su tamaño natural (0 si no está); para los fondos
 func imagenes_cargada(im: Imagenes, src: String) -> Int
+    _svg_al_verlo(im, src)
     if not im.por_src.has(src)
         return 0
     end
@@ -1507,9 +1510,25 @@ func _imagenes_svg(im: Imagenes, n: Nodo)
     im.svg_textos[texto] = fichero
     im.svg_usos[fichero] = 1
     _poner_atributo(n, "data-dashweb-svg", fichero)
+    # (se rasteriza al pintarlo, _svg_al_verlo: amigatronics.com trae 32, casi todos en cajas cerradas, y en el Amiga eran
+    # 0,8 s antes de enseñar la página)
     if not im.por_src.has(fichero)
-        im.por_src[fichero] = imagen_cargar_a(fichero, IMAGEN_MAX_ANCHO, IMAGEN_MAX_ALTO)
+        im.por_src[fichero] = 0
+        if im.svg_luego == nil
+            var luego: {String: Int} = {}
+            im.svg_luego = luego
+        end
+        im.svg_luego[fichero] = 1
     end
+end
+
+# La imagen de un <svg> de la página que aún no se ha pintado nunca: ahora
+func _svg_al_verlo(im: Imagenes, src: String)
+    if im.svg_luego == nil or not im.svg_luego.has(src)
+        return
+    end
+    im.svg_luego.remove(src)
+    im.por_src[src] = imagen_cargar_a(src, IMAGEN_MAX_ANCHO, IMAGEN_MAX_ALTO)
 end
 
 # Vuelve a escribir y rasterizar un <svg> ya puesto (un fotograma de las animaciones de lo de dentro, con sus
@@ -1570,6 +1589,9 @@ func imagenes_svg_rehacer(im: Imagenes, n: Nodo) -> Bool
         im.escaladas.remove(clave)
     end
     image_free(im.por_src[fichero])
+    if im.svg_luego != nil and im.svg_luego.has(fichero)
+        im.svg_luego.remove(fichero)
+    end
     im.por_src[fichero] = nueva
     return true
 end
@@ -1577,7 +1599,8 @@ end
 # Un <svg> rasterizado a otro tamaño que el que tiene en la página (width en %): otra vez, a ese (tarea 37h)
 func imagenes_svg_a_tamano(im: Imagenes, n: Nodo) -> Bool
     fichero = dom_atributo(n, "data-dashweb-svg")
-    if fichero == "" or not im.por_src.has(fichero) or im.por_src[fichero] == 0
+    luego = im.svg_luego != nil and im.svg_luego.has(fichero)
+    if fichero == "" or not im.por_src.has(fichero) or (im.por_src[fichero] == 0 and not luego)
         return false
     end
     raiz = n
@@ -1587,7 +1610,12 @@ func imagenes_svg_a_tamano(im: Imagenes, n: Nodo) -> Bool
     if n.caja_pase != raiz.caja_pase or n.caja_w <= 0
         return false
     end
-    dif = image_width(im.por_src[fichero]) - n.caja_w
+    dif = 0 - n.caja_w
+    if luego
+        dif = dif + svg_ancho(n)
+    else
+        dif = dif + image_width(im.por_src[fichero])
+    end
     if dif > 4 or dif < -4
         return imagenes_svg_rehacer(im, n)
     end

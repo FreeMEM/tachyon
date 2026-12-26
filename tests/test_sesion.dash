@@ -1,0 +1,46 @@
+# Test: las pestañas de una vez para otra (lib/sesion.dash): escribir y leer, un fichero roto y las cerradas hace poco
+# expect-out: cerrada 3
+# expect-out: 0 false 0 https://aminet.net/ [Aminet y mas]
+# expect-out: 0 true 420 https://www.amiga.org/a?b=1&c=2 []
+# expect-out: 1 true 0 tachyon:historial [Historial]
+# expect-out: sin fichero: [] 0
+# expect-out: roto: abierta 1 https://b/
+# expect-out: solo la primera línea: abierta 0
+# expect-out: cerradas: 20 https://web5/ https://web24/
+
+import "../lib/sesion.dash"
+
+const F = "T:test_sesion"
+
+func lista(s: Sesion)
+    for p in s.pestanas
+        Print "" + p.ventana + " " + p.delante + " " + p.desde + " " + p.direccion + " [" + p.titulo + "]"
+    end
+end
+
+Main
+    var ps: [PestanaGuardada] = []
+    ps.push(PestanaGuardada(0, false, 0, "https://aminet.net/", "Aminet\ty mas"))
+    ps.push(PestanaGuardada(0, true, 420, "https://www.amiga.org/a?b=1&c=2"))
+    ps.push(PestanaGuardada(1, true, 0, "tachyon:historial", "Historial"))
+    sesion_escribir(F, SESION_CERRADA, ps)
+    s = sesion_leer(F)
+    Print s.como + " " + s.pestanas.length
+    lista(s)
+    file_delete(F)
+    s = sesion_leer(F)
+    Print "sin fichero: [" + s.como + "] " + s.pestanas.length
+    file_write_text(F, "abierta\n0\t1\n\n0\t1\t0\t\tnada\n0\t0\t0\thttps://b/\tb\n0\t1\t3")
+    s = sesion_leer(F)
+    Print "roto: " + s.como + " " + s.pestanas.length + " " + s.pestanas[0].direccion
+    file_write_text(F, "abierta\n")
+    s = sesion_leer(F)
+    Print "solo la primera línea: " + s.como + " " + s.pestanas.length
+    file_delete(F)
+    var c: [PestanaGuardada] = []
+    for i in (0..24)
+        cerradas_apuntar(c, PestanaGuardada(0, true, 0, "https://web" + i + "/"))
+    end
+    cerradas_apuntar(c, PestanaGuardada(0, true, 0, "tachyon:inicio"))
+    Print "cerradas: " + c.length + " " + c[0].direccion + " " + c[c.length - 1].direccion
+end

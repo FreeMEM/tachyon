@@ -716,7 +716,7 @@ tarea, con el estilo de Dash.
       (zoom_texto). La fuente por omisión queda para más adelante.
 - [~] 82. **Funciones del programa para la 1.0** (rama `funciones`; menús, ventanas y ajustes, no el pintado). En este
       orden; lo que pide algo de Dash o del motor va al final:
-      a. [x] buscar en la página; b. [ ] recuperar las pestañas al arrancar y reabrir la última cerrada; c. [ ]
+      a. [x] buscar en la página; b. [x] recuperar las pestañas al arrancar y reabrir la última cerrada; c. [ ]
       sugerencias y atajos de búsqueda en la dirección; d. [ ] instalar desde Aminet (bajar, descomprimir y abrir el
       cajón); e. [ ] copiar texto, enlace e imagen, y guardar imagen, con el botón derecho (la imagen al portapapeles
       necesita Dash); f. [ ] ventana de preferencias; g. [ ] marcadores con carpetas, importar y exportar; h. [ ]
@@ -9904,8 +9904,26 @@ mismos tiempos de maqueta.
 ### 2026-12-26 — Seleccionar, copiar y pegar en la barra de direcciones (Linux)
 
 - El campo de texto del escritorio es el del kit de DashOS: no seleccionaba, el clic no movía el cursor y Ctrl+C no llegaba al
-  portapapeles. Arreglado allí (rama `campo-seleccion`, ca4050b1) y, en Dash, 27 líneas de `kit_ventanas.c` para el portapapeles
-  de SDL (parche entregado a jefe-dash). Tachyon no cambia: lo coge al compilar cuando los dos estén en sus `main`.
+  portapapeles. Arreglado allí (rama `campo-seleccion`, dashos#219) y, en Dash, 27 líneas de `kit_ventanas.c` para el portapapeles
+  de SDL (rama `portapapeles-campos` de Dash, 623f1d94). Tachyon no cambia: lo coge al compilar cuando los dos estén en sus `main`.
 - Comprobado en Linux con las dos piezas juntas, copiando a un programa GTK y pegando de él. Sin probar: Windows.
 - En el Amiga, el campo es el String de MUI: con MUI 5 selecciona él; con MUI 3.8 no hay selección, solo Ctrl con C, X y V sobre
   el campo entero.
+
+### 2026-12-26 — Tarea 82b: recuperar las pestañas y reabrir la cerrada
+
+- Proyecto > Reabrir pestaña cerrada (Amiga-Z): la última que se cerró, hasta 20 atrás. Si en esta sesión no se ha cerrado
+  ninguna, trae las de la última vez que se usó Tachyon, con sus ventanas.
+- Herramientas > Abrir al arrancar las pestañas de la última vez: apagado de serie. Al reiniciar tras instalar una versión
+  vuelven solas, esté como esté.
+- Se guardan en PROGDIR:Tachyon.sesion (lib/sesion.dash) a los 3 s de cambiar y al salir, solo si cambia algo. Cada pestaña se
+  carga al ir a ella, como las descartadas por falta de memoria, y vuelve a la altura donde estaba.
+- Si Tachyon no se cerró bien no se abren solas, aunque se haya pedido: una de ellas pudo ser la culpable. La barra de estado dice
+  que Amiga-Z las recupera. Abrir y cerrar sin salir de la página de inicio no borra las guardadas.
+- Varias ventanas cerradas en menos de 2 s cuentan como un solo cierre (al apagar el escritorio llegan de una en una).
+- Arreglado de paso, en el escritorio: los títulos con acentos perdían esas letras en las pestañas y en la ventana (iban en Latin-1
+  y el kit los quiere en UTF-8).
+- No se guarda: el historial de atrás y adelante de cada pestaña, ni lo escrito en los formularios.
+- Tests: `test_sesion`. Comprobado en Linux con teclado y ratón de verdad en una pantalla virtual. Batería: 272 de 294, 19 saltados;
+  un fallo más que antes, `test_maqueta_tabla_columnas`, que ya falla en su commit (ed5e393; avisada la sesión del motor).
+  Sin probar: el Amiga (MUI 5 y 3.8), Windows, ARM64 y el reinicio tras instalar una versión de verdad.

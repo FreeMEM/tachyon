@@ -26,6 +26,7 @@ import "../lib/inspeccionar.dash"
 import "../lib/certificados.dash"
 import "../lib/sombra.dash"
 import "../lib/buscar.dash"
+import "../lib/sesion.dash"
 
 # desde el icono del Workbench, lo que escribe (console.log de las páginas, «entera en») no abre una consola
 @workbench_output "NIL:"
@@ -84,6 +85,8 @@ const ID_BUSCAR_ANT = 70        # el "<"
 const ID_BUSCAR_CERRAR = 71     # su "x", o Esc sobre la página
 const ID_BUSCAR_TEXTO = 72      # se escribe en su campo: se busca con cada letra
 const ID_BUSCAR_RETURN = 73     # Return en él: la siguiente; con Mayúsculas, la de antes
+const ID_REABRIR = 74           # menú Proyecto (Amiga-Z): la última pestaña cerrada, o las de la última vez (lib/sesion.dash)
+const ID_RECUPERAR = 75         # menú Herramientas: abrir las pestañas de la última vez al arrancar
 const ID_INSPECCIONAR = 35     # menú Herramientas: Inspeccionar la página (Amiga-U; tarea 65; era Amiga-I)
 const ID_TEXTO_MAS = 39        # menú Navegar: el texto más grande (Amiga-+; issue #18, PerspexSphinx)
 const ID_TEXTO_MENOS = 52      # (Amiga--)
@@ -123,6 +126,7 @@ const FICHERO_ALMACEN = "PROGDIR:Tachyon.almacen"     # localStorage de cada sit
 const FICHERO_HISTORIAL = "PROGDIR:Tachyon.historial"
 # Las descargas acabadas (lib/descargas.dash, tachyon:descargas)
 const FICHERO_DESCARGAS = "PROGDIR:Tachyon.descargas"
+const FICHERO_SESION = "PROGDIR:Tachyon.sesion"       # las pestañas abiertas (lib/sesion.dash)
 # los certificados que no se pudieron comprobar y el usuario aceptó tras avisarle (lib/certificados.dash)
 const FICHERO_CERTIFICADOS = "PROGDIR:Tachyon.certificados"
 
@@ -1532,8 +1536,8 @@ func atajo_de_menu(w: Ventana) -> Int
     if c == ""
         return 0
     end
-    letras = "nktwlosqrhybdj?eiu+-0fg"
-    eventos = [ID_NUEVA, ID_CERRAR, ID_NUEVA_PESTANA, ID_CERRAR_PESTANA, ID_IR_DIRECCION, ID_ABRIR_FICHERO, ID_GUARDAR_PAGINA, ID_SALIR, ID_RECARGAR, ID_INICIO, ID_VER_HISTORIAL, ID_MARCADORES, ID_ANADIR, ID_DESCARGAS, ID_ACERCA, ID_LECTURA, ID_ICONIFICAR, ID_INSPECCIONAR, ID_TEXTO_MAS, ID_TEXTO_MENOS, ID_TEXTO_NORMAL, ID_BUSCAR, ID_BUSCAR_SIG]
+    letras = "nktwlosqrhybdj?eiu+-0fgz"
+    eventos = [ID_NUEVA, ID_CERRAR, ID_NUEVA_PESTANA, ID_CERRAR_PESTANA, ID_IR_DIRECCION, ID_ABRIR_FICHERO, ID_GUARDAR_PAGINA, ID_SALIR, ID_RECARGAR, ID_INICIO, ID_VER_HISTORIAL, ID_MARCADORES, ID_ANADIR, ID_DESCARGAS, ID_ACERCA, ID_LECTURA, ID_ICONIFICAR, ID_INSPECCIONAR, ID_TEXTO_MAS, ID_TEXTO_MENOS, ID_TEXTO_NORMAL, ID_BUSCAR, ID_BUSCAR_SIG, ID_REABRIR]
     i = str_find(letras, str_lower(c[:1]))
     if i < 0
         return 0
@@ -1653,6 +1657,14 @@ func parar_carga(w: Ventana)
     end
 end
 
+# Un texto de la página (Latin-1) para un control: en el escritorio van en UTF-8
+func texto_de_control(t: String) -> String
+    if os_name() == "AmigaOS"
+        return t
+    end
+    return latin1_to_utf8(t)
+end
+
 # El título de la página en la ventana ("... - Tachyon"), si cambió
 func poner_titulo(w: Ventana)
     t = ""
@@ -1661,7 +1673,7 @@ func poner_titulo(w: Ventana)
     end
     w.titulo_puesto = t
     if t != "" and t != "Tachyon"
-        mui_set_text(w.v.window, t + " - Tachyon")
+        mui_set_text(w.v.window, texto_de_control(t) + " - Tachyon")
     else
         mui_set_text(w.v.window, "Tachyon")
     end
@@ -1726,6 +1738,18 @@ end
 # Las cookies nuevas, al disco al momento (la primera) o a los 5 s de la última vez. Si el disco no deja (protegido,
 # lleno), no se insiste hasta que cambie otra: el sistema sacaría su aviso cada 5 s
 var dw_cookies_guardadas: Int = -COOKIES_CADA_MS
+
+# Las pestañas abiertas (tarea 82b): a su fichero poco después de cambiar, por si Tachyon no llega a cerrarse bien
+const SESION_CADA_MS = 3000
+var dw_sesion_cambio: Bool = false
+var dw_sesion_cuando: Int = -SESION_CADA_MS
+var dw_sesion_guardada: String = ""      # lo último escrito: si no cambia, el disco no se toca
+var dw_sesion_antes: Sesion = nil        # la de la última vez, mientras no se haya recuperado
+var dw_sesion_final: [PestanaGuardada] = nil   # la de antes de cerrar la última ventana
+var dw_sesion_final_cuando: Int = 0
+const SESION_CIERRE_MS = 2000
+var dw_sesion_aviso: Bool = false        # decir que se pueden recuperar, con la primera página ya puesta
+var dw_cerradas: [PestanaGuardada] = []
 
 func cookies_tic()
     if cookies_cambiadas and time_ms() - dw_cookies_guardadas >= COOKIES_CADA_MS
@@ -1796,6 +1820,16 @@ func programar()
     end
     if cookies_cambiadas
         e = COOKIES_CADA_MS - (time_ms() - dw_cookies_guardadas)
+        if e < 1
+            e = 1
+        end
+        if espera < 0 or e < espera
+            espera = e
+        end
+    end
+    # (y las pestañas abiertas, a su fichero)
+    if dw_sesion_cambio
+        e = SESION_CADA_MS - (time_ms() - dw_sesion_cuando)
         if e < 1
             e = 1
         end
@@ -3104,6 +3138,7 @@ func apuntar(w: Ventana, destino: String)
     end
     w.pasos.push(destino)      # la pedida: la página aún está llegando
     w.visto = w.pasos.length - 1
+    dw_sesion_cambio = true
     botones(w)
 end
 
@@ -3276,17 +3311,18 @@ func _pestana_nombre(w: Ventana, i: Int) -> String
         t = w.pestanas[i].titulo
     end
     if t == ""
-        t = tr(160, "New tab")
+        return tr(160, "New tab")
     end
     if t.length > 18
         t = t[:16] + "..."
     end
-    return t
+    return texto_de_control(t)
 end
 
 # La barra de pestañas al día: escondida con una sola; cada botón con su nombre, el de delante en negrita
 func pestanas_barra(w: Ventana)
     ps = _pestanas(w)
+    dw_sesion_cambio = true
     mui_set_visible(w.v.pestanas, ps.length > 1)
     if ps.length <= 1
         return
@@ -3349,6 +3385,10 @@ func cerrar_pestana(w: Ventana)
         cerrar_ventana(w)
         return
     end
+    g = sesion_pestana(w, w.pestana, 0)
+    if g != nil
+        cerradas_apuntar(dw_cerradas, g)
+    end
     parar_carga(w)
     if w.actual != nil
         documento_liberar(w.actual)
@@ -3405,7 +3445,205 @@ func elegir_pestana(w: Ventana, i: Int)
     pestana_traer(w, i)
 end
 
+# La pestaña i de w como se guarda; nil si no hay nada que volver a abrir (Inspeccionar en su ventana, o vacía)
+func sesion_pestana(w: Ventana, i: Int, ventana: Int) -> PestanaGuardada
+    var nada: PestanaGuardada = nil
+    p = _pestanas(w)[i]
+    pasos = p.pasos
+    visto = p.visto
+    desde = p.desde
+    titulo = p.titulo
+    d = p.actual
+    if i == w.pestana
+        pasos = w.pasos
+        visto = w.visto
+        desde = w.desde
+        if w.desde_volver >= 0
+            desde = w.desde_volver
+        end
+        titulo = ""
+        d = w.actual
+    end
+    if pasos == nil or visto < 0 or visto >= pasos.length
+        return nada
+    end
+    if pasos[visto] == "tachyon:lectura" and visto > 0
+        visto = visto - 1
+        desde = 0
+    end
+    direccion = pasos[visto]
+    if direccion == "" or direccion == "tachyon:inspeccionar" or direccion == "tachyon:lectura"
+        return nada
+    end
+    if d != nil and d.titulo != ""
+        titulo = d.titulo
+    end
+    return PestanaGuardada(ventana, i == w.pestana, desde, direccion, titulo)
+end
+
+func sesion_pestanas() -> [PestanaGuardada]
+    var r: [PestanaGuardada] = []
+    n = 0
+    for w in dw_ventanas
+        if w.abierta
+            antes = r.length
+            for i in (0.._pestanas(w).length - 1)
+                g = sesion_pestana(w, i, n)
+                if g != nil
+                    r.push(g)
+                end
+            end
+            if r.length > antes
+                n = n + 1
+            end
+        end
+    end
+    return r
+end
+
+func sesion_guardar(como: String, pestanas: [PestanaGuardada])
+    if dw_sesion_antes != nil
+        # (sin haber salido de la página de inicio, las de la última vez siguen guardadas)
+        nuevas = false
+        for g in pestanas
+            if g.direccion != pagina_inicio()
+                nuevas = true
+            end
+        end
+        if not nuevas
+            dw_sesion_cambio = false
+            return
+        end
+    end
+    t = sesion_texto(como, pestanas)
+    dw_sesion_cambio = false
+    dw_sesion_cuando = time_ms()
+    if t != dw_sesion_guardada
+        # (si el disco no deja, no se insiste con lo mismo)
+        dw_sesion_guardada = t
+        file_write_text(FICHERO_SESION, t)
+    end
+end
+
+func sesion_tic()
+    if dw_sesion_cambio and time_ms() - dw_sesion_cuando >= SESION_CADA_MS
+        sesion_guardar(SESION_ABIERTA, sesion_pestanas())
+    end
+    if dw_sesion_aviso
+        w = activa()
+        if w != nil and w.actual != nil and w.carga == nil and w.preparando == nil
+            dw_sesion_aviso = false
+            dw_estado(w, tr(557, "Amiga-Z brings back the tabs from last time"))
+        end
+    end
+end
+
+# Una pestaña guardada, lista para cargarse cuando se traiga delante (como las descartadas por falta de memoria)
+func sesion_a_pestana(g: PestanaGuardada) -> Pestana
+    p = Pestana()
+    var pasos: [String] = []
+    pasos.push(g.direccion)
+    p.pasos = pasos
+    p.visto = 0
+    p.desde = g.desde
+    p.url = g.direccion
+    p.titulo = g.titulo
+    p.descartada = true
+    return p
+end
+
+# Las pestañas de la última vez: las de la primera ventana en w (nil: en una nueva) y las demás, en las suyas. Cada
+# una se carga al ir a ella. ¿Se abrió alguna?
+func sesion_recuperar(s: Sesion, en: Ventana) -> Bool
+    hecho = false
+    for v in (0..MAX_VENTANAS - 1)
+        var ps: [Pestana] = []
+        delante = 0
+        for g in s.pestanas
+            if g.ventana == v and ps.length < MAX_PESTANAS
+                if g.delante
+                    delante = ps.length
+                end
+                ps.push(sesion_a_pestana(g))
+            end
+        end
+        if ps.length > 0
+            w = en
+            if hecho or w == nil
+                w = ventana_vacia()
+            elif _pestanas(w).length == 1 and (w.actual == nil or w.actual.direccion == pagina_inicio())
+                # (con solo la página de inicio, en su lugar)
+                parar_carga(w)
+                if w.actual != nil
+                    documento_liberar(w.actual)
+                    var ninguno: Documento = nil
+                    w.actual = ninguno
+                end
+            else
+                pestana_guardar(w)
+                antes = _pestanas(w).length
+                for p in ps
+                    if w.pestanas.length < MAX_PESTANAS
+                        w.pestanas.push(p)
+                    end
+                end
+                ps = w.pestanas
+                delante = antes + delante
+                if delante >= ps.length
+                    delante = ps.length - 1
+                end
+            end
+            if w == nil
+                return hecho
+            end
+            w.pestanas = ps
+            pestana_traer(w, delante)
+            hecho = true
+        end
+    end
+    return hecho
+end
+
+# Amiga-Z: la última pestaña cerrada; si no se ha cerrado ninguna, las de la última vez que se usó Tachyon
+func reabrir_pestana(w: Ventana)
+    if dw_cerradas.length > 0
+        if _pestanas(w).length >= MAX_PESTANAS
+            dw_estado(w, hueco(tr(161, "At most %1 tabs per window"), "" + MAX_PESTANAS))
+            return
+        end
+        g = dw_cerradas[dw_cerradas.length - 1]
+        dw_cerradas.remove(dw_cerradas.length - 1)
+        pestana_guardar(w)
+        descartar_pestanas()
+        w.pestanas.push(sesion_a_pestana(g))
+        pestana_traer(w, w.pestanas.length - 1)
+        return
+    end
+    s = dw_sesion_antes
+    if s != nil and _pestanas(w).length < MAX_PESTANAS
+        var nada: Sesion = nil
+        dw_sesion_antes = nada
+        if sesion_recuperar(s, w)
+            return
+        end
+    end
+    dw_estado(w, tr(558, "No closed tab to reopen"))
+end
+
 func nueva_ventana(direccion: String) -> Ventana
+    w = ventana_vacia()
+    if w != nil
+        if direccion != ""
+            navegar(w, direccion)
+        else
+            abrir(w, "")
+        end
+    end
+    return w
+end
+
+# La ventana, abierta y sin página; nil si ya hay MAX_VENTANAS
+func ventana_vacia() -> Ventana
     var nada: Ventana = nil
     k = dw_ventanas.length
     if k >= MAX_VENTANAS
@@ -3417,6 +3655,7 @@ func nueva_ventana(direccion: String) -> Ventana
     end
     mui_set_value(v.propia_pantalla, preferencia(FICHERO_PREFERENCIAS, "pantalla") == "si")
     mui_set_value(v.externas_pestana, preferencia(FICHERO_PREFERENCIAS, "externas_pestana") != "no")
+    mui_set_value(v.recuperar_pestanas, preferencia(FICHERO_PREFERENCIAS, "recuperar") == "si")
     mui_set_value(v.depuracion_red, traza_fichero != "")
     w = Ventana(v, k)
     var sin_pasos: [String] = []
@@ -3458,15 +3697,24 @@ func nueva_ventana(direccion: String) -> Ventana
         mover_ventana(v.window, k * 24, k * 16)
     end
     versiones_boton(w)
-    if direccion != ""
-        navegar(w, direccion)
-    else
-        abrir(w, "")
-    end
     return w
 end
 
 func cerrar_ventana(w: Ventana)
+    # (varias ventanas cerradas seguidas, como al apagar el escritorio, son un solo cierre: cuentan todas)
+    if dw_sesion_final == nil or time_ms() - dw_sesion_final_cuando > SESION_CIERRE_MS
+        dw_sesion_final = sesion_pestanas()
+    end
+    dw_sesion_final_cuando = time_ms()
+    if abiertas() > 1
+        for i in (0.._pestanas(w).length - 1)
+            g = sesion_pestana(w, i, 0)
+            if g != nil
+                cerradas_apuntar(dw_cerradas, g)
+            end
+        end
+        dw_sesion_cambio = true
+    end
     parar_carga(w)
     if w.actual != nil
         documento_liberar(w.actual)
@@ -3786,7 +4034,22 @@ Main
                 paginas = paginas + 1
             end
         end
-        if paginas == 0
+        # las pestañas de la última vez: solas si se pidió en Herramientas o tras instalar una versión. Si Tachyon no se
+        # cerró bien, no (una de ellas pudo ser la culpable): se dice cómo recuperarlas
+        s = sesion_leer(FICHERO_SESION)
+        recuperadas = false
+        if s.pestanas.length > 0
+            dw_sesion_antes = s
+            if paginas == 0 and s.como != SESION_ABIERTA and (s.como == SESION_REINICIO or preferencia(FICHERO_PREFERENCIAS, "recuperar") == "si")
+                var ninguna: Ventana = nil
+                recuperadas = sesion_recuperar(s, ninguna)
+                var olvidada: Sesion = nil
+                dw_sesion_antes = olvidada
+            elif paginas == 0 and s.como == SESION_ABIERTA
+                dw_sesion_aviso = true
+            end
+        end
+        if paginas == 0 and not recuperadas
             nueva_ventana(preferencia(FICHERO_PREFERENCIAS, "inicio"))
         end
         for i in (0..arg_count() - 1)
@@ -3853,6 +4116,7 @@ Main
                 versiones_avanzar()
                 descargas_tic()
                 cookies_tic()
+                sesion_tic()
                 certificados_al_registro()
                 vaciar_salida()
                 programar()
@@ -4257,6 +4521,24 @@ Main
                     end
                 end
             end
+            if ev == ID_REABRIR
+                reabrir_pestana(w)
+            end
+            if ev == ID_RECUPERAR
+                si = mui_get_value(w.v.recuperar_pestanas) != 0
+                if si
+                    preferencia_poner(FICHERO_PREFERENCIAS, "recuperar", "si")
+                    dw_estado(w, tr(555, "Tachyon will start with the tabs from last time"))
+                else
+                    preferencia_poner(FICHERO_PREFERENCIAS, "recuperar", "no")
+                    dw_estado(w, tr(556, "Tachyon will start with the home page"))
+                end
+                for o in dw_ventanas
+                    if o.abierta
+                        mui_set_value(o.v.recuperar_pestanas, si)
+                    end
+                end
+            end
             if ev == ID_NO_AVISAR
                 preferencia_poner(FICHERO_PREFERENCIAS, "avisar_versiones", "no")
                 dw_estado(w, tr(126, "Won't tell you about new versions"))
@@ -4278,6 +4560,15 @@ Main
             end
         end
         traza("fuera del bucle de eventos (ventanas abiertas: " + abiertas() + "): se cierra todo")
+        como = SESION_CERRADA
+        if dw_reiniciar
+            como = SESION_REINICIO
+        end
+        if abiertas() > 0 or dw_sesion_final == nil
+            sesion_guardar(como, sesion_pestanas())
+        else
+            sesion_guardar(como, dw_sesion_final)
+        end
         for w in dw_ventanas
             parar_carga(w)
             if w.actual != nil

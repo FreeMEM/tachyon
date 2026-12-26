@@ -1,0 +1,83 @@
+# Las pestañas abiertas, de una vez para otra (tarea 82b), y las cerradas hace poco, para volver a abrirlas.
+# El fichero (texto, Latin-1): la primera línea dice cómo acabó Tachyon la última vez; después, una por pestaña:
+#   abierta | cerrada | reinicio
+#   ventana<TAB>1 si es la de delante<TAB>desplazamiento<TAB>dirección<TAB>título
+#
+#   sesion_escribir(fichero, SESION_CERRADA, pestanas)
+#   s = sesion_leer(fichero)          # s.como, s.pestanas
+
+const SESION_ABIERTA = "abierta"      # se guardó en marcha: si está así al arrancar, Tachyon no se cerró bien
+const SESION_CERRADA = "cerrada"
+const SESION_REINICIO = "reinicio"    # se cerró para abrir la versión nueva: vuelven solas
+const SESION_CERRADAS_MAX = 20
+
+struct PestanaGuardada
+    ventana: Int
+    delante: Bool
+    desde: Int
+    direccion: String
+    titulo: String = ""
+end
+
+struct Sesion
+    como: String = ""
+    pestanas: [PestanaGuardada] = nil
+end
+
+func _sesion_limpio(t: String) -> String
+    return str_replace(str_replace(str_replace(t, "\t", " "), "\n", " "), "\r", " ")
+end
+
+func sesion_texto(como: String, pestanas: [PestanaGuardada]) -> String
+    var l: [String] = []
+    l.push(como)
+    for p in pestanas
+        delante = "0"
+        if p.delante
+            delante = "1"
+        end
+        l.push("" + p.ventana + "\t" + delante + "\t" + p.desde + "\t" + _sesion_limpio(p.direccion) + "\t" + _sesion_limpio(p.titulo))
+    end
+    return str_join(l, "\n") + "\n"
+end
+
+func sesion_escribir(fichero: String, como: String, pestanas: [PestanaGuardada]) -> Bool
+    return file_write_text(fichero, sesion_texto(como, pestanas))
+end
+
+# Lo que no se entienda se salta: un fichero cortado a medias no deja a Tachyon sin las demás
+func sesion_leer(fichero: String) -> Sesion
+    s = Sesion()
+    var ps: [PestanaGuardada] = []
+    s.pestanas = ps
+    t = file_read_text(fichero)
+    if t == nil or t == ""
+        return s
+    end
+    lineas = str_split(t, "\n")
+    s.como = str_trim(lineas[0])
+    for i in (1..lineas.length - 1 step 1)
+        if i < lineas.length
+            c = str_split(lineas[i], "\t")
+            if c.length >= 4 and c[3] != ""
+                p = PestanaGuardada(Int(c[0]), c[1] == "1", Int(c[2]), c[3])
+                if c.length > 4
+                    p.titulo = c[4]
+                end
+                ps.push(p)
+            end
+        end
+    end
+    return s
+end
+
+# Apunta una pestaña cerrada (la última, al final); la página de inicio y las vacías, no
+func cerradas_apuntar(cerradas: [PestanaGuardada], p: PestanaGuardada)
+    if p.direccion == "" or p.direccion == "tachyon:inicio"
+        return
+    end
+    if cerradas.length >= SESION_CERRADAS_MAX
+        cerradas.remove(0)
+    end
+    cerradas.push(p)
+end

@@ -10016,3 +10016,11 @@ mismos tiempos de maqueta.
   fuente salen como cuadrados en el Amiga; en Linux, bien.
 - Amiga Future esconde su calendario en pantallas de 800 puntos o menos: el Chrome sin ventana dice tener esa, de ahí la
   diferencia. Su flecha de "saltar a página" es una letra girada: las cajas giradas con texto siguen pendientes.
+
+### 2026-12-26 — Los iconos de Font Awesome en el Amiga
+
+- En el Amiga no se bajaba nunca su fuente: 47 iconos los dibuja Tachyon y los demás salían como un cuadrado. Ahora, si la
+  maqueta encuentra uno que no sabe dibujar y la página da la fuente en WOFF2 (77 KB la 4.7), se pide entonces. Una página
+  que solo usa los conocidos sigue sin bajarla.
+- Visto en Amiga Impact (RTG, MUI 3.8): canales, redes, reloj de arena y flechas del menú. Linux sin fallos nuevos; Amiga:
+  documento 20 de 20 y fuentes 3 de 3. Hecho después de d6cb3ac: no entra en los paquetes de la 0.14.0-beta ya probados.

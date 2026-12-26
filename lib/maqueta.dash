@@ -7867,6 +7867,9 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         fi = 0
         if e.has("font-family")
             fi = fuente_web_icono(e["font-family"], tam, _hex_entero(dom_atributo(n, "codigo")))
+            if fi == 0
+                fuente_web_icono_falta(e["font-family"], dom_atributo(n, "codigo"))
+            end
         end
         if fi != 0
             font_use(fi)

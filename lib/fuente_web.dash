@@ -47,6 +47,18 @@ func fuente_web_icono(familias: String, tam: Int, codigo: Int) -> Int
     return _fuentes_web_hechas[clave]
 end
 
+# Los iconos de Font Awesome que dibuja lib/pintor.dash (_icono_pintar) sin su fuente
+const ICONOS_DIBUJADOS = "|f002|f003|f007|f00c|f00d|f015|f017|f02b|f02c|f053|f054|f060|f061|f062|f063|f073|f075|f077|f078|f07b|f07c|f086|f0c9|f0d7|f0d8|f0d9|f0da|f0e0|f0e5|f104|f105|f106|f107|f133|f1da|f271|f272|f274|f27a|f2bd|f406|f4a6|f4ad|f550|f689|f783|f7a5|"
+# La última maqueta tenía un icono de Font Awesome que no sabe dibujar y cuya fuente no ha llegado: en el Amiga, que
+# no la baja de primeras, es la señal para pedirla (lib/documento.dash, _documento_vistas)
+var iconos_sin_dibujo: Bool = false
+
+func fuente_web_icono_falta(familias: String, codigo: String)
+    if str_find(str_lower(familias), "awesome") >= 0 and str_find(ICONOS_DIBUJADOS, "|" + str_lower(codigo) + "|") < 0
+        iconos_sin_dibujo = true
+    end
+end
+
 # Olvida la fuente guardada de ese fichero (se registra otra con el mismo nombre: otra página)
 func fuente_web_olvidar(fichero: String)
     font_ttf_forget(fichero)

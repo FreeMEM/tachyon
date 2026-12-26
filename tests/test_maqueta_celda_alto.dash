@@ -1,0 +1,49 @@
+# Test: las celdas con height: su contenido, centrado (o abajo) aunque la fila mida lo mismo; los % de alto de dentro, solo si la
+# celda o la tabla tienen height; y una imagen con height: 100% en una caja que se encoge, con el ancho de su proporción
+# expect-out: celda de 100: 40
+# expect-out: tabla de 120: 50
+# expect-out: abajo: 80
+# expect-out: con fila más alta: 35
+# expect-out: 100% en la celda: 100
+# expect-out: 50% en la tabla: 60
+# expect-out: 100% de una fila: 0
+# expect-out: inline-block: 200x100 en 200
+# expect-out: span que flota, al 100% de ancho: 40x20 en 40
+# expect-out: absoluta con min-height 100%: 90
+import "../lib/documento.dash"
+
+func hacer(cuerpo: String) -> Documento
+    d = documento_html("http://a/", "<!DOCTYPE html><style>body{margin:0}table{border-spacing:0}td{padding:0}canvas{display:block}</style>" + cuerpo)
+    documento_maquetar(d, 400)
+    return d
+end
+
+func baja(titulo: String, cuerpo: String)
+    d = hacer(cuerpo)
+    Print titulo + ": " + (dom_por_id(d.doc, "b").caja_y - dom_por_id(d.doc, "a").caja_y)
+end
+
+func alto(titulo: String, cuerpo: String)
+    d = hacer(cuerpo)
+    Print titulo + ": " + dom_por_id(d.doc, "b").caja_h
+end
+
+func imagen(titulo: String, cuerpo: String)
+    d = hacer(cuerpo)
+    b = dom_por_id(d.doc, "b")
+    Print titulo + ": " + b.caja_w + "x" + b.caja_h + " en " + dom_por_id(d.doc, "a").caja_w
+end
+
+Main
+    c = "<canvas id=b width=40 height=20></canvas>"
+    baja("celda de 100", "<table><tr><td id=a height=100>" + c + "</table>")
+    baja("tabla de 120", "<table height=120><tr><td id=a>" + c + "</table>")
+    baja("abajo", "<table><tr><td id=a height=100 valign=bottom>" + c + "</table>")
+    baja("con fila más alta", "<table><tr><td id=a height=50>" + c + "<td height=90>x</table>")
+    alto("100% en la celda", "<table><tr><td height=100><div id=b style='height:100%;width:9px'></div></table>")
+    alto("50% en la tabla", "<table height=120><tr><td><div id=b style='height:50%;width:9px'></div></table>")
+    alto("100% de una fila", "<table><tr height=80><td><div id=b style='height:100%;width:9px'></div></table>")
+    imagen("inline-block", "<span id=a style='display:inline-block;height:100px'><canvas id=b width=40 height=20 style='width:100%;height:100%'></canvas></span>")
+    imagen("span que flota, al 100% de ancho", "<span id=a style='float:left'><canvas id=b width=40 height=20 style='width:100%'></canvas></span>")
+    alto("absoluta con min-height 100%", "<div style='position:relative;height:90px'><div id=b style='position:absolute;min-height:100%'>x</div></div>")
+end

@@ -716,8 +716,8 @@ tarea, con el estilo de Dash.
       (zoom_texto). La fuente por omisión queda para más adelante.
 - [~] 82. **Funciones del programa para la 1.0** (rama `funciones`; menús, ventanas y ajustes, no el pintado). En este
       orden; lo que pide algo de Dash o del motor va al final:
-      a. [x] buscar en la página; b. [x] recuperar las pestañas al arrancar y reabrir la última cerrada; c. [ ]
-      sugerencias y atajos de búsqueda en la dirección; d. [ ] instalar desde Aminet (bajar, descomprimir y abrir el
+      a. [x] buscar en la página; b. [x] recuperar las pestañas al arrancar y reabrir la última cerrada; c. [x]
+      sugerencias y atajos de búsqueda en la dirección; d. [x] instalar desde Aminet (bajar, descomprimir y abrir el
       cajón); e. [ ] copiar texto, enlace e imagen, y guardar imagen, con el botón derecho (la imagen al portapapeles
       necesita Dash); f. [ ] ventana de preferencias; g. [ ] marcadores con carpetas, importar y exportar; h. [ ]
       favicon (la 74); i. [ ] pestaña privada y borrar datos; j. [ ] más ARexx y scripts en el menú; k. [ ] lector de
@@ -10016,3 +10016,154 @@ mismos tiempos de maqueta.
   fuente salen como cuadrados en el Amiga; en Linux, bien.
 - Amiga Future esconde su calendario en pantallas de 800 puntos o menos: el Chrome sin ventana dice tener esa, de ahí la
   diferencia. Su flecha de "saltar a página" es una letra girada: las cajas giradas con texto siguen pendientes.
+
+### 2026-12-26 — Los iconos de Font Awesome en el Amiga
+
+- En el Amiga no se bajaba nunca su fuente: 47 iconos los dibuja Tachyon y los demás salían como un cuadrado. Ahora, si la
+  maqueta encuentra uno que no sabe dibujar y la página da la fuente en WOFF2 (77 KB la 4.7), se pide entonces. Una página
+  que solo usa los conocidos sigue sin bajarla.
+- Visto en Amiga Impact (RTG, MUI 3.8): canales, redes, reloj de arena y flechas del menú. Linux sin fallos nuevos; Amiga:
+  documento 20 de 20 y fuentes 3 de 3. Hecho después de d6cb3ac: no entra en los paquetes de la 0.14.0-beta ya probados.
+
+### 2026-12-26 — La 0.14.0-beta, publicada
+
+- PR 55 a main (158e778), etiqueta v0.14.0-beta y sus 15 ficheros; bajados otra vez, idénticos a los probados. Los paquetes son
+  los de d6cb3ac; el código de main es el mismo.
+- La web: de alfa a beta, versión de descarga y DeltaSoft-Amiga en Gracias.
+- Pendiente: Aminet (la última subida fue el 24-12) y ver que las pestañas vuelvan tras actualizar desde la 0.14.0.
+
+### 2026-12-26 — Tarea 82c: sugerencias y atajos en la barra de la dirección
+
+- Al escribir sale una lista debajo de la barra: buscar lo escrito, los marcadores (en amarillo) y las páginas vistas que lo llevan
+  en la dirección o en el título, sin mirar mayúsculas ni acentos, hasta seis. Un clic abre la suya; un clic fuera, Esc en la página
+  o vaciar la barra la cierran. lib/sugerencias.dash, tests/test_sugerencias.dash.
+- Atajos: una letra y un espacio delante ("a imagefx" busca en Aminet; d, g, b y w, los demás). Brave no tiene (la b es de Bing).
+  tachyon:buscadores los enseña. Así "a algo" o "w algo" ya no van al buscador elegido: la lista da también esa opción.
+- La lista se pinta encima de la página, en su lienzo (Dash no añade objetos MUI con la ventana abierta). Al acortarse o cerrarse
+  se repinta solo la franja que tapaba (pintor_zona); repintar la página entera se notaba en el Amiga.
+- Se elige con el ratón. Con las flechas no: mientras se escribe, las teclas son del campo de MUI y Dash no las pasa.
+- maqueta_nodo_en_vista no da con un <a> en bloque sin fondo fuera de sus letras; aquí se busca la fila por su alto.
+- Batería: 278 de 299 y 19 saltados, los fallos de siempre. Probado en Linux y en el Amiga emulado (68040, RTG) con MUI 3.8 y
+  MUI 5. Sin probar: Windows y un 68020 sin acelerar.
+
+### 2026-12-26 — Los textos y las sombras giran con su caja
+
+- `transform: rotate` solo giraba cajas e imágenes: con un texto dentro, todo se quedaba derecho. Ahora `capa_texto`
+  (src_c/capas.c) lee las letras de la fuente (los puntos de su TextFont o, en el escritorio, sus grises) y las compone con su
+  caja; los subrayados y la `box-shadow` (`capa_sombra`) van también en el grupo.
+- Siguen derechos los grupos con campos de formulario, con iconos sin fuente, con textos rellenos de un degradado y con algo
+  animado. Un clic en un enlace girado se busca donde estaba sin girar.
+- Visto junto a Chrome: carteles, textos en vertical y del revés, letter-spacing, negrita y cursiva; la flecha de "saltar a
+  página" de Amiga Future, bien.
+- Referencias 493/524 y 297/306, Acid3 igual, Linux sin fallos nuevos (los de red, repetidos a solas: chocaban con los del
+  emulador); Amiga: maqueta 78 de 78 y pintor 4 de 4. Tests: `test_maqueta_girado_texto` y `test_maqueta_girado`, al día.
+  Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — El ratón encuentra las cajas sin fondo
+
+- El clic, el `:hover` y `elementFromPoint` buscaban solo entre lo pintado: un `<a>` con `display: block` y sin fondo no
+  respondía fuera de sus letras (lo vio la sesión de las funciones). `maqueta_nodo_bajo` baja desde lo pintado hasta la caja
+  de bloque de más dentro que tenga el punto, con las cajas que ya se guardan para el JavaScript.
+- `pointer-events: none` deja pasar el ratón a lo de debajo, también en los clics (antes solo en `elementFromPoint`).
+- Tests: `test_maqueta_clic_bloque`; un clic de verdad en la ventana de Linux, en el hueco del enlace, lo abre. WPT dom/events
+  645/723 y shadow-dom 399/456, igual; `elementFromPoint` de css/cssom-view, de 50 a 51 de 114. Linux sin fallos nuevos;
+  Amiga: clic, fijo, ratón y marcos, bien. Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — Tarea 82d: bajar e instalar un comprimido
+
+- "Bajar e instalar..." en el menú del botón derecho, sobre un enlace a un .lha, .lzx, .zip...: pregunta en qué cajón (se recuerda),
+  lo baja a T:, lo descomprime, borra el de T: y abre el cajón en el Workbench. En tachyon:descargas, cada comprimido ya bajado
+  tiene "instalar" y "ver lo que tiene", y su fila dice dónde quedó o qué falló.
+- archivo_plan (lib/archivos.dash): si el .lha trae su cajón ("Prog/" y "Prog.info"), se extrae tal cual; si viene suelto, o no es un
+  .lha (no se mira dentro), en un cajón nuevo con su nombre. Si el cajón ya existe, pregunta antes de cambiar ficheros.
+- Arreglado de paso: extraer en la raíz de un disco usaba "Work:/", que en AmigaDOS es otra cosa.
+- Una web no puede lanzarlo: tachyon:descargas?instalar= va por el mismo filtro que las demás acciones (tachyon_sin_accion).
+- Falta en Dash, en Linux y Windows (pedido a su sesión): dialog_file, dialog_file_at y dialog_drawer devuelven "" sin preguntar, así
+  que ninguna descarga se guarda ("Descarga cancelada"; también en la 0.14.0-beta), y en Linux no se abre el menú del botón derecho.
+- Probado en el Amiga emulado (68040, RTG): con MUI 3.8, del menú (con un servidor local) y de la página; con MUI 5, de la página.
+  Batería: 280 de 301 y 19 saltados, los fallos de siempre. Sin probar: que se abra el cajón en el Workbench (la máquina de pruebas no lo carga), .lzx y .zip.
+
+### 2026-12-26 — Las celdas con alto, y las imágenes con alto en % en cajas que se encogen
+
+- Una celda con `height` igual al alto de su fila dejaba su contenido arriba, aunque lleve `middle`: se comparaba con el alto
+  de la celda y no con el de lo de dentro. Ahora cada celda guarda lo que mide su contenido (`Celda.natural`).
+- Los % de alto de dentro de una celda valen si ella o su tabla tienen `height`; si no, son `auto`, como en Chrome (era al
+  revés). Una imagen con el alto en % toma el de la celda. Lo absoluto con `top` o `bottom` no baja con el centrado.
+- Al medir una caja que se encoge (inline-block, flotante, absoluta) lo de dentro ya sabe su alto: un logo con `height: 100%`
+  salía con el ancho de su tamaño natural. Y un `<a>` o `<span>` que flota con una foto al 100 % de ancho ocupaba todo el sitio.
+- `min-height` y `max-height` en % o `stretch` valen también en una caja absoluta.
+- Comparado con Chrome en 103 combinaciones: iguales, salvo un redondeo y seis que solo cambian por la letra.
+- WPT: css-sizing de 588 a 595 de 658, css-flexbox de 1611 a 1613 de 1787; css-tables, css-grid y css-position, igual.
+  Referencias 493/524 y 297/306, Acid3 igual, Linux sin fallos nuevos (seis de red, repetidos a solas), Amiga maqueta 80 de 80.
+  Test: `test_maqueta_celda_alto`. Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — cajas que se ajustan a su contenido: flex con imágenes, botones y lo que va junto a un flotante
+
+- Un `inline-flex`, un flex flotante, absoluto o con `width: max-content` mide a sus imágenes con el alto de la caja:
+  una estirada, o con `height: 100%`, ensancha la caja lo que le toca por su proporción (`_ancho_flex`).
+- Un `min-width` o `max-width` en % no cuenta al medir lo más ancho (un botón con `min-width: 50%` llegaba a 2000 px);
+  en `calc(100px + 50%)` el % es 0 y quedan los 100 px, también en `min-height` sin saber el alto del contenedor.
+- Un `<button>` con `display: block`, `flex` o `grid` y sin ancho se ajusta a lo suyo.
+- Junto a un flotante, los % de una caja son del contenedor entero; con `max-content` o `fit-content`, si no cabe, baja.
+- Un `inline-grid` sin columnas mide lo que su elemento más ancho; una imagen en un grid ya no se estira.
+- En Linux y Windows, el `load` de una imagen llega con la página ya maquetada con su tamaño.
+- Comparado con Chrome en 186 casos (flex, grid, botones y flotantes): iguales. Test: `test_maqueta_encoge`.
+- WPT (Linux): css-sizing 608/658 (era 595), css-position 234/256 (232), css-flexbox 1614/1787 (1613).
+- Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — Campos de formulario en flex y grid, y los textarea
+
+- Un campo dentro de un flex o un grid se estira con su fila (el de un buscador, al lado de su botón), crece en una columna y
+  hace caso de `height` en %, `max-height` y, en un grid, de su columna y de `justify-self` (`_control`, `_flex_hijos`).
+- `line-height` cuenta en los campos de texto si es mayor que el de su letra. `min-height` suma relleno y borde sin border-box.
+- Un elemento de un grid con `height: 100%` mide el alto de su área (salía con el de su contenido); y `max-height` lo limita.
+- Una caja absoluta con `height` en % y `box-sizing: border-box` perdía su borde y su relleno.
+- `textarea`: parte las líneas largas por los blancos (las cortaba), enseña su `placeholder`, respeta su relleno y su
+  `line-height`, y empieza por la primera línea; con el cursor, por las últimas.
+- `aspect-ratio` se lee como en los navegadores ("1.5" es "1.5 / 1", sin negativos). Un `<video>` sin fuente no tiene proporción.
+- Comparado con Chrome en 684 casos: quedan redondeos, el relleno del `textarea` con border-box y min-height, e inline-flex con % de ancho.
+- WPT (Linux): css-sizing 617/658, css-flexbox 1618/1787. Test: `test_maqueta_campos_flex`.
+- Un `<iframe>` en línea que no se pinta sigue sin ocupar sitio, a propósito.
+- Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — Flotantes tras un `<br clear>`, `<hr>` junto a un flotante y `rules=groups`
+
+- Con texto y `<br clear=all>` delante de un flotante, las líneas hasta el salto se colocan ya: antes el flotante se
+  medía sin ellas y varios seguidos se apilaban en el mismo sitio.
+- Un `<hr>` junto a un flotante ocupa solo el hueco que queda, y una caja que no cabe a su lado baja hasta el fondo del
+  flotante sin sumarle su margen de arriba.
+- `<table rules=groups>` pinta las rayas entre `thead`, `tbody` y `tfoot`, y entre grupos de columnas.
+- Test nuevo: `test_maqueta_flotantes_salto`. Referencias 493/524 y 297/306, Acid3 igual, diez webs guardadas sin
+  cambios, Linux sin fallos nuevos y maqueta del Amiga 83/83.
+
+### 2026-12-26 — Elementos de HTML de siempre: sup y sub, fieldset, q, xmp, marquee, títulos abajo y la letra de máquina
+
+- `vertical-align` en los elementos en línea con texto: `super`, `sub`, longitudes, porcentajes, `middle`, `text-top` y
+  `text-bottom` (`Pieza.sube`, `_alzado`). Antes solo valía en imágenes y cajas: `<sup>` y `<sub>` eran texto pequeño a
+  ras de línea. El subrayado de fuera no sube con ellos y el fondo del elemento sí.
+- `<fieldset>` con su marco, su relleno y su `<legend>` a caballo del borde de arriba, que se abre a su paso
+  (`_leyenda`, `_borde_abierto`), también con `align`.
+- `<q>` pone sus comillas (y otras dentro de otra); `<caption align=bottom>` va debajo; `<xmp>`, `<listing>` y
+  `<plaintext>`, en letra de máquina con sus espacios; `<marquee>`, su caja con su fondo y su ancho (el texto, quieto);
+  `<menu>` y `<dir>`, como una lista.
+- `align=middle`, `absmiddle` y `texttop` de las imágenes, donde los ponen los navegadores.
+- La letra de máquina mide 13 px y no 16 cuando la familia es solo `monospace` y el tamaño no viene en px, pt, rem o vw
+  (`_letra_maquina`, `-letra-fija`): `<pre>`, `<code>` y `<tt>` ocupan lo mismo que en Chrome (medido en 35 casos).
+- Test nuevo: `test_maqueta_html_viejo`. En `test_maqueta` cambian las posiciones tras un `<pre>`: su margen es de 13 px.
+- Referencias 493/524 y 297/306, Acid3 igual, WPT sin bajar en las ocho carpetas medidas, diez webs guardadas sin cambios,
+  Linux sin fallos nuevos y Amiga: estilo 29/29 y maqueta entera (once tests que no llegaron a arrancar con la máquina
+  cargada pasan de uno en uno).
+
+### 2026-12-26 — Las descargas, también en Linux y Windows
+
+- Con Dash 5b37928a (diálogos de ficheros del sistema y menú del botón derecho en el escritorio): descargar, guardar enlace y "Bajar e
+  instalar..." ya preguntan dónde. En Linux hace falta zenity o kdialog (decirlo en las notas; sin ellos sale un aviso).
+- La primera vez se propone la carpeta de descargas de quien lo usa (descargas_cajon_inicial: user-dirs.dirs en Linux,
+  USERPROFILE/Downloads en Windows). En el Amiga, RAM: como antes.
+- Acentos en el escritorio: mezclado_a_control (lib/control.dash) para los avisos de abajo y los títulos de los diálogos ("canci  n.lha");
+  los nombres de dentro de un .lha y los cajones nuevos se escriben en UTF-8.
+- Probado: Linux x64 (bajar, bajar e instalar, menú), Windows x64 en Wine (bajar, y que sale el menú) y Amiga emulado con MUI 3.8
+  (instalar). Batería: 284 de 305 y 19 saltados, los fallos de siempre. Sin probar: kdialog, Linux ARM64, instalar en Windows, un
+  Windows de verdad.
+- Al probar con zenity 4: usa el portal del escritorio y el diálogo sale en la pantalla de verdad aunque el programa vaya en un Xvfb.
+  Con GDK_DEBUG=no-portals y sin DBUS_SESSION_BUS_ADDRESS, no. Wine enlaza su carpeta de descargas con la de casa: cambiarla antes.

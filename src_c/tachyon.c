@@ -1416,6 +1416,11 @@ void js_liberar(LONG js)
 
 /* ==== lib/lienzo.dash ==== */
 #include <math.h>
+#ifdef __amigaos__
+#include <graphics/text.h>
+#else
+#include "amiga/amiga_gui.h"
+#endif
 #include "capas.c"
 #ifndef M_PI
 #define M_PI 3.14159265358979323846

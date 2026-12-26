@@ -195,6 +195,20 @@ func _documento_al_dia_exacto(d: Documento) -> Bool
         hecho = _documento_al_dia(d)
         documento_aplazar = antes
     end
+    if d.sin_maquetar + d.im.cambiados > 0 and not d.im.letras and d.pagina != nil and d.ancho > 0
+        # (imágenes que acaban de decir su tamaño: su load ya mide con él)
+        maqueta_conservar = true
+        d.aparte = nil
+        d.pagina = maquetar(d.doc, d.ancho)
+        _documento_vistas(d)
+        d.im.cambiados = 0
+        d.sin_maquetar = 0
+        d.remaquetada = true
+        if d.im.tocados != nil
+            d.im.tocados.clear()
+        end
+        hecho = true
+    end
     _exacto_dentro = false
     _exacto_ms = _exacto_ms + time_ms() - t0
     if hecho
@@ -212,7 +226,7 @@ end
     if pagina == nil
         return nada
     end
-    n = maqueta_nodo_en_vista(pagina, x, y, desde)
+    n = maqueta_nodo_bajo(doc, pagina, x, y, desde)
     while n != nil and (n.tipo != DOM_ELEMENTO or str_starts(n.nombre, "::"))
         n = n.padre
     end
@@ -1273,6 +1287,13 @@ func _documento_svg_tamanos(d: Documento, n: Nodo)
 end
 
 func _documento_vistas(d: Documento)
+    if iconos_sin_dibujo
+        iconos_sin_dibujo = false
+        if d.hojas != nil and not d.im.iconos_fuera
+            d.im.iconos_fuera = true
+            imagenes_pedir_fuentes(d.im, estilo_caras(d.hojas))
+        end
+    end
     _documento_svg_tamanos(d, d.doc)
     # las animaciones de CSS de esta maqueta (sus dibujos son otros: se recogen otra vez; el reloj sigue)
     if d.anim_t0 == 0
@@ -1513,7 +1534,7 @@ func documento_raton(d: Documento, x: Int, y: Int, y_vista: Int) -> Bool
     end
     var n: Nodo = nil
     if x >= 0
-        n = maqueta_nodo_en_vista(d.pagina, x, y_vista, y - y_vista)
+        n = maqueta_nodo_bajo(d.doc, d.pagina, x, y_vista, y - y_vista)
     end
     while n != nil and (n.tipo != DOM_ELEMENTO or str_starts(n.nombre, "::"))
         n = n.padre

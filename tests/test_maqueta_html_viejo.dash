@@ -1,0 +1,71 @@
+# Elementos de HTML de siempre: <sup> y <sub> suben y bajan, <q> pone sus comillas, <caption align=bottom> va debajo,
+# <fieldset> con su marco y su <legend> en el borde, <xmp>, <marquee> y <menu>, y la letra de máquina a 13 px
+# expect-out: sup 6
+# expect-out: sub -4
+# expect-out: enlace en sup 6
+# expect-out: 5px 5
+# expect-out: comillas "b 'c'"
+# expect-out: titulo debajo true
+# expect-out: leyenda 0 texto 16 marco 4 abierto 1 alto 37
+# expect-out: marquee 200x10
+# expect-out: menu 40
+# expect-out: letra 13 16 16 13 11 16 16 32
+import "../lib/documento.dash"
+
+func doc(c: String) -> Documento
+    d = documento_html("http://a/", "<!DOCTYPE html><style>body{margin:0}</style><div id=d>" + c + "</div>")
+    documento_maquetar(d, 300)
+    return d
+end
+
+func texto_y(d: Documento, t: String) -> Int
+    for q in d.pagina.dibujos
+        if q.texto == t
+            return q.y
+        end
+    end
+    return -1000
+end
+
+func letra(estilo: String, de_dentro: String) -> String
+    d = doc("<div style='" + estilo + "'><div id=q style='" + de_dentro + "'>x</div></div>")
+    return " " + estilo_px(dom_por_id(d.doc, "q").estilo["font-size"], 0, 0)
+end
+
+Main
+    d = doc("x<sup>2</sup>")
+    Print "sup " + (texto_y(d, "x") - texto_y(d, "2"))
+    d = doc("x<sub>2</sub>")
+    Print "sub " + (texto_y(d, "x") - texto_y(d, "2"))
+    d = doc("x<sup><a href=x>[1]</a></sup>")
+    Print "enlace en sup " + (texto_y(d, "x") - texto_y(d, "[1]"))
+    d = doc("x<span style='vertical-align:5px'>h</span>")
+    Print "5px " + (texto_y(d, "x") - texto_y(d, "h"))
+    d = doc("<q>b <q>c</q></q>")
+    t = ""
+    for q in d.pagina.dibujos
+        t = t + q.texto
+    end
+    Print "comillas " + t
+    d = doc("<table><caption align=bottom>T</caption><tr><td>c</table>")
+    Print "titulo debajo " + (texto_y(d, "T") > texto_y(d, "c"))
+    d = doc("<fieldset id=f><legend>L</legend>hola</fieldset>")
+    arriba = 1000
+    trozos = 0
+    for q in d.pagina.dibujos
+        if q.tipo == D_RECT and q.y < arriba
+            arriba = q.y
+        end
+    end
+    for q in d.pagina.dibujos
+        if q.tipo == D_RECT and q.y == arriba and q.recorte and q.rx0 > 20
+            trozos = trozos + 1
+        end
+    end
+    Print "leyenda " + (texto_y(d, "L") - 1) + " texto " + texto_y(d, "hola") + " marco " + arriba + " abierto " + trozos + " alto " + dom_por_id(d.doc, "f").caja_h
+    d = doc("<marquee id=m width=200 bgcolor=yellow>hola</marquee>")
+    Print "marquee " + dom_por_id(d.doc, "m").caja_w + "x" + dom_por_id(d.doc, "m").caja_h
+    d = doc("<menu><li id=l>a</menu>")
+    Print "menu " + dom_por_id(d.doc, "l").caja_x
+    Print "letra" + letra("", "font-family:monospace") + letra("font-size:16px", "font-family:monospace") + letra("", "font-family:monospace,monospace") + letra("font-size:100%", "font-family:monospace") + letra("", "font-family:monospace;font-size:90%") + letra("", "font-family:monospace;font-size:large") + letra("font-family:monospace", "font-family:Arial") + letra("font-family:monospace;font-size:200%", "font-family:Arial")
+end

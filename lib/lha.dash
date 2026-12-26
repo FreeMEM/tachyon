@@ -13,6 +13,8 @@
 #
 # Hecho a partir del formato de LHa for UNIX (huf.c, maketbl.c, header.c); el código es propio.
 
+import "control.dash"
+
 var lha_escritos: [String] = []
 var lha_lista: [String] = []
 
@@ -572,7 +574,8 @@ func _lha_recorrer(archivo: String, destino: String, listar: Bool) -> String
             end
             tam_ext = siguiente
         end
-        ruta = _lha_ruta(cajon + nombre)
+        # (los nombres del Amiga van en Latin-1; en los discos del escritorio, en UTF-8)
+        ruta = mezclado_a_control(_lha_ruta(cajon + nombre))
         if ruta == ""
             error = "nombre peligroso en el archivo: " + cajon + nombre
             break

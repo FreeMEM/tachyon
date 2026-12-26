@@ -1,0 +1,41 @@
+# Test: las sugerencias de la barra de la dirección (lib/sugerencias.dash) y los atajos de los buscadores
+# expect-out: 5
+# expect-out: ami: amigaworld.net/ aminet.net/ amiga.org/foro
+# expect-out: www: https://www.amiga.org/foro m
+# expect-out: musica mods: https://web.es/mods
+# expect-out: nada: 0 0
+# expect-out: dos: 2
+# expect-out: atajo: aminet [image fx] ddg []
+# expect-out: sin atajo: [] [] [] []
+
+import "../lib/sugerencias.dash"
+
+const M = "T:test_sug_m"
+const H = "T:test_sug_h"
+
+func atajo(t: String) -> String
+    return "[" + atajo_buscador(t) + "]"
+end
+
+Main
+    file_write_text(M, "https://www.amiga.org/foro\tForo de Amiga\n")
+    file_write_text(H, "1\thttps://web.es/mods\tMods y M" + str_char(250) + "sica\n2\thttps://aminet.net/\tAminet\nrota\n3\thttps://amiga.org/foro\tRepetida\n4\thttps://amigaworld.net/\tAmigaWorld\n5\thttps://web.es/otra\tSobre el Amiga\n")
+    s = sugerencias_nuevas(M, H)
+    Print "" + s.todas.length
+    r = sugerencias_de(s, "AMI", 3)
+    Print "ami: " + r[0].corta + " " + r[1].corta + " " + r[2].corta
+    r = sugerencias_de(s, "https://www.amiga.o", 6)
+    m = "h"
+    if r[0].marcador
+        m = "m"
+    end
+    Print "www: " + r[0].direccion + " " + m
+    r = sugerencias_de(s, "m" + str_char(250) + "sica mods", 6)
+    Print "musica mods: " + r[0].direccion
+    Print "nada: " + sugerencias_de(s, "  ", 6).length + " " + sugerencias_de(s, "zzz", 6).length
+    Print "dos: " + sugerencias_de(s, "amiga", 2).length
+    Print "atajo: " + atajo_buscador("a image fx") + " [" + atajo_texto("a  image fx ") + "] " + atajo_buscador("D x") + " [" + atajo_texto("d") + "]"
+    Print "sin atajo: " + atajo("amiga 1200") + " " + atajo("a") + " " + atajo("a ") + " " + atajo("z cosa")
+    file_delete(M)
+    file_delete(H)
+end

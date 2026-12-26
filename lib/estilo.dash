@@ -287,7 +287,7 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "table { border-spacing: 2px; border-collapse: separate } caption { text-align: center } "
     c = c + "body { margin: 8px } figure { margin-top: 1em; margin-bottom: 1em } "
     # (los que acaban en 0em, un cero de más, no cuentan al principio de una celda sin <!DOCTYPE>: lib/maqueta.dash _mt)
-    c = c + "dl, blockquote, pre, ul, ol { margin-top: 1.0em; margin-bottom: 1em } p { margin-top: 1.0em; margin-bottom: 1.0em } "
+    c = c + "dl, blockquote, pre, ul, ol, menu, dir { margin-top: 1.0em; margin-bottom: 1em } p { margin-top: 1.0em; margin-bottom: 1.0em } "
     c = c + "h1 { font-size: 2em; margin: 0.670em 0 0.67em; font-weight: bold } "
     c = c + "h2 { font-size: 1.5em; margin: 0.830em 0 0.83em; font-weight: bold } "
     c = c + "h3 { font-size: 1.17em; margin: 1.0em 0 1em; font-weight: bold } "
@@ -295,12 +295,17 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "h6 { font-size: 0.67em; margin: 2.330em 0 2.33em; font-weight: bold } "
     c = c + "b, strong, th { font-weight: bold } i, em, cite, var, dfn, address { font-style: italic } "
     c = c + "u, ins { text-decoration: underline } s, strike, del { text-decoration: line-through } "
-    c = c + "pre, code, tt, kbd, samp { font-family: monospace } pre { white-space: pre } "
-    c = c + "ul, ol { padding-left: 40px } ol { list-style-type: decimal } ul { list-style-type: disc } "
+    c = c + "pre, code, tt, kbd, samp, xmp, listing, plaintext { font-family: monospace } pre, xmp, listing, plaintext { white-space: pre } "
+    c = c + "xmp, listing, plaintext { display: block; margin-top: 1.0em; margin-bottom: 1em } "
+    # (<marquee>: su caja, con el texto quieto)
+    c = c + "fieldset { margin: 0 2px; border: 2px groove #c0c0c0; padding: 0.35em 0.75em 0.625em } legend { padding: 0 2px } "
+    c = c + "marquee { display: inline-block; width: 100%; text-align: left } "
+    c = c + "q::before { content: '\\201C' } q::after { content: '\\201D' } q q::before { content: '\\2018' } q q::after { content: '\\2019' } "
+    c = c + "ul, ol, menu, dir { padding-left: 40px } ol { list-style-type: decimal } ul, menu, dir { list-style-type: disc } "
     c = c + "ul ul, ol ul { list-style-type: circle } ul ul ul, ul ol ul, ol ul ul, ol ol ul { list-style-type: square } ul ul, ul ol, ol ul, ol ol { margin-top: 0; margin-bottom: 0 } blockquote { margin-left: 40px; margin-right: 40px } "
     c = c + "dd { margin-left: 40px } center { text-align: -webkit-center } th { text-align: -internal-center } table { text-align: -internal-table } "
     c = c + "a:link { color: #0000ee; text-decoration: underline } small { font-size: smaller } big { font-size: larger } "
-    c = c + "hr { color: gray; border: 1px inset #eee; margin: 0.5em auto } sub, sup { font-size: smaller } "
+    c = c + "hr { color: gray; border: 1px inset #eee; margin: 0.5em auto } sub, sup { font-size: smaller } sub { vertical-align: sub } sup { vertical-align: super } "
     # (ruby: el paréntesis de <rp> es para quien no sabe de ruby; la lectura, <rt>, pequeña y alzada tras su base, no
     # encima; html5test mira que rp no se vea, tarea 76b)
     c = c + "rp { display: none } rt { display: inline-block; font-size: 50%; vertical-align: 1.2em } "
@@ -4260,7 +4265,7 @@ var _heredables_todas: {String: Int} = nil      # y las de las tablas (estilo_he
 func _se_hereda(p: String) -> Bool
     if _heredables == nil
         var h: {String: Int} = {}
-        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "font-variant", "-zoom"]
+        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "font-variant", "-zoom", "-letra-fija"]
             h[k] = 1
         end
         _heredables = h
@@ -5444,7 +5449,7 @@ func _estilo_baja_sencillo(n: Nodo, hojas: Hojas, d: {String: Int}, padre: {Stri
         return false
     end
     for k in d.keys()
-        if k == "font-size" or g.has(k)
+        if k == "font-size" or k == "-letra-fija" or g.has(k)
             return false
         end
         # (un fondo currentColor ya es el color de antes en su estilo: _calcular)
@@ -6970,6 +6975,8 @@ func _calcular_lento(ganadoras: {String: Candidata}, padre: {String: String}, pa
             _poner_valor(e, padre, p, v)
         end
     end
+    # (lo que la letra de máquina mira de su tamaño: _letra_maquina)
+    palabra = false
     if ganadoras.has("font-size") or tam_atajo != ""
         tam = tam_atajo
         if tam == ""
@@ -6988,8 +6995,27 @@ func _calcular_lento(ganadoras: {String: Candidata}, padre: {String: String}, pa
             end
         elif tl == "initial"
             e["font-size"] = "" + ESTILO_MEDIUM * estilo_zoom_texto / 100 + "px"
+            palabra = true
+            if e.has("-letra-fija")
+                e.remove("-letra-fija")
+            end
         elif tl != ""
             e["font-size"] = "" + _tamano_con_zoom(tam, estilo_px(padre["font-size"], 0, 0)) + "px"
+            clase = _tamano_clase(tl)
+            if clase == 1
+                palabra = true
+                if e.has("-letra-fija")
+                    e.remove("-letra-fija")
+                end
+            elif clase == 2
+                e["-letra-fija"] = "1"
+            end
+        end
+    end
+    if not e.has("-letra-fija")
+        maq = _es_maquina(e)
+        if maq != _es_maquina(padre) or (maq and palabra)
+            _letra_maquina(e, maq, palabra)
         end
     end
     if ganadoras.has("line-height")
@@ -7525,6 +7551,66 @@ end
 # font-size en píxeles, según el del padre
 # El font-size con el zoom del texto: lo que daría sin zoom (el del padre y el rem, sin él), por el zoom. Así un px,
 # un pt o medium crecen una vez, y un em o un % siguen al padre sin crecer dos veces
+# Un font-size: 1 una palabra (medium, large...), 2 una medida fija (px, pt, rem, vw...), 0 a partir del de su padre
+func _tamano_clase(v: String) -> Int
+    c = str_code(v, 0)
+    if (c >= 48 and c <= 57) or c == 46 or c == 43 or c == 45
+        if str_ends(v, "%") or str_ends(v, "ex") or str_ends(v, "ch") or (str_ends(v, "em") and not str_ends(v, "rem"))
+            return 0
+        end
+        return 2
+    end
+    if v == "smaller" or v == "larger" or v == "inherit" or v == "unset"
+        return 0
+    end
+    if str_find(v, "(") >= 0
+        if str_find(v, "%") >= 0 or (str_find(v, "em") >= 0 and str_find(v, "rem") < 0)
+            return 0
+        end
+        return 2
+    end
+    return 1
+end
+
+# ¿Su font-family es solo monospace?
+func _es_maquina(e: {String: String}) -> Bool
+    if not e.has("font-family")
+        return false
+    end
+    f = e["font-family"]
+    return f.length == 9 and str_lower(f) == "monospace"
+end
+
+# La letra de máquina, con su tamaño normal de 13 px y no de 16, como en los navegadores: al entrar en ella (maq) o al
+# salir se cambia el tamaño, menos si se dio en px. "monospace, monospace" no es solo monospace: normalize.css lo usa así
+func _letra_maquina(e: {String: String}, maq: Bool, palabra: Bool)
+    if not e.has("font-size") or (palabra and not maq)
+        return
+    end
+    tam = estilo_px(e["font-size"], 0, 0)
+    de = [9, 10, 13, 16, 18, 24, 32, 48]
+    con = [9, 10, 12, 13, 16, 20, 26, 39]
+    if estilo_zoom_texto == 100
+        i = 0
+        while i < 8
+            if maq and de[i] == tam
+                e["font-size"] = "" + con[i] + "px"
+                return
+            elif not maq and con[i] == tam
+                e["font-size"] = "" + de[i] + "px"
+                return
+            end
+            i = i + 1
+        end
+    end
+    if maq
+        tam = (tam * 13 + 8) / 16
+    else
+        tam = (tam * 16 + 6) / 13
+    end
+    e["font-size"] = "" + tam + "px"
+end
+
 func _tamano_con_zoom(v: String, padre: Int) -> Int
     z = estilo_zoom_texto
     if z == 100 or z <= 0
@@ -8242,7 +8328,7 @@ var _hay_link: Bool = false
 
 func _pistas_html(n: Nodo) -> [Declaracion]
     var r: [Declaracion] = []
-    if n.atributos.length == 0 and n.nombre != "td" and n.nombre != "th" and not (estilo_raro and (n.nombre == "form" or n.nombre == "input" or n.nombre == "textarea"))
+    if n.atributos.length == 0 and n.nombre != "td" and n.nombre != "th" and n.nombre != "thead" and n.nombre != "tbody" and n.nombre != "tfoot" and n.nombre != "colgroup" and not (estilo_raro and (n.nombre == "form" or n.nombre == "input" or n.nombre == "textarea"))
         return r
     end
     nombre = n.nombre
@@ -8291,6 +8377,11 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             _pista(r, "background-image", "url(" + dom_atributo(n, "background") + ")")
         end
     end
+    if nombre == "marquee"
+        _pista(r, "background-color", str_trim(dom_atributo(n, "bgcolor")))
+        _pista(r, "width", _html_largo(dom_atributo(n, "width")))
+        _pista(r, "height", _html_largo(dom_atributo(n, "height")))
+    end
     if nombre == "body"
         _pista(r, "color", str_trim(dom_atributo(n, "text")))
         # (los márgenes de antes de CSS: los de IE y los de Netscape, cada uno para los dos lados)
@@ -8323,12 +8414,23 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         elif nombre == "img" or nombre == "iframe" or nombre == "object" or nombre == "embed" or dom_input_imagen(n)
             if al == "left" or al == "right"
                 _pista(r, "float", al)
-            elif al == "top" or al == "texttop"
+            elif al == "top"
                 _pista(r, "vertical-align", "top")
-            elif al == "middle" or al == "center" or al == "absmiddle" or al == "abscenter"
+            elif al == "texttop"
+                _pista(r, "vertical-align", "text-top")
+            elif al == "middle" or al == "center"
+                # (con su mitad en la línea base, como en los navegadores; absmiddle, el middle de CSS)
+                _pista(r, "vertical-align", "-webkit-baseline-middle")
+            elif al == "absmiddle" or al == "abscenter"
                 _pista(r, "vertical-align", "middle")
             elif al == "absbottom"
                 _pista(r, "vertical-align", "bottom")
+            end
+        elif nombre == "caption"
+            if al == "bottom"
+                _pista(r, "caption-side", "bottom")
+            elif al == "left" or al == "right" or al == "center"
+                _pista(r, "text-align", al)
             end
         elif nombre.length == 2 and str_code(nombre, 0) == 104 and nombre != "hr"
             # (el de un <h1>, solo el texto)
@@ -8385,6 +8487,20 @@ func _pistas_html(n: Nodo) -> [Declaracion]
     if nombre == "table"
         _pistas_borde_tabla(r, n)
         _pista(r, "border-spacing", _html_largo(dom_atributo(n, "cellspacing")))
+    end
+    if nombre == "thead" or nombre == "tbody" or nombre == "tfoot" or nombre == "colgroup"
+        # (rules=groups: una línea entre los grupos de filas y entre los de columnas)
+        tabla = _tabla_de(n)
+        if tabla != nil and _reglas_tabla(tabla) == "groups"
+            color = str_trim(dom_atributo(tabla, "bordercolor"))
+            if nombre == "colgroup"
+                _pistas_lado(r, "left", "1px", "solid", color)
+                _pistas_lado(r, "right", "1px", "solid", color)
+            else
+                _pistas_lado(r, "top", "1px", "solid", color)
+                _pistas_lado(r, "bottom", "1px", "solid", color)
+            end
+        end
     end
     if nombre == "td" or nombre == "th"
         tabla = _tabla_de(n)

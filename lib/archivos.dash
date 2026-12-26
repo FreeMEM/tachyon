@@ -7,6 +7,7 @@
 #   tipo = archivo_tipo("Work:x.lzx")          # "lzx", o "" si no es un comprimido
 #   h = archivo_html("Work:x.lzx")             # la página con lo que tiene
 #   e = archivo_extraer("Work:x.lzx", "RAM:x/")   # "" si fue bien
+#   p = archivo_plan("Work:x.lha", "Work:Prog")   # instalarlo: dónde se extrae y qué cajón se abre después
 
 import "lha.dash"
 import "url.dash"
@@ -130,6 +131,8 @@ func archivo_extraer(ruta: String, destino: String) -> String
     if str_ends(d, "/")
         d = d[:d.length - 1]
     end
+    # (la raíz de un disco es "Work:"; "Work:/" sería el cajón de encima)
+    con_barra = archivo_junta(d, "")
     ordenes = _archivo_ordenes(tipo, ruta)
     if not url_ruta_para_shell(d)
         var ninguna: [String] = []
@@ -137,14 +140,88 @@ func archivo_extraer(ruta: String, destino: String) -> String
     end
     if ordenes.length > 0
         dir_create(d)
-        salida = run_capture(str_replace(ordenes[1], "%d", _archivo_q(d + "/")), 120000)
+        salida = run_capture(str_replace(ordenes[1], "%d", _archivo_q(con_barra)), 120000)
         if run_rc() > 5 or run_rc() < 0
             return str_trim(salida)
         end
         return ""
     end
     if tipo == "lha"
-        return lha_extraer(ruta, d + "/")
+        return lha_extraer(ruta, con_barra)
     end
     return hueco(tr(481, "Nothing on this Amiga opens this kind of file. It needs %1 (or XAD, xadmaster.library, which opens almost all of them)."), archivo_falta(tipo))
+end
+
+# "Work:" y "x" -> "Work:x"; "Work:Prog" y "x" -> "Work:Prog/x"
+func archivo_junta(cajon: String, nombre: String) -> String
+    if cajon == "" or str_ends(cajon, ":") or str_ends(cajon, "/")
+        return cajon + nombre
+    end
+    return cajon + "/" + nombre
+end
+
+# Instalar un comprimido dentro de un cajón (tarea 82d)
+struct ArchivoPlan
+    donde: String        # el cajón donde se extrae
+    abrir: String        # el que se enseña después
+    error: String = ""
+end
+
+# El nombre de un comprimido sin su extensión: "T:Prog.tar.gz" -> "Prog"
+func _archivo_nombre(ruta: String) -> String
+    i = ruta.length - 1
+    while i >= 0 and ruta[i] != "/" and ruta[i] != ":"
+        i = i - 1
+    end
+    n = ruta[i + 1:]
+    r = str_lower(n)
+    for ext in [".tar.gz", ".tar.bz2"]
+        if str_ends(r, ext)
+            return n[:n.length - ext.length]
+        end
+    end
+    p = n.length - 1
+    while p > 0 and n[p] != "."
+        p = p - 1
+    end
+    if p > 0
+        return n[:p]
+    end
+    return n
+end
+
+# Lo de Aminet suele traer su cajón ("Prog/" y "Prog.info"): se extrae tal cual y se abre ése. Si viene suelto, o no se
+# sabe (solo se mira dentro de los .lha), en un cajón nuevo con el nombre del fichero, para no llenar de cosas el elegido
+func archivo_plan(ruta: String, cajon: String) -> ArchivoPlan
+    nuevo = archivo_junta(cajon, _archivo_nombre(ruta))
+    plan = ArchivoPlan(nuevo, nuevo)
+    if archivo_tipo(ruta) != "lha"
+        return plan
+    end
+    plan.error = lha_listar(ruta)
+    if plan.error == "" and lha_lista.length == 0
+        plan.error = hueco(tr(570, "%1 isn't an archive"), ruta)
+    end
+    if plan.error != ""
+        return plan
+    end
+    raiz = ""
+    for l in lha_lista
+        n = l[:str_find(l, "\t")]
+        p = str_find(n, "/")
+        if p > 0
+            # (los nombres de AmigaDOS no distinguen mayúsculas)
+            if raiz != "" and str_lower(raiz) != str_lower(n[:p])
+                return plan
+            end
+            raiz = n[:p]
+        elif not str_ends(str_lower(n), ".info") and not str_ends(str_lower(n), ".readme")
+            return plan
+        end
+    end
+    if raiz != ""
+        plan.donde = cajon
+        plan.abrir = archivo_junta(cajon, raiz)
+    end
+    return plan
 end

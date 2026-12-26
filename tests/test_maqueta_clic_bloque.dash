@@ -1,0 +1,36 @@
+# Test: qué elemento recibe el ratón: un <a> en bloque sin fondo, también fuera de sus letras; el de más dentro; lo que lleva
+# pointer-events: none deja pasar a lo de debajo; un <a> en línea, solo en sus letras; y sin nada pintado, su caja
+# expect-out: en el bloque: a
+# expect-out: con fondo de fuera: b
+# expect-out: tapado sin ratón: c
+# expect-out: en línea, fuera: p
+# expect-out: escondido: h
+# expect-out: vacío: body
+import "../lib/documento.dash"
+
+func quien(d: Documento, x: Int, y: Int) -> String
+    n = maqueta_nodo_bajo(d.doc, d.pagina, x, y, 0)
+    if n == nil
+        return "nada"
+    end
+    if n.tipo != DOM_ELEMENTO
+        n = n.padre
+    end
+    if dom_atributo(n, "id") != ""
+        return dom_atributo(n, "id")
+    end
+    return n.nombre
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0;height:300px}a{display:block;height:20px}#u{background:#ff0}#v{position:absolute;left:0;top:40px;width:200px;height:20px;background:#0f0;pointer-events:none}#p{height:20px}#p a{display:inline}#h{height:20px}#h a{visibility:hidden}</style>"
+    h = h + "<a id=a href=1>Uno</a><div id=u><a id=b href=2>Dos</a></div><a id=c href=3>Tres</a><div id=v></div><div id=p><a id=q href=4>Cuatro</a></div><div id=h><a id=r href=5>Cinco</a></div>"
+    d = documento_html("http://a/", h)
+    documento_maquetar(d, 300)
+    Print "en el bloque: " + quien(d, 180, 10)
+    Print "con fondo de fuera: " + quien(d, 180, 30)
+    Print "tapado sin ratón: " + quien(d, 180, 50)
+    Print "en línea, fuera: " + quien(d, 180, 70)
+    Print "escondido: " + quien(d, 180, 90)
+    Print "vacío: " + quien(d, 180, 200)
+end

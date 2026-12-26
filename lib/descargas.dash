@@ -8,6 +8,7 @@
 #   html = descargas_html()        # la página
 #   descargas_accion("parar", 3)   # parar, reintentar, quitar, abrir (por su número)
 
+import "archivos.dash"
 import "http.dash"
 import "idioma.dash"
 
@@ -28,6 +29,8 @@ struct Descarga
     bytes: Int = 0             # los que llegaron (con la acabada: su tamaño)
     total: Int = -1            # los que serán (-1: no se sabe)
     error: String = ""
+    instalar: String = ""      # al acabar, se instala en este cajón (tarea 82d; lo hace el programa, que pregunta)
+    nota: String = ""          # lo que pasó al instalarla, para su fila de la página
     abrir: Bool = false        # al acabar, se abre con el programa del sistema (un PDF; tarea 63h)
 end
 
@@ -137,7 +140,7 @@ func descargas_avanzar() -> Bool
     return cambio
 end
 
-func _descarga_de(id: Int) -> Descarga
+func descarga_de(id: Int) -> Descarga
     for d in descargas
         if d.id == id
             return d
@@ -149,7 +152,7 @@ end
 
 # parar, reintentar, quitar (de la lista; el fichero se queda), abrir (su cajón en el Workbench); "" o qué pasó
 func descargas_accion(accion: String, id: Int) -> String
-    d = _descarga_de(id)
+    d = descarga_de(id)
     if d == nil
         return ""
     end
@@ -207,6 +210,56 @@ func _abrir_cajon(ruta: String) -> Bool
         cajon = ruta[:i]
     end
     return wb_open(cajon)
+end
+
+# El cajón que se propone la primera vez: en el Amiga, RAM:; en el escritorio, la carpeta de descargas de quien lo usa
+func descargas_cajon_inicial() -> String
+    sistema = os_name()
+    if sistema == "Windows"
+        casa = str_replace(env_get("USERPROFILE"), "\\", "/")
+        return _primer_cajon([casa + "/Downloads", casa], casa)
+    elif sistema == "Linux" or sistema == "macOS"
+        casa = env_get("HOME")
+        conf = env_get("XDG_CONFIG_HOME")
+        if conf == ""
+            conf = casa + "/.config"
+        end
+        t = file_read_text(conf + "/user-dirs.dirs")
+        if t == nil
+            t = ""
+        end
+        return _primer_cajon([descargas_xdg(t, casa), casa + "/Downloads", casa], casa)
+    end
+    return "RAM:"
+end
+
+func _primer_cajon(cajones: [String], casa: String) -> String
+    if casa != ""
+        for c in cajones
+            if c != "" and dir_read(c) >= 0
+                return c
+            end
+        end
+    end
+    return "RAM:"
+end
+
+# La de user-dirs.dirs de los escritorios de Linux (XDG_DOWNLOAD_DIR="$HOME/Descargas"); "" si no la dice
+func descargas_xdg(texto: String, casa: String) -> String
+    for l in str_split(texto, "\n")
+        l = str_trim(l)
+        if str_starts(l, "XDG_DOWNLOAD_DIR=")
+            v = str_replace(l[17:], "\"", "")
+            if str_starts(v, "$HOME")
+                v = casa + v[5:]
+            end
+            while v.length > 1 and str_ends(v, "/")
+                v = v[:v.length - 1]
+            end
+            return v
+        end
+    end
+    return ""
 end
 
 # Dónde guardar: el selector de ficheros de ASL con el nombre ya puesto y en el cajón de la última vez (Return y
@@ -280,6 +333,10 @@ func descargas_html() -> String
             if d.estado != DESCARGA_HECHA
                 h = h + "<a href=\"" + q + "reintentar=" + d.id + "\">" + tr(329, "retry") + "</a>"
             else
+                if archivo_tipo(d.ruta) != ""
+                    h = h + "<a href=\"" + q + "instalar=" + d.id + "\">" + tr(562, "install") + "</a> · "
+                    h = h + "<a href=\"" + _escapar(url_de_ruta(d.ruta)) + "\">" + tr(563, "see what's inside") + "</a> · "
+                end
                 h = h + "<a href=\"" + q + "abrir=" + d.id + "\">" + tr(330, "open the drawer") + "</a>"
             end
             h = h + " · <a href=\"" + q + "quitar=" + d.id + "\">" + tr(331, "remove") + "</a>"
@@ -307,7 +364,11 @@ func descargas_html() -> String
                 h = h + "<div class=barra><div class=lleno style=\"width:" + d.bytes * 100 / d.total + "%\"></div></div>"
             end
         elif d.estado == DESCARGA_HECHA
-            h = h + "<span class=ok>" + hueco(tr(334, "Done: %1"), _tamano(d.bytes)) + "</span></div>"
+            h = h + "<span class=ok>" + hueco(tr(334, "Done: %1"), _tamano(d.bytes)) + "</span>"
+            if d.nota != ""
+                h = h + " · " + _escapar(d.nota)
+            end
+            h = h + "</div>"
         elif d.estado == DESCARGA_PARADA
             h = h + tr(335, "Stopped") + "</div>"
         else

@@ -672,7 +672,21 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
             if texto_visible
                 font_use(d.fuente)
                 font_style(maqueta_estilo_letra(d.nodo, d.fuente))
-                _textarea_pintar(n, x + d.espaciado - 3, y, w - d.espaciado - der + 8, h)
+                arriba = 1
+                abajo = 1
+                if n.estilo.has("border-top-style")
+                    arriba = maqueta_borde(n.estilo, "top")
+                    abajo = maqueta_borde(n.estilo, "bottom")
+                end
+                if n.estilo.has("padding-top")
+                    arriba = arriba + estilo_px(n.estilo["padding-top"], 16, w)
+                else
+                    arriba = arriba + 2
+                end
+                if n.estilo.has("padding-bottom")
+                    abajo = abajo + estilo_px(n.estilo["padding-bottom"], 16, w)
+                end
+                _textarea_pintar(n, x + d.espaciado, y + arriba, w - d.espaciado - der, h - arriba - abajo)
             end
             return
         end
@@ -762,7 +776,7 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
     end
     texto = ""
     if n.nombre == "textarea"
-        _textarea_pintar(n, x, y, w, h)
+        _textarea_pintar(n, x + 3, y + 3, w - 8, h - 6)
         return
     end
     if n.nombre == "select"
@@ -906,45 +920,118 @@ func _campo_propio_pintar(d: Dibujo, n: Nodo, tipo: String, x: Int, y: Int, w: I
     end
 end
 
-# Las últimas líneas de un textarea que caben (cada una cortada por delante si es larga) y el cursor
-func _textarea_pintar(n: Nodo, x: Int, y: Int, w: Int, h: Int)
-    var lineas: [String] = []
-    t = dom_texto(n)
-    inicio_linea = 0
-    p = str_find(t, "\n")
-    while p >= 0
-        lineas.push(t[inicio_linea:p])
-        inicio_linea = p + 1
-        p = str_find_from(t, "\n", inicio_linea)
+# Las líneas de un texto en w de ancho, partido por los blancos (y por la letra si una palabra no cabe); como mucho tope
+func _textarea_partir(t: String, w: Int, tope: Int, lineas: [String])
+    if t == "" or font_text_width(t) <= w
+        lineas.push(t)
+        return
     end
-    lineas.push(t[inicio_linea:])
+    blanco = font_text_width(" ")
+    linea = ""
+    ancho = 0
+    for palabra in str_split(t, " ")
+        resto = palabra
+        aw = font_text_width(resto)
+        if linea != "" and ancho + blanco + aw > w
+            lineas.push(linea)
+            linea = ""
+            ancho = 0
+            if lineas.length >= tope
+                return
+            end
+        end
+        while aw > w and resto.length > 1
+            k = 1
+            while k < resto.length and font_text_width(resto[:k + 1]) <= w
+                k = k + 1
+            end
+            lineas.push(resto[:k])
+            if lineas.length >= tope
+                return
+            end
+            resto = resto[k:]
+            aw = font_text_width(resto)
+        end
+        if linea == ""
+            linea = resto
+            ancho = aw
+        else
+            linea = linea + " " + resto
+            ancho = ancho + blanco + aw
+        end
+    end
+    lineas.push(linea)
+end
+
+# El texto de un textarea (o su placeholder, en gris) partido en líneas, desde el principio; con el cursor, las últimas
+# que caben. x e y son la esquina de lo escrito, ya sin borde ni relleno
+func _textarea_pintar(n: Nodo, x: Int, y: Int, w: Int, h: Int)
+    t = str_replace(dom_texto(n), "\r", "")
+    ayuda = t == "" and pintor_foco != n and dom_atributo(n, "placeholder") != ""
+    if ayuda
+        t = str_replace(dom_atributo(n, "placeholder"), "\r", "")
+    end
     alto_linea = font_height()
-    caben = (h - 6) / alto_linea
+    if n.estilo != nil and n.estilo.has("line-height") and n.estilo["line-height"] != "normal"
+        lh = n.estilo["line-height"]
+        c = str_code(lh, lh.length - 1)
+        if (c >= 48 and c <= 57) or c == 46
+            lh = lh + "em"
+        end
+        tam = 16
+        if n.estilo.has("font-size")
+            tam = estilo_px(n.estilo["font-size"], 0, 0)
+        end
+        alto_linea = _mayor(alto_linea, estilo_px(lh, tam, tam))
+    end
+    caben = h / alto_linea
     if caben < 1
         caben = 1
     end
-    primera = lineas.length - caben
-    if primera < 0
-        primera = 0
-    end
-    gfx_pen(_lapiz(_color_campo(n)))
-    cy = y + 3
-    ultima = ""
-    for i in (primera..lineas.length - 1)
-        linea = lineas[i]
-        while linea != "" and font_text_width(linea) > w - 8
-            linea = linea[1:]
+    var lineas: [String] = []
+    parrafos = str_split(t, "\n")
+    if pintor_foco == n
+        # (de atrás adelante, solo los que hacen falta)
+        i = parrafos.length - 1
+        while i >= 0 and lineas.length < caben
+            var suyas: [String] = []
+            _textarea_partir(parrafos[i], w, 10000, suyas)
+            for l in lineas
+                suyas.push(l)
+            end
+            lineas = suyas
+            i = i - 1
         end
+        while lineas.length > caben
+            lineas.remove(0)
+        end
+    else
+        for parrafo in parrafos
+            _textarea_partir(parrafo, w, caben, lineas)
+            if lineas.length >= caben
+                break
+            end
+        end
+    end
+    if ayuda
+        gfx_pen(_lapiz(7697781))
+    else
+        gfx_pen(_lapiz(_color_campo(n)))
+    end
+    cy = y
+    base = (alto_linea - font_height()) / 2
+    ultima = ""
+    for linea in lineas
         if linea != ""
-            gfx_text_at(x + 3, cy + font_baseline(), linea)
+            gfx_text_at(x, cy + base + font_baseline(), linea)
         end
         ultima = linea
         cy = cy + alto_linea
     end
     if pintor_foco == n
-        cx = x + 3 + font_text_width(ultima)
+        cx = x + font_text_width(ultima)
         gfx_pen(_lapiz(204))
-        gfx_rect(cx, cy - alto_linea + 1, cx, cy - 1)
+        gfx_rect(cx, cy - alto_linea + base, cx, cy - alto_linea + base + font_height() - 1)
     end
 end
 
@@ -2239,6 +2326,15 @@ func _giro_preparar(im: Imagenes, g: Giro)
             end
         elif c.tipo == D_DEGRADADO
             _capa_tonos(derecho, g.w, g.h, c)
+        elif c.sombra
+            capa_dentro(c.cx, c.cy, c.cw, c.ch, c.radio)
+            capa_sombra(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, c.radio, c.difuso, c.color, _alfa_de(c))
+        elif c.tipo == D_TEXTO
+            if capa_texto(derecho, g.w, g.h, c.fuente, c.estilo, c.texto, c.x, c.y, c.color, c.espaciado) == 0
+                bien = false
+            end
+        elif c.tipo == D_LINEA
+            capa_caja(derecho, g.w, g.h, c.x, c.y, c.ancho, _mayor(c.alto, 1), 0, 0, c.color, 255)
         elif c.tipo == D_ELIPSE
             capa_elipse(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, c.estilo, c.color, _alfa_de(c))
         else

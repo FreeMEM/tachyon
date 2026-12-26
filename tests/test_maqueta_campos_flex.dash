@@ -12,6 +12,8 @@
 # expect-out: casilla en un grid: no se estira
 # expect-out: absoluto con height 100%: 80x60
 # expect-out: tarjeta al 100% en un grid: 40x40
+# expect-out: solo en su celda: no se estira
+# expect-out: solo en un div de un flex: no se estira
 import "../lib/documento.dash"
 
 func hacer(cuerpo: String) -> Nodo
@@ -43,4 +45,12 @@ Main
     end
     medida("absoluto con height 100%", "<div style='position:relative;height:60px'><input id=b style='position:absolute;height:100%'></div>")
     medida("tarjeta al 100% en un grid", "<div class=g><i></i><div id=b style='height:100%;padding:3px;box-sizing:border-box'></div></div>")
+    b = hacer("<table><tr><td><i></i></td><td><input id=b></td></tr></table>")
+    if b.caja_h > 5 and b.caja_h < 30
+        Print "solo en su celda: no se estira"
+    end
+    b = hacer("<div style='display:flex'><i></i><div><input id=b></div></div>")
+    if b.caja_h > 5 and b.caja_h < 30
+        Print "solo en un div de un flex: no se estira"
+    end
 end

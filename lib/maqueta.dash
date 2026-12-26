@@ -9038,7 +9038,9 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
     end
     # el elemento de un flex o de un grid, en su caja anónima: del alto que esa tiene si se estira con la fila (el campo
     # de un buscador al lado de su botón), si crece en una columna o si el suyo va en %
-    en_caja = _forzado != nil and _forzado.hijos.length == 1 and _forzado.hijos[0] == n and tipo != "checkbox" and tipo != "radio"
+    # (una caja anónima: el padre del campo sigue siendo otro. Solo en su celda de una tabla, o en un <div> que es elemento
+    # de un flex, no se estira)
+    en_caja = _forzado != nil and _forzado.hijos.length == 1 and _forzado.hijos[0] == n and n.padre != _forzado and tipo != "checkbox" and tipo != "radio"
     alto_caja = -1
     if en_caja and _con_algun_pc(e, "height")
         alto_caja = _alto_definido

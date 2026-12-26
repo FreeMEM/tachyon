@@ -188,6 +188,10 @@
             (copyfiles (source (tackon #origen @each-name)) (dest (tackon @default-dest @each-name)) (all) (infos))
             (copyfiles (source (tackon #origen @each-name)) (dest @default-dest)))))
 
+; --- Dónde ha quedado, para los instaladores de los demás programas (saben así que ya está) ---
+(textfile (dest "ENVARC:Tachyon.cajon") (append (cat @default-dest "\n")))
+(textfile (dest "ENV:Tachyon.cajon") (append (cat @default-dest "\n")))
+
 (exit (select #habla
           (cat "Tachyon is in " @default-dest ".\n\nTo open it: double-click its icon, or from the Shell: Tachyon http://aminet.net/")
           (cat "Tachyon está en " @default-dest ".\n\nPara abrirlo: doble clic en su icono, o desde el Shell: Tachyon http://aminet.net/")

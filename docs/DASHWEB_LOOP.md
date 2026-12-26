@@ -10058,3 +10058,13 @@ mismos tiempos de maqueta.
 - Referencias 493/524 y 297/306, Acid3 igual, Linux sin fallos nuevos (los de red, repetidos a solas: chocaban con los del
   emulador); Amiga: maqueta 78 de 78 y pintor 4 de 4. Tests: `test_maqueta_girado_texto` y `test_maqueta_girado`, al día.
   Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — El ratón encuentra las cajas sin fondo
+
+- El clic, el `:hover` y `elementFromPoint` buscaban solo entre lo pintado: un `<a>` con `display: block` y sin fondo no
+  respondía fuera de sus letras (lo vio la sesión de las funciones). `maqueta_nodo_bajo` baja desde lo pintado hasta la caja
+  de bloque de más dentro que tenga el punto, con las cajas que ya se guardan para el JavaScript.
+- `pointer-events: none` deja pasar el ratón a lo de debajo, también en los clics (antes solo en `elementFromPoint`).
+- Tests: `test_maqueta_clic_bloque`; un clic de verdad en la ventana de Linux, en el hueco del enlace, lo abre. WPT dom/events
+  645/723 y shadow-dom 399/456, igual; `elementFromPoint` de css/cssom-view, de 50 a 51 de 114. Linux sin fallos nuevos;
+  Amiga: clic, fijo, ratón y marcos, bien. Sin probar: Windows, ARM64 y `--gcc`.

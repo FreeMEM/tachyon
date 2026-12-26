@@ -13678,6 +13678,74 @@ func maqueta_nodo_en_vista(p: Pagina, x: Int, y: Int, desde: Int) -> Nodo
     return nada
 end
 
+# El elemento que recibe el ratón en x, y de la vista: el de lo pintado encima o, si dentro de él hay una caja sin fondo ni
+# borde en ese punto (un <a> con display: block, a la derecha de su texto), la de más dentro. Lo que lleva
+# pointer-events: none no cuenta. doc, el documento de p
+func maqueta_nodo_bajo(doc: Nodo, p: Pagina, x: Int, y: Int, desde: Int) -> Nodo
+    i = p.dibujos.length - 1
+    while i >= 0
+        d = p.dibujos[i]
+        i = i - 1
+        yy = y + desde
+        if d.fijo
+            yy = y
+        elif d.pega != nil
+            yy = yy - maqueta_pega_dy(d.pega, desde)
+        end
+        if d.nodo == nil or d.velado or x < d.x or x >= d.x + d.ancho or yy < d.y or yy >= d.y + d.alto or _en_hueco(d, x, yy) or _recortado(d, x, yy) or _sin_raton(d.nodo)
+            continue
+        end
+        if d.tipo == D_MARCO
+            return maqueta_nodo_en_vista(p, x, y, desde)
+        elif d.tipo == D_TEXTO or d.nodo.tipo != DOM_ELEMENTO or d.nodo.caja_pase != doc.caja_pase
+            return d.nodo
+        end
+        n = _caja_mas_dentro(d.nodo, x, yy, doc.caja_pase, d.fijo)
+        if n != nil
+            return n
+        end
+        return d.nodo
+    end
+    return _caja_mas_dentro(doc, x, y + desde, doc.caja_pase, false)
+end
+
+func _sin_raton(n: Nodo) -> Bool
+    e = n
+    if e.tipo != DOM_ELEMENTO
+        e = e.padre
+    end
+    return e != nil and e.estilo != nil and _val(e.estilo, "pointer-events", "auto") == "none"
+end
+
+# De lo de dentro de n, la última caja de bloque (y la de más dentro) que tiene ese punto; nil si ninguna
+func _caja_mas_dentro(n: Nodo, x: Int, y: Int, pase: Int, fija: Bool) -> Nodo
+    l = _vistos(n)
+    i = l.length - 1
+    while i >= 0
+        h = l[i]
+        i = i - 1
+        if h.tipo != DOM_ELEMENTO or h.estilo == nil or h.caja_pase != pase or h.caja_fija != fija
+            continue
+        end
+        # (con z-index negativo va debajo de lo que ya se ha mirado)
+        if str_starts(_val(h.estilo, "z-index", ""), "-") and _val(h.estilo, "position", "static") != "static"
+            continue
+        end
+        if x < h.caja_x or x >= h.caja_x + h.caja_w or y < h.caja_y or y >= h.caja_y + h.caja_h or _sin_raton(h) or _val(h.estilo, "visibility", "visible") != "visible"
+            continue
+        end
+        r = _caja_mas_dentro(h, x, y, pase, fija)
+        if r != nil
+            return r
+        end
+        if h.caja_bloque == pase
+            return h
+        end
+    end
+    var nada: Nodo = nil
+    return nada
+end
+
 func maqueta_nodo_en(p: Pagina, x: Int, y: Int) -> Nodo
     i = p.dibujos.length - 1
     while i >= 0

@@ -1581,7 +1581,7 @@ end
 func enlace_en_pestana(w: Ventana)
     destino = ""
     if w.actual != nil and w.actual.pagina != nil
-        n = maqueta_nodo_en_vista(w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
+        n = maqueta_nodo_bajo(w.actual.doc, w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
         if n != nil
             destino = documento_enlace(w.actual, n)
         end
@@ -1596,7 +1596,7 @@ end
 func guardar_enlace(w: Ventana)
     destino = ""
     if w.actual != nil and w.actual.pagina != nil
-        n = maqueta_nodo_en_vista(w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
+        n = maqueta_nodo_bajo(w.actual.doc, w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
         if n != nil
             destino = documento_enlace(w.actual, n)
         end
@@ -2525,7 +2525,7 @@ func clic(w: Ventana)
     if insp_clic_pagina(w)
         return
     end
-    n = maqueta_nodo_en_vista(w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
+    n = maqueta_nodo_bajo(w.actual.doc, w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
     if n == nil
         return
     end
@@ -2838,7 +2838,7 @@ end
 
 # El elemento bajo el ratón en la página (subiendo de un texto a su elemento)
 func insp_elemento_en(w: Ventana, x: Int, y: Int) -> Nodo
-    n = maqueta_nodo_en_vista(w.actual.pagina, x, y, w.desde)
+    n = maqueta_nodo_bajo(w.actual.doc, w.actual.pagina, x, y, w.desde)
     while n != nil and n.tipo != DOM_ELEMENTO
         n = n.padre
     end

@@ -212,7 +212,7 @@ end
     if pagina == nil
         return nada
     end
-    n = maqueta_nodo_en_vista(pagina, x, y, desde)
+    n = maqueta_nodo_bajo(doc, pagina, x, y, desde)
     while n != nil and (n.tipo != DOM_ELEMENTO or str_starts(n.nombre, "::"))
         n = n.padre
     end
@@ -1520,7 +1520,7 @@ func documento_raton(d: Documento, x: Int, y: Int, y_vista: Int) -> Bool
     end
     var n: Nodo = nil
     if x >= 0
-        n = maqueta_nodo_en_vista(d.pagina, x, y_vista, y - y_vista)
+        n = maqueta_nodo_bajo(d.doc, d.pagina, x, y_vista, y - y_vista)
     end
     while n != nil and (n.tipo != DOM_ELEMENTO or str_starts(n.nombre, "::"))
         n = n.padre

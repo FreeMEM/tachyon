@@ -2470,6 +2470,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             _alto_definido = 0
         end
         _alto_definido = _alto_con_topes(e, _alto_definido, bt + bb + pt + pb)
+        if n == _celda_curso and not _celda_curso_pc
+            _alto_definido = -1
+        end
     end
     alto = 0
     ini_contenido = 0
@@ -2585,6 +2588,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         end
         alto = _contenido(m, n, cx, cy, interior)
         alto_contenido = alto
+    end
+    if n == _celda_curso
+        _celda_natural = alto + bt + bb + pt + pb
     end
     _alto_definido = antes_definido
     alto_suyo = alto
@@ -4884,7 +4890,14 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     if m.cajas != nil
         cajas_antes = m.cajas.length
     end
+    # (min-height y max-height en % o stretch, del alto de su caja de referencia)
+    definido = _alto_definido
+    _alto_definido = -1
+    if ch > 0
+        _alto_definido = ch
+    end
     alto = _bloque_de(m, n, ax, cy, w, cw)
+    _alto_definido = definido
     if estirado
         e.remove("height")
     elif en_cien
@@ -5979,7 +5992,7 @@ func _ancho_por_dentro(m: Maquetador, h: Nodo, ancho: Int) -> Int
     end
     d = _val(e, "display", "inline")
     flexible = d == "flex" or d == "inline-flex"
-    if not (flexible or d == "block" or d == "inline-block" or d == "list-item" or d == "flow-root" or (d == "inline" and _en_flex_o_grid(h)))
+    if not (flexible or d == "block" or d == "inline-block" or d == "list-item" or d == "flow-root" or (d == "inline" and (_en_flex_o_grid(h) or _val(e, "float", "none") != "none" or _val(e, "position", "") == "absolute" or _val(e, "position", "") == "fixed")))
         return -1
     end
     if e.has("column-count") or e.has("column-width") or (e.has("contain") and (str_find(e["contain"], "size") >= 0 or e["contain"] == "strict"))
@@ -6154,6 +6167,48 @@ func _ancho_flex(m: Maquetador, h: Nodo, ancho: Int) -> Int
     return mayor
 end
 
+# ¿Un elemento de una caja flex en fila y de una sola línea que se estira a su alto? (CSS Flexbox 9.8)
+func _estirado_en_fila(h: Nodo) -> Bool
+    p = h.padre
+    if p == nil or p.tipo != DOM_ELEMENTO or p.estilo == nil or h.k_flota != 0 or h.k_pos == KP_ABSOLUTE or h.k_pos == KP_FIXED
+        return false
+    end
+    d = _val(p.estilo, "display", "")
+    if (d != "flex" and d != "inline-flex") or not str_starts(_val(p.estilo, "flex-direction", "row"), "row") or _val(p.estilo, "flex-wrap", "nowrap") != "nowrap" or p.estilo.has("writing-mode")
+        return false
+    end
+    return _flex_alineacion(h, p.estilo) == "stretch" and _val(h.estilo, "margin-top", "0") != "auto" and _val(h.estilo, "margin-bottom", "0") != "auto"
+end
+
+# El alto del contenido de h si se sabe sin maquetarlo (el suyo, o en % del de fuera), o -1: al medir su ancho, lo de dentro
+# con height en % (una imagen, que con él tiene otro ancho) lo necesita
+func _alto_de_dentro(h: Nodo) -> Int
+    e = h.estilo
+    bordes = _borde(e, "top") + _borde(e, "bottom") + _px(e, "padding-top", 0) + _px(e, "padding-bottom", 0)
+    a = -1
+    if _alto_puesto(e)
+        a = _px(e, "height", 0)
+    elif _alto_definido >= 0 and _alto_en_cien(e)
+        a = _alto_de_cien(e, _alto_definido, bordes)
+    elif _alto_definido >= 0 and _val(e, "height", "auto") == "auto" and _estirado_en_fila(h)
+        a = _alto_definido - _px(e, "margin-top", 0) - _px(e, "margin-bottom", 0) - bordes
+        if a < 0
+            a = 0
+        end
+        return _alto_con_topes(e, a, bordes)
+    else
+        return -1
+    end
+    if _val(e, "box-sizing", "content-box") == "border-box" or (estilo_raro and _val(e, "display", "") == "table-cell")
+        # (en modo antiguo, el de una celda es ya con sus bordes y su relleno)
+        a = a - bordes
+    end
+    if a < 0
+        a = 0
+    end
+    return _alto_con_topes(e, a, bordes)
+end
+
 func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     _si_colapsa(h)
     e = h.estilo
@@ -6234,7 +6289,10 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
         return _entre(w, mn, mxw) + caja + extra
     end
     if tabla_rapida and (ancho <= 1 or ancho >= FLEX_GRANDE) and _val(e, "display", "") == "table-cell" and _val(e, "overflow", "visible") == "visible" and not e.has("text-indent") and not _partir_palabras(e) and _solo_en_linea(h)
+        alto_fuera = _alto_definido
+        _alto_definido = _alto_de_dentro(h)
         _celda_medir(m, h)
+        _alto_definido = alto_fuera
         if _celda_min < mn
             _celda_min = mn
         end
@@ -6256,6 +6314,8 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     end
     if tabla_rapida
         corto = -1
+        alto_fuera = _alto_definido
+        _alto_definido = _alto_de_dentro(h)
         if ancho <= 1 or ancho >= FLEX_GRANDE
             corto = _ancho_por_dentro(m, h, ancho)
         else
@@ -6270,6 +6330,7 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
                 end
             end
         end
+        _alto_definido = alto_fuera
         if corto >= 0
             # (max-width: el contenido no pasa de él; en %, con el sitio de mentira, no cuenta)
             if e.has("max-width") and e["max-width"] != "none" and not (_con_pc(e, "max-width") and (ancho <= 1 or ancho >= FLEX_GRANDE))
@@ -8924,7 +8985,19 @@ func _media_medida(m: Maquetador, n: Nodo, ancho: Int) -> [Int]
     nat = _media_natural(n, e, ancho)
     antes = m.ancho_linea
     m.ancho_linea = ancho
+    definido = _alto_definido
+    if _celda_curso_alto >= 0 and _alto_definido != _celda_curso_alto and (_con_algun_pc(e, "height") or _con_algun_pc(e, "max-height") or _con_algun_pc(e, "min-height"))
+        # (en una celda con height, su % es de ese, no del alto de la fila)
+        c = n.padre
+        while c != nil and c != _celda_curso and c.tipo == DOM_ELEMENTO and c.k_disp == KD_INLINE and c.k_flota == 0 and c.k_pos == KP_STATIC
+            c = c.padre
+        end
+        if c != nil and c == _celda_curso
+            _alto_definido = _celda_curso_alto
+        end
+    end
     r = _img_medida(m, e, nat[0], nat[1], nat[2] == 1)
+    _alto_definido = definido
     m.ancho_linea = antes
     return r
 end
@@ -8969,7 +9042,7 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: B
     con_cw = false
     con_ch = false
     # (un % sin contenedor que lo diga, midiendo lo más ancho, es auto)
-    if e.has("width") and e["width"] != "auto" and not _por_contenido(e, "width") and not (m.ancho_linea >= FLEX_GRANDE and (_con_algun_pc(e, "width") or _estira(e["width"])))
+    if e.has("width") and e["width"] != "auto" and not _por_contenido(e, "width") and not ((m.ancho_linea >= FLEX_GRANDE or (_midiendo_max and m.ancho_linea >= FLEX_GRANDE * 3 / 4)) and (_con_algun_pc(e, "width") or _estira(e["width"])))
         cw = _px(e, "width", m.ancho_linea)
         con_cw = cw > 0 or (cw == 0 and (_es_cero(e["width"]) or _es_cuenta(e["width"]) or _con_algun_pc(e, "width") or _estira(e["width"])))
         if _imagen_sola and _con_algun_pc(e, "width")
@@ -11389,6 +11462,7 @@ struct Celda
     filas: Int = 1
     cols: Int = 1
     alto: Int = 0
+    natural: Int = 0         # (lo que mide con lo de dentro, sin contar su height: vertical-align coloca eso)
     ancho: Int = 0
     dibujos: [Dibujo] = nil
     caj0: Int = 0            # (sus cajas en m.cajas, como en FlexHijo)
@@ -11672,15 +11746,32 @@ func _celda_estirar(m: Maquetador, cel: Celda, ancho: Int, area: Int) -> Bool
     return true
 end
 
-func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) -> Int
+# La celda que se maqueta: el alto de su contenido según su height (-1 sin él), si los % de alto de dentro valen (con height en
+# ella o en su tabla y el alto de la fila ya sabido: si no, son auto) y lo que mide con lo de dentro
+var _celda_curso: Nodo = nil
+var _celda_curso_alto: Int = -1
+var _celda_curso_pc: Bool = false
+var _celda_natural: Int = 0
+var _celda_medida: Int = 0       # (el _celda_natural de la última)
+
+func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int, resuelve: Bool) -> Int
     if h == -1
         rapida = _celda_rapida(m, fh, w, ancho)
         if rapida >= 0
             _fue_rapida = true
+            _celda_medida = rapida
             return rapida
         end
     end
     ce = fh.nodo.estilo
+    curso = _celda_curso
+    curso_alto = _celda_curso_alto
+    curso_pc = _celda_curso_pc
+    curso_natural = _celda_natural
+    _celda_curso = fh.nodo
+    _celda_curso_alto = _alto_de_dentro(fh.nodo)
+    _celda_curso_pc = resuelve
+    _celda_natural = -1
     var antes_w: String = ""
     var antes_bs: String = ""
     con_w = ce.has("width") and ce["width"] != "auto"
@@ -11727,6 +11818,14 @@ func _celda_maquetar(m: Maquetador, fh: FlexHijo, w: Int, ancho: Int, h: Int) ->
     alto = _flex_maquetar(m, fh, w, ancho, -1, h)
     # (las de una tabla de dentro no cuentan)
     _fue_rapida = false
+    _celda_medida = _celda_natural
+    if _celda_medida < 0
+        _celda_medida = alto
+    end
+    _celda_curso = curso
+    _celda_curso_alto = curso_alto
+    _celda_curso_pc = curso_pc
+    _celda_natural = curso_natural
     if alto_fijo != ""
         ce["height"] = alto_fijo
         if tenia_mh
@@ -11930,6 +12029,25 @@ func _cajas_tabla(m: Maquetador, t: Nodo, filas: [Nodo], cols: [Nodo], grupos: [
             m.cajas.push(CajaNodo(g, sin_ref, 0, 0, x, gy, 0, 0))
         end
     end
+end
+
+# ¿Va nodo en un absoluto con top o bottom que se coloca respecto a la celda? No baja con vertical-align: la nota de cada
+# apartado de html5test, en la esquina de su <th>
+func _absoluto_en_celda(nodo: Nodo, celda: Nodo) -> Bool
+    r = false
+    p = nodo
+    while p != nil and p != celda
+        if p.tipo == DOM_ELEMENTO and p.estilo != nil
+            pos = _val(p.estilo, "position", "static")
+            if pos == "absolute"
+                r = _val(p.estilo, "top", "auto") != "auto" or _val(p.estilo, "bottom", "auto") != "auto"
+            elif pos != "static"
+                r = false
+            end
+        end
+        p = p.padre
+    end
+    return r
 end
 
 # Una celda a la que le tapan parte de sus filas o columnas (o todas): su caja, de w por h
@@ -12400,7 +12518,8 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         pieza_antes = _en_pieza
         _primera_base = -1
         _en_pieza = 0
-        cel.alto = _celda_maquetar(m, fh, w, ancho, -1)
+        cel.alto = _celda_maquetar(m, fh, w, ancho, -1, false)
+        cel.natural = _celda_medida
         base_suya = _primera_base
         _primera_base = base_antes
         _en_pieza = pieza_antes
@@ -12619,22 +12738,25 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
         ce = cel.nodo.estilo
         desplazar = 0
-        if area > cel.alto and not cel.tapada
+        resuelve = _alto_definido >= 0 or _alto_puesto(ce)
+        if (area > cel.alto or (resuelve and _flex_pide_alto(cel.nodo))) and not cel.tapada
             mv = _px(ce, "margin-top", ancho) + _px(ce, "margin-bottom", ancho)
             bpv = _borde(ce, "top") + _borde(ce, "bottom") + _px(ce, "padding-top", ancho) + _px(ce, "padding-bottom", ancho)
-            natural = cel.alto
             if not _celda_estirar(m, cel, ancho, area)
                 fh = FlexHijo(cel.nodo)
-                _celda_maquetar(m, fh, cel.ancho, ancho, area - mv - bpv)
+                _celda_maquetar(m, fh, cel.ancho, ancho, area - mv - bpv, resuelve)
+                cel.natural = _celda_medida
                 cel.dibujos = fh.dibujos
                 cel.caj0 = fh.caj0
                 cel.caj1 = fh.caj1
             end
+        end
+        if area > cel.natural and not cel.tapada
             va = _val(ce, "vertical-align", "baseline")
             if va == "middle"
-                desplazar = (area - natural) / 2
+                desplazar = (area - cel.natural) / 2
             elif va == "bottom"
-                desplazar = area - natural
+                desplazar = area - cel.natural
             end
         end
         if cel.base >= 0
@@ -12643,13 +12765,25 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         dx = xs[cel.col]
         dy = ys[cel.fila]
         if desplazar != 0 and m.cajas != nil
+            # (primero las cajas de dentro sin un dibujo que las lleve, que también bajan)
+            for i in (cel.caj0..cel.caj1 - 1)
+                if m.cajas[i].ref == nil and m.cajas[i].nodo != cel.nodo and not _absoluto_en_celda(m.cajas[i].nodo, cel.nodo)
+                    m.cajas[i].y = m.cajas[i].y + desplazar
+                end
+            end
             _celda_sin_ref(m, cel)
         end
         _mover_cajas(m, cel.caj0, cel.caj1, dx, dy)
+        var previo: Nodo = nil
+        aparte = false
         for d in cel.dibujos
             _mover(d, dx, dy)
+            if desplazar != 0 and d.nodo != previo
+                previo = d.nodo
+                aparte = _absoluto_en_celda(previo, cel.nodo)
+            end
             decoracion = d.nodo == cel.nodo and (d.tipo == D_RECT or d.tipo == D_FONDO or d.tipo == D_DEGRADADO or d.tipo == D_REDONDO or d.tipo == D_ELIPSE or d.tipo == D_LINEA)
-            if not decoracion
+            if not decoracion and not aparte
                 _mover(d, 0, desplazar)
             end
             m.pagina.dibujos.push(d)

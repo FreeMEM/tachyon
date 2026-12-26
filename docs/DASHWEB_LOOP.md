@@ -10082,3 +10082,17 @@ mismos tiempos de maqueta.
   que ninguna descarga se guarda ("Descarga cancelada"; también en la 0.14.0-beta), y en Linux no se abre el menú del botón derecho.
 - Probado en el Amiga emulado (68040, RTG): con MUI 3.8, del menú (con un servidor local) y de la página; con MUI 5, de la página.
   Batería: 280 de 301 y 19 saltados, los fallos de siempre. Sin probar: que se abra el cajón en el Workbench (la máquina de pruebas no lo carga), .lzx y .zip.
+
+### 2026-12-26 — Las celdas con alto, y las imágenes con alto en % en cajas que se encogen
+
+- Una celda con `height` igual al alto de su fila dejaba su contenido arriba, aunque lleve `middle`: se comparaba con el alto
+  de la celda y no con el de lo de dentro. Ahora cada celda guarda lo que mide su contenido (`Celda.natural`).
+- Los % de alto de dentro de una celda valen si ella o su tabla tienen `height`; si no, son `auto`, como en Chrome (era al
+  revés). Una imagen con el alto en % toma el de la celda. Lo absoluto con `top` o `bottom` no baja con el centrado.
+- Al medir una caja que se encoge (inline-block, flotante, absoluta) lo de dentro ya sabe su alto: un logo con `height: 100%`
+  salía con el ancho de su tamaño natural. Y un `<a>` o `<span>` que flota con una foto al 100 % de ancho ocupaba todo el sitio.
+- `min-height` y `max-height` en % o `stretch` valen también en una caja absoluta.
+- Comparado con Chrome en 103 combinaciones: iguales, salvo un redondeo y seis que solo cambian por la letra.
+- WPT: css-sizing de 588 a 595 de 658, css-flexbox de 1611 a 1613 de 1787; css-tables, css-grid y css-position, igual.
+  Referencias 493/524 y 297/306, Acid3 igual, Linux sin fallos nuevos (seis de red, repetidos a solas), Amiga maqueta 80 de 80.
+  Test: `test_maqueta_celda_alto`. Sin probar: Windows, ARM64 y `--gcc`.

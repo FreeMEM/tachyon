@@ -9683,5 +9683,5 @@ mismos tiempos de maqueta.
 - Un flotante detrás de un inline-block va a la altura de su línea (`_lineas_ensayo`), y en `writing-mode: vertical` con
   letras derechas el height en % sin contenedor es del alto de la ventana y text-align lo centra (amigafuture.de).
 - Sin hacer: el texto girado 90 grados (`fa-rotate-270`), que sale derecho.
-- Tests: `test_dom_base`, `test_estilo_zoom`, `test_estilo_font_atajo`, `test_maqueta_flotante_con_caja`. Reftests, Acid3
+- Tests: `test_dom_base`, `test_estilo_zoom_css`, `test_estilo_font_atajo`, `test_maqueta_flotante_con_caja`. Reftests, Acid3
   y los tiempos del Amiga, igual.

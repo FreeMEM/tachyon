@@ -9958,3 +9958,21 @@ mismos tiempos de maqueta.
 - Pegar del menú pone el texto en el cursor pero no quita lo seleccionado; Ctrl+V sí.
 - Tests: `test_control`. Batería: 275 de 296 y 19 saltados, con los mismos fallos que antes. Sin probar: el Amiga (allí no cambia
   nada), Windows y ARM64.
+
+### 2026-12-26 — Colores translúcidos, anchos por contenido y `img.decode()`
+
+- Un `color` con opacidad se mezcla con lo que tiene detrás (`_alfa_letras`): capas translúcidas, color medio de un
+  degradado; sobre una foto, opaco. Con menos de la mitad de opacidad salía negro. Lo mismo en iconos, campos y botones.
+- El fondo translúcido de un campo, de un botón o de un trozo en línea se pinta mezclado; el trozo en línea lleva además
+  sus esquinas redondas (solo las de su principio y su final si se parte en dos líneas: `_radios_lados`).
+- Un flotante más ancho que su contenedor mide lo suyo y desborda (CSS 2.1 9.5.1), si cabe en la ventana. `width: 0` es un
+  ancho al medir por contenido.
+- `<svg>`: `width` y `height` son su tamaño natural también con `height: auto` en el CSS; con uno solo, el otro sale del
+  `viewBox` (`_svg_atributo_px`).
+- `HTMLImageElement.decode()`.
+- Comparadas con Chrome: Indie Retro News, Amiga Impact (el buscador se leía mal) y Generation Amiga.
+- Test: `test_maqueta_translucido`. WPT css-sizing 528 → 571; css-tables, css-color, css-position, cssom, shadow-dom y
+  flexbox, sin bajar; reftests 493/524 y 297/306; Acid3 igual; Linux sin fallos nuevos; Amiga: maqueta 77, estilo 27,
+  jsdom 74 y svg 8; gh_local.html se maqueta en 2907 ms (2880 antes). Sin probar: Windows, ARM64 y `--gcc`.
+- Sin hacer: `mask-image` sobre un `<img>` (el logotipo de Generation Amiga sale con su cuadro blanco) y `clip-path:
+  polygon()` en HTML.

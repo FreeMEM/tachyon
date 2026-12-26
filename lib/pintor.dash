@@ -688,8 +688,8 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
             font_style(maqueta_estilo_letra(d.nodo, d.fuente))
             etiqueta = formulario_etiqueta(n)
             color = 0
-            if n.estilo.has("color") and css_color(n.estilo["color"]) >= 0
-                color = css_color(n.estilo["color"])
+            if n.estilo.has("color") and css_color_opaco(n.estilo["color"]) >= 0
+                color = css_color_opaco(n.estilo["color"])
             end
             gfx_pen(_lapiz(color))
             gfx_text_at(x + (w - font_text_width(etiqueta)) / 2, y + (h - font_height()) / 2 + font_baseline(), etiqueta)
@@ -848,8 +848,8 @@ end
 
 # El color de lo escrito en un campo
 func _color_campo(n: Nodo) -> Int
-    if n.estilo != nil and n.estilo.has("color") and css_color(n.estilo["color"]) >= 0
-        return css_color(n.estilo["color"])
+    if n.estilo != nil and n.estilo.has("color") and css_color_opaco(n.estilo["color"]) >= 0
+        return css_color_opaco(n.estilo["color"])
     end
     return 0
 end

@@ -2243,7 +2243,7 @@ func _documento_sin_maqueta(d: Documento, toques: [Toque], cambios: [EstiloCambi
     for dib in d.pagina.dibujos
         # (un color nuevo: el de sus letras, sus iconos y su subrayado)
         if dib.nodo != nil and dib.nodo.lig_color == marca and (dib.tipo == D_TEXTO or dib.tipo == D_ICONO or (dib.tipo == D_LINEA and dib.estilo == 7))
-            col = css_color(dib.nodo.estilo["color"])
+            col = maqueta_color_letras(dib.nodo.estilo)
             if dib.color != col and col >= 0
                 dib.color = col
                 dib.color0 = -1

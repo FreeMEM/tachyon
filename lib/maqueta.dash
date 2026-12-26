@@ -983,12 +983,17 @@ var _hay_opacidad: Bool = false
 # más de fuera que la tiene (los enlaces del menú de dash.freemem.space, al 70 %). Con una imagen o un degradado detrás,
 # se queda como estaba
 func maqueta_opacar(p: Pagina, d: Dibujo)
-    if d.nodo == nil or not (d.tipo == D_TEXTO or (d.tipo == D_LINEA and d.estilo == 7))
+    if d.nodo == nil or not (d.tipo == D_TEXTO or d.tipo == D_ICONO or (d.tipo == D_LINEA and d.estilo == 7))
         return
     end
     if d.color0 >= 0
         d.color = d.color0
         d.color0 = -1
+    end
+    antes = d.color
+    _alfa_letras(p, d)
+    if d.color != antes
+        d.color0 = antes
     end
     mil = 1000
     var fuera: Nodo = nil
@@ -1019,8 +1024,83 @@ func maqueta_opacar(p: Pagina, d: Dibujo)
         end
         n = n.padre
     end
-    d.color0 = d.color
+    d.color0 = antes
     d.color = _mezclado(d.color, detras, mil)
+end
+
+# El color de las letras de un estilo, sin su opacidad: -2, transparente del todo (ocupan su sitio y no se pintan). Con
+# menos opacidad, se mezcla con lo de detrás en maqueta_opacar
+func maqueta_color_letras(e: {String: String}) -> Int
+    if not e.has("color")
+        return 0
+    end
+    c = css_color_opaco(e["color"])
+    if c < 0
+        return 0
+    end
+    a = css_alfa(e["color"])
+    if a == 0
+        return -2
+    end
+    if a < 255
+        _hay_opacidad = true
+    end
+    return c
+end
+
+# Unas letras de un color translúcido (rgba(255, 255, 255, .7), lo corriente en barras y pies de página): mezclado con lo
+# que hay detrás. Los fondos translúcidos de por medio también cuentan; un degradado, con su color medio; con una foto,
+# se quedan opacas
+func _alfa_letras(p: Pagina, d: Dibujo)
+    n = d.nodo
+    while n != nil and n.tipo != DOM_ELEMENTO
+        n = n.padre
+    end
+    if n == nil or d.color < 0 or not n.estilo.has("color")
+        return
+    end
+    alfa = css_alfa(n.estilo["color"])
+    if alfa >= 255 or alfa <= 0 or css_color_opaco(n.estilo["color"]) != d.color
+        return
+    end
+    var capas: [Int] = []       # color y opacidad (0-255), de arriba abajo
+    detras = p.fondo
+    while n != nil and n.tipo == DOM_ELEMENTO
+        e = n.estilo
+        if n.nombre != "html" and n.nombre != "body" and _val(e, "background-image", "none") != "none"
+            var g: Dibujo = nil
+            if _es_degradado(e["background-image"])
+                g = _degradado(e["background-image"], 0, 0, 100)
+            end
+            if g == nil
+                return
+            end
+            capas.push(_mezclado(g.color, g.fuente, 500))
+            capas.push((g.estilo + g.espaciado) / 2)
+            if g.estilo == 255 and g.espaciado == 255
+                break
+            end
+        end
+        if e.has("background-color")
+            a = css_alfa(e["background-color"])
+            c = css_color_opaco(e["background-color"])
+            if c >= 0 and a == 255
+                detras = c
+                break
+            end
+            if c >= 0 and a > 0
+                capas.push(c)
+                capas.push(a)
+            end
+        end
+        n = n.padre
+    end
+    i = capas.length - 2
+    while i >= 0
+        detras = _mezclado(capas[i], detras, capas[i + 1] * 1000 / 255)
+        i = i - 2
+    end
+    d.color = _mezclado(d.color, detras, alfa * 1000 / 255)
 end
 
 func _mezclado(c: Int, detras: Int, mil: Int) -> Int
@@ -1036,7 +1116,7 @@ func _opacar_todos(p: Pagina, dibujos: [Dibujo])
         return
     end
     for d in dibujos
-        if d.tipo == D_TEXTO or d.tipo == D_LINEA
+        if d.tipo == D_TEXTO or d.tipo == D_LINEA or d.tipo == D_ICONO
             maqueta_opacar(p, d)
         end
     end
@@ -5647,10 +5727,15 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
     if e.has("width") and e["width"] != "auto" and not medir_pc
         w = _px(e, "width", ancho)
         es_tabla = e["display"] == "table" or e["display"] == "inline-table"
-        if w > 0 and not (es_tabla and w <= caja)
+        # (width: 0 también es un ancho)
+        cero = w == 0 and not es_tabla and (e["width"] == "0" or e["width"] == "0px")
+        if (w > 0 and not (es_tabla and w <= caja)) or cero
             # (una tabla más estrecha que sus bordes se mide: crece hasta sus columnas; WPT separated-border-model-004d)
             if (e.has("box-sizing") and e["box-sizing"] == "border-box") or es_tabla
                 w = w - caja
+                if w < 0 and not es_tabla
+                    w = 0
+                end
             end
             # (max-width: una que flota a la derecha se ponía donde le tocaba a su width sin recortar)
             if not es_tabla and e.has("max-width") and e["max-width"] != "none" and not (_con_pc(e, "max-width") and (ancho <= 1 or ancho >= FLEX_GRANDE))
@@ -6243,7 +6328,8 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 end
             end
             w = _ancho_flotante(m, h, ancho)
-            if w > ancho
+            # (más ancho que su contenedor, lo que mida: desborda, CSS 2.1 9.5.1; si no cabe ni en la ventana, el sitio)
+            if w > ancho and w > estilo_vw
                 w = ancho
             end
             # el primer sitio desde fila_y (la altura del flotante anterior) donde cabe
@@ -7351,7 +7437,7 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         end
         if fi != 0
             font_use(fi)
-            color = css_color(e["color"])
+            color = maqueta_color_letras(e)
             if color < 0
                 color = 0
             end
@@ -7362,7 +7448,7 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
             return
         end
         font_use(_fuente(m, "sans-serif", tam))
-        color = css_color(e["color"])
+        color = maqueta_color_letras(e)
         if color < 0
             color = 0
         end
@@ -8268,6 +8354,28 @@ func _es_media(n: Nodo) -> Bool
     return n.nombre == "svg" or n.nombre == "canvas" or dom_es_imagen(n) or dom_es_video(n)
 end
 
+# El width o el height de un <svg> en px; 0 si no lo dice o va en %
+func _svg_atributo_px(n: Nodo, cual: String, e: {String: String}) -> Int
+    v = str_trim(dom_atributo(n, cual))
+    if v == "" or str_ends(v, "%")
+        return 0
+    end
+    c = str_code(v, v.length - 1)
+    if c >= 48 and c <= 57
+        v = v + "px"
+    end
+    return estilo_px(v, estilo_px(_val(e, "font-size", "16px"), 0, 0), 0)
+end
+
+# v * a / b, al más cercano y sin desbordar, 1 como poco
+func _escala_px(v: Int, a: Int, b: Int) -> Int
+    x = Int(Float(v) * Float(a) / Float(b) + 0.5)
+    if x < 1
+        return 1
+    end
+    return x
+end
+
 # El tamaño natural de n (_es_media), sin CSS: [ancho, alto, sin proporción (1)]. ancho: el de la línea
 func _media_natural(n: Nodo, e: {String: String}, ancho: Int) -> [Int]
     w = Int(dom_atributo(n, "width"))
@@ -8295,8 +8403,18 @@ func _media_natural(n: Nodo, e: {String: String}, ancho: Int) -> [Int]
     elif n.nombre == "svg"
         vb = css_partir(str_trim(str_replace(svg_viewbox(n), ",", " ")), 32)
         if vb.length == 4 and Int(vb[2]) > 0 and Int(vb[3]) > 0
+            # (sus width y height son su tamaño natural también si el CSS dice auto: svg { height: auto })
+            aw = _svg_atributo_px(n, "width", e)
+            ah = _svg_atributo_px(n, "height", e)
             w = Int(vb[2])
             h = Int(vb[3])
+            if aw > 0 and ah > 0
+                return [aw, ah, 0]
+            elif aw > 0
+                return [aw, _escala_px(aw, h, w), 0]
+            elif ah > 0
+                return [_escala_px(ah, w, h), ah, 0]
+            end
         else
             if w > 0 and h > 0 and not str_ends(dom_atributo(n, "width"), "%") and not str_ends(dom_atributo(n, "height"), "%")
                 return [w, h, 0]
@@ -8747,15 +8865,9 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             deco = e["text-decoration"]
         end
         tachado = str_find(deco, "line-through") >= 0 or _deco_de(elemento, 2) != nil
-        color = css_color(e["color"])
-        if color < 0
-            color = 0
-            # (transparente: el texto ocupa su sitio y no se pinta; -2 en la pieza, velado al dibujarla. Acid3 pone un
-            # "FAIL" con color: transparent)
-            if css_alfa(e["color"]) == 0
-                color = -2
-            end
-        end
+        # (transparente: el texto ocupa su sitio y no se pinta; -2 en la pieza, velado al dibujarla. Acid3 pone un
+        # "FAIL" con color: transparent)
+        color = maqueta_color_letras(e)
         ed = e
         if str_find(deco, "underline") < 0 and elemento != nil
             a = _deco_de(elemento, 1)
@@ -8766,7 +8878,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
             end
         end
         if str_find(deco, "underline") >= 0
-            sub_color = css_color(_val(ed, "color", ""))
+            sub_color = maqueta_color_letras(ed)
             if sub_color < 0
                 sub_color = color
             end
@@ -9510,8 +9622,10 @@ func _caja_de_pieza(m: Maquetador, nodo: Nodo, mc: [Int], x: Int, y: Int, ancho:
         end
     end
     color_fondo = -1
+    alfa_fondo = 255
     if ne.has("background-color")
-        if css_alfa(ne["background-color"]) > 0
+        alfa_fondo = css_alfa(ne["background-color"])
+        if alfa_fondo > 0
             color_fondo = css_color_opaco(ne["background-color"])
         end
     elif _campo_de_pagina(nodo)
@@ -9520,6 +9634,9 @@ func _caja_de_pieza(m: Maquetador, nodo: Nodo, mc: [Int], x: Int, y: Int, ancho:
     end
     if color_fondo >= 0
         fd = _dibujo(D_RECT, x, y, ancho, alto, color_fondo)
+        if alfa_fondo < 255
+            fd.espaciado = alfa_fondo        # (mezclado con lo de detrás, como el de un bloque)
+        end
         if _redonda(ne, ancho, alto)
             fd.tipo = D_ELIPSE
             fd.estilo = 0
@@ -10241,9 +10358,29 @@ func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: In
         end
         rx = x0s[k]
         rw = x1s[k] - x0s[k]
+        # (con border-radius: las esquinas de los lados donde empieza y acaba; los <code> de las webs de programas)
+        rds = 0
+        entero = empieza[k] and acaba[k]
+        if e.has("border-radius")
+            rds = _radios(e, rw, rh)
+            if rds != 0 and not entero
+                izq = (empieza[k] and not rtl) or (acaba[k] and rtl)
+                der = (acaba[k] and not rtl) or (empieza[k] and rtl)
+                rds = _radios_lados(rds, izq, der)
+            end
+        end
         if e.has("background-color") and css_alfa(e["background-color"]) > 0
             fd = _dibujo(D_RECT, rx, ry, rw, rh, css_color_opaco(e["background-color"]))
             fd.nodo = n
+            alfa = css_alfa(e["background-color"])
+            if alfa < 255
+                fd.espaciado = alfa
+            end
+            if rds != 0
+                fd.tipo = D_REDONDO
+                fd.radio = rds
+                fd.estilo = 0
+            end
             m.pagina.dibujos.insert(inicio + puestos, fd)
             puestos = puestos + 1
         end
@@ -10255,7 +10392,14 @@ func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: In
             m.pagina.dibujos.insert(inicio + puestos, ff)
             puestos = puestos + 1
         end
-        if bt > 0 or bb > 0 or bl > 0 or br > 0
+        if rds != 0 and entero and bt > 0 and bt == bb and bt == bl and bt == br and not _borde_invisible(e)
+            bd = _dibujo(D_REDONDO, rx, ry, rw, rh, _color_borde(e, "top"))
+            bd.radio = rds
+            bd.estilo = bt
+            bd.nodo = n
+            _borde_redondo_color(e, bd)
+            m.pagina.dibujos.push(bd)
+        elif bt > 0 or bb > 0 or bl > 0 or br > 0
             _bordes(m, e, rx, ry, rw, rh, bt, br, bb, bl)
         end
     end
@@ -15513,6 +15657,23 @@ func _radios(e: {String: String}, ancho: Int, alto: Int) -> Int
         r = r * 256 + x
     end
     return r
+end
+
+# Los radios de _radios sin los de un lado: el trozo de una caja en línea que sigue en otra línea
+func _radios_lados(rds: Int, izq: Bool, der: Bool) -> Int
+    tl = (rds / 16777216) % 256
+    tr = (rds / 65536) % 256
+    br = (rds / 256) % 256
+    bl = rds % 256
+    if not izq
+        tl = 0
+        bl = 0
+    end
+    if not der
+        tr = 0
+        br = 0
+    end
+    return ((tl * 256 + tr) * 256 + br) * 256 + bl
 end
 
 # Las sombras de fuera de una caja que empieza en x, y y mide w de ancho (el alto, después: _sombras_alto); la primera de

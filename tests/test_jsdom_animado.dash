@@ -24,6 +24,8 @@
 # expect-out: de left a right: right
 # expect-out: de left a right: left
 # expect-out: clase: 20px
+# expect-out: con medida en medio: 20px
+# expect-out: sin caja: 10px
 
 import "../lib/maqueta.dash"
 import "../lib/jsdom.dash"
@@ -54,7 +56,9 @@ Main
     s = s + "w('display', 'block', 'flex'); w('opacity', '1', '0'); w('zIndex', '1', '10'); w('scale', 'none', '3'); w('visibility', 'hidden', 'visible'); w('margin', '0px 8px', '4px'); w('aspectRatio', '1 / 1', '16 / 1'); w('gridTemplateColumns', '10px auto', '50px 1fr');"
     s = s + "function t(k, x, y, q) { b.style.cssText = k + ':' + x; getComputedStyle(b).getPropertyValue(k); b.style.transition = q; b.style.setProperty(k, y); r.push('de ' + x + ' a ' + y + ': ' + getComputedStyle(b).getPropertyValue(k)); }"
     s = s + "t('height', '10px', '30px', 'height 100s -50s linear'); t('height', '10px', '30px', 'width 100s -50s linear'); t('float', 'left', 'right', 'all 100s -75s linear'); t('float', 'left', 'right', 'float 100s -25s linear allow-discrete');"
-    s = s + "l('margin-left'); e.className = 'g'; r.push('clase: ' + l('margin-left')); r.join('~')"
+    s = s + "l('margin-left'); e.className = 'g'; r.push('clase: ' + l('margin-left'));"
+    s = s + "e.className = ''; e.style.cssText = ''; l('margin-left'); e.className = 'g'; l('margin-left'); e.className = ''; b.offsetWidth; e.className = 'g'; r.push('con medida en medio: ' + l('margin-left'));"
+    s = s + "b.style.cssText = 'display:none;height:0px;transition:height 100s -50s linear'; getComputedStyle(b).height; b.style.height = '10px'; r.push('sin caja: ' + getComputedStyle(b).height); r.join('~')"
     for l in str_split(js_evaluar(js, s, "t.js"), "~")
         Print l
     end

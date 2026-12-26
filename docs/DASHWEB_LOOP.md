@@ -10425,3 +10425,8 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - Una transición solo se nota si el valor de antes se leyó en la misma tarea. En una animación en pausa vale lo pintado.
 - WPT, animaciones: css-backgrounds 1146 → 4915 de 5129, css-sizing 1261 → 2913 de 3223, css-grid 760 → 1798 de 2092,
   css-position 267 → 883 de 883, css-flexbox 162 → 786 de 786, css-color 30 → 308 de 332, css-images 24 → 240 de 372.
+- Leer un estilo o una medida (`offsetWidth`) pone al día el valor de partida de todo lo leído antes en la tarea: quitar una
+  clase, medir y volver a ponerla arranca la transición desde el principio. Se siguen hasta 128 lecturas y 100 ms por tarea.
+- `transitionrun` y `transitionend` salen también de las transiciones que se notan al leer el estilo; quien los vigila lee
+  los valores de llegada. Un elemento sin caja no arranca transiciones. WPT css-transitions 203 → 819 de 2474.
+- Falta: `getAnimations()` con las transiciones y las animaciones de las hojas (CSSTransition, CSSAnimation).

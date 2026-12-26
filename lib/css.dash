@@ -384,6 +384,9 @@ func css_declaraciones(texto: String) -> [Declaracion]
             end
             # (una --x en blanco vale: "--nada: ;" es una variable vacía, no una sin valor)
             if propiedad != "" and (valor != "" or propiedad.length > 2 and str_starts(propiedad, "--")) and css_valor_valido(propiedad, valor)
+                if not css_hay_transicion and str_code(propiedad, 0) == 116 and str_starts(propiedad, "transition")
+                    css_hay_transicion = true
+                end
                 r.push(Declaracion(propiedad, valor, importante))
             end
         end
@@ -1479,7 +1482,7 @@ end
 
 # Lo mismo, para una hoja que entra con @import en una capa, con unas condiciones o en un @scope
 func css_leer_en(texto: String, orden: Int, capa: String, medios: [String], ambitos: [Ambito]) -> HojaCSS
-    # (en el texto: las declaraciones de una regla no se leen hasta que hacen falta)
+    # (en el texto: las declaraciones de una regla no se leen hasta que hacen falta; las de un style=, al leerlas)
     if not css_hay_transicion and str_find(texto, "transition") >= 0
         css_hay_transicion = true
     end

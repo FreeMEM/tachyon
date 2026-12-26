@@ -1,0 +1,318 @@
+# Las sombras difuminadas (box-shadow) en pantallas de color verdadero: el desenfoque gaussiano de un rectángulo con las
+# esquinas redondas, calculado. La imagen lleva las cuatro esquinas y una fila y una columna de en medio, que se estiran:
+# vale para cualquier tamaño de caja y se guarda, porque una página repite la misma sombra en muchas cajas.
+
+struct SombraHecha
+    img: Int            # RGBA de iw x ih
+    iw: Int
+    ih: Int
+    ext: Int            # lo que sale por fuera de la caja
+    lado_x: Int         # columnas de la izquierda (y de la derecha) que no se estiran; iw si no se estira ninguna
+    lado_y: Int
+    alfas_x: [Int]      # la opacidad de la fila de en medio en cada una de esas columnas
+    alfas_y: [Int]
+    alfa: Int           # y la del centro
+    rgb: Int
+end
+
+var _sombras: {String: SombraHecha} = {}
+const SOMBRAS_GUARDADAS = 40
+const SOMBRA_PUNTOS = 400000
+
+# La normal acumulada (0..1024) cada medio píxel, de -3 a 3 sigmas
+var _fi: [Int] = []
+var _fi_medio: Int = 0
+var _fi_de: Int = -1
+
+func _fi_hacer(difuso: Int)
+    if _fi_de == difuso
+        return
+    end
+    _fi_de = difuso
+    sigma = Float(difuso) / 2.0
+    _fi_medio = difuso * 3
+    var pesos: [Float] = []
+    total = 0.0
+    for k in (0..2 * _fi_medio)
+        d = Float(k - _fi_medio) / 2.0 / sigma
+        p = Float(exp(0.0 - d * d / 2.0))
+        pesos.push(p)
+        total = total + p
+    end
+    _fi.clear()
+    va = 0.0
+    for p in pesos
+        _fi.push(Int((va + p / 2.0) * 1024.0 / total + 0.5))
+        va = va + p
+    end
+end
+
+func _fi_en(medios: Int) -> Int
+    k = medios + _fi_medio
+    if k <= 0
+        return 0
+    elif k >= _fi.length
+        return 1024
+    end
+    return _fi[k]
+end
+
+func _medios(x: Float) -> Int
+    if x < 0.0
+        return 0 - Int(0.5 - x * 2.0)
+    end
+    return Int(x * 2.0 + 0.5)
+end
+
+# La sombra de una caja de w x h con radio r (ya con su extensión), difuminado difuso, color rgb y opacidad alfa; nil si
+# no se puede hacer
+func sombra_hecha(w: Int, h: Int, r0: Int, difuso: Int, rgb: Int, alfa: Int) -> SombraHecha
+    var nada: SombraHecha = nil
+    if w <= 0 or h <= 0 or difuso <= 0
+        return nada
+    end
+    r = r0
+    if r * 2 > w
+        r = w / 2
+    end
+    if r * 2 > h
+        r = h / 2
+    end
+    ext = difuso * 3 / 2
+    iw = w + 2 * ext
+    ih = h + 2 * ext
+    lado = ext + r + ext
+    estira_x = iw > 2 * lado + 1
+    estira_y = ih > 2 * lado + 1
+    if estira_x
+        iw = 2 * lado + 1
+    end
+    if estira_y
+        ih = 2 * lado + 1
+    end
+    if iw * ih > SOMBRA_PUNTOS
+        return nada
+    end
+    clave = "" + iw + " " + ih + " " + r + " " + difuso + " " + rgb + " " + alfa
+    if _sombras.has(clave)
+        return _sombras[clave]
+    end
+    if _sombras.length >= SOMBRAS_GUARDADAS
+        sombras_soltar()
+    end
+    _fi_hacer(difuso)
+    # (con los lados que se estiran, la caja más pequeña que da esa imagen)
+    hw = Float(iw - 2 * ext) / 2.0
+    hh = Float(ih - 2 * ext) / 2.0
+    rr = Float(r)
+    sigma3 = Float(ext)
+    buf = buffer_alloc(iw * ih * 4)
+    if buf == 0
+        return nada
+    end
+    rojo = rgb / 65536
+    verde = (rgb / 256) % 256
+    azul = rgb % 256
+    var ax: [Int] = []
+    var ay: [Int] = []
+    centro = 0
+    mitad_x = (iw + 1) / 2
+    mitad_y = (ih + 1) / 2
+    var curvas: [Int] = [0, 0, 0, 0, 0, 0]
+    var pesos: [Int] = [0, 0, 0, 0, 0, 0]
+    for j in (0..mitad_y - 1)
+        yc = Float(j) + 0.5 - sigma3 - hh
+        n = 1
+        if r == 0
+            curvas[0] = _medios(hw)
+            pesos[0] = _fi_en(_medios(yc + hh)) - _fi_en(_medios(yc - hh))
+        else
+            # (a trozos de la altura de la caja que caen dentro del difuminado: en cada uno, lo que entra la esquina)
+            n = 6
+            a = yc - hh
+            b = yc + hh
+            if a < 0.0 - sigma3
+                a = 0.0 - sigma3
+            end
+            if b > sigma3
+                b = sigma3
+            end
+            paso = (b - a) / 6.0
+            antes = _fi_en(_medios(a))
+            for k in (0..5)
+                y1 = yc - (a + paso * (Float(k) + 0.5))
+                if y1 < 0.0
+                    y1 = 0.0 - y1
+                end
+                entra = y1 - (hh - rr)
+                if entra < 0.0
+                    entra = 0.0
+                end
+                cuerda = rr * rr - entra * entra
+                if cuerda < 0.0
+                    cuerda = 0.0
+                end
+                curvas[k] = _medios(hw - rr + Float(sqrt(cuerda)))
+                ahora = _fi_en(_medios(a + paso * Float(k + 1)))
+                pesos[k] = ahora - antes
+                antes = ahora
+            end
+        end
+        for i in (0..mitad_x - 1)
+            x2 = _medios(Float(i) + 0.5 - sigma3 - hw)
+            v = 0
+            for k in (0..n - 1)
+                if pesos[k] > 0
+                    v = v + pesos[k] * (_fi_en(x2 + curvas[k]) - _fi_en(x2 - curvas[k]))
+                end
+            end
+            q = (v / 1024 * alfa + 512) / 1024
+            if q > 255
+                q = 255
+            end
+            i2 = iw - 1 - i
+            j2 = ih - 1 - j
+            _sombra_punto(buf, (j * iw + i) * 4, rojo, verde, azul, q)
+            _sombra_punto(buf, (j * iw + i2) * 4, rojo, verde, azul, q)
+            _sombra_punto(buf, (j2 * iw + i) * 4, rojo, verde, azul, q)
+            _sombra_punto(buf, (j2 * iw + i2) * 4, rojo, verde, azul, q)
+            if j == mitad_y - 1
+                ax.push(q)
+            end
+            if i == mitad_x - 1
+                ay.push(q)
+                centro = q
+            end
+        end
+    end
+    img = image_from_rgb(buf, iw, ih, true)
+    buffer_free(buf)
+    if img == 0
+        return nada
+    end
+    lx = iw
+    ly = ih
+    if estira_x
+        lx = lado
+    end
+    if estira_y
+        ly = lado
+    end
+    s = SombraHecha(img, iw, ih, ext, lx, ly, ax, ay, centro, rgb)
+    _sombras[clave] = s
+    return s
+end
+
+func _sombra_punto(buf: Int, p: Int, r: Int, g: Int, b: Int, a: Int)
+    buffer_set_byte(buf, p, r)
+    buffer_set_byte(buf, p + 1, g)
+    buffer_set_byte(buf, p + 2, b)
+    buffer_set_byte(buf, p + 3, a)
+end
+
+func sombras_soltar()
+    for k in _sombras.keys()
+        image_free(_sombras[k].img)
+    end
+    _sombras.clear()
+end
+
+# La sombra de una caja que está en x, y y mide w x h, dentro de cx0..cx1, cy0..cy1
+func sombra_pintar(s: SombraHecha, x: Int, y: Int, w: Int, h: Int, cx0: Int, cy0: Int, cx1: Int, cy1: Int)
+    x0 = x - s.ext
+    y0 = y - s.ext
+    wt = w + 2 * s.ext
+    ht = h + 2 * s.ext
+    if cx0 >= x0 + wt or cx1 < x0 or cy0 >= y0 + ht or cy1 < y0 or cx0 > cx1 or cy0 > cy1
+        return
+    end
+    der = x0 + wt - s.lado_x
+    aba = y0 + ht - s.lado_y
+    # las esquinas (o la imagen entera si no se estira en ese sentido)
+    _sombra_parte(s, 0, 0, x0, y0, s.lado_x, s.lado_y, cx0, cy0, cx1, cy1)
+    if s.lado_x < s.iw
+        _sombra_parte(s, s.iw - s.lado_x, 0, der, y0, s.lado_x, s.lado_y, cx0, cy0, cx1, cy1)
+    end
+    if s.lado_y < s.ih
+        _sombra_parte(s, 0, s.ih - s.lado_y, x0, aba, s.lado_x, s.lado_y, cx0, cy0, cx1, cy1)
+        if s.lado_x < s.iw
+            _sombra_parte(s, s.iw - s.lado_x, s.ih - s.lado_y, der, aba, s.lado_x, s.lado_y, cx0, cy0, cx1, cy1)
+        end
+    end
+    rgb = s.rgb
+    if s.lado_x < s.iw
+        # arriba y abajo: una fila de cada opacidad
+        filas = s.lado_y
+        if s.lado_y == s.ih
+            filas = (s.ih + 1) / 2
+        end
+        for k in (0..filas - 1)
+            _sombra_banda(x0 + s.lado_x, y0 + k, der - 1, y0 + k, cx0, cy0, cx1, cy1, rgb, s.alfas_y[k])
+            if y0 + ht - 1 - k > y0 + k
+                _sombra_banda(x0 + s.lado_x, y0 + ht - 1 - k, der - 1, y0 + ht - 1 - k, cx0, cy0, cx1, cy1, rgb, s.alfas_y[k])
+            end
+        end
+    end
+    if s.lado_y < s.ih
+        columnas = s.lado_x
+        if s.lado_x == s.iw
+            columnas = (s.iw + 1) / 2
+        end
+        for k in (0..columnas - 1)
+            _sombra_banda(x0 + k, y0 + s.lado_y, x0 + k, aba - 1, cx0, cy0, cx1, cy1, rgb, s.alfas_x[k])
+            if x0 + wt - 1 - k > x0 + k
+                _sombra_banda(x0 + wt - 1 - k, y0 + s.lado_y, x0 + wt - 1 - k, aba - 1, cx0, cy0, cx1, cy1, rgb, s.alfas_x[k])
+            end
+        end
+        if s.lado_x < s.iw
+            _sombra_banda(x0 + s.lado_x, y0 + s.lado_y, der - 1, aba - 1, cx0, cy0, cx1, cy1, rgb, s.alfa)
+        end
+    end
+end
+
+func _sombra_banda(x0: Int, y0: Int, x1: Int, y1: Int, cx0: Int, cy0: Int, cx1: Int, cy1: Int, rgb: Int, alfa: Int)
+    if alfa <= 0 or x0 > cx1 or x1 < cx0 or y0 > cy1 or y1 < cy0
+        return
+    end
+    a = x0
+    b = y0
+    c = x1
+    e = y1
+    if a < cx0
+        a = cx0
+    end
+    if b < cy0
+        b = cy0
+    end
+    if c > cx1
+        c = cx1
+    end
+    if e > cy1
+        e = cy1
+    end
+    if a <= c and b <= e
+        gfx_blend_rect(a, b, c, e, rgb, alfa)
+    end
+end
+
+func _sombra_parte(s: SombraHecha, sx: Int, sy: Int, x: Int, y: Int, w: Int, h: Int, cx0: Int, cy0: Int, cx1: Int, cy1: Int)
+    a = x
+    b = y
+    c = x + w - 1
+    e = y + h - 1
+    if a < cx0
+        a = cx0
+    end
+    if b < cy0
+        b = cy0
+    end
+    if c > cx1
+        c = cx1
+    end
+    if e > cy1
+        e = cy1
+    end
+    if a <= c and b <= e
+        image_draw_part(s.img, sx + a - x, sy + b - y, a, b, c - a + 1, e - b + 1)
+    end
+end

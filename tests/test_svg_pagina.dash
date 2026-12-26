@@ -2,11 +2,14 @@
 # (<use href="#ic"> de un <symbol> con currentColor) en un <svg> azul por CSS. Se escribe el SVG que se genera
 # para el primero, lo que decodifica nanosvg de cada uno y su sitio en la maqueta.
 # memcheck
-# expect-out: <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 4 2"><rect width="4" height="2" fill="red"></rect></svg>
+# expect-out: <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" preserveAspectRatio="xMidYMid yMid meet" viewBox="0 0 4 2"><rect width="4" height="2" fill="#ff0000"></rect></svg>
 # expect-out: rojo: 40x20 alfa=true 255,0,0,255
 # expect-out: icono: 20x20 alfa=true 0,0,255,255
+# expect-out: centrado, arriba: 20x40 alfa=true 0,0,0,0
+# expect-out: centrado, en medio: 20x40 alfa=true 0,255,0,255
 # expect-out: imagen 40x20 la 0
 # expect-out: imagen 20x20 la 1
+# expect-out: imagen 20x40 la 2
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
 
 import "../lib/pintor.dash"
@@ -16,6 +19,7 @@ Main
     h = h + "<svg width=40 height=20 viewBox='0 0 4 2'><rect width=4 height=2 fill=red /></svg>"
     h = h + "<svg style='display:none'><symbol id=ic viewBox='0 0 10 10'><rect width=10 height=10 fill=currentColor /></symbol></svg>"
     h = h + "<svg style='width:20px;height:20px;color:#0000ff'><use href='#ic'></use></svg>"
+    h = h + "<svg width=20 height=40 viewBox='0 0 10 10'><rect width=10 height=10 fill=lime /></svg>"
     h = h + "<div style='width:10px;height:10px;background:#ff0000'></div><div style='width:10px;height:10px;background:#0000ff'></div>"
     h = h + "</body></html>"
     doc = dom_desde_html(h)
@@ -26,6 +30,8 @@ Main
     # lo que decodifica nanosvg de cada uno (en AmigaOS 3.1 no se puede pasar a la pantalla: picture.datatype V40)
     Print "rojo: " + imagen_probar(im.ficheros[0], 2000, 2000, 20, 10)
     Print "icono: " + imagen_probar(im.ficheros[1], 2000, 2000, 10, 10)
+    Print "centrado, arriba: " + imagen_probar(im.ficheros[2], 2000, 2000, 10, 5)
+    Print "centrado, en medio: " + imagen_probar(im.ficheros[2], 2000, 2000, 10, 20)
     p = maquetar(doc, 280)
     n = 0
     for d in p.dibujos

@@ -1632,8 +1632,9 @@ end
 # Un color de fill o stroke como lo lee nanosvg (#rrggbb); none, url(...) y lo que no sea un color, tal cual
 func _svg_color(v: String) -> String
     t = str_lower(str_trim(v))
-    # (lo que nanosvg ya lee, tal cual: #rgb, #rrggbb, rgb() y los nombres)
-    if not (str_starts(t, "rgba(") or str_starts(t, "hsl") or (str_starts(t, "#") and (t.length == 5 or t.length == 9)))
+    # (lo que nanosvg ya lee, tal cual: #rgb, #rrggbb y rgb(); de los nombres solo sabe una decena: "lime" salía gris)
+    con_nombre = t.length > 0 and t[0] >= "a" and t[0] <= "z" and not str_starts(t, "rgb(") and not str_starts(t, "url(") and t != "none" and t != "currentcolor"
+    if not (con_nombre or str_starts(t, "rgba(") or str_starts(t, "hsl") or (str_starts(t, "#") and (t.length == 5 or t.length == 9)))
         return v
     end
     c = css_color_opaco(v)
@@ -1716,6 +1717,15 @@ func _svg_nombre(x: String) -> String
     return x
 end
 
+# Lo vertical de un preserveAspectRatio ("xMidYMax slice": "YMax")
+func _svg_y(v: String) -> String
+    k = str_find(v, "Y")
+    if k < 0 or k + 4 > v.length
+        return ""
+    end
+    return v[k:k+4]
+end
+
 func _svg_escapar(v: String) -> String
     return str_replace(str_replace(str_replace(v, "&", "&amp;"), "\"", "&quot;"), "<", "&lt;")
 end
@@ -1747,6 +1757,10 @@ func _svg_elemento(n: Nodo, raiz: Nodo, es_raiz: Bool, w: Int, h: Int) -> String
                 r = r + " viewBox=\"" + _svg_escapar(vb) + "\""
             end
         end
+        if not dom_tiene_atributo(n, "preserveaspectratio")
+            # (nanosvg, si no lo pone, lo estira; y busca yMid con minúscula)
+            r = r + " preserveAspectRatio=\"xMidYMid yMid meet\""
+        end
     end
     estilo = ""
     opacidad_attr = ""
@@ -1773,6 +1787,9 @@ func _svg_elemento(n: Nodo, raiz: Nodo, es_raiz: Bool, w: Int, h: Int) -> String
                 opacidad_attr = opacidad_attr + ";" + a.nombre + "-opacity:" + opacidad
             end
             v = _svg_color(v)
+        end
+        if a.nombre == "preserveaspectratio"
+            v = v + str_replace(str_replace(str_replace(_svg_y(v), "YMin", " yMin"), "YMid", " yMid"), "YMax", " yMax")
         end
         r = r + " " + _svg_nombre(a.nombre) + "=\"" + _svg_escapar(v) + "\""
     end

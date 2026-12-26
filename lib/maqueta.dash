@@ -103,7 +103,7 @@ struct Dibujo
     bcy: Int = 0
     lim: Nodo = nil      # la caja que se puede maquetar sola que lo puso (la de más dentro; tarea 48h)
     sub_de: Nodo = nil   # un subrayado: el elemento que lo pone (Pieza.sub_de)
-    borde: Int = 0       # (D_DEGRADADO: 1, con background-size) D_RECT, un lado de un borde que no es liso: BORDE_RAYAS, BORDE_PUNTOS o BORDE_BISEL (sus puntas, en
+    borde: Int = 0       # (D_DEGRADADO: 1, con background-size; una sombra: cuál de las de box-shadow, desde 1, y en negativo si se anima) D_RECT, un lado de un borde que no es liso: BORDE_RAYAS, BORDE_PUNTOS o BORDE_BISEL (sus puntas, en
                          # diagonal), más BORDE_VERTICAL y, en el de abajo y el de la derecha, BORDE_FIN
     paradas: [Int] = nil # D_DEGRADADO con más de dos colores o con posiciones: de cuatro en cuatro, 0 si la posición va en
                          # diezmilésimas del largo, 1 en px, 2 en px desde el final, -1 sin ella; la posición, el color y
@@ -187,6 +187,8 @@ struct Pieza
     pegada: Bool = false     # sin blanco con la anterior: no se puede cortar la línea entre las dos
     nodo: Nodo = nil         # el elemento de la palabra o la imagen
     control: Bool = false    # un control de formulario (nodo: el input, select o button)
+    mar_a: Int = 0           # una imagen: sus márgenes de arriba y de abajo, que van dentro de alto
+    mar_b: Int = 0
     espaciado: Int = 0       # letter-spacing en px
     icono: Bool = false      # un icono (texto: su código en hexadecimal)
     caja: Nodo = nil         # un inline-block maquetado como bloque en su sitio de la línea (ancho: con márgenes)
@@ -2029,30 +2031,12 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     # (sombra, fondo, imagen de fondo y bordes: el paso de los fondos de los bloques)
     _cat_fondo = true
-    # box-shadow (la primera que no es inset), debajo del fondo
-    var sombra: Dibujo = nil
-    sombra_v = [0, 0, 0, 0]
-    if e.has("box-shadow") and e["box-shadow"] != "none"
-        sombra = _sombra(e["box-shadow"], estilo_px(_val(e, "font-size", "16px"), 0, 0), sombra_v)
-        if sombra == nil and (e.has("animation") or e.has("animation-name"))
-            # una sombra que no se ve ahora (el estado final de su animación: "late" acaba transparente) pero que
-            # los fotogramas sí enseñan (tarea 37d3): velada
-            sombra = _dibujo(D_RECT, 0, 0, 0, 0, 0)
-            sombra.velado = true
-        end
-        if sombra != nil
-            sombra.x = x + ml + sombra_v[0] - sombra_v[3]
-            sombra.y = y + mt + sombra_v[1] - sombra_v[3]
-            sombra.ancho = interior + bl + br + pl + pr + sombra_v[3] * 2
-            sombra.nodo = n
-            sombra.sombra = true
-            if sombra.tipo == D_RECT
-                sombra.difuso = sombra_v[2]
-            end
-            sombra.cx = x + ml
-            sombra.cy = y + mt
-            sombra.cw = interior + bl + br + pl + pr
-            m.pagina.dibujos.push(sombra)
+    # box-shadow (las que no son inset), debajo del fondo
+    var sombras: [Dibujo] = []
+    if (e.has("box-shadow") and e["box-shadow"] != "none") or e.has("animation") or e.has("animation-name")
+        _sombras_de(n, x + ml, y + mt, interior + bl + br + pl + pr, sombras)
+        for s in sombras
+            m.pagina.dibujos.push(s)
         end
     end
     var caja_fondo: Dibujo = nil
@@ -2099,6 +2083,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         end
         m.pagina.dibujos.push(imagen_fondo)
     end
+    i_fondo = m.pagina.dibujos.length
     # la máscara teñida (mask-image; estilo 1: el pintor toma mask-size, mask-position y mask-repeat), en la caja
     # del borde, como los navegadores (mask-origin y mask-clip: border-box)
     var imagen_mascara: Dibujo = nil
@@ -2370,7 +2355,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if caja_fondo != nil
             caja_fondo.y = caja_fondo.y + cap_a
         end
-        if sombra != nil
+        for sombra in sombras
             sombra.y = sombra.y + cap_a
         end
         if imagen_fondo != nil
@@ -2392,18 +2377,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     if not redonda
         radios = _radios(e, interior + bl + br + pl + pr, alto_caja)
     end
-    if sombra != nil
-        sombra.alto = alto_caja + sombra_v[3] * 2
-        sombra.ch = alto_caja
-        if redonda
-            sombra.tipo = D_ELIPSE
-            sombra.estilo = 0
-        elif radios != 0
-            sombra.radio = radios
-            sombra.tipo = D_REDONDO
-            sombra.estilo = 0
-        end
-    end
+    _sombras_alto(sombras, alto_caja, redonda, radios)
     if caja_fondo != nil
         caja_fondo.alto = alto_caja
         if redonda
@@ -2444,6 +2418,10 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         dc.alto = pt + alto + pb
     end
     _cat_fondo = true
+    if e.has("box-shadow") and str_find(e["box-shadow"], "inset") >= 0
+        # (sobre el fondo y bajo el contenido, que ya está puesto)
+        _sombras_dentro(m, n, x + ml + bl, caja_y + bt, interior + pl + pr, alto_caja - bt - bb, radios, i_fondo)
+    end
     # (un borde redondo transparente no se pinta: el de los botones "quiet" de Wikipedia salía con el color del texto
     # y enmarcaba sus iconos; tarea 42g)
     sin_borde = (redonda or radios != 0) and _borde_invisible(e)
@@ -2453,12 +2431,14 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         borde = _dibujo(D_ELIPSE, x + ml, caja_y, interior + bl + br + pl + pr, alto_caja, _color_borde(e, "top"))
         borde.estilo = bt
         borde.nodo = n
+        _borde_redondo_color(e, borde)
         m.pagina.dibujos.push(borde)
     elif radios != 0 and bt > 0 and bt == br and bt == bb and bt == bl and _val(e, "border-top-style", "none") != "none"
         borde = _dibujo(D_REDONDO, x + ml, caja_y, interior + bl + br + pl + pr, alto_caja, _color_borde(e, "top"))
         borde.estilo = bt
         borde.radio = radios
         borde.nodo = n
+        _borde_redondo_color(e, borde)
         m.pagina.dibujos.push(borde)
     else
         k = m.pagina.dibujos.length
@@ -3143,6 +3123,7 @@ func maqueta_sombra(d: Dibujo, valor: String, em: Int, dx: Int, dy: Int)
         return
     end
     d.velado = false
+    d.difuso = v[2]
     d.color = t.color
     d.espaciado = t.espaciado
     d.x = d.cx + dx + v[0] - v[3]
@@ -3827,6 +3808,7 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
         return
     end
     d = _dibujo(D_IMAGEN, x, y, iw, ih, 0)
+    d.radio = _radios_imagen(e, iw, ih)
     d.texto = src
     d.nodo = n
     if _val(e, "z-index", "auto") != "auto"
@@ -6391,7 +6373,8 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         img.nodo = n
         img.pegada = mi != 0
         img.va = _va_extremo(e)
-        img.base = _base_de_imagen(n, e, h)
+        _margenes_imagen(m, img, e)
+        img.base = _base_de_imagen(n, e, img.alto)
         piezas.push(img)
         if md != 0
             hd = Pieza("", md, 0, 0, 0, 0, 0, false, enlace, 0, false, false)
@@ -6461,7 +6444,8 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         img.nodo = n
         img.pegada = mi != 0
         img.va = _va_extremo(e)
-        img.base = _base_de_imagen(n, e, sh)
+        _margenes_imagen(m, img, e)
+        img.base = _base_de_imagen(n, e, img.alto)
         piezas.push(img)
         if md != 0
             hd = Pieza("", md, 0, 0, 0, 0, 0, false, enlace, 0, false, false)
@@ -6735,6 +6719,9 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
                     arriba = arriba - mc[0] - mc[4]
                     entera = entera + mc[0] + mc[2] + mc[4] + mc[6]
                 end
+                mai = _px(d.nodo.estilo, "margin-top", w)
+                arriba = arriba - mai
+                entera = entera + mai + _px(d.nodo.estilo, "margin-bottom", w)
                 base = arriba + _base_de_imagen(d.nodo, d.nodo.estilo, entera)
                 break
             end
@@ -6821,6 +6808,47 @@ func _base_de_imagen(n: Nodo, e: {String: String}, h: Int) -> Int
 end
 
 # ¿Una <img> o un <svg> que va en una línea, alineado con su línea base?
+func _margenes_imagen(m: Maquetador, p: Pieza, e: {String: String})
+    if _imagen_sola or not (e.has("margin-top") or e.has("margin-bottom"))
+        return
+    end
+    p.mar_a = _px(e, "margin-top", m.ancho_linea)
+    p.mar_b = _px(e, "margin-bottom", m.ancho_linea)
+    p.alto = p.alto + p.mar_a + p.mar_b
+end
+
+# Los radios de una imagen con border-radius: los de su caja menos su borde y su relleno
+func _radios_imagen(e: {String: String}, w: Int, h: Int) -> Int
+    if not e.has("border-radius")
+        return 0
+    end
+    mc = _img_marco(e, w)
+    menos = 0
+    if mc != nil
+        menos = mc[0] + mc[4]
+        w = w + mc[1] + mc[3] + mc[5] + mc[7]
+        h = h + mc[0] + mc[2] + mc[4] + mc[6]
+    end
+    rs = 0
+    if _redonda(e, w, h)
+        r = _byte127(_menor_de(w, h) / 2)
+        rs = r * 16777216 + r * 65536 + r * 256 + r
+    else
+        rs = _radios(e, w, h)
+    end
+    if rs == 0 or menos == 0
+        return rs
+    end
+    return _mayor_de(rs / 16777216 % 256 - menos, 0) * 16777216 + _mayor_de(rs / 65536 % 256 - menos, 0) * 65536 + _mayor_de(rs / 256 % 256 - menos, 0) * 256 + _mayor_de(rs % 256 - menos, 0)
+end
+
+func _mayor_de(a: Int, b: Int) -> Int
+    if a > b
+        return a
+    end
+    return b
+end
+
 func _imagen_en_linea(n: Nodo) -> Bool
     if n == nil or n.tipo != DOM_ELEMENTO or n.estilo == nil or not (n.nombre == "img" or n.nombre == "svg") or _va_extremo(n.estilo) != 0
         return false
@@ -7360,7 +7388,7 @@ func _img_marco(e: {String: String}, contenedor: Int) -> [Int]
     if _imagen_sola
         return nada
     end
-    if not (e.has("padding-top") or e.has("padding-right") or e.has("padding-bottom") or e.has("padding-left") or e.has("border-top-style") or e.has("border-right-style") or e.has("border-bottom-style") or e.has("border-left-style") or e.has("background-color") or e.has("background-image"))
+    if not (e.has("padding-top") or e.has("padding-right") or e.has("padding-bottom") or e.has("padding-left") or e.has("border-top-style") or e.has("border-right-style") or e.has("border-bottom-style") or e.has("border-left-style") or e.has("background-color") or e.has("background-image") or e.has("box-shadow"))
         return nada
     end
     var r: [Int] = [_borde(e, "top"), _borde(e, "right"), _borde(e, "bottom"), _borde(e, "left"), _px(e, "padding-top", contenedor), _px(e, "padding-right", contenedor), _px(e, "padding-bottom", contenedor), _px(e, "padding-left", contenedor)]
@@ -7371,7 +7399,7 @@ func _img_marco(e: {String: String}, contenedor: Int) -> [Int]
         end
     end
     fondo = (e.has("background-color") and css_alfa(e["background-color"]) > 0) or (e.has("background-image") and str_starts(str_trim(e["background-image"]), "url("))
-    if not hay and not fondo
+    if not hay and not fondo and not e.has("box-shadow")
         return nada
     end
     return r
@@ -8044,6 +8072,14 @@ end
 func _caja_de_pieza(m: Maquetador, nodo: Nodo, mc: [Int], x: Int, y: Int, ancho: Int, alto: Int)
     # su fondo (redondo con border-radius), su imagen de fondo (en el relleno) y sus bordes; la imagen, dentro
     ne = nodo.estilo
+    if ne.has("box-shadow") and ne["box-shadow"] != "none"
+        var sombras: [Dibujo] = []
+        _sombras_de(nodo, x, y, ancho, sombras)
+        _sombras_alto(sombras, alto, _redonda(ne, ancho, alto), _radios(ne, ancho, alto))
+        for s in sombras
+            m.pagina.dibujos.push(s)
+        end
+    end
     color_fondo = -1
     if ne.has("background-color")
         if css_alfa(ne["background-color"]) > 0
@@ -8089,6 +8125,7 @@ func _caja_de_pieza(m: Maquetador, nodo: Nodo, mc: [Int], x: Int, y: Int, ancho:
         end
         bd.estilo = b0
         bd.nodo = nodo
+        _borde_redondo_color(ne, bd)
         m.pagina.dibujos.push(bd)
     else
         _bordes(m, ne, x, y, ancho, alto, mc[0], mc[1], mc[2], mc[3])
@@ -8395,21 +8432,26 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             ix = cx
             iw = p.ancho
             ih = p.alto
+            iy = iy + p.mar_a
+            ih = ih - p.mar_a - p.mar_b
             var mc: [Int] = nil
             if p.nodo != nil and p.nodo.tipo == DOM_ELEMENTO and (dom_es_imagen(p.nodo) or p.nodo.nombre == "svg")
                 mc = _img_marco(p.nodo.estilo, ancho)
             end
             if mc != nil
-                _caja_de_pieza(m, p.nodo, mc, cx, iy, p.ancho, p.alto)
+                _caja_de_pieza(m, p.nodo, mc, cx, iy, p.ancho, ih)
                 ix = cx + mc[3] + mc[7]
                 iy = iy + mc[0] + mc[4]
                 iw = p.ancho - mc[1] - mc[3] - mc[5] - mc[7]
-                ih = p.alto - mc[0] - mc[2] - mc[4] - mc[6]
+                ih = ih - mc[0] - mc[2] - mc[4] - mc[6]
             end
             img = _dibujo(D_IMAGEN, ix, iy, iw, ih, 0)
             img.texto = p.texto
             img.enlace = p.enlace
             img.nodo = p.nodo
+            if p.nodo != nil and p.nodo.tipo == DOM_ELEMENTO
+                img.radio = _radios_imagen(p.nodo.estilo, iw, ih)
+            end
             m.pagina.dibujos.push(img)
             _svg_textos(m, img)
             # (las imágenes de la prueba de reCAPTCHA: una sola de 3x3 fotos, y cada casilla enseña la suya con
@@ -9076,6 +9118,18 @@ func _borde_color(e: {String: String}, lado: String, d: Dibujo) -> Bool
         end
     end
     return true
+end
+
+# El de un borde redondo; uno translúcido (salía con el del texto) en un círculo se pinta con esquinas redondas, que sí se
+# mezclan
+func _borde_redondo_color(e: {String: String}, d: Dibujo)
+    if not _borde_color(e, "top", d)
+        d.velado = true
+    elif d.espaciado > 0 and d.tipo == D_ELIPSE
+        r = _byte127(_menor_de(d.ancho, d.alto) / 2)
+        d.tipo = D_REDONDO
+        d.radio = r * 16777216 + r * 65536 + r * 256 + r
+    end
 end
 
 func _borde_lado(m: Maquetador, e: {String: String}, lado: String, x: Int, y: Int, ancho: Int, alto: Int)
@@ -13344,7 +13398,197 @@ func _radios(e: {String: String}, ancho: Int, alto: Int) -> Int
     return r
 end
 
-# box-shadow: la primera sombra que no es inset: un rectángulo semitransparente (con difuminado, más claro);
+# Las sombras de fuera de una caja que empieza en x, y y mide w de ancho (el alto, después: _sombras_alto); la primera de
+# box-shadow, encima
+func _sombras_de(n: Nodo, x: Int, y: Int, w: Int, r: [Dibujo])
+    e = n.estilo
+    em = estilo_px(_val(e, "font-size", "16px"), 0, 0)
+    partes = css_partir(_val(e, "box-shadow", "none"), 44)
+    i = partes.length - 1
+    if e.has("animation") or e.has("animation-name")
+        # las que no se ven ahora (el estado final de su animación: "late" acaba transparente) pero que los fotogramas
+        # sí enseñan (tarea 37d3): veladas, dos al menos
+        for cual in (0..1)
+            k = 1 - cual
+            if k >= partes.length or _sombra(partes[k], em, [0, 0, 0, 0]) == nil
+                s = _dibujo(D_RECT, 0, 0, 0, 0, 0)
+                s.velado = true
+                _sombra_colocar(s, n, [0, 0, 0, 0], x, y, w)
+                s.borde = k + 1
+                r.push(s)
+            end
+        end
+    end
+    while i >= 0
+        v = [0, 0, 0, 0]
+        s = _sombra(partes[i], em, v)
+        i = i - 1
+        if s != nil
+            _sombra_colocar(s, n, v, x, y, w)
+            s.borde = i + 2
+            r.push(s)
+        end
+    end
+end
+
+func _sombra_colocar(s: Dibujo, n: Nodo, v: [Int], x: Int, y: Int, w: Int)
+    s.x = x + v[0] - v[3]
+    s.y = y + v[1] - v[3]
+    s.ancho = w + v[3] * 2
+    s.alto = v[3] * 2
+    s.difuso = v[2]
+    s.nodo = n
+    s.sombra = true
+    s.cx = x
+    s.cy = y
+    s.cw = w
+end
+
+func _sombras_alto(sombras: [Dibujo], alto: Int, redonda: Bool, radios: Int)
+    for s in sombras
+        mas = s.alto / 2
+        s.alto = s.alto + alto
+        s.ch = alto
+        rs = radios
+        if redonda
+            if s.difuso > 0 and s.anim == nil and not s.velado
+                lado = _byte127(_menor_de(s.cw, alto) / 2)
+                rs = lado * 16777216 + lado * 65536 + lado * 256 + lado
+            else
+                s.tipo = D_ELIPSE
+                s.estilo = 0
+            end
+        end
+        if rs != 0
+            # (con extensión, el radio crece con ella)
+            s.radio = _radio_mas(rs / 16777216 % 256, mas) * 16777216 + _radio_mas(rs / 65536 % 256, mas) * 65536 + _radio_mas(rs / 256 % 256, mas) * 256 + _radio_mas(rs % 256, mas)
+            s.tipo = D_REDONDO
+            s.estilo = 0
+        end
+    end
+end
+
+func _menor_de(a: Int, b: Int) -> Int
+    if a < b
+        return a
+    end
+    return b
+end
+
+func _radio_mas(r: Int, mas: Int) -> Int
+    if r == 0
+        return 0
+    end
+    return _byte127(r + mas)
+end
+
+# Las sombras de dentro (inset): lo que queda entre la caja del relleno y su hueco movido, a bandas; difuminadas, un
+# degradado en cada lado. Van en la lista en i, sobre el fondo
+func _sombras_dentro(m: Maquetador, n: Nodo, x: Int, y: Int, w: Int, h: Int, radios: Int, i0: Int)
+    e = n.estilo
+    em = estilo_px(_val(e, "font-size", "16px"), 0, 0)
+    if w <= 0 or h <= 0
+        return
+    end
+    for una in css_partir(e["box-shadow"], 44)
+        if str_find(una, "inset") < 0
+            continue
+        end
+        v = [0, 0, 0, 0]
+        s = _sombra(str_replace(una, "inset", " "), em, v)
+        if s == nil
+            continue
+        end
+        alfa = 255
+        if s.espaciado > 0
+            alfa = s.espaciado
+        end
+        for lado in (0..3)
+            # lo que entra el hueco por ese lado: arriba, abajo, izquierda y derecha
+            entra = v[3] + v[1]
+            tope = h
+            if lado == 1
+                entra = v[3] - v[1]
+            elif lado == 2
+                entra = v[3] + v[0]
+                tope = w
+            elif lado == 3
+                entra = v[3] - v[0]
+                tope = w
+            end
+            grueso = entra + v[2]
+            if grueso > tope
+                grueso = tope
+            end
+            if grueso <= 0
+                continue
+            end
+            d = _dibujo(D_REDONDO, x, y, w, h, s.color)
+            d.radio = radios
+            d.espaciado = s.espaciado
+            if radios == 0
+                d.tipo = D_RECT
+            end
+            if v[2] > 0
+                # (en el borde de la caja, la mitad si el hueco no entra)
+                a = alfa * (v[2] + 2 * entra) / (2 * v[2])
+                if a > alfa
+                    a = alfa
+                end
+                if a <= 0
+                    continue
+                end
+                d.tipo = D_DEGRADADO
+                d.radio = 0
+                d.fuente = s.color
+                d.texto = "v"
+                d.estilo = a
+                d.espaciado = 0
+                if lado == 1 or lado == 3
+                    d.estilo = 0
+                    d.espaciado = a
+                end
+                if lado >= 2
+                    d.texto = "h"
+                end
+            end
+            x0 = x
+            y0 = y
+            x1 = x + w - 1
+            y1 = y + h - 1
+            if lado == 0
+                y1 = y + grueso - 1
+            elif lado == 1
+                y0 = y + h - grueso
+            elif lado == 2
+                x1 = x + grueso - 1
+            else
+                x0 = x + w - grueso
+            end
+            if v[2] > 0
+                d.x = x0
+                d.y = y0
+                d.ancho = x1 - x0 + 1
+                d.alto = y1 - y0 + 1
+            else
+                # (sin difuminado, arriba y abajo mandan en las esquinas)
+                if lado >= 2
+                    if v[3] + v[1] > 0
+                        y0 = y0 + v[3] + v[1]
+                    end
+                    if v[3] - v[1] > 0
+                        y1 = y1 - (v[3] - v[1])
+                    end
+                end
+                _recortar_uno(d, x0, y0, x1, y1)
+            end
+            d.nodo = n
+            m.pagina.dibujos.insert(i0, d)
+        end
+    end
+end
+
+# box-shadow: la primera sombra que no es inset: un rectángulo semitransparente;
 # v: [x, y, difuminado, extensión]
 func _sombra(valor: String, em: Int, v: [Int]) -> Dibujo
     var nada: Dibujo = nil
@@ -13381,9 +13625,6 @@ func _sombra(valor: String, em: Int, v: [Int]) -> Dibujo
             return nada
         end
         alfa = css_alfa(color)
-        if v[2] > 0
-            alfa = alfa * 3 / 5      # difuminada: más clara
-        end
         if alfa <= 0
             return nada
         end

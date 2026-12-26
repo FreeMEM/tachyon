@@ -241,9 +241,20 @@ func animar(p: Pagina, anims: [Animacion], ms: Int) -> Bool
                 d.color = fondo
             end
             d.velado = velado
-            if d.sombra and sombra != ""
-                maqueta_sombra(d, sombra, em, 0, 0)
-                if velado
+            if d.sombra and sombra != "" and d.nodo == d.anim
+                # (cada una, la suya de la lista; en negativo, que cambia en cada fotograma: el pintor no la guarda hecha)
+                cual = d.borde
+                if cual < 0
+                    cual = 0 - cual
+                end
+                d.borde = 0 - cual
+                partes = css_partir(sombra, 44)
+                una = "none"
+                if cual >= 1 and cual <= partes.length
+                    una = partes[cual - 1]
+                end
+                maqueta_sombra(d, una, em, 0, 0)
+                if con_opacidad and velado
                     d.velado = true
                 end
             end

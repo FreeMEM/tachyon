@@ -9599,3 +9599,20 @@ imagenes 6/6, formularios 5/5, pintor 3/3 (fondo_fijo, aparte: comparte puerto c
 
 Linux sin fallos nuevos; Amiga: maqueta 62/62, estilo 26/26, documento 20/20, formularios 5/5, pintor 3/3, jsdom 72/72; los
 mismos tiempos de maqueta.
+
+### 2026-12-26 — Sombras de caja, bordes redondos translúcidos e imágenes redondeadas
+
+- `lib/sombra.dash` (nuevo): el desenfoque gaussiano de un rectángulo redondeado (sigma = difuminado / 2), con las
+  esquinas en una imagen con alfa y los lados en bandas; se guardan hasta 40 ya hechas. En pantallas de paleta y en las
+  sombras que cambian en cada fotograma sigue el dibujo sencillo. En el Amiga emulado (040 con JIT), unos 40 ms por
+  sombra distinta la primera vez.
+- `box-shadow`: todas las de la lista (la primera, encima), con extensión y radio, en bloques, imágenes y controles; las
+  `inset`, a bandas o con degradados en cada lado. `Dibujo.borde` de una sombra dice cuál de la lista es. Las de los
+  fotogramas de una animación ya se ven aunque el elemento no tenga ninguna de partida.
+- Un borde redondo con color translúcido se mezcla (salía con el color del texto).
+- Imágenes: `border-radius` recorta la imagen, y los márgenes de arriba y abajo de una imagen en línea cuentan en la línea.
+- `<svg>` de la página: conserva su proporción y se centra (`preserveAspectRatio`), y los colores con nombre que nanosvg
+  no conoce van en hexadecimal.
+- Test nuevo: `test_maqueta_sombras`. Reftests 492/524 y 297/306; Acid3 igual.
+- Quedan: esquinas redondas del contenido con `overflow: hidden`, `background-clip: text`, `filter: drop-shadow`, el
+  difuminado de las sombras animadas y los laterales de una `inset` sin difuminar en las esquinas redondas.

@@ -1221,6 +1221,58 @@ func campo_con_autofocus(n: Nodo) -> Nodo
     return nada
 end
 
+# Tab en una página sin JavaScript: en un ordenador, el preludio lleva el foco (enlaces, botones y campos); en el Amiga,
+# que tardaría en ponerlo en marcha, solo de un campo de texto a otro
+func tab_sin_js(w: Ventana)
+    if documento_exacto
+        antes = w.foco
+        documento_asegurar_js(w.actual)
+        if w.actual.js != 0
+            if antes != nil
+                js_campo(w, antes, "campo:foco")
+            end
+            js_tecla(w, "tecla", 0x42)
+            return
+        end
+    end
+    if w.actual.doc == nil
+        return
+    end
+    var campos: [Nodo] = []
+    campos_de_texto(w.actual.doc, w.actual.doc.caja_pase, campos)
+    if campos.length == 0
+        return
+    end
+    i = 0
+    while i < campos.length and campos[i] != w.foco
+        i = i + 1
+    end
+    if i == campos.length
+        i = 0
+    elif mui_canvas_qualifiers(w.v.pagina) & 1 != 0
+        i = (i + campos.length - 1) % campos.length
+    else
+        i = (i + 1) % campos.length
+    end
+    n = campos[i]
+    w.foco = n
+    if not n.caja_fija and (n.caja_y < w.desde or n.caja_y + n.caja_h > w.desde + mui_height(w.v.pagina))
+        mui_set_value(w.v.barra, n.caja_y - mui_height(w.v.pagina) / 3)
+    end
+    mui_canvas_redraw(w.v.pagina)
+end
+
+func campos_de_texto(n: Nodo, pase: Int, l: [Nodo])
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            if formulario_es_texto(h) and h.caja_pase == pase and not dom_tiene_atributo(h, "disabled")
+                l.push(h)
+            end
+            campos_de_texto(h, pase, l)
+        end
+    end
+end
+
 # ¿Una tecla que mueve la página aunque se esté escribiendo? (las flechas, en un campo de una línea)
 func tecla_de_pagina(campo: Nodo, tecla: Int) -> Bool
     if tecla == 0x48 or tecla == 0x49
@@ -4375,6 +4427,7 @@ func ventana_vacia() -> Ventana
     mui_canvas_on_input(v.insp_estilos, ID_INSP_LADO)
     mui_canvas_buffered(v.insp_estilos, true)
     mui_canvas_on_input(v.pagina, ID_PAGINA)
+    mui_canvas_take_tab(v.pagina, 1)
     mui_canvas_on_move(v.pagina, ID_RATON + k)
     # la página se pinta aparte y llega a la ventana de una vez: no se ve redibujarse
     mui_canvas_buffered(v.pagina, true)
@@ -4642,6 +4695,7 @@ Main
             youtube_hd = 720
             # y las medidas que pide el JavaScript, exactas y al momento (lib/documento.dash)
             documento_exacto = true
+            estilo_anillo = true
             estilo_vars_todas = true
         else
             http_aplazar = true
@@ -5087,6 +5141,8 @@ Main
                     if not marco_rueda(w, 0 - rueda * 30)
                         desplazar(w, 0 - rueda * 30)
                     end
+                elif tecla == 0x42 and w.actual != nil and w.actual.js == 0
+                    tab_sin_js(w)
                 elif tecla >= 0 and not js_tecla(w, "tecla", tecla)
                     # (la canceló el JavaScript de la página)
                     js_tecla(w, "suelta", tecla)

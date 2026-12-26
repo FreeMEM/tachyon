@@ -302,6 +302,15 @@ var jsdom_foco_cambio: Bool = false
     if que < 0
         return n.alta
     end
+    if que == 4 or que == 5
+        # (4: un campo ya tocado; 5: como al principio)
+        if n.usado != (que == 4)
+            n.usado = que == 4
+            dom_apuntar(n, TOQUE_ATRIBUTO, "value", "", "x")
+            dom_tocar(n)
+        end
+        return que
+    end
     doc = n
     while doc.padre != nil
         doc = doc.padre

@@ -288,6 +288,9 @@ func _estilo_leer_navegador() -> HojaCSS
     # (las columnas no tienen caja: sin esto, un <col> iba en una fila anónima; CSS 2.1, 17.2)
     c = c + "colgroup { display: table-column-group } col { display: table-column } "
     c = c + "table { border-spacing: 2px; border-collapse: separate } caption { text-align: center } "
+    if estilo_anillo
+        c = c + ":focus-visible { outline: auto 1px } "
+    end
     c = c + "body { margin: 8px } figure { margin-top: 1em; margin-bottom: 1em } "
     # (los que acaban en 0em, un cero de más, no cuentan al principio de una celda sin <!DOCTYPE>: lib/maqueta.dash _mt)
     c = c + "dl, blockquote, pre, ul, ol, menu, dir { margin-top: 1.0em; margin-bottom: 1em } p { margin-top: 1.0em; margin-bottom: 1.0em } "
@@ -997,6 +1000,12 @@ func _cumple_pseudo(n: Nodo, p: String) -> Bool
     elif p == "valid" or p == "invalid"
         cv = _campo_valido(n)
         return cv >= 0 and (cv == 1) == (p == "valid")
+    elif p == "user-valid" or p == "user-invalid"
+        if not n.usado
+            return false
+        end
+        cv = _campo_valido(n)
+        return cv >= 0 and (cv == 1) == (p == "user-valid")
     elif p == "in-range" or p == "out-of-range"
         if n.nombre != "input" or not (dom_tiene_atributo(n, "min") or dom_tiene_atributo(n, "max")) or _desactivado(n) or dom_tiene_atributo(n, "readonly")
             return false
@@ -1280,7 +1289,7 @@ var _de_interaccion: {String: Bool} = nil
 func _pseudo_de_interaccion(p: String) -> Bool
     if _de_interaccion == nil
         var m: {String: Bool} = {}
-        for x in ["active", "visited", "target", "target-within", "autofill", "-webkit-autofill", "fullscreen", "user-invalid", "user-valid", "playing", "paused", "picture-in-picture"]
+        for x in ["active", "visited", "target", "target-within", "autofill", "-webkit-autofill", "fullscreen", "playing", "paused", "picture-in-picture"]
             m[x] = true
         end
         _de_interaccion = m
@@ -1291,7 +1300,7 @@ end
 # Las pseudo-clases que se saben sin interacción y :hover; las de interacción (_pseudo_de_interaccion) se conocen y no
 # se cumplen; querySelector da un error con las demás, como los navegadores con las que no conocen
 func css_pseudo_conocida(p: String) -> Bool
-    if p == "focus" or p == "focus-within" or p == "focus-visible" or p == "modal" or p == "popover-open" or p == "required" or p == "optional" or p == "valid" or p == "invalid" or p == "in-range" or p == "out-of-range" or p == "read-only" or p == "read-write" or p == "open" or p == "default" or p == "indeterminate" or p == "heading"
+    if p == "focus" or p == "focus-within" or p == "focus-visible" or p == "modal" or p == "popover-open" or p == "required" or p == "optional" or p == "valid" or p == "invalid" or p == "user-valid" or p == "user-invalid" or p == "in-range" or p == "out-of-range" or p == "read-only" or p == "read-write" or p == "open" or p == "default" or p == "indeterminate" or p == "heading"
         return true
     end
     if str_starts(p, "dir(") or str_starts(p, "heading(")
@@ -2627,6 +2636,11 @@ end
 
 # De qué depende una pseudoclase para rehacer el estilo: ":hover", ":focus" (el foco)
 # o el atributo ("[disabled"); "" si de nada de eso
+# (algún elemento puede llevar un contorno, outline: la maqueta los busca)
+var estilo_usa_contorno: Bool = false
+# Lo que tiene el foco lleva el contorno de fábrica (:focus-visible); en el Amiga, no: cada cambio de foco costaría
+# buscar a quién toca
+var estilo_anillo: Bool = false
 var estilo_usa_foco: Bool = false      # alguna hoja nombra :focus, :focus-within o :focus-visible
 
 func _rasgo_de_pseudo(p: String) -> String
@@ -3587,7 +3601,7 @@ func _es_atajo(p: String) -> Bool
     if (str_ends(p, "-inline") or str_ends(p, "-block") or str_ends(p, "-start") or str_ends(p, "-end")) and _logica_lados(p) != nil
         return true
     end
-    return p == "margin" or p == "padding" or p == "inset" or p == "place-items" or p == "place-content" or p == "place-self" or p == "border" or p == "border-top" or p == "border-right" or p == "border-bottom" or p == "border-left" or p == "border-width" or p == "border-style" or p == "border-color" or p == "background" or p == "mask" or p == "-webkit-mask" or p == "list-style" or p == "font" or p == "flex" or p == "flex-flow" or p == "gap" or p == "grid-gap" or p == "grid-template" or p == "grid"
+    return p == "margin" or p == "padding" or p == "inset" or p == "place-items" or p == "place-content" or p == "place-self" or p == "border" or p == "border-top" or p == "border-right" or p == "border-bottom" or p == "border-left" or p == "border-width" or p == "border-style" or p == "border-color" or p == "background" or p == "mask" or p == "-webkit-mask" or p == "list-style" or p == "outline" or p == "font" or p == "flex" or p == "flex-flow" or p == "gap" or p == "grid-gap" or p == "grid-template" or p == "grid"
 end
 
 # Las declaraciones de una regla con los atajos partidos (margin en margin-top..., border, background,
@@ -3689,6 +3703,8 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         de = "0"
         if str_starts(p, "border") and str_find(p, "-color") < 0 and str_find(p, "-style") < 0 and str_find(p, "-width") < 0
             de = "1px solid red"
+        elif p == "outline"
+            de = "1px solid red"
         elif p == "border-style" or p == "background" or p == "list-style"
             de = "none"
         elif p == "border-color"
@@ -3763,6 +3779,30 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
             _proponer(ganadoras, "border-" + lado + "-style", Candidata(tipo, d.importante, autor, esp, orden))
             _proponer(ganadoras, "border-" + lado + "-color", Candidata(color, d.importante, autor, esp, orden))
         end
+    elif p == "outline"
+        ancho = "medium"
+        tipo = "none"
+        color = "currentcolor"
+        for t in _palabras(v)
+            if t == "auto" or _es_estilo_borde(t)
+                tipo = t
+            elif _es_longitud(t) or t == "thin" or t == "medium" or t == "thick"
+                ancho = t
+            else
+                color = t
+            end
+        end
+        if tipo != "none"
+            estilo_usa_contorno = true
+        end
+        _proponer(ganadoras, "outline-width", Candidata(ancho, d.importante, autor, esp, orden))
+        _proponer(ganadoras, "outline-style", Candidata(tipo, d.importante, autor, esp, orden))
+        _proponer(ganadoras, "outline-color", Candidata(color, d.importante, autor, esp, orden))
+    elif p == "outline-style"
+        if v != "none"
+            estilo_usa_contorno = true
+        end
+        _proponer(ganadoras, p, Candidata(v, d.importante, autor, esp, orden))
     elif p == "background"
         color = "transparent"
         imagen = "none"

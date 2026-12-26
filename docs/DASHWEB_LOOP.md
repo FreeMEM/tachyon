@@ -10292,3 +10292,20 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
   su borde de 2 px, que `frameborder=0` quita.
 - Falta: mover las rayas con el ratón y arrastrar el tirador de la barra (un clic lo lleva allí).
 - Test: `test_maqueta_marcos`.
+
+### 2026-12-26 — `outline`, el foco con Tab y los campos ya tocados
+
+- **`outline`** no existía: ni el atajo ni el dibujo. `_contornos` (`lib/maqueta.dash`) lo pinta por fuera del borde, encima
+  de lo demás y sin ocupar sitio: liso, a rayas, a puntos, doble, redondo, translúcido y con `outline-offset`. Solo se busca
+  quién lo lleva si alguna hoja lo nombra (`estilo_usa_contorno`).
+- **Tab y Mayúsculas+Tab** recorren enlaces, botones y campos (`mui_canvas_take_tab`, con el ratón sobre la página), en el
+  orden de `tabindex`, y la página baja hasta ellos. Return y espacio pulsan lo que tiene el foco. Antes, Tab sacaba el
+  teclado de la página.
+- En una página sin JavaScript, en el Amiga, Tab va solo de un campo de texto a otro: poner en marcha el JavaScript para
+  eso tardaría. En un ordenador, como las demás.
+- Lo que tiene el foco lleva su contorno de fábrica (`:focus-visible`) en Linux y Windows; en el Amiga, solo el que ponga la
+  página (`estilo_anillo`).
+- **`:user-valid` y `:user-invalid`**: después de tocar el campo o de intentar enviar.
+- WPT: css/selectors, 687 → 762 de 942.
+- Falta: Tab dentro de la página de un marco.
+- Test: `test_jsdom_teclado`.

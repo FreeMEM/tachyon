@@ -1335,6 +1335,7 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
         _maqueta_epoca = _maqueta_epoca + 1
     end
     maqueta_conservar = false
+    _cuantos_contornos = 0
     maqueta_bloques = 0
     maqueta_medidas = 0
     maqueta_guardadas = 0
@@ -1384,6 +1385,9 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     end
     p.alto_flujo = p.alto
     _cajas_finales(m, doc)
+    if estilo_usa_contorno
+        _contornos(m, html)
+    end
     _pegajosos(m)
     _alto_con_absolutos(p, doc)
     _por_capas(p)
@@ -1394,6 +1398,155 @@ func maquetar(doc: Nodo, ancho: Int) -> Pagina
     _sencillos = nil
     return p
 end
+
+# Los contornos (outline): por fuera del borde, encima de lo demás y sin ocupar sitio
+func _contornos(m: Maquetador, n: Nodo)
+    for h in _vistos(n)
+        if h.tipo == DOM_ELEMENTO and h.estilo != nil and h.caja_pase == _maqueta_pase
+            if h.estilo.has("outline-style") and h.estilo["outline-style"] != "none" and h.estilo["outline-style"] != "hidden"
+                _contorno(m, h)
+            end
+            _contornos(m, h)
+        end
+    end
+end
+
+func _contorno(m: Maquetador, n: Nodo)
+    e = n.estilo
+    if _val(e, "visibility", "visible") != "visible" or _cuantos_contornos >= 300
+        return
+    end
+    g = _px(e, "outline-width", 3)
+    v = _val(e, "outline-width", "medium")
+    if v == "medium"
+        g = 3
+    elif v == "thin"
+        g = 1
+    elif v == "thick"
+        g = 5
+    end
+    tipo = e["outline-style"]
+    if tipo == "auto"
+        # (un campo de texto con el cursor ya lleva el suyo: lib/pintor.dash)
+        ti = str_lower(dom_atributo(n, "type"))
+        if n.nombre == "textarea" or n.nombre == "input" and ti != "checkbox" and ti != "radio" and ti != "button" and ti != "submit" and ti != "reset" and ti != "image" and ti != "file" and ti != "range" and ti != "color"
+            return
+        end
+        g = 1
+    end
+    if g <= 0
+        return
+    end
+    color = _val(e, "outline-color", "currentcolor")
+    rgb = 1052688
+    alfa = 255
+    if tipo != "auto" or (color != "currentcolor" and color != "auto")
+        if str_lower(color) == "currentcolor" or color == "auto" or color == "invert"
+            color = _val(e, "color", "black")
+        end
+        rgb = css_color_opaco(color)
+        alfa = css_alfa(color)
+    end
+    if rgb < 0 or alfa <= 0
+        return
+    end
+    # (su capa, su recorte y si es fijo, los de lo que él pintó, o lo de dentro de él)
+    var ref: Dibujo = nil
+    var dentro: Dibujo = nil
+    for d in m.pagina.dibujos
+        if d.nodo == n
+            ref = d
+            break
+        elif dentro == nil and d.nodo != nil
+            a = d.nodo.padre
+            while a != nil and a != n
+                a = a.padre
+            end
+            if a == n
+                dentro = d
+            end
+        end
+    end
+    # (si recorta lo suyo, el recorte de su texto no es el de su contorno)
+    recorta = ref != nil and ref.tipo != D_TEXTO or _val(e, "overflow", "visible") == "visible" and _val(e, "overflow-x", "visible") == "visible"
+    if ref == nil
+        ref = dentro
+    end
+    _cuantos_contornos = _cuantos_contornos + 1
+    fuera = _px(e, "outline-offset", 0)
+    x = n.caja_x - fuera - g
+    y = n.caja_y - fuera - g
+    w = n.caja_w + (fuera + g) * 2
+    h = n.caja_h + (fuera + g) * 2
+    if w < g * 2 or h < g * 2
+        return
+    end
+    var partes: [Dibujo] = []
+    radios = _radios(e, n.caja_w, n.caja_h)
+    if radios != 0 and tipo != "dashed" and tipo != "dotted"
+        d = _dibujo(D_REDONDO, x, y, w, h, rgb)
+        d.estilo = g
+        r = 0
+        for k in (0..3)
+            v0 = maqueta_radio_de(radios, k)
+            if v0 > 0
+                v0 = _mayor_de(v0 + fuera + g, 0)
+            end
+            r = r * 256 + _byte127(v0)
+        end
+        d.radio = r
+        partes.push(d)
+    elif tipo == "double" and g >= 3
+        uno = (g + 1) / 3
+        _contorno_lados(partes, x, y, w, h, uno, rgb)
+        _contorno_lados(partes, x + g - uno, y + g - uno, w - (g - uno) * 2, h - (g - uno) * 2, uno, rgb)
+    else
+        _contorno_lados(partes, x, y, w, h, g, rgb)
+        if tipo == "dashed" or tipo == "dotted"
+            i = 0
+            for d in partes
+                d.borde = BORDE_RAYAS
+                if tipo == "dotted"
+                    d.borde = BORDE_PUNTOS
+                end
+                if i >= 2
+                    d.borde = d.borde + BORDE_VERTICAL
+                end
+                i = i + 1
+            end
+        end
+    end
+    for d in partes
+        d.nodo = n
+        d.cat = 2
+        if alfa < 255
+            d.espaciado = alfa
+        end
+        if ref != nil
+            d.capa = ref.capa
+            d.pos = ref.pos
+            d.fijo = ref.fijo
+            d.velado = ref.velado
+            if recorta and ref.recorte
+                d.recorte = true
+                d.rx0 = ref.rx0
+                d.ry0 = ref.ry0
+                d.rx1 = ref.rx1
+                d.ry1 = ref.ry1
+            end
+        end
+        m.pagina.dibujos.push(d)
+    end
+end
+
+func _contorno_lados(partes: [Dibujo], x: Int, y: Int, w: Int, h: Int, g: Int, rgb: Int)
+    partes.push(_dibujo(D_RECT, x, y, w, g, rgb))
+    partes.push(_dibujo(D_RECT, x, y + h - g, w, g, rgb))
+    partes.push(_dibujo(D_RECT, x, y + g, g, h - g * 2, rgb))
+    partes.push(_dibujo(D_RECT, x + w - g, y + g, g, h - g * 2, rgb))
+end
+
+var _cuantos_contornos: Int = 0
 
 # El <frameset> de una página de marcos, o nil
 func _frameset_de(html: Nodo) -> Nodo

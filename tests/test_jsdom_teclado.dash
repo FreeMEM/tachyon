@@ -1,0 +1,67 @@
+# El teclado en la página (lib/jsdom_preludio.js, tabular y pulsarConTecla): Tab y Mayúsculas+Tab, Return y espacio en lo
+# que tiene el foco; el contorno (outline; lib/maqueta.dash, _contornos) y :user-invalid
+# memcheck
+# expect-out: Tab: c b l x c
+# expect-out: atrás: x
+# expect-out: espacio: true, Return: enlace
+# expect-out: contorno: 47,37 106x26 rojo 4
+# expect-out: sin contorno: 0
+# expect-out: sin tocar: false false
+# expect-out: tocado: true false
+# expect-out: restablecido: false false
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func ev(d: Documento, s: String) -> String
+    r = js_evaluar(d.js, s, "t")
+    documento_al_dia(d)
+    return r
+end
+
+func tecla(d: Documento, raw: Int, mods: Int)
+    jsdom_evento(d.js, d.doc, "campo:tecla:" + raw + ":" + mods + ":")
+    documento_al_dia(d)
+end
+
+func rojos(d: Documento) -> [Dibujo]
+    var l: [Dibujo] = []
+    for x in d.pagina.dibujos
+        if x.color == 0xFF0000 and x.tipo == D_RECT
+            l.push(x)
+        end
+    end
+    return l
+end
+
+Main
+    h = "<style>body{margin:0} #caja{position:absolute;left:50px;top:40px;width:100px;height:20px} .f{outline:red solid 2px;outline-offset:1px}</style>"
+    h = h + "<div id=caja></div><form id=fo><input id=b type=email><a id=l href='#z'>z</a><input id=n tabindex=-1><input id=x type=checkbox><input id=c tabindex=1><input id=q disabled></form><script>var v = '';</script>"
+    d = documento_html("http://a.b/", h)
+    documento_maquetar(d, 600)
+    s = "Tab:"
+    for i in (1..5)
+        tecla(d, 66, 0)
+        s = s + " " + ev(d, "document.activeElement.id")
+    end
+    Print s
+    tecla(d, 66, 1)
+    Print "atrás: " + ev(d, "document.activeElement.id")
+    tecla(d, 64, 0)
+    s = ev(d, "'' + x.checked")
+    ev(d, "l.onclick = function () { v = 'enlace'; return false; }; l.focus(); ''")
+    tecla(d, 68, 0)
+    Print "espacio: " + s + ", Return: " + ev(d, "v")
+    ev(d, "caja.className = 'f'; ''")
+    r = rojos(d)
+    Print "contorno: " + r[0].x + "," + r[0].y + " " + r[0].ancho + "x" + (r[1].y + r[1].alto - r[0].y) + " rojo " + r.length
+    ev(d, "caja.style.outline = 'none'; ''")
+    Print "sin contorno: " + rojos(d).length
+    m = "b.matches(':user-invalid') + ' ' + b.matches(':user-valid')"
+    Print "sin tocar: " + ev(d, "b.value = 'no'; " + m)
+    ev(d, "b.focus(); ''")
+    jsdom_evento(d.js, dom_por_id(d.doc, "b"), "campo:escrito:insertText:x")
+    Print "tocado: " + ev(d, "b.blur(); " + m)
+    Print "restablecido: " + ev(d, "fo.reset(); b.value = 'no'; " + m)
+    documento_liberar(d)
+end

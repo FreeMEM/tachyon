@@ -502,6 +502,24 @@ func estilo_link_de_hoja(n: Nodo) -> Bool
     return str_find(rel, "stylesheet") >= 0 and str_find(rel, "alternate") < 0
 end
 
+# El texto de un <style>, con los content como llegaron (texto_css)
+func _estilo_su_texto(n: Nodo) -> String
+    for h in n.hijos
+        if h.tipo == DOM_TEXTO and h.unicode != nil
+            r = ""
+            for t in n.hijos
+                if t.tipo == DOM_TEXTO and t.unicode != nil
+                    r = r + texto_css(t.unicode)
+                elif t.tipo == DOM_TEXTO
+                    r = r + t.texto
+                end
+            end
+            return r
+        end
+    end
+    return dom_texto(n)
+end
+
 func _estilo_firma(n: Nodo, r: String) -> String
     if n.tipo == DOM_ELEMENTO and (n.nombre == "style" or n.nombre == "link") and dom_tiene_atributo(n, "disabled")
         # una hoja apagada desde JavaScript (style.disabled = true) no cuenta (WPT table-anonymous-objects-015)
@@ -557,7 +575,7 @@ func _estilo_recoger(h: Hojas, n: Nodo, base: Url)
         return
     end
     if n.tipo == DOM_ELEMENTO and n.nombre == "style"
-        texto = dom_texto(n)
+        texto = _estilo_su_texto(n)
         # (todos por su texto, también los pequeños: así una hoja que no cambia es la misma de antes y se sabe cuáles
         # entran nuevas cuando el JavaScript mete un <style>: estilo_afectados; tarea 76c)
         # (el vacío también: con uno al principio, como en amigatronics.com, todas las de detrás parecían movidas)
@@ -805,14 +823,14 @@ func _estilo_cargar(h: Hojas, direccion: String, nivel: Int)
         if r.error != "" or r.estado != 200
             return
         end
-        texto = http_texto(r)
+        texto = texto_decodificar_css(r.cuerpo, r.juego)
     else
         ruta = url_fichero(direccion)
         leido = file_read_text(ruta)
         if leido == nil
             return
         end
-        texto = utf8_a_latin1(leido)
+        texto = texto_css(leido)
     end
     if h.traidas_usadas != nil
         h.traidas_usadas[direccion] = texto

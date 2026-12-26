@@ -131,7 +131,7 @@ else
     (cd "$R" && "$DASH/dash" $SO src/dashweb.dash --cabecera "$B/dash_tipos.h" > /dev/null)
 fi
 $CC $CF -ffunction-sections -fdata-sections -I"$B" -I"$DASH/runtime/anfitrion/include" -I"$DASH/runtime/dashos" -I"$DASH/runtime/anfitrion" \
-    -DDASH_PLAT_POSIX -I"$Q" -I"$H/libhubbub/include" -I"$H/libparserutils/include" \
+    -DDASH_PLAT_POSIX -I"$Q" -I"$H/libhubbub/include" -I"$H/libparserutils/include" -I"$R/third_party/brotli/include" \
     -c "$R/src_c/tachyon.c" -o "$B/tachyon.o"
 # (el preludio de JavaScript, ya compilado en este PC)
 python3 "$R/tools/preludio.py" le

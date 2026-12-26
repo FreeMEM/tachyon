@@ -166,6 +166,7 @@ struct CaraFuente
     peso: Int
     estilo: String
     capa: String = ""
+    peso_max: Int = 0       # una fuente variable: hasta qué peso (font-weight: 300 700); 0, solo el suyo
 end
 
 # Una --x registrada con @property (CSS Properties and Values API): si se hereda, su valor inicial (con_inicial: lo
@@ -1696,6 +1697,7 @@ func _css_cara(hoja: HojaCSS, cuerpo: String)
     familia = ""
     src = ""
     peso = 400
+    peso_max = 0
     estilo = "normal"
     for d in css_declaraciones(cuerpo)
         if d.propiedad == "font-family"
@@ -1708,6 +1710,10 @@ func _css_cara(hoja: HojaCSS, cuerpo: String)
                 peso = 700
             elif w != "normal" and w != "lighter"
                 peso = Int(css_partir(w, 32)[0])
+                hasta = str_find(w, " ")
+                if hasta > 0
+                    peso_max = Int(str_trim(w[hasta:]))
+                end
             end
         elif d.propiedad == "font-style"
             estilo = str_lower(str_trim(d.valor))
@@ -1728,6 +1734,7 @@ func _css_cara(hoja: HojaCSS, cuerpo: String)
     end
     cara = CaraFuente(familia, src, peso, estilo)
     cara.capa = _css_capa_nombre
+    cara.peso_max = peso_max
     hoja.caras.push(cara)
 end
 

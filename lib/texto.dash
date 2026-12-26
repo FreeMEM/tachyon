@@ -550,6 +550,82 @@ func texto_decodificar(s: String, juego: String) -> String
     return utf8_a_latin1(texto_a_utf8(s, j))
 end
 
+# Una hoja de estilo (UTF-8) en Latin-1: lo que no cabe, dentro de un content, como escape de CSS (\00276f y un blanco),
+# que se pinta con su forma (lib/letras.dash); fuera de ahí, como en utf8_a_latin1
+func texto_css(s: String) -> String
+    if not texto_fuera_de_latin1(s)
+        return utf8_a_latin1(s)
+    end
+    r = ""
+    desde = 0
+    p = str_find(s, "content")
+    while p >= 0
+        q = p + 7
+        while q < s.length and str_code(s, q) == 32
+            q = q + 1
+        end
+        p2 = q
+        if q < s.length and str_code(s, q) == 58
+            fin = q
+            comilla = 0
+            while fin < s.length
+                c = str_code(s, fin)
+                if c == 92
+                    fin = fin + 1
+                elif comilla != 0
+                    if c == comilla
+                        comilla = 0
+                    end
+                elif c == 34 or c == 39
+                    comilla = c
+                elif c == 59 or c == 125
+                    break
+                end
+                fin = fin + 1
+            end
+            if fin > s.length
+                fin = s.length
+            end
+            v = s[q:fin]
+            if texto_fuera_de_latin1(v)
+                r = r + utf8_a_latin1(s[desde:q]) + _css_escapes(v)
+                desde = fin
+            end
+            p2 = fin
+        end
+        p = str_find_from(s, "content", p2)
+    end
+    return r + utf8_a_latin1(s[desde:])
+end
+
+func _css_escapes(v: String) -> String
+    r = ""
+    i = 0
+    while i < v.length
+        c = str_code(v, i)
+        j = i + 1
+        if c >= 128
+            c = utf8_code(v, i)
+            j = utf8_next(v, i)
+        end
+        if c > 255 and c != 65533
+            r = r + "\\" + _hex4(c / 65536)[2:] + _hex4(c % 65536) + " "
+        else
+            r = r + utf8_a_latin1(v[i:j])
+        end
+        i = j
+    end
+    return r
+end
+
+# Lo mismo con el juego de caracteres con que vino
+func texto_decodificar_css(s: String, juego: String) -> String
+    if not texto_es_utf8(juego)
+        return texto_decodificar(s, juego)
+    end
+    return texto_css(texto_a_utf8(s, juego))
+end
+
 # El texto de un script con su juego de caracteres (UTF-8 si no dice otro): como texto_decodificar, pero lo que no
 # es ASCII queda como escape \uXXXX (utf8_a_js_ascii: así el script va a QuickJS sin copiarlo)
 func texto_decodificar_js(s: String, juego: String) -> String

@@ -21,6 +21,7 @@ import "imagen_dec.dash"
 import "estilo.dash"
 import "colores.dash"
 import "fuente_web.dash"
+import "letras.dash"
 import "temporal.dash"
 
 # Una imagen de un fichero: decodificada aquí (lib/imagen_dec.dash, reducida a lo que cabe en una
@@ -986,14 +987,26 @@ func imagenes_pedir_fuentes(im: Imagenes, caras: [CaraFuente])
         im.ficheros.push(fichero)
         var sin: Carga = nil
         pedida = Pedida(src, src, fichero, sin)
-        # (una fuente variable, el mismo fichero para varios pesos: el menor, que es como se ve; la negrita se hace)
+        # (una fuente variable, un fichero para varios pesos, dichos en un @font-face o en varios: del menor al mayor)
         peso = c.peso
+        mayor = c.peso_max
         for o in caras
-            if o.peso < peso and o.src == c.src
-                peso = o.peso
+            if o.src == c.src and o.estilo == c.estilo
+                if o.peso < peso
+                    peso = o.peso
+                end
+                if o.peso > mayor
+                    mayor = o.peso
+                end
+                if o.peso_max > mayor
+                    mayor = o.peso_max
+                end
             end
         end
         pedida.fuente = c.familia + "|" + peso + "|" + c.estilo
+        if mayor > peso
+            pedida.fuente = pedida.fuente + "|" + mayor
+        end
         if url_es_data(src) and not _imagenes_data(im, pedida)
             continue
         end
@@ -1460,6 +1473,7 @@ func imagenes_liberar(im: Imagenes)
     end
     im.por_src.clear()
     for f in im.ficheros
+        letras_fuente_borrar(f)
         file_delete(f)
     end
     im.ficheros.clear()

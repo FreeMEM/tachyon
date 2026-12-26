@@ -9717,3 +9717,20 @@ mismos tiempos de maqueta.
   se hace repintando; hace falta aplicar `gvar` al sacar cada peso.
 - Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual; Amiga svg 7/7, estilo 28/28, pintor 3/3, maqueta
   70/70; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y la línea `--gcc`.
+
+### 2026-12-26 — Fuentes variables, y las rayas, comillas y signos de las fuentes de la página
+
+- `src_c/fuente_var.c` (dentro de `libpegamento.a`): `_fuente_peso` saca de una fuente variable un TrueType de un solo peso
+  (`fvar`, `avar` y `gvar`, con los puntos sin delta interpolados, compuestos y avances). Solo hace los glifos que se pueden
+  pintar; los otros ejes, en su valor de fábrica. Lee TTF y WOFF2 (con el Brotli de `libimg`); un WOFF 1 variable se queda
+  como estaba. Probado con 228.000 ficheros estropeados al azar y ASan/UBSan, sin errores.
+- `CaraFuente.peso_max` (`font-weight: 300 700`) o el mismo fichero en varios `@font-face`: la clave de `fuentes_web` pasa a
+  "familia|menor|estilo|mayor" y `fuente_web_para_ancha` pide el peso exacto (`_cara_de` lo lleva en las decenas de millar).
+  En el Amiga solo se saca si se aparta 200 o más del de fábrica. Los ficheros se borran con la página.
+- `lib/letras.dash` vale también con las fuentes de la página: rayas, comillas y puntos con su forma, si la fuente los tiene
+  (`_letras_le_falta`). Los signos sueltos (flechas, triángulos, rombos) que no tiene, con Liberation; los que tampoco están
+  ahí, con el más parecido (`_letras_parecido`). En el Amiga, como antes.
+- `texto_css`: un signo de fuera de Latin-1 dentro de un `content` llega como escape de CSS y se pinta con su forma.
+- Sin hacer: ligaduras (el "->" de Fira Code), signos mezclados con letras en una palabra, emoji, y los controles.
+- Tests: `test_fuente_variable`, `test_letras_css`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual;
+  Amiga fuente 3/3 y letra 4/4; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y la línea `--gcc`.

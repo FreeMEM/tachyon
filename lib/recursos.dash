@@ -231,7 +231,7 @@ func recursos_avanzar(r: Recursos) -> Int
                     if p.es_css and t != "" and t != "text/css"
                         r.traidos[p.direccion] = ""
                     elif p.es_css
-                        r.traidos[p.direccion] = http_texto(resp)
+                        r.traidos[p.direccion] = texto_decodificar_css(resp.cuerpo, resp.juego)
                     elif texto_es_utf8(resp.juego)
                         resp.cuerpo = texto_a_utf8(resp.cuerpo, resp.juego)
                         r.scripts[p.direccion] = resp

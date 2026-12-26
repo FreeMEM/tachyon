@@ -60,6 +60,8 @@ LONG temporal_marca(void) {
 #endif
 }
 
+#include "fuente_var.c"
+
 /* ==== lib/js.dash ==== */
 #include <quickjs.h>
 /* lib/js.dash: a QuickJS runtime and context, and the last exception as Latin-1 */

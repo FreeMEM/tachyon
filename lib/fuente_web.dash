@@ -8,6 +8,14 @@
 #   fuente_web_liberar(f)                  # (nunca con font_close)
 
 import "css.dash"
+import "temporal.dash"
+
+@link "../build/img-lib/libimg.a"
+@link "../build/pegamento-lib/libpegamento.a"
+
+# (src_c/fuente_var.c: la fuente variable de un fichero, a ese peso, en otro; 0 si no lo es o si no hace falta. Con
+# peso 0, la misma letra: un WOFF2 pasado a TrueType)
+@extern("fuente") func _fuente_peso(entrada: String, salida: String, peso: Int, minimo: Int) -> Int
 
 # El TextFont de la fuente del fichero a tam px (el em); 0 si no se puede leer o no es una fuente TrueType. La
 # fuente leída (y sacada del WOFF/WOFF2) se guarda para los demás tamaños (tarea 37e6: Brotli y rehacer glyf con
@@ -50,7 +58,7 @@ end
 
 # === Las fuentes de la página (lib/imagenes.dash las registra al llegar; la maqueta las pide) ===
 
-# "familia|peso|estilo" -> el fichero bajado
+# "familia|peso|estilo" (o "familia|menor|estilo|mayor", una variable) -> el fichero bajado
 var fuentes_web: {String: String} = nil
 # "fichero|tamaño" -> la fuente hecha a ese tamaño (0: no se pudo)
 var _fuentes_web_hechas: {String: Int} = nil
@@ -77,6 +85,9 @@ func fuente_web_registrar(clave: String, fichero: String)
         var f: {String: String} = {}
         fuentes_web = f
     end
+    if css_partir(clave, 124).length > 3
+        fuentes_web_variables = true
+    end
     fuentes_web[clave] = fichero
     fuentes_web_version = fuentes_web_version + 1
 end
@@ -93,6 +104,20 @@ func fuente_web_para_ancha(familias: String, peso: Int, estilo: String, tam: Int
     if fichero == ""
         return 0
     end
+    de_peso = 0
+    if _fw_mayor > 0
+        p = peso
+        if p < _fw_menor
+            p = _fw_menor
+        elif p > _fw_mayor
+            p = _fw_mayor
+        end
+        suyo = _fuente_web_de_peso(fichero, p)
+        if suyo != ""
+            fichero = suyo
+            de_peso = p
+        end
+    end
     if _fuentes_web_hechas == nil
         var h: {String: Int} = {}
         _fuentes_web_hechas = h
@@ -102,6 +127,12 @@ func fuente_web_para_ancha(familias: String, peso: Int, estilo: String, tam: Int
         f = fuente_web_ancha(fichero, tam, ancho)
         _fuentes_web_hechas[clave] = f
         lleva = 0
+        if de_peso >= 600
+            lleva = 1
+        end
+        if de_peso > 0 and _fw_cursiva
+            lleva = lleva + 2
+        end
         for k in fuentes_web.keys()
             if fuentes_web[k] == fichero
                 trozos = css_partir(k, 124)
@@ -121,7 +152,91 @@ func fuente_web_para_ancha(familias: String, peso: Int, estilo: String, tam: Int
             _fuentes_web_lleva[f] = lleva
         end
     end
+    fuente_web_su_fichero = fichero
     return _fuentes_web_hechas[clave]
+end
+
+# De la última que dio fuente_web_para_ancha, el fichero (el de su peso, si es variable)
+var fuente_web_su_fichero: String = ""
+
+# El fichero de una fuente de la página en TrueType (un WOFF2, descomprimido en otro); "" si no se puede
+func fuente_web_ttf(fichero: String) -> String
+    f = file_open(fichero, 1005)
+    if f == 0
+        return ""
+    end
+    b = buffer_alloc(16)
+    que = 0
+    if file_read(f, b, 4) == 4
+        que = buffer_get_long(b, 0)
+    end
+    buffer_free(b)
+    file_close(f)
+    if que == 65536
+        return fichero
+    end
+    if que != 0x774F4632
+        return ""
+    end
+    return _fuente_web_de_peso(fichero, 0)
+end
+
+# Los ficheros sacados de ese (sus pesos)
+func fuente_web_sacados(fichero: String) -> [String]
+    var r: [String] = []
+    if _fuentes_web_pesos != nil
+        for k in _fuentes_web_pesos.keys()
+            if str_starts(k, fichero + "|") and _fuentes_web_pesos[k] != ""
+                r.push(_fuentes_web_pesos[k])
+            end
+        end
+    end
+    return r
+end
+
+# ¿Alguna es variable? (la maqueta solo mira entonces el peso exacto de cada texto)
+var fuentes_web_variables: Bool = false
+# "fichero|peso" -> el fichero con esa letra ("" si se queda la de fábrica)
+var _fuentes_web_pesos: {String: String} = nil
+
+func _fuente_web_de_peso(fichero: String, peso: Int) -> String
+    if _fuentes_web_pesos == nil
+        var f: {String: String} = {}
+        _fuentes_web_pesos = f
+    end
+    clave = fichero + "|" + peso
+    if not _fuentes_web_pesos.has(clave)
+        # (en el Amiga, a un bit por punto, entre 400 y 500 no se nota: solo lo que se aparta 200 de la de fábrica)
+        minimo = 0
+        if os_name() == "AmigaOS"
+            minimo = 200
+        end
+        salida = temporal_nuevo("peso", ".ttf")
+        if _fuente_peso(fichero, salida, peso, minimo) == 0
+            salida = ""
+        end
+        _fuentes_web_pesos[clave] = salida
+    end
+    return _fuentes_web_pesos[clave]
+end
+
+# Borra lo sacado de ese fichero (se va su página)
+func fuente_web_pesos_borrar(fichero: String)
+    if _fuentes_web_pesos == nil
+        return
+    end
+    var suyos: [String] = []
+    for k in _fuentes_web_pesos.keys()
+        if str_starts(k, fichero + "|")
+            suyos.push(k)
+        end
+    end
+    for k in suyos
+        if _fuentes_web_pesos[k] != ""
+            file_delete(_fuentes_web_pesos[k])
+        end
+        _fuentes_web_pesos.remove(k)
+    end
 end
 
 # De cada fuente hecha, si su fichero es ya de una letra en negrita (1) y en cursiva (2)
@@ -144,7 +259,13 @@ end
 
 # El fichero de la fuente de la web para un font-family (la primera familia de la lista que tenga alguna, con el peso
 # más cercano y, si hay, del mismo estilo); "" si ninguna
+# (y en _fw_menor y _fw_mayor, de qué peso a qué peso llega si es variable; _fw_mayor es 0 si no)
+var _fw_menor: Int = 0
+var _fw_mayor: Int = 0
+var _fw_cursiva: Bool = false
+
 func _fuente_web_fichero(familias: String, peso: Int, estilo: String) -> String
+    _fw_mayor = 0
     if fuentes_web == nil or fuentes_web.length == 0
         return ""
     end
@@ -158,6 +279,12 @@ func _fuente_web_fichero(familias: String, peso: Int, estilo: String) -> String
                 d = Int(trozos[1]) - peso
                 if d < 0
                     d = 0 - d
+                    if trozos.length > 3
+                        d = peso - Int(trozos[3])
+                        if d < 0
+                            d = 0
+                        end
+                    end
                 end
                 if trozos[2] != estilo
                     d = d + 1000
@@ -169,6 +296,12 @@ func _fuente_web_fichero(familias: String, peso: Int, estilo: String) -> String
             end
         end
         if mejor != ""
+            trozos = css_partir(mejor, 124)
+            _fw_cursiva = trozos[2] != "normal"
+            if trozos.length > 3
+                _fw_menor = Int(trozos[1])
+                _fw_mayor = Int(trozos[3])
+            end
             return fuentes_web[mejor]
         end
     end

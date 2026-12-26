@@ -474,10 +474,25 @@ func _fuente(m: Maquetador, familia: String, tam: Int) -> Int
     return _fuente_ancha(m, familia, tam, 100)
 end
 
-# Lo que se le dice a _fuente_ancha de un estilo: font-stretch y, en los miles, si la letra va en negrita y en cursiva
-# (EST_*). Si la página trae esa letra hecha, se usa; lo que no traiga lo hace font_style (_estilo_con)
+# Lo que se le dice a _fuente_ancha de un estilo: font-stretch, en los miles, si la letra va en negrita y en cursiva
+# (EST_*) y, si la página trae alguna fuente variable, en las decenas de millar, el peso. Si la página trae esa letra
+# hecha, se usa; lo que no traiga lo hace font_style (_estilo_con)
 func _cara_de(e: {String: String}) -> Int
+    if fuentes_web_variables
+        return _estiramiento(e) + 1000 * _estilo_texto(e) + 10000 * _peso_de(e)
+    end
     return _estiramiento(e) + 1000 * _estilo_texto(e)
+end
+
+func _peso_de(e: {String: String}) -> Int
+    w = e["font-weight"]
+    if w == "bold" or w == "bolder"
+        return 700
+    end
+    if w.length >= 3 and str_code(w, 0) >= 49 and str_code(w, 0) <= 57
+        return Int(w)
+    end
+    return 400
 end
 
 # Lo que falta por hacer con la letra f: la negrita o la cursiva que su fichero ya lleva, no
@@ -530,18 +545,25 @@ func _fuente_ancha_buscar(m: Maquetador, familia: String, tam: Int, ancho: Int) 
     # las de la página (@font-face) primero
     peso = 400
     estilo = "normal"
-    if ancho / 1000 % 4 >= EST_NEGRITA
+    cara = ancho / 1000 % 10
+    if cara % 4 >= EST_NEGRITA
         peso = 700
     end
-    if ancho / 1000 >= EST_CURSIVA
+    if ancho >= 10000
+        peso = ancho / 10000
+    end
+    if cara >= EST_CURSIVA
         estilo = "italic"
     end
     h = fuente_web_para_ancha(familia, peso, estilo, tam, ancho % 1000)
     if h != 0
+        if ancho % 1000 == 100 and os_name() != "AmigaOS"
+            letras_anotar_web(h, fuente_web_su_fichero, tam, fuente_web_lleva(h))
+        end
         m.fuentes[cruda] = h
         return h
     end
-    h = _fuente_de(m, familia, tam, ancho / 1000)
+    h = _fuente_de(m, familia, tam, cara)
     m.fuentes[cruda] = h
     return h
 end
@@ -8081,12 +8103,25 @@ func _fuente_palabra(cruda: String, palabra: String, f: Int, tam: Int, estilo: I
         return 0
     end
     r = letras_fuente(f, letras_pagina)
-    if r == 0 and (letras_pagina == LETRAS_CIRILICA or letras_pagina == LETRAS_GRIEGA)
-        # (una fuente de la web: los navegadores ponen las letras que no tiene con otra; aquí, la palabra entera)
+    if r == 0 and (letras_pagina == LETRAS_CIRILICA or letras_pagina == LETRAS_GRIEGA or (letras_pagina == LETRAS_SIGNOS and not _con_letras(letras_bytes)))
+        # (una fuente de la web: los navegadores ponen las letras que no tiene con otra; aquí, la palabra entera; los
+        # signos, si van solos)
         fichero = _fichero_libre("helvetica", estilo)
         r = letras_fuente_de(letras_base(fichero, tam, _libre_lleva), letras_pagina)
     end
     return r
+end
+
+func _con_letras(t: String) -> Bool
+    i = 0
+    while i < t.length
+        c = str_code(t, i)
+        if (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
+            return true
+        end
+        i = i + 1
+    end
+    return false
 end
 
 # ¿Los bytes i e i + 1 de una palabra de lib/letras.dash parecen un carácter de UTF-8? El escritorio de Dash los pintaría

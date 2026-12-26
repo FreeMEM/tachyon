@@ -416,6 +416,9 @@ func css_valor_valido(propiedad: String, valor: String) -> Bool
             end
         end
     end
+    if propiedad == "background" or propiedad == "background-image"
+        return _css_degradados_validos(valor)
+    end
     if not _css_claves.has(propiedad)
         return true
     end
@@ -442,6 +445,31 @@ func css_valor_valido(propiedad: String, valor: String) -> Bool
         return true
     end
     return vs.has(v)
+end
+
+# Los degradados de un fondo que un navegador no entiende: con prefijo (salvo -webkit-) o sin él con el lado a la antigua
+# ("linear-gradient(bottom, ...)"). La declaración no vale y sigue la de antes: morphos-team.net repite la suya con -ms- y
+# -o- detrás de la buena
+func _css_degradados_validos(valor: String) -> Bool
+    q = str_find(valor, "gradient(")
+    while q >= 0
+        i = q
+        while i > 0 and (str_code(valor, i - 1) == 45 or (str_code(valor, i - 1) | 32) >= 97 and (str_code(valor, i - 1) | 32) <= 122)
+            i = i - 1
+        end
+        nombre = str_lower(valor[i:q])
+        if str_starts(nombre, "-") and (not str_starts(nombre, "-webkit-") or nombre == "-webkit-")
+            return false
+        end
+        if nombre == "linear-" or nombre == "repeating-linear-"
+            d = str_lower(str_trim(valor[q + 9:]))
+            if str_starts(d, "top") or str_starts(d, "bottom") or str_starts(d, "left") or str_starts(d, "right")
+                return false
+            end
+        end
+        q = str_find_from(valor, "gradient(", q + 9)
+    end
+    return true
 end
 
 func _css_sin_negativos(p: String) -> Bool

@@ -2,7 +2,7 @@
 # de Acid3, con float: left y 0x0, salía en la página); un texto con color transparente ocupa su sitio sin pintarse; y
 # el lienzo lleva el fondo de <html> antes que el de <body>.
 # memcheck
-# expect-out: iframe: textos FAIL 0 | otros 2 | controles 0
+# expect-out: iframe: textos FAIL 0 | otros ab | controles 0
 # expect-out: transparente: velado true
 # expect-out: lienzo: html 12632256 | solo body 16777215
 # expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
@@ -13,13 +13,13 @@ Main
     estilo_aplicar(doc, estilo_hojas(doc, "http://x/"))
     p = maquetar(doc, 400)
     fail = 0
-    otros = 0
+    otros = ""
     velado = false
     for d in p.dibujos
         if d.tipo == D_TEXTO and str_trim(d.texto) == "FAIL"
             fail = fail + 1
-        elif d.tipo == D_TEXTO and (str_trim(d.texto) == "a" or str_trim(d.texto) == "b")
-            otros = otros + 1
+        elif d.tipo == D_TEXTO and d.y < 40
+            otros = otros + str_trim(d.texto)
         elif d.tipo == D_TEXTO and str_trim(d.texto) == "oculto"
             velado = d.velado
         end

@@ -307,7 +307,7 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "input, select, button, textarea { font-size: 13.3333px; font-family: Arial; font-weight: normal; font-style: normal; "
     c = c + "line-height: normal; letter-spacing: normal; text-transform: none; color: black } select, button, input[type=submit], input[type=reset], input[type=button], input[type=checkbox], input[type=radio] { box-sizing: border-box } textarea { font-family: monospace } "
     c = c + "button, input[type=submit], input[type=reset], input[type=button] { text-align: center } "
-    c = c + "input[type=checkbox] { margin-left: 4px; margin-right: 3px } input[type=radio] { margin-left: 5px; margin-right: 3px } "
+    c = c + "input[type=checkbox] { margin: 3px 3px 3px 4px } input[type=radio] { margin: 3px 3px 0 5px } "
     c = c + "img { display: inline }"
     hoja = css_leer(c, -10000)
     return hoja
@@ -3729,7 +3729,7 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
                 imagen = t
             elif tl == "repeat" or tl == "no-repeat" or tl == "repeat-x" or tl == "repeat-y"
                 repetir = tl
-            elif tl == "center" or tl == "top" or tl == "bottom" or tl == "left" or tl == "right" or str_ends(tl, "%")
+            elif tl == "center" or tl == "top" or tl == "bottom" or tl == "left" or tl == "right" or str_ends(tl, "%") or str_starts(tl, "calc(")
                 lugar.push(tl)
             elif tl == "cover" or tl == "contain"
                 tam = tl
@@ -3739,16 +3739,19 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
                 tam = tam
             elif _es_color(t)
                 color = t
-            elif tl == "0" or ((str_code(tl, 0) >= 48 and str_code(tl, 0) <= 57) or str_code(tl, 0) == 45 or str_code(tl, 0) == 46) and (str_ends(tl, "px") or str_ends(tl, "em") or str_ends(tl, "rem"))
+            elif tl == "0" or _es_longitud(tl) and str_code(tl, tl.length - 1) >= 97
                 # una longitud: el sitio (Acid2: "fixed 1px 0")
                 lugar.push(tl)
             end
         end
         posicion = "0% 0%"
-        if lugar.length == 1
+        if lugar.length > 0
             posicion = lugar[0]
-        elif lugar.length >= 2
-            posicion = lugar[0] + " " + lugar[1]
+            k = 1
+            while k < lugar.length and k < 4
+                posicion = posicion + " " + lugar[k]
+                k = k + 1
+            end
         end
         _proponer(ganadoras, "background-color", Candidata(color, d.importante, autor, esp, orden))
         _proponer(ganadoras, "background-image", Candidata(imagen, d.importante, autor, esp, orden))
@@ -6575,6 +6578,9 @@ func _calcular_lento(ganadoras: {String: Candidata}, padre: {String: String}, pa
             e["font-size"] = "" + _tamano_con_zoom(tam, estilo_px(padre["font-size"], 0, 0)) + "px"
         end
     end
+    if ganadoras.has("line-height")
+        _linea_en_px(e)
+    end
     if e.has("display") and e["display"].length > 0 and str_code(e["display"], 0) == 45
         _caja_vieja(e)
     elif e.has("display") and e["display"].length == 8 and e["display"] == "contents"
@@ -6582,6 +6588,42 @@ func _calcular_lento(ganadoras: {String: Candidata}, padre: {String: String}, pa
     end
     _calc_vars = vars
     return e
+end
+
+# Un line-height en % o en em, en px de la letra del elemento que lo pone: es lo que heredan los de dentro (CSS 2.1
+# 10.8.1), no el %. Un número sin unidad sí se hereda como tal. Con el body a 150 %, los títulos de
+# hyperion-entertainment.com iban a línea y media de los suyos
+func _linea_en_px(e: {String: String})
+    if not e.has("line-height") or not e.has("font-size")
+        return
+    end
+    v = e["line-height"]
+    if str_find(v, "%") < 0 and str_find(v, "em") < 0
+        return
+    end
+    c = str_code(v, 0)
+    if not ((c >= 48 and c <= 57) or c == 46 or c == 99 or c == 109)
+        return
+    end
+    tam = estilo_px(e["font-size"], 0, 0)
+    r = _calc_suma(Calc(v, 0, tam, tam))
+    if not r.unidad or r.v < 0
+        return
+    end
+    # (en centésimas; lo que va en px crece luego con el zoom del texto: aquí, sin él)
+    cent = r.v
+    if estilo_zoom_texto != 100 and estilo_zoom_texto > 0
+        cent = cent * 100 / estilo_zoom_texto
+    end
+    t = "" + cent / 100
+    if cent % 100 != 0
+        d = "" + cent % 100
+        if d.length == 1
+            d = "0" + d
+        end
+        t = t + "." + d
+    end
+    e["line-height"] = t + "px"
 end
 
 # display: -webkit-box, la caja flexible vieja (y -moz-box, -webkit-inline-box): en vertical, como un bloque; en
@@ -7058,20 +7100,23 @@ end
 
 func estilo_tamano(v: String, padre: Int) -> Int
     x = str_lower(str_trim(v))
+    # (los de los navegadores, con medium a 16 px)
     if x == "xx-small"
-        return ESTILO_MEDIUM * 3 / 5
+        return ESTILO_MEDIUM * 9 / 16
     elif x == "x-small"
-        return ESTILO_MEDIUM * 3 / 4
+        return ESTILO_MEDIUM * 10 / 16
     elif x == "small"
-        return ESTILO_MEDIUM * 8 / 9
+        return ESTILO_MEDIUM * 13 / 16
     elif x == "medium"
         return ESTILO_MEDIUM
     elif x == "large"
-        return ESTILO_MEDIUM * 6 / 5
+        return ESTILO_MEDIUM * 18 / 16
     elif x == "x-large"
         return ESTILO_MEDIUM * 3 / 2
     elif x == "xx-large"
         return ESTILO_MEDIUM * 2
+    elif x == "xxx-large"
+        return ESTILO_MEDIUM * 3
     elif x == "smaller"
         return padre * 5 / 6
     elif x == "larger"
@@ -7884,7 +7929,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             else
                 k = Int(tam)
             end
-            tamanos = ["x-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xx-large"]
+            tamanos = ["x-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large"]
             if k < 1
                 k = 1
             end

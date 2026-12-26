@@ -190,7 +190,7 @@ struct Pieza
     pegada: Bool = false     # sin blanco con la anterior: no se puede cortar la línea entre las dos
     nodo: Nodo = nil         # el elemento de la palabra o la imagen
     control: Bool = false    # un control de formulario (nodo: el input, select o button)
-    mar_a: Int = 0           # una imagen: sus márgenes de arriba y de abajo, que van dentro de alto
+    mar_a: Int = 0           # una imagen o un control: sus márgenes de arriba y de abajo, que van dentro de alto
     mar_b: Int = 0
     espaciado: Int = 0       # letter-spacing en px
     icono: Bool = false      # un icono (texto: su código en hexadecimal)
@@ -358,21 +358,31 @@ const LETRAS_DE = 12
 var _letras_de: [LetraDe] = nil
 var _letras_de_sig: Int = 0
 
-# (solo si no depende de sus antepasados: subrayado heredado de un elemento en línea, letras recortadas con el fondo)
+# (solo si no depende de sus antepasados: el subrayado o el tachado de uno de ellos, letras recortadas con el fondo)
 func _letra_propia(e: {String: String}, elemento: Nodo) -> Bool
     if elemento == nil or elemento.tipo != DOM_ELEMENTO or elemento.estilo != e or e.has("-webkit-text-fill-color")
         return false
     end
-    _k(elemento)
-    if elemento.k_disp != KD_INLINE
-        return true
+    a = _deco_de(elemento, 3)
+    return a == nil or a == elemento and (elemento.k_deco & 3 == 3 or _deco_de(elemento.padre, 3) == nil)
+end
+
+# El elemento que subraya (que = 1) o tacha (2) lo de dentro de n: él o un antepasado (CSS Text Decoration 3, 2: pasa a
+# todo lo de dentro, también a los bloques y a las celdas, salvo a lo que flota, lo absoluto y los inline-block)
+func _deco_de(n: Nodo, que: Int) -> Nodo
+    var nada: Nodo = nil
+    a = n
+    while a != nil and a.tipo == DOM_ELEMENTO and a.estilo != nil
+        _k(a)
+        if a.k_deco & que != 0
+            return a
+        end
+        if a.k_deco & 4 != 0 or a.k_flota != 0 or a.k_pos == KP_ABSOLUTE or a.k_pos == KP_FIXED
+            return nada
+        end
+        a = a.padre
     end
-    a = elemento.padre
-    if a == nil or a.tipo != DOM_ELEMENTO
-        return true
-    end
-    _k(a)
-    return a.k_disp != KD_INLINE
+    return nada
 end
 
 func _letra_de(e: {String: String}) -> LetraDe
@@ -992,6 +1002,19 @@ func _k(n: Nodo)
         if n.k_opaca > 0 and n.k_opaca < 1000
             _hay_opacidad = true
         end
+    end
+    n.k_deco = 0
+    if e.has("text-decoration")
+        v = e["text-decoration"]
+        if str_find(v, "underline") >= 0
+            n.k_deco = 1
+        end
+        if str_find(v, "line-through") >= 0
+            n.k_deco = n.k_deco | 2
+        end
+    end
+    if n.k_disp == KD_OTRO and str_starts(d, "inline-")
+        n.k_deco = n.k_deco | 4
     end
     n.k_flota = 0
     # (un elemento de un flex o de un grid no flota: CSS Flexbox 3; el campo del buscador de amigakit.com)
@@ -2664,6 +2687,7 @@ end
 # Workbench de trasfondo.freemem.space son tres degradados de un color de 9x7, 8x6 y 10x8 px sobre gris.
 func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int, llenas: [Dibujo])
     capas = css_partir(v, 44)
+    em = estilo_px(n.estilo["font-size"], 0, 0)
     i = capas.length - 1
     while i >= 0
         var lugar: [Int] = []
@@ -2680,13 +2704,13 @@ func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int,
             elif str_starts(tl, "/")
                 tras_barra = true
                 if tl.length > 1 and _es_longitud_css(tl[1:])
-                    tam.push(estilo_px(tl[1:], 16, ancho))
+                    tam.push(estilo_px(tl[1:], em, ancho))
                 end
             elif _es_longitud_css(tl)
                 if tras_barra
-                    tam.push(estilo_px(tl, 16, ancho))
+                    tam.push(estilo_px(tl, em, ancho))
                 else
-                    lugar.push(estilo_px(tl, 16, ancho))
+                    lugar.push(estilo_px(tl, em, ancho))
                 end
             end
         end
@@ -5536,7 +5560,36 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
         _enlace_bloque = enl
         lado = _flota(h)
         if lado != ""
-            if piezas.length > 0
+            # un flotante en medio de una línea no la corta: va a su altura si cabe en lo que le queda, y si no, debajo de
+            # ella (CSS 2.1 9.5); lo que siga continúa en la línea
+            linea_y = -1
+            debajo_y = 0
+            libre = 0
+            if piezas.length > 0 and piezas.length < 1000 and _es_flotante(h) and _todos_reales(flotantes) and _en_linea_simple(piezas)
+                _sin_sangria = tras_bloque
+                antes_d = m.pagina.dibujos.length
+                blanco = m.blanco
+                # (repartirlas quita el blanco de delante de la primera de cada línea)
+                var espacios: [Int] = []
+                for p in piezas
+                    espacios.push(p.espacio)
+                end
+                dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
+                while m.pagina.dibujos.length > antes_d
+                    m.pagina.dibujos.pop()
+                end
+                k = 0
+                for p in piezas
+                    p.espacio = espacios[k]
+                    k = k + 1
+                end
+                m.blanco = blanco
+                _sin_sangria = false
+                linea_y = _ultima_y
+                libre = _ultima_libre
+                debajo_y = cy + dy
+            end
+            if piezas.length > 0 and linea_y < 0
                 _sin_sangria = tras_bloque
                 dy = _lineas_flot(m, piezas, x, cy, ancho, n.estilo, en_fila, flotantes, heredados)
                 _sin_sangria = false
@@ -5574,6 +5627,14 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
             # el primer sitio desde fila_y (la altura del flotante anterior) donde cabe
             fy = fila_y
+            if linea_y >= 0
+                if w > libre
+                    linea_y = debajo_y
+                end
+                if linea_y > fy
+                    fy = linea_y
+                end
+            end
             # (un flotante con clear, debajo de los de ese lado: CSS 2.1 9.5.2; WPT block-formatting-contexts-011, la
             # referencia)
             limpia_f = _val(h.estilo, "clear", "none")
@@ -5919,6 +5980,10 @@ func _en_linea_con_bloques(h: Nodo) -> Bool
         if k.tipo == DOM_ELEMENTO and _es_bloque(k) and not _oculto(k) and not _fuera_del_flujo(k) and _flota(k) == ""
             return true
         end
+        # (un flotante de dentro también sale de la línea)
+        if k.tipo == DOM_ELEMENTO and _es_flotante(k) and _flota(k) != "" and not _oculto(k) and not _fuera_del_flujo(k)
+            return true
+        end
         if _en_linea_con_bloques(k)
             return true
         end
@@ -5976,6 +6041,20 @@ func _lineas_flot(m: Maquetador, piezas: [Pieza], x: Int, y: Int, ancho: Int, e:
     r = _lineas(m, piezas, x, y, ancho, e)
     _flot_linea = nil
     return r
+end
+
+func _es_flotante(h: Nodo) -> Bool
+    return h.estilo.has("float") and (h.estilo["float"] == "left" or h.estilo["float"] == "right")
+end
+
+# ¿Se pueden colocar dos veces estas piezas? (sin inline-block, que se maquetan en su sitio de la línea)
+func _en_linea_simple(piezas: [Pieza]) -> Bool
+    for p in piezas
+        if p.caja != nil or p.dibs != nil
+            return false
+        end
+    end
+    return true
 end
 
 # Los flotantes de la fila (si la hay) y los de fuera juntos; nil si ninguno
@@ -6809,8 +6888,8 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         boton_caja = true
     end
     if _es_control(n)
-        # (con márgenes arriba o abajo o con vertical-align, como un inline-block)
-        if _val(e, "vertical-align", "baseline") != "baseline" or _px(e, "margin-top", m.ancho_linea) != 0 or _px(e, "margin-bottom", m.ancho_linea) != 0
+        # (con vertical-align, como un inline-block)
+        if _val(e, "vertical-align", "baseline") != "baseline"
             _pieza_caja(m, n, piezas, enlace)
         else
             _control(m, n, e, piezas, enlace)
@@ -7274,7 +7353,12 @@ func _control_medido(m: Maquetador, n: Nodo, ancho: Int) -> Pieza
     m.blanco = blanco
     for p in piezas
         if p.control
+            # (sin sus márgenes de arriba y de abajo: los pone quien lo coloca)
             r = p
+            r.alto = r.alto - r.mar_a - r.mar_b
+            r.base = r.base - r.mar_a
+            r.mar_a = 0
+            r.mar_b = 0
         end
     end
     return r
@@ -7296,14 +7380,6 @@ func _control_en_bloque(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, cont
     mr = c[3]
     w = pz.ancho
     tipo = str_lower(dom_atributo(n, "type"))
-    if (tipo == "checkbox" or tipo == "radio") and n.nombre == "input"
-        if not e.has("margin-top")
-            mt = 3
-        end
-        if not e.has("margin-bottom") and tipo == "checkbox"
-            mb = 3
-        end
-    end
     if _fuera_del_flujo(n) and _val(e, "width", "auto") == "auto" and str_lower(dom_atributo(n, "type")) != "checkbox" and str_lower(dom_atributo(n, "type")) != "radio"
         # (con left y right, el hueco entre los dos)
         w = ancho - ml - mr
@@ -7454,7 +7530,7 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
             w = 13
         end
         h = w
-        b = w - 1
+        b = w
     elif n.nombre == "textarea"
         cols = Int(dom_atributo(n, "cols"))
         if cols <= 0
@@ -7564,7 +7640,10 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
         piezas.push(hi)
         m.blanco = 0
     end
-    pz = Pieza("", w, h, b, f, 0, 0, false, enlace, m.blanco, false, false)
+    ma = _px(e, "margin-top", m.ancho_linea)
+    pz = Pieza("", w, h + ma + _px(e, "margin-bottom", m.ancho_linea), b + ma, f, 0, 0, false, enlace, m.blanco, false, false)
+    pz.mar_a = ma
+    pz.mar_b = pz.alto - h - ma
     pz.control = true
     pz.nodo = n
     pz.pegada = mi != 0
@@ -7750,7 +7829,7 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         if e.has("text-decoration")
             deco = e["text-decoration"]
         end
-        tachado = str_find(deco, "line-through") >= 0
+        tachado = str_find(deco, "line-through") >= 0 or _deco_de(elemento, 2) != nil
         color = css_color(e["color"])
         if color < 0
             color = 0
@@ -7762,15 +7841,11 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
         end
         ed = e
         if str_find(deco, "underline") < 0 and elemento != nil
-            a = elemento
-            while a != nil and a.tipo == DOM_ELEMENTO and _val(a.estilo, "display", "inline") == "inline"
-                if str_find(_val(a.estilo, "text-decoration", ""), "underline") >= 0
-                    ed = a.estilo
-                    sub_de = a
-                    deco = ed["text-decoration"]
-                    break
-                end
-                a = a.padre
+            a = _deco_de(elemento, 1)
+            if a != nil
+                ed = a.estilo
+                sub_de = a
+                deco = ed["text-decoration"]
             end
         end
         if str_find(deco, "underline") >= 0
@@ -7930,16 +8005,17 @@ func _palabras_texto(m: Maquetador, texto_dom: String, e: {String: String}, piez
                 if transformar == "capitalize"
                     palabra = str_upper(palabra[:1]) + palabra[1:]
                 end
-                # Dentro de una palabra también se puede cortar tras "/" y "?" y tras un "-" entre letras (UAX #14:
-                # SY, EX, HY; como Chrome): las direcciones largas de amigaworld.net (Aminet, OS4 Depot) no cabían en su
-                # columna y la ensanchaban (tarea 71). Cada trozo, otra pieza con 2 en blancos: sin espacio, cortable.
+                # Dentro de una palabra también se puede cortar tras "?" y tras un "-" entre letras (UAX #14: EX, HY),
+                # como Chrome, que tras "/" no corta (el "12/Nov" de amigaworld.net se partía en dos): las direcciones
+                # largas de esa web no cabían en su columna y la ensanchaban (tarea 71). Cada trozo, otra pieza con 2 en
+                # blancos: sin espacio, cortable.
                 trozo0 = 0
                 q = 0
                 while q < palabra.length - 1
                     cq = str_code(palabra, q)
                     cn = str_code(palabra, q + 1)
                     corta = false
-                    if (cq == 47 or cq == 63) and cn != 47 and cn != 63
+                    if cq == 63 and cn != 47 and cn != 63
                         corta = true
                     elif cq == 45 and q > 0 and _es_letra(str_code(palabra, q - 1)) and _es_letra(cn)
                         corta = true
@@ -8196,6 +8272,8 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
         vacia = vacia and _solo_hueco(p)
         ocupado = ocupado + hueco + p.ancho
     end
+    _ultima_y = cy
+    _ultima_libre = lw - sangria - ocupado
     if linea.length > 0
         _linea_ultima = true
         cy = cy + _poner_linea(m, linea, x + lx + sangria, cy, lw - sangria, e, 0)
@@ -8203,6 +8281,10 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
     end
     return cy - y
 end
+
+# Dónde empieza la última línea que puso _lineas y lo que le queda libre (para un flotante en medio de un texto)
+var _ultima_y: Int = 0
+var _ultima_libre: Int = 0
 
 # Una pieza que solo es el hueco de margen, borde o relleno de un elemento en línea (_piezas)
 func _solo_hueco(p: Pieza) -> Bool
@@ -8634,7 +8716,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             end
             actual = nil
         elif p.control
-            _control_dibujar(m, p.nodo, p.fuente, p.enlace, cx, y + base - pbase + uno, p.ancho, p.alto, ancho)
+            _control_dibujar(m, p.nodo, p.fuente, p.enlace, cx, y + base - pbase + uno + p.mar_a, p.ancho, p.alto - p.mar_a - p.mar_b, ancho)
             actual = nil
         elif p.video and p.nodo != nil and p.nodo.nombre == "canvas"
             # (lo transparente deja ver lo de detrás: primero, su fondo)

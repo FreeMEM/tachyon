@@ -9635,3 +9635,19 @@ mismos tiempos de maqueta.
   35 iconos SVG.
 - Test nuevo: `test_maqueta_degradados`. Reftests 492/524 y 297/306; Acid3, 100/100 con la negrita buena.
 - Quedan: degradados radiales, `filter: drop-shadow` y el kerning.
+
+### 2026-12-26 — Flotantes en medio de una línea, line-height en % y tamaños de letra
+
+- Un flotante tras un texto cortaba la línea en dos. Ahora se coloca a la altura de la última línea si cabe en lo que le
+  queda, o debajo, y lo que sigue continúa en ella (`_ultima_y`, `_ultima_libre`). También el que va dentro de un elemento
+  en línea. bigbookofamigahardware.com; en Acid3, el párrafo queda como en la referencia y se va el cuadrado rojo.
+- `line-height` en % o em: se hereda ya en px (`_linea_en_px`). hyperion-entertainment.com.
+- `x-small`, `small`, `large`... y `<font size>`: los de los navegadores (9, 10, 13, 16, 18, 24, 32 y 48 px). Salían hasta
+  un 20 % grandes en Aminet, amiga-news.de y amigaworld.net.
+- Controles: los márgenes de arriba y de abajo cuentan en la línea (`Pieza.mar_a`, `mar_b`); casillas, 3 px.
+- Subrayado y tachado pasan a los bloques y celdas de dentro, no a flotantes, absolutos ni inline-block (`_deco_de`).
+- Fondos: `background-position` de 1 a 4 partes ("center left" no se entendía), `em` con la letra del elemento, y no vale
+  un degradado con prefijo ajeno o con el lado a la antigua sin `-webkit-` (morphos-team.net).
+- Tras "/" no se corta una palabra, como en Chrome.
+- Test nuevo: `test_maqueta_flotante_en_linea`. Reftests 492/524 y 297/306. En el Amiga, los mismos tiempos.
+- Quedan: letra por omisión (con serifa en los navegadores), `small-caps` y pesos finos de una fuente variable.

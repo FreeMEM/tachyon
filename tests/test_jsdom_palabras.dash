@@ -1,0 +1,40 @@
+# Test: las propiedades de palabras sueltas desde un script (alinear, contadores, columnas, listas, subrayados, máscaras):
+# lo que se rechaza, cómo se escriben y cómo se parten las abreviadas.
+# expect-out: rechaza: |||||||||
+# expect-out: baseline|legacy left|chapter 1 b 3|a 0 reversed(b)|underline overline|capitalize full-width
+# expect-out: 10px 2|none|underline 2px red|inside none|nowrap balance|baseline start
+# expect-out: last baseline/safe center|last baseline safe center
+# expect-out: balance|0px|normal|left
+# expect-out: true true false
+
+import "../lib/maqueta.dash"
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    h = "<!DOCTYPE html><html><head><style>#b{place-items:last baseline safe center;text-wrap:balance;text-align:match-parent}</style></head><body><div id=a></div><div id=b></div></body></html>"
+    doc = dom_desde_html5(h)
+    css_vista(400, 300)
+    estilo_vars_todas = true
+    hojas = estilo_hojas(doc, "p.html")
+    estilo_aplicar(doc, hojas)
+    jsdom_poner_hojas(doc, hojas)
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    p = maquetar(doc, 400)
+    jsdom_vista(js, 400, 300, 0, p.alto)
+    var nada: [Toque] = []
+    doc.toques = nada
+    s = "var e = document.getElementById('a'), b = getComputedStyle(document.getElementById('b')), r = [];"
+    s = s + "function p(k, v) { e.style.cssText = ''; e.style[k] = v; return e.style[k]; }"
+    s = s + "r.push('rechaza: ' + [p('alignItems', 'baseline last'), p('justifyContent', 'auto'), p('counterReset', 'none a'), p('columnCount', '2.5'), p('columns', '10px 20px'), p('listStyle', 'square circle'), p('textDecoration', 'red underline green'), p('textTransform', 'none uppercase'), p('maskRepeat', 'repeat-z'), p('hyphens', 'none manual')].join('|'));"
+    s = s + "r.push([p('alignSelf', 'first baseline'), p('justifyItems', 'left legacy'), p('counterIncrement', 'chapter b 3'), p('counterReset', 'a reversed(b)'), p('textDecorationLine', 'overline underline'), p('textTransform', 'full-width capitalize')].join('|'));"
+    s = s + "r.push([p('columns', '2 10px'), p('textDecoration', 'solid'), p('textDecoration', 'red 2px underline'), p('listStyle', 'none inside'), p('textWrap', 'balance nowrap'), p('placeContent', 'baseline')].join('|'));"
+    s = s + "r.push(b.alignItems + '/' + b.justifyItems + '|' + b.placeItems);"
+    s = s + "r.push([b.textWrap, b.wordSpacing, b.letterSpacing, b.textAlign].join('|'));"
+    s = s + "r.push([CSS.supports('margin-block', '1px'), CSS.supports('inline-size', '1px'), CSS.supports('align-items', 'auto')].join(' ')); r.join('~')"
+    for l in str_split(js_evaluar(js, s, "t.js"), "~")
+        Print l
+    end
+    js_liberar(js)
+end

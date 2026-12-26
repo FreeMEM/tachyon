@@ -10460,3 +10460,16 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - `bolder` y `lighter` salen del peso del padre (`estilo_peso_relativo`); un `font-size` con `calc()` negativo es 0.
 - Test: `test_jsdom_letras`. WPT css-fonts: 1963 → 2684 de 3555; parsing 696 → 1337 de 1773; animations 766 → 1023 de 2630 (lo que
   queda es sobre todo de `font-size-adjust` y `font-variation-settings`, que no se pintan y no se declaran).
+
+### 2026-12-26 — Alinear, contadores, listas, columnas y texto: se valida cada propiedad
+
+- `PALABRAS_SOLO` (propiedades de una sola palabra) y más entradas en `CSS_LETRA` (`lib/jsdom_preludio.js`): `align-*`, `justify-*`,
+  `counter-*`, `list-style-type`, `column-count`, `text-decoration-line`, `text-transform`, `clip`, `mask-*`… Lo que no vale se
+  rechaza y lo demás se escribe en su forma corta. Las abreviadas `columns`, `list-style`, `text-decoration`, `text-wrap` y `place-*`
+  se abren mirando cada trozo con la suya, y un trozo repetido las invalida.
+- `place-*` admite en el motor valores de dos palabras (`last baseline safe center`): se partían por el espacio (`_alineaciones`).
+- `@supports` y `CSS.supports` dicen que sí a los márgenes, rellenos, `inset` y tamaños lógicos, que ya se pintaban.
+- El bloque que encierra a un `position: absolute` para `getComputedStyle` lo es también por `will-change`, `filter`, `rotate`…
+- Test: `test_jsdom_palabras`. WPT, carpetas parsing: css-align 422 → 678 de 701, css-lists 103 → 202 de 234, css-text 337 → 455 de 770,
+  css-text-decor 118 → 229 de 314, css-masking 194 → 268 de 419, css-logical 331 → 430 de 517, css-multicol 83 → 115 de 183;
+  css-position 238 → 246 de 261.

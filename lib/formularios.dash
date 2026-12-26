@@ -38,7 +38,12 @@ func formulario_de(n: Nodo) -> Nodo
             if id == ""
                 return nada
             end
-            p = dom_por_id(ultimo, id)
+            # (el de su árbol: en una sombra, los de la sombra)
+            raiz = n
+            while raiz.padre != nil and not dom_es_sombra(raiz)
+                raiz = raiz.padre
+            end
+            p = dom_por_id(raiz, id)
             if p != nil and p.nombre == "form"
                 return p
             end

@@ -466,6 +466,7 @@ func dw_inicio() -> String
     h = h + "<a href=\"tachyon:cookies\"><b>Cookies</b>" + tr(145, "What each site stores") + "</a>"
     h = h + "<a href=\"tachyon:historial\"><b>" + tr(146, "History") + "</b>" + tr(147, "What you have seen") + "</a>"
     h = h + "<a href=\"tachyon:buscadores\"><b>" + tr(148, "Search engine") + "</b>" + tr(149, "Which one to search with") + "</a>"
+    h = h + "<a href=\"https://hangar.freemem.space/\"><b>Hangar</b>" + tr(571, "All the Amiga software, ready to install") + "</a>"
     h = h + "<a href=\"https://aminet.net/\"><b>Aminet</b>" + tr(150, "Software for the Amiga") + "</a>"
     h = h + "<a href=\"https://amigaworld.net/\"><b>AmigaWorld.net</b>" + tr(151, "News and forums") + "</a>"
     h = h + "<a href=\"" + tr(158, "https://en.wikipedia.org/") + "\"><b>Wikipedia</b>" + tr(152, "The free encyclopedia") + "</a>"
@@ -1198,6 +1199,26 @@ func foco_al_dia(w: Ventana)
         w.foco = n
         mui_canvas_redraw(w.v.pagina)
     end
+end
+
+# El primer campo de texto con autofocus que se ve, o nil
+func campo_con_autofocus(n: Nodo) -> Nodo
+    var nada: Nodo = nil
+    if n.tipo == DOM_ELEMENTO
+        if n.estilo != nil and n.estilo.has("display") and n.estilo["display"] == "none"
+            return nada
+        end
+        if dom_tiene_atributo(n, "autofocus") and formulario_es_texto(n)
+            return n
+        end
+    end
+    for h in n.hijos
+        r = campo_con_autofocus(h)
+        if r != nil
+            return r
+        end
+    end
+    return nada
 end
 
 # ¿Una tecla que mueve la página aunque se esté escribiendo? (las flechas, en un campo de una línea)
@@ -2235,6 +2256,10 @@ func mostrar(w: Ventana, d: Documento, direccion: String)
     end
     var nadie: Nodo = nil
     w.foco = nadie
+    if w.actual.js == 0 and w.actual.doc != nil
+        # (con JavaScript, lo lleva el preludio)
+        w.foco = campo_con_autofocus(w.actual.doc)
+    end
     poner_titulo(w)
     ajustar_barra(w)
     if w.actual.error != ""
@@ -2528,6 +2553,7 @@ func temporizadores(w: Ventana)
         if w.actual.aplazada >= 0 and (w.js_cuando < 0 or w.actual.aplazada < w.js_cuando)
             w.js_cuando = w.actual.aplazada
         end
+        foco_al_dia(w)
         envio_del_js(w)
         desplazamiento_del_js(w)
         intersecciones(w, false)
@@ -2837,6 +2863,17 @@ func clic(w: Ventana)
         return
     end
     n = maqueta_nodo_bajo(w.actual.doc, w.actual.pagina, mui_canvas_mouse_x(w.v.pagina), mui_canvas_mouse_y(w.v.pagina), w.desde)
+    while n != nil and str_starts(n.nombre, "::")
+        n = n.padre
+    end
+    if n == nil
+        # (donde no hay nada, el clic es de <html>: una página cierra así lo que tiene abierto)
+        for h in w.actual.doc.hijos
+            if h.tipo == DOM_ELEMENTO
+                n = h
+            end
+        end
+    end
     if n == nil
         return
     end

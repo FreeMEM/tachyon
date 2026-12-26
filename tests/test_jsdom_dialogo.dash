@@ -1,0 +1,62 @@
+# <dialog> y popover (lib/jsdom_preludio.js; la capa alta, en lib/dom.dash, lib/estilo.dash y lib/maqueta.dash): cerrados no
+# se ven; abiertos, su caja, el foco, sus avisos, Esc, el clic fuera, los botones que los abren y method=dialog
+# memcheck
+# expect-out: cerrados: 0 0
+# expect-out: modal: 250,80 100x40 capa alta true true a
+# expect-out: Esc: false [beforetoggle beforetoggle cancel close toggle toggle] b
+# expect-out: form: false si
+# expect-out: popover: true true 0
+# expect-out: fuera: false false
+# expect-out: quitado: false false
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func ev(d: Documento, s: String) -> String
+    r = js_evaluar(d.js, s, "t")
+    jsdom_temporizadores(d.js)
+    jsdom_temporizadores(d.js)
+    documento_al_dia(d)
+    return r
+end
+
+func alto(d: Documento, id: String) -> Int
+    n = dom_por_id(d.doc, id)
+    if n.caja_pase != d.doc.caja_pase
+        return 0
+    end
+    return n.caja_h
+end
+
+Main
+    estilo_vw = 600
+    estilo_vh = 200
+    css_vista(600, 200)
+    h = "<style>body{margin:0} dialog,[popover]{border:0;padding:0;width:100px;height:40px}</style><button id=b popovertarget=p>x</button><script>var l = [];</script>"
+    h = h + "<div style='overflow:hidden;height:5px;position:relative;z-index:3'><dialog id=m><form method=dialog><button id=a value=si>S</button></form></dialog><div id=p popover>P</div></div>"
+    d = documento_html("http://a.b/", h)
+    documento_maquetar(d, 600)
+    Print "cerrados: " + alto(d, "m") + " " + alto(d, "p")
+    ev(d, "['toggle', 'beforetoggle', 'close', 'cancel'].forEach(function (t) { m.addEventListener(t, function (e) { l.push(e.type); }); }); b.focus(); m.showModal(); ''")
+    n = dom_por_id(d.doc, "m")
+    alta = "?"
+    for x in d.pagina.dibujos
+        if x.nodo == n and x.capa > 1000000 and x.ry1 >= 119
+            alta = "alta"
+        end
+    end
+    Print "modal: " + n.caja_x + "," + n.caja_y + " " + n.caja_w + "x" + n.caja_h + " capa " + alta + " " + ev(d, "m.open + ' ' + m.matches(':modal') + ' ' + document.activeElement.id")
+    jsdom_evento(d.js, n, "campo:tecla:69:0:")
+    ev(d, "''")
+    Print "Esc: " + ev(d, "m.open + ' [' + l.sort().join(' ') + '] ' + document.activeElement.id")
+    ev(d, "m.showModal(); a.click(); ''")
+    Print "form: " + ev(d, "m.open + ' ' + m.returnValue")
+    jsdom_clic(d.js, dom_por_id(d.doc, "b"))
+    ev(d, "''")
+    Print "popover: " + (alto(d, "p") == 40) + " " + ev(d, "p.matches(':popover-open')") + " " + alto(d, "m")
+    jsdom_clic(d.js, d.doc.hijos[d.doc.hijos.length - 1])
+    Print "fuera: " + ev(d, "p.matches(':popover-open')") + " " + (alto(d, "p") > 0)
+    ev(d, "p.showPopover(); p.popover = null; ''")
+    Print "quitado: " + ev(d, "p.matches(':popover-open')") + " " + (d.doc.altas.length > 0)
+    documento_liberar(d)
+end

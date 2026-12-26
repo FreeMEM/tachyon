@@ -297,6 +297,37 @@ end
 var jsdom_enfocado: Nodo = nil
 var jsdom_foco_cambio: Bool = false
 
+# La capa alta: que -1, dice en cuál está; 0, lo saca; 1 (un <dialog> modal) o 2 (un popover), lo pone encima de los demás
+@export func jsdom_alta(n: Nodo, que: Int) -> Int
+    if que < 0
+        return n.alta
+    end
+    doc = n
+    while doc.padre != nil
+        doc = doc.padre
+    end
+    if doc.altas == nil
+        var l: [Nodo] = []
+        doc.altas = l
+    end
+    i = 0
+    while i < doc.altas.length
+        if doc.altas[i] == n
+            doc.altas.remove(i)
+        else
+            i = i + 1
+        end
+    end
+    n.alta = que
+    if que > 0
+        doc.altas.push(n)
+    end
+    dom_apuntar(n, TOQUE_ATRIBUTO, "open", "", "x")
+    dom_apuntar(n, TOQUE_ATRIBUTO, "popover", "", "x")
+    dom_tocar(n)
+    return que
+end
+
 @export func jsdom_foco(n: Nodo, viejo: Nodo, ve: Bool)
     jsdom_enfocado = n
     jsdom_foco_cambio = true

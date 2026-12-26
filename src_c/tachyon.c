@@ -3820,6 +3820,17 @@ static JSValue _jsdom_foco(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
+/* __dashweb_alta(el[, layer]): the top layer (0 none, 1 modal dialog, 2 popover) */
+static JSValue _jsdom_alta(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    _Dash_Nodo *n = argc > 0 ? _jsdom_nodo(ctx, argv[0]) : NULL;
+    int32_t que = -1;
+    if (!n) return JS_NewInt32(ctx, 0);
+    if (argc > 1 && JS_ToInt32(ctx, &que, argv[1])) return JS_EXCEPTION;
+    que = (int32_t)jsdom_alta(n, (LONG)que);
+    if (argc > 1) _jsdom_tocado(ctx, NULL);
+    return JS_NewInt32(ctx, que);
+}
+
 /* __dashweb_soporta(condition): CSS.supports; __dashweb_css_vale(property, value) */
 static JSValue _jsdom_soporta(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv, int magic) {
     char *a = _jsdom_arg(ctx, argc, argv, 0), *b = NULL;
@@ -4531,6 +4542,7 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_color", JS_NewCFunction(m->ctx, _jsdom_color, "__dashweb_color", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_en_punto", JS_NewCFunction(m->ctx, _jsdom_en_punto, "__dashweb_en_punto", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_selector_vale", JS_NewCFunction(m->ctx, _jsdom_selector_vale, "__dashweb_selector_vale", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_alta", JS_NewCFunction(m->ctx, _jsdom_alta, "__dashweb_alta", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_foco", JS_NewCFunction(m->ctx, _jsdom_foco, "__dashweb_foco", 3));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_soporta", JS_NewCFunctionMagic(m->ctx, _jsdom_soporta, "__dashweb_soporta", 1, JS_CFUNC_generic_magic, 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_css_vale", JS_NewCFunctionMagic(m->ctx, _jsdom_soporta, "__dashweb_css_vale", 2, JS_CFUNC_generic_magic, 1));

@@ -134,11 +134,35 @@ VENDOR = r"""
             __dashweb_despachar(el, 'click');
         }).then(espera);
     };
+    // Las teclas, por el camino de las de verdad (campo:tecla, campo:escrito, campo:entrar); mover el cursor por el texto
+    // y Tab los lleva el programa, no el JavaScript: aquí fallan
+    var CRUDAS = {'\uE00C': 69, '\uE006': 68, '\uE007': 68, '\n': 68, '\uE003': 65, '\uE00D': 64, ' ': 64};
+    function tecla(k) {
+        var a = document.activeElement || document.body, c = CRUDAS[k] || 0, l = c && c != 64 ? '' : k == '\uE00D' ? ' ' : k;
+        if (/[\uE000-\uF8FF]/.test(k) && !c) throw new Error('send_keys: tecla ' + k.charCodeAt(0).toString(16) + ' no implementada');
+        var sigue = __dashweb_despachar(a, 'campo:tecla:' + (c || 32) + ':0:' + l), escribe = a.localName == 'textarea' || (a.localName == 'input' && !/^(checkbox|radio|button|submit|reset|image|file|range|color)$/.test(a.type));
+        if (sigue !== false) {
+            if (c == 68 && a.localName == 'input' && escribe) __dashweb_despachar(a, 'campo:entrar');
+            else if ((c == 68 || c == 64) && /^(button|summary|a)$/.test(a.localName) || (c == 64 && a.localName == 'input' && !escribe)) a.click();
+            else if (escribe && !a.readOnly && c != 69) {
+                a.value = c == 65 ? a.value.slice(0, -1) : a.value + (c == 68 ? '\n' : l);
+                __dashweb_despachar(a, 'campo:escrito:' + (c == 65 ? 'deleteContentBackward:' : 'insertText:' + l));
+            }
+        }
+        __dashweb_despachar(document.activeElement || document.body, 'campo:suelta:' + (c || 32) + ':0:' + l);
+    }
+    T.send_keys = function (el, teclas) {
+        return espera().then(function () {
+            if (el !== document.activeElement && el.focus) el.focus();
+            Array.from(teclas).forEach(tecla);
+        }).then(espera);
+    };
     T.action_sequence = function (fuentes) {
         var n = 0, abajo = null, p = Promise.resolve();
         fuentes.forEach(function (f) { n = Math.max(n, f.actions.length); });
         function una(f, a) {
             if (a.type == 'pause') return a.duration ? new Promise(function (r) { setTimeout(r, a.duration); }) : undefined;
+            if (f.type == 'key') { if (a.type == 'keyDown') tecla(a.value); return; }
             if (f.type != 'pointer') throw new Error('action_sequence: ' + f.type + ' no implementado');
             if (a.type == 'pointerMove') {
                 var x = a.x, y = a.y, o = a.origin;

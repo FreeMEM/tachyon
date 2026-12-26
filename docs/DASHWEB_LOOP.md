@@ -10250,5 +10250,25 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - `tools/preludio.py` se para si dos funciones del preludio se llaman igual: es una sola función, y la de abajo pisaba a
   la otra sin avisar.
 - WPT, `form-submission-0`: 34 → 326 de 349; `the-form-element` 119 de 124; `the-button-element` 60 de 112.
-- Falta: `<dialog>` (`method=dialog` no tiene a quién cerrar) y `window.open` para `target=_blank`.
+- Falta: `window.open` para `target=_blank`.
 - Tests: `test_formularios_juego` y `test_jsdom_form_envio`.
+
+### 2026-12-26 — `<dialog>` y `popover`: las ventanas de dentro de la página
+
+- Cerrados salían escritos en medio de la página, y `showModal()` y `showPopover()` no existían. La hoja de fábrica
+  (`lib/estilo.dash`) ya los esconde, los centra y les pone su borde; `:modal`, `:popover-open` y `::backdrop` se cumplen.
+- **La capa alta**: `alta` en cada nodo (1 modal, 2 popover) y `altas` en el documento, por orden. `_capa_alta`
+  (`lib/maqueta.dash`) los maqueta al final, respecto a la ventana y con su `::backdrop` debajo, así que no les tocan el
+  recorte, el `z-index` ni el `transform` de los de fuera. Lo que sale del árbol sale también de ella.
+- **En el preludio**: `show`, `showModal`, `close`, `requestClose`, `returnValue`, `closedby`; `popover` (auto, hint y
+  manual) y los que cuelgan uno de otro; `popovertarget`, `commandfor` y `command`; `beforetoggle` y `toggle`; el foco al
+  abrir y al cerrar; Esc y el clic fuera. `method=dialog` cierra con el valor del botón.
+- **`inert`** y lo que queda detrás de un modal no reciben clics ni foco.
+- Un clic donde no hay nada va a `<html>` (`clic`, en `src/dashweb.dash`): antes el JavaScript no se enteraba.
+- **`autofocus`** pone el cursor en su campo al cargar, con JavaScript y sin él. El foco que pone un temporizador de la
+  página también llega al programa.
+- La página de inicio enlaza Hangar.
+- El conductor de las pruebas (`tools/wpt_js.py`) sabe mandar teclas, por el mismo camino que las de verdad.
+- WPT: `html/semantics/popovers` 3 de 2813 → 3453 de 3668; `the-dialog-element` 332 de 445 (antes no acababa).
+- Falta: lo de pantalla completa (`requestFullscreen`), `overlay`, la colocación con anclas y el centrado en un marco.
+- Test: `test_jsdom_dialogo`.

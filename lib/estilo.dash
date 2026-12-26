@@ -111,7 +111,7 @@ end
 func _pseudo_elemento_de(sel: Selector) -> String
     ultima = sel.partes[sel.partes.length - 1].simple
     pe = ultima.pseudo_elemento
-    if pe != "before" and pe != "after" and pe != "marker"
+    if pe != "before" and pe != "after" and pe != "marker" and pe != "backdrop"
         return ""
     end
     for parte in sel.partes
@@ -317,6 +317,12 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "line-height: normal; letter-spacing: normal; text-transform: none; color: black } select, button, input[type=submit], input[type=reset], input[type=button], input[type=checkbox], input[type=radio], input[type=search] { box-sizing: border-box } textarea { font-family: monospace } "
     c = c + "button, input[type=submit], input[type=reset], input[type=button] { text-align: center } "
     c = c + "input[type=checkbox] { margin: 3px 3px 3px 4px } input[type=radio] { margin: 3px 3px 0 5px } "
+    # (lo que está en la capa alta, dom.dash; su fondo, el de la página: blanco)
+    c = c + "dialog { display: block; position: absolute; left: 0; right: 0; width: fit-content; height: fit-content; margin: auto; border: 3px solid black; padding: 1em; background-color: white; color: black } dialog:not([open]) { display: none } "
+    c = c + "dialog:modal { position: fixed; overflow: auto; visibility: visible; top: 0; bottom: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em) } "
+    c = c + "[popover] { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: fit-content; height: fit-content; margin: auto; border: 3px solid black; padding: 0.25em; overflow: auto; background-color: white; color: black } "
+    c = c + "[popover]:not(:popover-open):not(dialog[open]) { display: none } dialog:popover-open { display: block } "
+    c = c + "::backdrop { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0 } :modal::backdrop { background-color: rgba(0,0,0,0.1) } "
     c = c + "img { display: inline }"
     hoja = css_leer(c, -10000)
     return hoja
@@ -977,6 +983,10 @@ func _cumple_pseudo(n: Nodo, p: String) -> Bool
         return (n.foco & 1) != 0
     elif p == "focus-within"
         return n.foco != 0
+    elif p == "modal"
+        return n.alta == 1
+    elif p == "popover-open"
+        return n.alta == 2
     elif p == "focus-visible"
         return (n.foco & 4) != 0
     elif p == "required" or p == "optional"
@@ -1270,7 +1280,7 @@ var _de_interaccion: {String: Bool} = nil
 func _pseudo_de_interaccion(p: String) -> Bool
     if _de_interaccion == nil
         var m: {String: Bool} = {}
-        for x in ["active", "visited", "target", "target-within", "autofill", "-webkit-autofill", "fullscreen", "modal", "popover-open", "user-invalid", "user-valid", "playing", "paused", "picture-in-picture"]
+        for x in ["active", "visited", "target", "target-within", "autofill", "-webkit-autofill", "fullscreen", "user-invalid", "user-valid", "playing", "paused", "picture-in-picture"]
             m[x] = true
         end
         _de_interaccion = m
@@ -1281,7 +1291,7 @@ end
 # Las pseudo-clases que se saben sin interacción y :hover; las de interacción (_pseudo_de_interaccion) se conocen y no
 # se cumplen; querySelector da un error con las demás, como los navegadores con las que no conocen
 func css_pseudo_conocida(p: String) -> Bool
-    if p == "focus" or p == "focus-within" or p == "focus-visible" or p == "required" or p == "optional" or p == "valid" or p == "invalid" or p == "in-range" or p == "out-of-range" or p == "read-only" or p == "read-write" or p == "open" or p == "default" or p == "indeterminate" or p == "heading"
+    if p == "focus" or p == "focus-within" or p == "focus-visible" or p == "modal" or p == "popover-open" or p == "required" or p == "optional" or p == "valid" or p == "invalid" or p == "in-range" or p == "out-of-range" or p == "read-only" or p == "read-write" or p == "open" or p == "default" or p == "indeterminate" or p == "heading"
         return true
     end
     if str_starts(p, "dir(") or str_starts(p, "heading(")
@@ -2633,8 +2643,10 @@ func _rasgo_de_pseudo(p: String) -> String
         return "[required"
     elif p == "read-only" or p == "read-write"
         return "[readonly"
-    elif p == "open"
+    elif p == "open" or p == "modal"
         return "[open"
+    elif p == "popover-open"
+        return "[popover"
     elif p == "dir" or str_starts(p, "dir(")
         return "[dir"
     end
@@ -6052,6 +6064,9 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
         if con_caja
             gk = gk + "@b"
         end
+        if n.alta != 0
+            gk = gk + "@a"
+        end
         if _memo_e.has(gk) and _memo_gan[gk] == ganadoras
             e = _memo_e[gk]
             vars = _memo_vars[gk]
@@ -6067,6 +6082,15 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
         e = _calcular(ganadoras, padre, padre_vars, "inline")
         if es_boton
             _boton_de_fabrica(e, con_caja)
+        end
+        if n.alta != 0
+            # (en la capa alta, siempre una caja absoluta o fija; CSS Positioned Layout 4, 3.2)
+            if not e.has("position") or (e["position"] != "fixed" and e["position"] != "absolute")
+                e["position"] = "absolute"
+            end
+            if e.has("display") and (e["display"] == "contents" or e["display"] == "inline")
+                e["display"] = "block"
+            end
         end
         if debajo != nil
             for d in debajo
@@ -6107,6 +6131,9 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
     end
     n.estilo = e
     n.vars = vars
+    if n.alta != 0 or n.pseudo_telon != nil
+        n.pseudo_telon = _telon(n, hojas, e, vars)
+    end
     if n.nombre == "html" and e.has("font-size")
         estilo_rem = estilo_px(e["font-size"], 0, 0)       # 1rem: el font-size de <html>
     end
@@ -7269,6 +7296,37 @@ func _var_cicla(nombre: String, v: String, vars: {String: String}, vistas: {Stri
         i = str_find_from(v, "var(", i + 4)
     end
     return false
+end
+
+# El ::backdrop de un elemento de la capa alta: un nodo aparte con su estilo; nil si no se ve
+func _telon(n: Nodo, hojas: Hojas, e: {String: String}, vars: {String: String}) -> Nodo
+    var nada: Nodo = nil
+    if n.alta == 0 or hojas.indice_pe == nil
+        return nada
+    end
+    var claves: [String] = ["backdrop ", "backdrop " + n.nombre]
+    if dom_id(n) != ""
+        claves.push("backdrop #" + dom_id(n))
+    end
+    for c in dom_clases(n)
+        claves.push("backdrop ." + c)
+    end
+    var ganadoras: {String: Candidata} = {}
+    _con_pseudo_elemento = true
+    for k in claves
+        if hojas.indice_pe.has(k)
+            _probar(n, hojas.indice_pe[k], ganadoras)
+        end
+    end
+    _con_pseudo_elemento = false
+    pe = _calcular(ganadoras, e, vars, "inline")
+    if pe["display"] == "none"
+        return nada
+    end
+    p = dom_nodo(DOM_ELEMENTO, "::backdrop", "")
+    p.estilo = pe
+    p.padre = n
+    return p
 end
 
 # El estilo de un elemento de lista con el color de su ::marker (en una copia: el suyo lo comparten otros)

@@ -1227,10 +1227,18 @@ end
 # La caja de un position: fixed si no es la ventana: el antepasado con transform y demás; nil si no
 func _caja_de_fijos(n: Nodo) -> Nodo
     p = n.padre
+    if n.alta != 0 or n.nombre == "::backdrop"
+        # (lo de la capa alta va con la ventana, sea de quien sea)
+        var ninguna: Nodo = nil
+        return ninguna
+    end
     while p != nil and p.tipo == DOM_ELEMENTO
         _k(p)
         if p.k_caja and p.k_disp != KD_INLINE and p.nombre != "html"
             return p
+        end
+        if p.alta != 0
+            break
         end
         p = p.padre
     end
@@ -2777,6 +2785,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             _abs_px.pop()
             _abs_py.pop()
         end
+    end
+    if n.nombre == "html" and _midiendo == 0 and _abs_temporal == 0 and n.padre != nil and n.padre.altas != nil and n.padre.altas.length > 0
+        _capa_alta(m, n)
     end
     alto_caja = bt + pt + alto + pb + bb
     # (una tabla con títulos: su caja, sin ellos)
@@ -4743,6 +4754,47 @@ func _fuera_del_flujo(n: Nodo) -> Bool
     return n.k_pos == KP_ABSOLUTE or n.k_pos == KP_FIXED
 end
 
+# La capa alta (los <dialog> modales y los popover abiertos): cada uno con su ::backdrop debajo, sobre todo lo demás, sin
+# los recortes, los transform ni la opacidad de los de fuera
+const CAPA_ALTA = 2000000000
+
+func _capa_alta(m: Maquetador, html: Nodo)
+    i = 0
+    for n in html.padre.altas
+        i = i + 1
+        # (si uno de los de fuera no se ve, él tampoco)
+        p = n.padre
+        while p != nil and p != html and (p.tipo != DOM_ELEMENTO or not _oculto(p))
+            p = p.padre
+        end
+        if p != html or _oculto(n) or n.estilo == nil
+            continue
+        end
+        antes = m.pagina.dibujos.length
+        if n.pseudo_telon != nil
+            n.pseudo_telon.orden = n.orden
+            _absoluto(m, n.pseudo_telon, 0, 0, m.pagina.ancho, css_alto_vista(), 0, 0)
+        end
+        _absoluto(m, n, 0, 0, m.pagina.ancho, css_alto_vista(), 0, 0)
+        _apilar(m.pagina, n, antes)
+        while antes < m.pagina.dibujos.length
+            m.pagina.dibujos[antes].capa = CAPA_ALTA + i
+            antes = antes + 1
+        end
+    end
+end
+
+func _en_capa_alta(n: Nodo) -> Bool
+    p = n
+    while p != nil
+        if p.alta != 0
+            return true
+        end
+        p = p.padre
+    end
+    return false
+end
+
 # Un elemento con position absolute (o fixed) dentro de la caja (cx, cy, cw, ch): top/left/right/
 # bottom; sin left ni right, a la izquierda; sin top ni bottom, arriba. El ancho: left y right, su
 # width, o lo que mide su contenido.
@@ -4750,7 +4802,7 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     e = n.estilo
     # (con width y height en px: se apunta para maquetarla sola si solo cambia lo de dentro; tarea 48h)
     var lim: Limite = nil
-    if _midiendo == 0 and _val(e, "position", "absolute") == "absolute" and _px_fijo(e, "width") and _px_fijo(e, "height")
+    if _midiendo == 0 and not _en_capa_alta(n) and _val(e, "position", "absolute") == "absolute" and _px_fijo(e, "width") and _px_fijo(e, "height")
         lim = Limite(n, cx0, cy0, cw0, ch0, pl, pt, _cat_atomica, _cat_fondo, _alto_definido, m.ancho_linea, m.blanco, _abs_temporal)
     end
     cx = cx0
@@ -8053,7 +8105,9 @@ func _absolutos_en(n: Nodo, r: [Nodo])
         if h.tipo != DOM_ELEMENTO or _oculto(h)
             continue
         end
-        if _fuera_del_flujo(h)
+        if h.alta != 0
+            continue
+        elif _fuera_del_flujo(h)
             r.push(h)
         elif _val(h.estilo, "display", "inline") == "inline" and _flota(h) == "" and not _reemplazado(h)
             _absolutos_en(h, r)
@@ -17582,7 +17636,7 @@ func _maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
         if pos_fuera == 0 and a.orden > 0 and _val(a.estilo, "position", "static") != "static"
             pos_fuera = a.orden
         end
-        if _transformacion(a.estilo) != ""
+        if _transformacion(a.estilo) != "" or a.alta != 0
             return nada
         end
         if a.estilo.has("z-index") and a.estilo["z-index"] != "auto" and _val(a.estilo, "position", "static") != "static"

@@ -62,6 +62,11 @@ struct Nodo
     # su content (un texto, o un nodo "::icono" con el código de un icono de Font Awesome); nil si no hay
     pseudo_antes: Nodo = nil
     pseudo_despues: Nodo = nil
+    # la capa alta (lib/jsdom.dash jsdom_alta): 1, un <dialog> abierto con showModal(); 2, un popover abierto. Se pinta
+    # sobre toda la página, con su ::backdrop (pseudo_telon) debajo. En el documento, los que hay, por orden (altas)
+    alta: Int = 0
+    altas: [Nodo] = nil
+    pseudo_telon: Nodo = nil
     clases_cache: [String] = nil   # dom_clases y dom_id: el atributo class partido y el id, la primera vez que
     id_cache: String = nil         # se piden (dom_olvidar_atributos al cambiar un atributo)
     gan_clave: String = nil        # lib/estilo.dash: las reglas que cumple (_ganadoras_hechas) del índice gan_ind
@@ -466,6 +471,30 @@ func dom_quitar_foco(n: Nodo)
     end
 end
 
+# Lo de dentro de hijo que estaba en la capa alta sale de ella con él
+func dom_quitar_altas(padre: Nodo, hijo: Nodo)
+    doc = padre
+    while doc.padre != nil
+        doc = doc.padre
+    end
+    if doc.altas == nil
+        return
+    end
+    i = 0
+    while i < doc.altas.length
+        a = doc.altas[i]
+        while a != nil and a != hijo
+            a = a.padre
+        end
+        if a != nil
+            doc.altas[i].alta = 0
+            doc.altas.remove(i)
+        else
+            i = i + 1
+        end
+    end
+end
+
 # El elemento hijo sale de padre: un TOQUE_SALE en padre que lo recuerda
 func dom_apuntar_salida(padre: Nodo, hijo: Nodo)
     if hijo.foco != 0
@@ -481,6 +510,7 @@ func dom_apuntar_salida(padre: Nodo, hijo: Nodo)
         end
     end
     dom_apuntar(padre, TOQUE_SALE, "", "", "")
+    dom_quitar_altas(padre, hijo)
     doc = padre
     while doc.padre != nil
         doc = doc.padre

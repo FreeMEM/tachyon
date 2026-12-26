@@ -387,6 +387,51 @@ const CSS_CLAVES = "display=none contents block inline inline-block flex inline-
 
 var _css_claves: {String: {String: Bool}} = nil
 
+# ¿Llevan algo por nombre todos sus var()? (var(), var({}) y var(--x {--y}) no valen; CSS Variables 2, 3)
+func _css_var_bien(v: String) -> Bool
+    p = str_find(v, "var(")
+    while p >= 0
+        i = p + 4
+        while i < v.length and str_code(v, i) <= 32
+            i = i + 1
+        end
+        if i >= v.length
+            return true
+        end
+        c = str_code(v, i)
+        if c == 41 or c == 44
+            return false
+        end
+        if c == 123 or str_find_from(v, "{", i) >= 0
+            # (raro: con llaves, el nombre entero va dentro de ellas)
+            nivel = 0
+            fin = i
+            cierra = -1
+            while fin < v.length
+                d = str_code(v, fin)
+                if nivel == 0 and (d == 41 or d == 44)
+                    break
+                elif d == 123 and nivel == 0 and fin > i
+                    return false
+                elif d == 40 or d == 91 or d == 123
+                    nivel = nivel + 1
+                elif d == 41 or d == 93 or d == 125
+                    nivel = nivel - 1
+                    if nivel == 0 and cierra < 0
+                        cierra = fin
+                    end
+                end
+                fin = fin + 1
+            end
+            if c == 123 and (cierra < 0 or str_trim(v[i + 1:cierra]) == "" or str_trim(v[cierra + 1:fin]) != "")
+                return false
+            end
+        end
+        p = str_find_from(v, "var(", i)
+    end
+    return true
+end
+
 func css_valor_valido(propiedad: String, valor: String) -> Bool
     if _css_claves == nil
         var d: {String: {String: Bool}} = {}
@@ -399,6 +444,9 @@ func css_valor_valido(propiedad: String, valor: String) -> Bool
             d[par[:q]] = vs
         end
         _css_claves = d
+    end
+    if str_find(valor, "var(") >= 0 and not _css_var_bien(valor)
+        return false
     end
     if propiedad == "color" or propiedad == "background-color"
         return _css_color_valido(str_lower(str_trim(valor)))
@@ -839,10 +887,11 @@ func css_selector(texto: String) -> Selector
                 j = j + 1
             end
             inicio = j
-            while j < n and _css_nombre(str_code(s, j))
-                j = j + 1
-            end
+            j = _css_fin_nombre(s, j)
             nombre = str_lower(s[inicio:j])
+            if str_find(nombre, "\\") >= 0
+                nombre = css_desescapar(nombre)
+            end
             # (":" o "::" sin nombre detrás, como ":: before", no vale)
             if nombre == ""
                 var sin_nombre: Selector = nil
@@ -858,6 +907,12 @@ func css_selector(texto: String) -> Selector
             end
             # los pseudo-elementos de CSS2 se escriben también con un solo ":"
             if doble or nombre == "before" or nombre == "after" or nombre == "first-line" or nombre == "first-letter"
+                # (con uno que no se conoce, o tras un ::-webkit-, la regla entera no vale; los ::-webkit- valen todos:
+                # Selectors 4, 17.3)
+                if str_starts(actual.pseudo_elemento, "-webkit-") or not css_pseudo_elemento_vale(nombre)
+                    var no_vale: Selector = nil
+                    return no_vale
+                end
                 actual.pseudo_elemento = nombre
                 tipos = tipos + 1
             else
@@ -1318,7 +1373,18 @@ func _css_soporta(condicion: String) -> Bool
 end
 
 const CSS_PSEUDOS = " hover focus focus-within focus-visible active visited link any-link target root empty scope defined first-child last-child only-child first-of-type last-of-type only-of-type nth-child nth-last-child nth-of-type nth-last-of-type is where not has matches -webkit-any -moz-any lang dir host host-context slotted checked disabled enabled required optional valid invalid user-valid user-invalid in-range out-of-range read-only read-write default indeterminate placeholder-shown open heading modal fullscreen popover-open autofill -webkit-autofill playing paused "
-const CSS_PSEUDO_ELEMENTOS = " before after first-line first-letter selection placeholder marker backdrop file-selector-button slotted part cue "
+const CSS_PSEUDO_ELEMENTOS = " before after first-line first-letter selection placeholder marker backdrop file-selector-button slotted part cue cue-region highlight target-text search-text spelling-error grammar-error details-content view-transition view-transition-group view-transition-image-pair view-transition-old view-transition-new view-transition-group-children picker picker-icon checkmark column scroll-marker scroll-marker-group scroll-button "
+
+func css_pseudo_elemento_vale(nombre: String) -> Bool
+    if str_starts(nombre, "-webkit-")
+        return nombre.length > 8
+    end
+    q = str_find(nombre, "(")
+    if q >= 0
+        return str_find(CSS_PSEUDO_ELEMENTOS, " " + nombre[:q] + " ") >= 0
+    end
+    return str_find(CSS_PSEUDO_ELEMENTOS, " " + nombre + " ") >= 0
+end
 
 # (para @supports selector(...) y CSS.supports: sin pseudoclases ni pseudoelementos que no se conozcan)
 func _css_pseudos_sabidas(sel: Selector) -> Bool
@@ -1334,14 +1400,8 @@ func _css_pseudos_sabidas(sel: Selector) -> Bool
             end
         end
         pe = parte.simple.pseudo_elemento
-        if pe != "" and not str_starts(pe, "-webkit-")
-            q = str_find(pe, "(")
-            if q >= 0
-                pe = pe[:q]
-            end
-            if str_find(CSS_PSEUDO_ELEMENTOS, " " + pe + " ") < 0
-                return false
-            end
+        if pe != "" and not css_pseudo_elemento_vale(pe)
+            return false
         end
     end
     return true
@@ -1729,14 +1789,18 @@ func _css_bloque(hoja: HojaCSS, s: String, orden: Int, medios: [String]) -> Int
                 i = cierre + 1
                 continue
             end
+            # (si uno no vale, la regla entera no vale: Selectors 4, 3.9)
             var selectores: [Selector] = []
+            vale = true
             for parte in partes
                 sel = css_selector(parte)
                 if sel != nil
                     selectores.push(sel)
+                else
+                    vale = false
                 end
             end
-            if selectores.length > 0
+            if vale and selectores.length > 0
                 var sin_leer: [Declaracion] = nil
                 r = Regla(selectores, sin_leer, orden)
                 r.texto = s[llave + 1:cierre]

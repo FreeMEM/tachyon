@@ -1,0 +1,42 @@
+# Test: los campos con letras de fuera de Latin-1 (lo que lee el JavaScript, lo que se envía, borrar y pegar), su
+# relleno y su borde de fábrica en getComputedStyle, :dir() y los pseudo-elementos y var() que no valen
+# (lib/formularios.dash formulario_valor_unicode; lib/jsdom.dash _jsdom_de_fabrica; lib/css.dash)
+# expect-out: true true 3
+# expect-out: a=%D0%9C%D0%B8%D1%80&b=%E6%97%A5+%C3%B1&s=%CE%A9
+# expect-out: true true caf 3
+# expect-out: 1px 2px 2px inset | 2px 1px solid | 1px 6px outset | 0px 0px none
+# expect-out: 100px 104 2
+# expect-out: rtl ltr rtl ltr
+# expect-out: true SyntaxError SyntaxError verde
+# expect-out: [] [] [var(--x,)]
+# expect-out: :nth-child(2147483647) 5px 5px 7px
+
+import "../lib/documento.dash"
+import "../lib/formularios.dash"
+import "../lib/js.dash"
+
+func ver(doc: Documento, t: String)
+    Print js_evaluar(doc.js, t, "t.js")
+end
+
+Main
+    documento_exacto = true
+    h = "<!DOCTYPE html><head><style>p, ::-webkit-nada { color: green } p, ::nada { color: red } #j { border: none; padding: 0 }</style></head><body><form action=/b><input id=a name=a style='width: 100px'><textarea id=b name=b></textarea><select id=s name=s><option value=x>x<option>&Omega;</select><button id=k>x</button><input id=j></form><p id=p>x</p>"
+    h = h + "<bdi id=d></bdi><input id=t type=tel><table id=tb style='border-spacing:5px'></table><table id=tc style='border-spacing:5px 7px'></table>"
+    h = h + "<script>function el(i) { return document.getElementById(i) } function falla(f) { try { f() } catch (e) { return e.name } return 'nada' } function css(i, l) { var c = getComputedStyle(el(i)); return l.map(function (k) { return c[k] }).join(' ') }</script>"
+    doc = documento_html("http://x/", h)
+    documento_maquetar(doc, 800)
+    ver(doc, "var M = '\\u041c\\u0438\\u0440', N = '\\u65e5 \\xf1'; el('a').value = M; el('b').value = N; el('s').value = '\\u03a9'; (el('a').value === M) + ' ' + (el('b').value === N) + ' ' + el('a').value.length")
+    var nadie: Nodo = nil
+    Print formulario_datos(dom_buscar(doc.doc, "form"), nadie)
+    a = dom_por_id(doc.doc, "a")
+    x = formulario_tecla(a, "", 0x41)
+    x = formulario_pegar(a, "z")
+    ver(doc, "var r = (el('a').value === '\\u041c\\u0438z') + ' '; el('a').value = 'caf'; r + (el('s').selectedIndex == 1) + ' ' + el('a').value + ' ' + el('a').value.length")
+    ver(doc, "css('a', ['paddingTop', 'paddingLeft', 'borderTopWidth', 'borderLeftStyle']) + ' | ' + css('b', ['paddingTop', 'borderTopWidth', 'borderTopStyle']) + ' | ' + css('k', ['paddingTop', 'paddingLeft', 'borderTopStyle']) + ' | ' + css('j', ['paddingTop', 'borderTopWidth', 'borderTopStyle'])")
+    ver(doc, "css('a', ['width']) + ' ' + el('a').clientWidth + ' ' + el('a').clientLeft")
+    ver(doc, "function dir(e) { return e.matches(':dir(rtl)') ? 'rtl' : 'ltr' } el('a').dir = 'auto'; el('a').value = '\\u05ea'; el('d').textContent = '\\u05ea'; el('t').parentNode.dir = 'rtl'; var q = dir(el('a')); el('a').type = 'checkbox'; [q, dir(el('a')), dir(el('d')), dir(el('t'))].join(' ')")
+    ver(doc, "(document.querySelector('p::-webkit-loquesea') === null) + ' ' + falla(function () { document.querySelector('p::-webkit-x::before') }) + ' ' + falla(function () { document.querySelector('p::-moz-x') }) + ' ' + (getComputedStyle(el('p')).color == 'rgb(0, 128, 0)' ? 'verde' : 'mal')")
+    ver(doc, "['var()', 'var(--x {--y})', 'var(--x,)'].map(function (v) { var e = document.createElement('i'); e.style.width = v; return '[' + e.style.width + ']' }).join(' ')")
+    ver(doc, "var h = new CSSStyleSheet(); h.replaceSync(':nth-child(99999999999) {}'); h.cssRules[0].selectorText + ' ' + css('tb', ['borderSpacing']) + ' ' + css('tc', ['borderSpacing'])")
+end

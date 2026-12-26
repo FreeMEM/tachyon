@@ -51,6 +51,7 @@ struct Imagenes
     letras: Bool = false        # (entre ellos, una fuente: lo medido ya no vale)
     # solo las imágenes de lo que se ve; las fuentes y las demás esperan (documento_scripts)
     solo_vistas: Bool = false
+    svg_ficheros: {String: String} = nil # src de una imagen SVG -> su fichero: se rasteriza otra vez si se ve mayor
     svg_luego: {String: Int} = nil # los <svg> de la página por rasterizar: al pintarlos (_svg_al_verlo)
     y0: Int = 0                 # lo que se ve de la página (imagenes_hasta)
     y1: Int = 0
@@ -126,6 +127,7 @@ struct Pedida
     frenos: Int = 0             # las veces que el servidor pidió esperar (http_frenada) y hasta cuándo
     desde: Int = 0
     medida: Bool = false        # (su tamaño ya se miró en su fichero: imagenes_saber_medidas)
+    mirada: Bool = false        # (y si es un SVG: _imagen_svg)
 end
 
 # Una pequeña (un icono) se decodifica aquí, sin otro proceso: el PNG de 14x14 tarda 2-3 ms, y arrancarlo y esperar su
@@ -472,6 +474,7 @@ func imagenes_saber_medidas(im: Imagenes, doc: Nodo, contar: Bool)
     for p in im.cola
         if p.llegada and not p.con_medidas and not p.medida and p.fuente == "" and p.tinte < 0 and not p.de_fondo
             p.medida = true
+            _pedida_svg(im, p)
             wh = imagen_fichero_medidas(p.fichero)
             if wh != 0
                 m[p.src] = wh
@@ -685,6 +688,7 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
             i = i + 1
             continue
         elif p.llegada
+            _pedida_svg(im, p)
             aqui = _imagen_peque(p)
             if aqui and time_ms() - t0 > IMAGENES_AQUI_MS
                 i = i + 1
@@ -1204,7 +1208,7 @@ func _imagen_traer(im: Imagenes, base: Url, src: String) -> Int
         if r.error != "" or r.estado < 200 or r.estado >= 300
             return 0
         end
-        return imagen_cargar(fichero)
+        return imagen_cargar(_imagen_svg(im, src, fichero))
     end
     if url_es_data(src)
         fichero = temporal_nuevo("img", "")
@@ -1212,10 +1216,10 @@ func _imagen_traer(im: Imagenes, base: Url, src: String) -> Int
         if not imagen_data_a_fichero(src, fichero)
             return 0
         end
-        return imagen_cargar(fichero)
+        return imagen_cargar(_imagen_svg(im, src, fichero))
     end
     ruta = url_fichero(direccion)
-    return imagen_cargar(ruta)
+    return imagen_cargar(_imagen_svg(im, src, ruta))
 end
 
 # Lo que lleva una dirección data: (imágenes y fuentes dentro de la página o del CSS: data:image/png;base64,... o
@@ -1243,6 +1247,169 @@ func _imagenes_data(im: Imagenes, p: Pedida) -> Bool
         im.por_src[p.src] = 0
     end
     return p.llegada
+end
+
+# Las imágenes SVG sin todas sus medidas, por su src: 1, con proporción (viewBox) pero sin ancho ni alto; 2, sin proporción
+var _svg_modos: {String: Int} = nil
+
+# Si fichero es un SVG, se apunta (im.svg_ficheros), y si no dice su tamaño se copia en otro con el que le dan los
+# navegadores (CSS 2.1 10.3.2 y CSS Images 3, 4): 300 de ancho y el alto de su viewBox, o 300x150 sin él. nanosvg tomaba
+# las unidades del viewBox (un logotipo salía a 24x24), y sin viewBox no lo leía. Devuelve el fichero que vale
+func _imagen_svg(im: Imagenes, src: String, fichero: String) -> String
+    f = file_open(fichero, 1005)
+    if f == 0
+        return fichero
+    end
+    b = buffer_alloc(1024)
+    if b == 0
+        file_close(f)
+        return fichero
+    end
+    n = file_read(f, b, 1024)
+    file_close(f)
+    i = 0
+    while i < n and i < 8 and (buffer_get_byte(b, i) <= 32 or buffer_get_byte(b, i) >= 128)
+        i = i + 1
+    end
+    es = i < n and buffer_get_byte(b, i) == 60
+    buffer_free(b)
+    if not es or file_size(fichero) > 1000000
+        return fichero
+    end
+    t = file_read_text(fichero)
+    a = str_find(t, "<svg")
+    if a < 0
+        return fichero
+    end
+    if im.svg_ficheros == nil
+        var d: {String: String} = {}
+        im.svg_ficheros = d
+    end
+    im.svg_ficheros[src] = fichero
+    # los atributos de su <svg>, sin width ni height
+    w = ""
+    h = ""
+    vb = ""
+    resto = ""
+    sin_proporcion = false
+    largo = t.length
+    j = a + 4
+    while j < largo and str_code(t, j) != 62
+        c = str_code(t, j)
+        if c <= 32 or c == 47
+            j = j + 1
+            continue
+        end
+        k = j
+        while k < largo and str_code(t, k) != 61 and str_code(t, k) != 62 and str_code(t, k) > 32
+            k = k + 1
+        end
+        nombre = t[j:k]
+        v = k
+        while v < largo and str_code(t, v) <= 32
+            v = v + 1
+        end
+        if v >= largo or str_code(t, v) != 61
+            # (sin valor: no es XML bien escrito)
+            return fichero
+        end
+        v = v + 1
+        while v < largo and str_code(t, v) <= 32
+            v = v + 1
+        end
+        if v >= largo or (str_code(t, v) != 34 and str_code(t, v) != 39)
+            return fichero
+        end
+        fin = v + 1
+        while fin < largo and str_code(t, fin) != str_code(t, v)
+            fin = fin + 1
+        end
+        valor = str_trim(t[v + 1:fin])
+        if nombre == "width"
+            w = valor
+        elif nombre == "height"
+            h = valor
+        else
+            resto = resto + " " + t[j:fin + 1]
+            if nombre == "viewBox"
+                vb = valor
+            elif nombre == "preserveAspectRatio" and str_starts(valor, "none")
+                sin_proporcion = true
+            end
+        end
+        j = fin + 1
+    end
+    if j >= largo
+        return fichero
+    end
+    if str_ends(w, "%") or w == "auto"
+        w = ""
+    end
+    if str_ends(h, "%") or h == "auto"
+        h = ""
+    end
+    if w != "" and h != ""
+        return fichero
+    end
+    vw = 0
+    vh = 0
+    var partes: [String] = []
+    for x in css_partir(str_replace(vb, ",", " "), 32)
+        if str_trim(x) != ""
+            partes.push(str_trim(x))
+        end
+    end
+    if partes.length == 4
+        vw = _svg_mil(partes[2])
+        vh = _svg_mil(partes[3])
+    end
+    # (con preserveAspectRatio="none" se deforma: no tiene proporción)
+    con_vb = vw > 0 and vh > 0 and not sin_proporcion
+    nw = 300
+    nh = 150
+    if w != ""
+        nw = estilo_px(w, 16, 0)
+        if con_vb
+            nh = Int(Float(nw) * Float(vh) / Float(vw) + 0.5)
+        end
+    elif h != ""
+        nh = estilo_px(h, 16, 0)
+        if con_vb
+            nw = Int(Float(nh) * Float(vw) / Float(vh) + 0.5)
+        end
+    elif con_vb
+        nh = Int(300.0 * Float(vh) / Float(vw) + 0.5)
+    end
+    if not con_vb or (w == "" and h == "")
+        if _svg_modos == nil
+            var s: {String: Int} = {}
+            _svg_modos = s
+        end
+        _svg_modos[src] = 2
+        if con_vb
+            _svg_modos[src] = 1
+        end
+    end
+    if nw < 1
+        nw = 1
+    end
+    if nh < 1
+        nh = 1
+    end
+    otro = temporal_nuevo("img", "")
+    im.ficheros.push(otro)
+    if not file_write_text(otro, t[:a] + "<svg width=\"" + nw + "\" height=\"" + nh + "\"" + resto + t[j:])
+        return fichero
+    end
+    im.svg_ficheros[src] = otro
+    return otro
+end
+
+func _pedida_svg(im: Imagenes, p: Pedida)
+    if not p.mirada and p.fuente == ""
+        p.mirada = true
+        p.fichero = _imagen_svg(im, p.src, p.fichero)
+    end
 end
 
 # width/height que faltan, con el tamaño real de la imagen; true si les faltaba
@@ -1278,6 +1445,13 @@ func _imagen_tamano_de(n: Nodo, rw: Int, rh: Int) -> Bool
         h = rh * w / rw
     end
     dom_tocar(n)       # (lo medido en la maqueta anterior ya no vale; tarea 37e6)
+    n.nat_modo = 0
+    if _svg_modos != nil and _svg_modos.has(dom_img_src(n))
+        n.nat_modo = _svg_modos[dom_img_src(n)]
+        if n.nat_modo == 1 and not estilo_img_en_cien(n) and (dom_atributo(n, "width") != "" or dom_atributo(n, "height") != "")
+            n.nat_modo = 0
+        end
+    end
     n.nat_w = w
     n.nat_h = h
     return true
@@ -1325,7 +1499,20 @@ func imagenes_a_tamano(im: Imagenes, src: String, ancho: Int, alto: Int) -> Int
     end
     clave = src + " " + ancho + " " + alto
     if not im.escaladas.has(clave)
-        im.escaladas[clave] = image_scale(img, ancho, alto)
+        copia = 0
+        if im.svg_ficheros != nil and im.svg_ficheros.has(src) and (ancho > image_width(img) or alto > image_height(img)) and ancho <= 2048 and alto <= 2048
+            # (un SVG que se ve mayor: dibujado otra vez a ese tamaño, no estirado)
+            copia = imagen_decodificar(im.svg_ficheros[src], ancho, alto)
+            if copia != 0 and (image_width(copia) != ancho or image_height(copia) != alto)
+                justa = image_scale(copia, ancho, alto)
+                image_free(copia)
+                copia = justa
+            end
+        end
+        if copia == 0
+            copia = image_scale(img, ancho, alto)
+        end
+        im.escaladas[clave] = copia
     end
     return im.escaladas[clave]
 end

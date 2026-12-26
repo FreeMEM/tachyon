@@ -305,7 +305,7 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "rp { display: none } rt { display: inline-block; font-size: 50%; vertical-align: 1.2em } "
     # (los controles no heredan la letra ni el color: 13,33 px, como en los navegadores)
     c = c + "input, select, button, textarea { font-size: 13.3333px; font-family: Arial; font-weight: normal; font-style: normal; "
-    c = c + "line-height: normal; letter-spacing: normal; text-transform: none; color: black } select, button, input[type=submit], input[type=reset], input[type=button], input[type=checkbox], input[type=radio] { box-sizing: border-box } textarea { font-family: monospace } "
+    c = c + "line-height: normal; letter-spacing: normal; text-transform: none; color: black } select, button, input[type=submit], input[type=reset], input[type=button], input[type=checkbox], input[type=radio], input[type=search] { box-sizing: border-box } textarea { font-family: monospace } "
     c = c + "button, input[type=submit], input[type=reset], input[type=button] { text-align: center } "
     c = c + "input[type=checkbox] { margin: 3px 3px 3px 4px } input[type=radio] { margin: 3px 3px 0 5px } "
     c = c + "img { display: inline }"
@@ -2765,10 +2765,13 @@ func _direccion(n: Nodo) -> String
         if d == "ltr" or d == "rtl"
             return d
         end
-        if d == "auto" or (d == "" and a.nombre == "bdi")
+        if d == "auto" or a.nombre == "bdi"
             r = ""
-            if a.nombre == "input" or a.nombre == "textarea"
-                r = _direccion_texto(_campo_texto(a))
+            if a.nombre == "textarea" or (a.nombre == "input" and str_find("  text search tel url email password submit reset button hidden ", " " + str_lower(dom_atributo(a, "type")) + " ") >= 0)
+                r = _direccion_texto(_campo_unicode(a))
+            elif a.nombre == "input"
+                # (los que no son de texto, siempre de izquierda a derecha: HTML 3.2.6.4)
+                return "ltr"
             else
                 r = _direccion_dentro(a)
             end
@@ -2788,12 +2791,38 @@ func _direccion(n: Nodo) -> String
     return "ltr"
 end
 
+func _direccion_propia(n: Nodo) -> Bool
+    d = str_lower(dom_atributo(n, "dir"))
+    return d == "ltr" or d == "rtl" or d == "auto"
+end
+
+# Lo que hay en un campo, en UTF-8 (lib/formularios.dash formulario_valor_unicode)
+func _campo_unicode(n: Nodo) -> String
+    if n.nombre == "textarea"
+        return dom_texto_unicode(n)
+    end
+    u = ""
+    if n.valor == nil
+        u = dom_atr_unicode(n, "value")
+    elif n.valor_u != nil
+        u = n.valor_u
+    end
+    if u == ""
+        u = latin1_a_utf8(_campo_texto(n))
+    end
+    return u
+end
+
 func _direccion_dentro(n: Nodo) -> String
     for h in n.hijos
         r = ""
         if h.tipo == DOM_TEXTO
-            r = _direccion_texto(h.texto)
-        elif h.tipo == DOM_ELEMENTO and h.nombre != "script" and h.nombre != "style" and h.nombre != "bdi" and h.nombre != "textarea" and not dom_tiene_atributo(h, "dir")
+            if h.unicode != nil
+                r = _direccion_texto(h.unicode)
+            else
+                r = _direccion_texto(latin1_a_utf8(h.texto))
+            end
+        elif h.tipo == DOM_ELEMENTO and h.nombre != "script" and h.nombre != "style" and h.nombre != "bdi" and h.nombre != "textarea" and not _direccion_propia(h)
             r = _direccion_dentro(h)
         end
         if r != ""
@@ -8094,9 +8123,15 @@ func _pistas_html(n: Nodo) -> [Declaracion]
     dir = dom_atributo(n, "dir")
     if dir != ""
         dir = str_lower(str_trim(dir))
+        if dir == "auto"
+            dir = _direccion(n)
+        end
         if dir == "rtl" or dir == "ltr"
             _pista(r, "direction", dir)
         end
+    elif nombre == "input" and str_lower(dom_atributo(n, "type")) == "tel"
+        # (un teléfono, siempre de izquierda a derecha)
+        _pista(r, "direction", "ltr")
     end
     # (los de un <canvas> no: son el tamaño de su lienzo, el natural; la página lo cambia al medirlo y la bola Boing de
     # dash.freemem.space, 4/3 de su ancho, se quedaba en el alto que le dio la primera vez; HTML 15.4.3)

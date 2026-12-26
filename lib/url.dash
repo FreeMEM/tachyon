@@ -274,6 +274,21 @@ func _drop_last_segment(s: String) -> String
     return s[:p]
 end
 
+# url_codificar con un texto en UTF-8
+func url_codificar_utf8(t: String) -> String
+    hex = "0123456789ABCDEF"
+    r = ""
+    for i in (0..t.length - 1)
+        c = str_code(t, i) & 255
+        if c < 128
+            r = r + url_codificar(t[i:i + 1])
+        else
+            r = r + "%" + hex[c / 16] + hex[c % 16]
+        end
+    end
+    return r
+end
+
 # Un texto (Latin-1) para una URL o un formulario: UTF-8 con %XX salvo letras, cifras y - _ . ~;
 # el espacio como "+" (application/x-www-form-urlencoded)
 func url_codificar(t: String) -> String

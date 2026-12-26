@@ -3965,7 +3965,7 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
     end
     # más ancho que su contenedor: con width se queda (CSS 2.1 10.3.7; el escritorio de trasfondo.freemem.space, 960 en un
     # marco de 891, y la franja fija de Big Book, width: 100% más su relleno)
-    if w > cw and _val(e, "width", "auto") == "auto"
+    if w > cw and _val(e, "width", "auto") == "auto" and _val(e, "min-width", "auto") == "auto"
         w = cw
     end
     if w < 0 and _px(e, "margin-left", cw) + _px(e, "margin-right", cw) >= 0
@@ -4250,6 +4250,47 @@ func _relativo(m: Maquetador, n: Nodo, antes: Int, contenedor: Int, alto_c: Int,
     end
 end
 
+# Dónde empieza, en un contenedor de lado total, algo de tam con los dos lados puestos: los márgenes auto se reparten lo que
+# sobra (si falta, se sale por el final); si no, justify-self o align-self
+func _abs_sitio(e: {String: String}, total: Int, ref_margen: Int, ka: String, kb: String, tam: Int, como: String, rtl: Bool) -> Int
+    a = _px(e, ka, total)
+    b = _px(e, kb, total)
+    if a + b > total
+        if rtl
+            a = total - b
+        else
+            b = total - a
+        end
+    end
+    ma = _px(e, "margin-" + ka, ref_margen)
+    mb = _px(e, "margin-" + kb, ref_margen)
+    auto_a = _val(e, "margin-" + ka, "0") == "auto"
+    auto_b = _val(e, "margin-" + kb, "0") == "auto"
+    if auto_a
+        ma = 0
+    end
+    if auto_b
+        mb = 0
+    end
+    sobra = total - a - b - tam - ma - mb
+    r = a + ma
+    if auto_a and auto_b
+        # (a lo alto se centra aunque falte)
+        if sobra > 0 or ka == "top"
+            r = r + sobra / 2
+        elif rtl
+            r = r + sobra
+        end
+    elif auto_a
+        r = r + sobra
+    elif como != ""
+        r = r + _alinear_solo(como, sobra, rtl)
+    elif rtl and not auto_b
+        r = r + sobra
+    end
+    return r
+end
+
 func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int, ax: Int, pt: Int)
     e = n.estilo
     src = ""
@@ -4271,18 +4312,40 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
         end
         previo = m.ancho_linea
         m.ancho_linea = cw
-        medida = _img_medida(m, e, w0, h0)
+        if n.nat_modo == 1
+            lleno = cw - _px(e, "left", cw) - _px(e, "right", cw) - _px(e, "margin-left", cw) - _px(e, "margin-right", cw) - _borde(e, "left") - _borde(e, "right") - _px(e, "padding-left", cw) - _px(e, "padding-right", cw)
+            if lleno > 0
+                h0 = h0 * lleno / w0
+                w0 = lleno
+            end
+        end
+        medida = _img_medida(m, e, w0, h0, n.nat_modo == 2)
         m.ancho_linea = previo
         iw = medida[0]
         ih = medida[1]
     end
-    # height en % del alto de la caja de referencia (su relleno); sin height, con top y bottom, lo de en medio (las
-    # tarjetas de xataka.com: <a> de alto 0 con padding-top y su <img> absoluto al 100 %, object-fit: cover)
+    # height en % del alto de la caja de referencia (su relleno): las tarjetas de xataka.com son un <a> de alto 0 con
+    # padding-top y su <img> absoluto al 100 %, object-fit: cover. Con top y bottom y sin height no se estira (CSS 2.1
+    # 10.6.5)
     hh = _val(e, "height", "auto")
     if str_ends(hh, "%") and ch > 0
         ih = _px(e, "height", ch)
-    elif hh == "auto" and _val(e, "top", "auto") != "auto" and _val(e, "bottom", "auto") != "auto" and n.nombre != "svg" and dom_atributo(n, "height") == "" and ch > 0
-        ih = ch - _px(e, "top", ch) - _px(e, "bottom", ch)
+    end
+    # sus márgenes, sus bordes y su relleno
+    var marco: [Int] = _img_marco(e, cw)
+    fw = 0
+    fh = 0
+    if marco != nil
+        fw = marco[1] + marco[3] + marco[5] + marco[7]
+        fh = marco[0] + marco[2] + marco[4] + marco[6]
+        if _val(e, "box-sizing", "content-box") == "border-box"
+            if n.nombre == "svg" and _val(e, "width", "auto") != "auto"
+                iw = _sin_marco(iw, fw)
+            end
+            if hh != "auto" and (n.nombre == "svg" or str_ends(hh, "%"))
+                ih = _sin_marco(ih, fh)
+            end
+        end
     end
     # un <img> aún sin src: sin dibujo, pero con su caja (la que le dé el CSS, o 0x0), para el JavaScript. Las
     # miniaturas del YouTube de móvil se piden cuando su <img> vacío entra en la vista (IntersectionObserver): sin
@@ -4298,24 +4361,55 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
     elif src == "" or iw <= 0 or ih <= 0
         return
     end
-    x = ax
-    if _val(e, "left", "auto") != "auto"
-        x = cx + _px(e, "left", cw)
-    elif _val(e, "right", "auto") != "auto"
-        x = cx + cw - _px(e, "right", cw) - iw
+    tw = iw + fw
+    th = ih + fh
+    rtl = _contenedor_rtl(n)
+    con_l = _val(e, "left", "auto") != "auto"
+    con_r = _val(e, "right", "auto") != "auto"
+    con_t = _val(e, "top", "auto") != "auto"
+    con_b = _val(e, "bottom", "auto") != "auto"
+    x = ax + _px(e, "margin-left", cw)
+    if con_l and con_r
+        x = cx + _abs_sitio(e, cw, cw, "left", "right", tw, _alineado_solo(e, "justify-self"), rtl)
+    elif con_l
+        x = cx + _px(e, "left", cw) + _px(e, "margin-left", cw)
+    elif con_r
+        x = cx + cw - _px(e, "right", cw) - _px(e, "margin-right", cw) - tw
+    elif rtl
+        x = cx + cw - _px(e, "margin-right", cw) - tw
+        if n.est_pase == _maqueta_epoca
+            x = n.est_x - _px(e, "margin-right", cw) - tw
+        end
     end
-    y = cy + pt
-    if _val(e, "top", "auto") != "auto"
-        y = cy + _px(e, "top", ch)
-    elif _val(e, "bottom", "auto") != "auto"
-        y = cy + ch - _px(e, "bottom", ch) - ih
+    y = cy + pt + _px(e, "margin-top", cw)
+    if con_t and con_b
+        y = cy + _abs_sitio(e, ch, cw, "top", "bottom", th, _alineado_solo(e, "align-self"), false)
+    elif con_t
+        y = cy + _px(e, "top", ch) + _px(e, "margin-top", cw)
+    elif con_b
+        y = cy + ch - _px(e, "bottom", ch) - _px(e, "margin-bottom", cw) - th
     end
     if sin_src
         if _midiendo == 0 and m.cajas != nil
             var sin: Dibujo = nil
-            m.cajas.push(CajaNodo(n, sin, 0, 0, x, y, iw, ih))
+            m.cajas.push(CajaNodo(n, sin, 0, 0, x, y, tw, th))
         end
         return
+    end
+    if marco != nil
+        primero = m.pagina.dibujos.length
+        _caja_de_pieza(m, n, marco, x, y, tw, th)
+        x = x + marco[3] + marco[7]
+        y = y + marco[0] + marco[4]
+        while primero < m.pagina.dibujos.length
+            if _val(e, "z-index", "auto") != "auto"
+                m.pagina.dibujos[primero].capa = Int(e["z-index"])
+            end
+            if _invisible(n)
+                m.pagina.dibujos[primero].velado = true
+            end
+            primero = primero + 1
+        end
     end
     d = _dibujo(D_IMAGEN, x, y, iw, ih, 0)
     d.espera = _imagen_sin_medida(n)
@@ -5330,7 +5424,14 @@ func _ancho_flotante_medir(m: Maquetador, h: Nodo, ancho: Int) -> Int
         if w <= 0
             w = 300
         end
-        return w + caja + extra
+        mxw = -1
+        if e.has("max-width") and e["max-width"] != "none"
+            mxw = _px(e, "max-width", ancho)
+            if _val(e, "box-sizing", "content-box") == "border-box"
+                mxw = _sin_marco(mxw, caja)
+            end
+        end
+        return _entre(w, mn, mxw) + caja + extra
     end
     if tabla_rapida and (ancho <= 1 or ancho >= FLEX_GRANDE) and _val(e, "display", "") == "table-cell" and _val(e, "overflow", "visible") == "visible" and not e.has("text-indent") and not _partir_palabras(e) and _solo_en_linea(h)
         _celda_medir(m, h)
@@ -6942,7 +7043,18 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         if h <= 0
             h = 16
         end
-        medida = _img_medida(m, e, w, h)
+        if n.nat_modo == 1 and _midiendo == 0 and m.ancho_linea > 0 and m.ancho_linea < FLEX_GRANDE
+            # (un SVG sin ancho propio: el de la línea, y el alto con su proporción; CSS 2.1 10.3.2)
+            lleno = m.ancho_linea
+            if not _imagen_sola
+                lleno = lleno - _px(e, "margin-left", m.ancho_linea) - _px(e, "margin-right", m.ancho_linea) - _borde(e, "left") - _borde(e, "right") - _px(e, "padding-left", m.ancho_linea) - _px(e, "padding-right", m.ancho_linea)
+            end
+            if lleno > 0
+                h = h * lleno / w
+                w = lleno
+            end
+        end
+        medida = _img_medida(m, e, w, h, n.nat_modo == 2)
         w = medida[0]
         h = medida[1]
         # (con relleno o borde, la pieza los lleva alrededor de la imagen: _img_marco)
@@ -8042,7 +8154,7 @@ func _img_marco(e: {String: String}, contenedor: Int) -> [Int]
     return r
 end
 
-func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int) -> [Int]
+func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int, suelta: Bool) -> [Int]
     w = w0
     h = h0
     # (su tamaño natural, con el zoom de CSS)
@@ -8057,46 +8169,128 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int) -> [Int]
             h = 1
         end
     end
+    # (con box-sizing: border-box, las medidas del CSS llevan ya su borde y su relleno)
+    qw = 0
+    qh = 0
+    if _val(e, "box-sizing", "content-box") == "border-box"
+        qw = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", m.ancho_linea) + _px(e, "padding-right", m.ancho_linea)
+        qh = _borde(e, "top") + _borde(e, "bottom") + _px(e, "padding-top", m.ancho_linea) + _px(e, "padding-bottom", m.ancho_linea)
+    end
     cw = 0
     ch = 0
     if e.has("width") and e["width"] != "auto"
         cw = _px(e, "width", m.ancho_linea)
         if _imagen_sola and _con_algun_pc(e, "width")
             cw = m.ancho_linea
+        elif cw > 0
+            cw = _sin_marco(cw, qw)
         end
     end
     if _alto_puesto(e)
         ch = _px(e, "height", 0)
-    end
-    if cw > 0 and ch > 0
-        w = cw
-        h = ch
-    elif cw > 0
-        h = h * cw / w
-        w = cw
-    elif ch > 0
-        w = w * ch / h
-        h = ch
-    end
-    if e.has("max-width") and e["max-width"] != "none"
-        mw = _px(e, "max-width", m.ancho_linea)
-        if _imagen_sola and _con_algun_pc(e, "max-width")
-            mw = m.ancho_linea
+        if ch > 0
+            ch = _sin_marco(ch, qh)
         end
-        if mw > 0 and w > mw
-            if ch <= 0
-                h = h * mw / w
-            end
-            w = mw
+    end
+    mxw = -1
+    mxh = -1
+    if e.has("max-width") and e["max-width"] != "none"
+        mxw = _px(e, "max-width", m.ancho_linea)
+        if _imagen_sola and _con_algun_pc(e, "max-width")
+            mxw = m.ancho_linea
+        elif mxw > 0
+            mxw = _sin_marco(mxw, qw)
+        end
+        if mxw <= 0
+            mxw = -1
         end
     end
     if e.has("max-height") and e["max-height"] != "none" and not str_ends(e["max-height"], "%")
-        mh = _px(e, "max-height", 0)
-        if mh > 0 and h > mh
-            if cw <= 0
-                w = w * mh / h
+        mxh = _px(e, "max-height", 0)
+        if mxh <= 0
+            mxh = -1
+        else
+            mxh = _sin_marco(mxh, qh)
+        end
+    end
+    mnw = 0
+    mnh = 0
+    if e.has("min-width") and e["min-width"] != "auto" and not (_imagen_sola and _con_algun_pc(e, "min-width"))
+        mnw = _px(e, "min-width", m.ancho_linea) - qw
+    end
+    if e.has("min-height") and e["min-height"] != "auto" and not str_ends(e["min-height"], "%")
+        mnh = _px(e, "min-height", 0) - qh
+    end
+    if cw > 0 or ch > 0
+        # (con una medida puesta, la otra sale de la proporción de la que queda)
+        if cw > 0
+            cw = _entre(cw, mnw, mxw)
+        end
+        if ch > 0
+            ch = _entre(ch, mnh, mxh)
+        end
+        if cw > 0 and ch > 0
+            w = cw
+            h = ch
+        elif suelta
+            # (sin proporción: la que falta, la natural)
+            if cw > 0
+                w = cw
+                h = _entre(h, mnh, mxh)
+            else
+                w = _entre(w, mnw, mxw)
+                h = ch
             end
-            h = mh
+        elif cw > 0
+            h = _entre(h * cw / w, mnh, mxh)
+            w = cw
+        else
+            w = _entre(w * ch / h, mnw, mxw)
+            h = ch
+        end
+    elif suelta
+        w = _entre(w, mnw, mxw)
+        h = _entre(h, mnh, mxh)
+    else
+        # (las dos auto: la tabla de CSS 2.1 10.4)
+        ancha = mxw >= 0 and w > mxw
+        alta = mxh >= 0 and h > mxh
+        n_ancha = w
+        n_alta = h
+        if ancha and alta
+            if mxw * h <= mxh * w
+                w = mxw
+                h = _entre(mxw * n_alta / n_ancha, mnh, -1)
+            else
+                h = mxh
+                w = _entre(mxh * n_ancha / n_alta, mnw, -1)
+            end
+        elif w < mnw and h < mnh
+            if mnw * h <= mnh * w
+                h = mnh
+                w = _entre(mnh * n_ancha / n_alta, 0, mxw)
+            else
+                w = mnw
+                h = _entre(mnw * n_alta / n_ancha, 0, mxh)
+            end
+        elif w < mnw and alta
+            w = mnw
+            h = mxh
+        elif ancha and h < mnh
+            w = mxw
+            h = mnh
+        elif ancha
+            w = mxw
+            h = _entre(mxw * n_alta / n_ancha, mnh, -1)
+        elif w < mnw
+            w = mnw
+            h = _entre(mnw * n_alta / n_ancha, 0, mxh)
+        elif alta
+            h = mxh
+            w = _entre(mxh * n_ancha / n_alta, mnw, -1)
+        elif h < mnh
+            h = mnh
+            w = _entre(mnh * n_ancha / n_alta, 0, mxw)
         end
     end
     if w < 1
@@ -8106,6 +8300,25 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int) -> [Int]
         h = 1
     end
     return [w, h]
+end
+
+func _sin_marco(v: Int, marco: Int) -> Int
+    if v <= marco
+        return 1
+    end
+    return v - marco
+end
+
+# v entre mn y mx (mx < 0: sin máximo; si se cruzan, manda el mínimo)
+func _entre(v: Int, mn: Int, mx: Int) -> Int
+    r = v
+    if mx >= 0 and r > mx
+        r = mx
+    end
+    if r < mn
+        r = mn
+    end
+    return r
 end
 
 # Palabras de un texto con el estilo de su elemento

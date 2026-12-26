@@ -1,4 +1,4 @@
-WPT TOTAL css/css-variables: 395/504 subpruebas en 54 de 54 ficheros
+WPT TOTAL css/css-variables: 407/504 subpruebas en 54 de 54 ficheros
 
 WPT FILE css/css-variables/css-variable-change-style-001.html 9/9 OK
 WPT FILE css/css-variables/css-variable-change-style-002.html 3/3 OK
@@ -12,7 +12,7 @@ WPT FILE css/css-variables/test_variable_legal_values.html 18/23 OK
 WPT FILE css/css-variables/transition-with-attribute-taint.html 0/1 OK
 WPT FILE css/css-variables/url-token-serialization.html 6/6 OK
 WPT FILE css/css-variables/var-ident-function.html 3/5 OK
-WPT FILE css/css-variables/var-parsing.html 11/18 OK
+WPT FILE css/css-variables/var-parsing.html 18/18 OK
 WPT FILE css/css-variables/variable-animation-from-to.html 4/4 OK
 WPT FILE css/css-variables/variable-animation-guaranteed-invalid.html 2/6 OK
 WPT FILE css/css-variables/variable-animation-over-transition.html 4/4 OK
@@ -43,9 +43,9 @@ WPT FILE css/css-variables/variable-pseudo-element.html 3/3 OK
 WPT FILE css/css-variables/variable-recalc-with-initial.html 1/1 OK
 WPT FILE css/css-variables/variable-resolution-during-prioritary-properties.html 5/5 OK
 WPT FILE css/css-variables/variable-substitution-background-properties.html 8/10 OK
-WPT FILE css/css-variables/variable-substitution-basic.html 9/13 OK
+WPT FILE css/css-variables/variable-substitution-basic.html 12/13 OK
 WPT FILE css/css-variables/variable-substitution-filters.html 7/7 OK
-WPT FILE css/css-variables/variable-substitution-replaced-size.html 3/6 OK
+WPT FILE css/css-variables/variable-substitution-replaced-size.html 5/6 OK
 WPT FILE css/css-variables/variable-substitution-shadow-properties.html 3/3 OK
 WPT FILE css/css-variables/variable-substitution-shorthands.html 50/51 OK
 WPT FILE css/css-variables/variable-substitution-variable-declaration.html 30/31 OK
@@ -62,16 +62,9 @@ WPT SUB FAIL css/css-variables/test_variable_legal_values.html | unbalanced_clos
 WPT SUB FAIL css/css-variables/test_variable_legal_values.html | unbalanced_close_bracket_in_something_balanced | assert_equals: expected "rgba(0, 0, 0, 0)" but got "rgb(0, 128, 0)"
 WPT SUB FAIL css/css-variables/test_variable_legal_values.html | unbalanced_close_paren_in_something_balanced | assert_equals: expected "rgba(0, 0, 0, 0)" but got "rgb(0, 128, 0)"
 WPT SUB FAIL css/css-variables/test_variable_legal_values.html | unbalanced_close_brace_in_something_balanced | assert_equals: expected "rgba(0, 0, 0, 0)" but got "rgb(0, 128, 0)"
-WPT SUB FAIL css/css-variables/transition-with-attribute-taint.html | Attribute tainted value blocked | assert_equals: expected "none" but got "if(style(--n: 7193): url(\"http://localhost:40601/leaked/secret.html\"); else: none)"
+WPT SUB FAIL css/css-variables/transition-with-attribute-taint.html | Attribute tainted value blocked | assert_equals: expected "none" but got "if(style(--n: 7193): url(\"http://localhost:44999/leaked/secret.html\"); else: none)"
 WPT SUB FAIL css/css-variables/var-ident-function.html | Referencing a custom property with ident() | assert_equals: expected "PASS" but got "FAIL2"
 WPT SUB FAIL css/css-variables/var-ident-function.html | ident() is substituted on custom properties | assert_equals: expected "x" but got "ident(\"x\")"
-WPT SUB FAIL css/css-variables/var-parsing.html | e.style['width'] = "var(--x {--y})" should not set the property value | assert_equals: expected "" but got "var(--x {--y})"
-WPT SUB FAIL css/css-variables/var-parsing.html | e.style['width'] = "var({--x} --y)" should not set the property value | assert_equals: expected "" but got "var({--x} --y)"
-WPT SUB FAIL css/css-variables/var-parsing.html | e.style['width'] = "var(--x {--y}, 10px)" should not set the property value | assert_equals: expected "" but got "var(--x {--y}, 10px)"
-WPT SUB FAIL css/css-variables/var-parsing.html | e.style['width'] = "var()" should not set the property value | assert_equals: expected "" but got "var()"
-WPT SUB FAIL css/css-variables/var-parsing.html | e.style['width'] = "var({})" should not set the property value | assert_equals: expected "" but got "var({})"
-WPT SUB FAIL css/css-variables/var-parsing.html | e.style['width'] = "var({}, 10px)" should not set the property value | assert_equals: expected "" but got "var({}, 10px)"
-WPT SUB FAIL css/css-variables/var-parsing.html | e.style['width'] = "var(, 10px)" should not set the property value | assert_equals: expected "" but got "var(, 10px)"
 WPT SUB FAIL css/css-variables/variable-animation-guaranteed-invalid.html | .test 3 | assert_equals: <div class="test" style="--at: 25" data-expected-width="200"></div> width expected 200 but got 50
 WPT SUB FAIL css/css-variables/variable-animation-guaranteed-invalid.html | .test 4 | assert_equals: <div class="test" style="--at: 74" data-expected-width="200"></div> width expected 200 but got 50
 WPT SUB FAIL css/css-variables/variable-animation-guaranteed-invalid.html | .test 5 | assert_equals: <div class="test" style="--at: 75" data-expected-width="100"></div> width expected 100 but got 50
@@ -119,12 +112,7 @@ WPT SUB FAIL css/css-variables/variable-presentation-attribute.html | Testing 's
 WPT SUB FAIL css/css-variables/variable-presentation-attribute.html | Testing 'writing-mode'. | assert_equals: Default value. expected "lr-tb" but got "horizontal-tb"
 WPT SUB FAIL css/css-variables/variable-substitution-background-properties.html | background-image-linear-gradient | assert_equals: Expected Value should match actual value expected "linear-gradient(rgb(30, 87, 0) 0%, rgb(125, 232, 185) 100%)" but got "linear-gradient(to bottom, rgb(30, 87, 0) 0%, rgb(125, 232, 185) 100%)"
 WPT SUB FAIL css/css-variables/variable-substitution-background-properties.html | background-image-radial-gradient | assert_equals: Expected Value should match actual value expected "radial-gradient(at 25px 25px, rgb(0, 0, 0) 10%, rgb(0, 128, 0) 90%)" but got "radial-gradient(ellipse farthest-corner at 25px 25px, black 10%, green 90%)"
-WPT SUB FAIL css/css-variables/variable-substitution-basic.html | Simple substitution test | assert_equals: Expected Value should match actual value expected "20px" but got "20px 20px"
 WPT SUB FAIL css/css-variables/variable-substitution-basic.html | You can't build up a single token where part of it is provided by a variable | assert_equals: Expected Value should match actual value expected "0px" but got "20px px"
-WPT SUB FAIL css/css-variables/variable-substitution-basic.html | Fallback value | assert_equals: Expected Value should match actual value expected "11px" but got "11px 11px"
-WPT SUB FAIL css/css-variables/variable-substitution-basic.html | Fallback value which is also a variable reference | assert_equals: Expected Value should match actual value expected "27px" but got "27px 27px"
-WPT SUB FAIL css/css-variables/variable-substitution-replaced-size.html | width on INPUT | assert_equals: expected "30px" but got "34px"
-WPT SUB FAIL css/css-variables/variable-substitution-replaced-size.html | height on INPUT | assert_equals: expected "30px" but got "32px"
 WPT SUB FAIL css/css-variables/variable-substitution-replaced-size.html | width on CANVAS | assert_equals: expected "30px" but got "38px"
 WPT SUB FAIL css/css-variables/variable-substitution-shorthands.html | target9 border-left-style | assert_equals: expected "dotted" but got "dashed"
 WPT SUB FAIL css/css-variables/variable-substitution-variable-declaration.html | target6 --varC | assert_equals: expected "13px" but got ""

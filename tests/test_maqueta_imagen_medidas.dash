@@ -1,0 +1,83 @@
+# Test: el tamaño de las imágenes. Los SVG sin medidas propias, con las que les dan los navegadores escritas en su copia
+# (con viewBox, 300 de ancho y su proporción; sin él, 300x150), y en la maqueta: sin ancho propio, el que haya; los
+# topes, los márgenes y el centrado de una imagen con position: absolute (CSS 2.1 10.3.2, 10.3.8, 10.4 y 10.6.5;
+# lib/imagenes.dash _imagen_svg; lib/maqueta.dash _img_medida y _absoluto_imagen). El tamaño natural se pone a mano: en
+# AmigaOS 3.1 no hay con qué decodificarlas
+# expect-out: a 300x30 | s 300x150 | w 80x150 | f 100x50 | p 300x150
+# expect-out: a 600x60 | b 300x150 | c 80x150 | d 200x20 | e 50x5 | f 100x50
+# expect-out: g 40,10 100x50 | h 250,75 100x50 | i 0,0 60x30 | j 10,20 114x64 | k 0,0 400x200 | l 20,0 560x56
+
+import "../lib/imagenes.dash"
+import "../lib/maqueta.dash"
+
+func atributo(t: String, a: String) -> String
+    p = str_find(t, " " + a + "=")
+    if p < 0
+        return "?"
+    end
+    t = t[p + a.length + 3:]
+    q = str_find(t, "\"")
+    if q < 0 or (str_find(t, "'") >= 0 and str_find(t, "'") < q)
+        q = str_find(t, "'")
+    end
+    return t[:q]
+end
+
+# Lo que dice su <svg> después de pasar por imagenes_cargar
+func escrito(cual: String, atributos: String) -> String
+    src = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'" + atributos + "><path d='M0 0h9v9z'/></svg>"
+    doc = dom_desde_html("<!DOCTYPE html><body><img src=\"" + src + "\"></body>")
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    im = imagenes_nuevas()
+    imagenes_cargar(im, doc, "prueba.html")
+    t = file_read_text(im.svg_ficheros[src])
+    return cual + " " + atributo(t, "width") + "x" + atributo(t, "height")
+end
+
+func natural(doc: Nodo, id: String, w: Int, h: Int, modo: Int)
+    n = dom_por_id(doc, id)
+    n.nat_w = w
+    n.nat_h = h
+    n.nat_modo = modo
+end
+
+func medida(doc: Nodo, id: String) -> String
+    n = dom_por_id(doc, id)
+    return id + " " + n.caja_w + "x" + n.caja_h
+end
+
+func sitio(doc: Nodo, id: String) -> String
+    n = dom_por_id(doc, id)
+    c = n.padre
+    return id + " " + (n.caja_x - c.caja_x) + "," + (n.caja_y - c.caja_y) + " " + n.caja_w + "x" + n.caja_h
+end
+
+Main
+    Print escrito("a", " viewBox='0 0 100 10'") + " | " + escrito("s", "") + " | " + escrito("w", " width='80'") + " | " + escrito("f", " width='100' height='50'") + " | " + escrito("p", " width='100%' viewBox='0 0 100 10' preserveAspectRatio='none'")
+    h = "<!DOCTYPE html><style>body { margin: 0; width: 600px } .c { position: relative; width: 600px; height: 200px } .c img { position: absolute }</style><body>"
+    h = h + "<div><img src=x.png id=a></div><div><img src=x.png id=b></div><div><img src=x.png id=c></div><div><img src=x.png id=d style='height: 20px'></div><div><img src=x.png id=e style='max-width: 50px'></div><div><img src=x.png id=f></div>"
+    h = h + "<div class=c><img src=x.png id=g style='left: 40px; top: 10px'></div><div class=c><img src=x.png id=h style='inset: 0; margin: auto'></div>"
+    h = h + "<div class=c><img src=x.png id=i style='left: 0; top: 0; max-width: 60px'></div><div class=c><img src=x.png id=j style='left: 10px; top: 20px; border: 2px solid; padding: 5px'></div>"
+    h = h + "<div class=c><img src=x.png id=k style='left: 0; top: 0; min-width: 400px'></div><div class=c><img src=x.png id=l style='left: 20px; right: 20px; top: 0'></div>"
+    doc = dom_desde_html(h)
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    for i in ["a", "d", "e", "l"]
+        natural(doc, i, 300, 30, 1)
+    end
+    natural(doc, "b", 300, 150, 2)
+    natural(doc, "c", 80, 150, 2)
+    for i in ["f", "g", "h", "i", "j", "k"]
+        natural(doc, i, 100, 50, 0)
+    end
+    x = maquetar(doc, 600)
+    r = medida(doc, "a")
+    for i in ["b", "c", "d", "e", "f"]
+        r = r + " | " + medida(doc, i)
+    end
+    Print r
+    r = sitio(doc, "g")
+    for i in ["h", "i", "j", "k", "l"]
+        r = r + " | " + sitio(doc, i)
+    end
+    Print r
+end

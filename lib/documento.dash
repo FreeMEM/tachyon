@@ -219,11 +219,29 @@ end
     return n
 end
 
+# El grueso de su borde; un control sin borde de la página lleva el de fábrica (lib/maqueta.dash _hueco_campo)
+func _documento_borde(n: Nodo, lado: String) -> Int
+    if (n.nombre == "input" or n.nombre == "textarea" or n.nombre == "select" or n.nombre == "button") and not n.estilo.has("border-" + lado + "-style")
+        if n.nombre == "textarea" or n.nombre == "select"
+            return 1
+        end
+        t = ""
+        if n.nombre == "input"
+            t = str_lower(dom_atributo(n, "type"))
+        end
+        if t == "checkbox" or t == "radio" or t == "image" or t == "hidden" or t == "range"
+            return 0
+        end
+        return 2
+    end
+    return maqueta_borde(n.estilo, lado)
+end
+
 @export func documento_desborde(doc: Nodo, n: Nodo, lado: Int) -> Int
     if lado >= 2
         # (el grueso de su borde: clientTop, clientLeft...)
         lados = ["top", "right", "bottom", "left"]
-        return maqueta_borde(n.estilo, lados[lado - 2])
+        return _documento_borde(n, lados[lado - 2])
     end
     e = n.estilo
     _desborde_max = 0

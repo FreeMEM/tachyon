@@ -139,6 +139,7 @@ struct Nodo
     pg_fin: Int = 0
     nat_w: Int = 0           # una imagen sin width o height: su tamaño real al llegar (lib/imagenes.dash; antes se
     nat_h: Int = 0           # escribía en sus atributos y la página lo veía en getAttribute y outerHTML)
+    nat_modo: Int = 0        # (de un SVG: 1, con proporción y sin ancho propio, ocupa el que haya; 2, sin proporción)
     est_pase: Int = 0        # lib/maqueta.dash: donde iría en el flujo (posición estática) un absoluto sin top ni
     est_y: Int = 0           # bottom, en la maqueta est_pase
     est_x: Int = 0           # (y el borde derecho del contenido de su padre: el sitio estático en RTL)
@@ -170,6 +171,7 @@ struct Nodo
     # atributo) y si está marcado (checked de input, selected de option; 0: lo que diga el atributo, 1 sí, 2 no). El
     # atributo es el de partida (defaultValue, defaultChecked, defaultSelected), como en un navegador
     valor: String = nil
+    valor_u: String = nil    # (valor en UTF-8, si tiene algo que no cabe en Latin-1: formulario_valor_unicode)
     marcado: Int = 0
     # un texto (o un comentario) de la página con algo que no cabe en Latin-1 ("→", "’"...): tal como llegó, en UTF-8 (texto lo lleva
     # cambiado por lib/texto.dash latin1_de). El JavaScript lo ve así (lib/jsdom.dash jsdom_texto_unicode): React
@@ -1120,6 +1122,23 @@ func dom_ids_cambia(n: Nodo, viejo: String, nuevo: String)
 end
 
 # Todo el texto de dentro, seguido
+# Lo mismo en UTF-8, con las letras de fuera de Latin-1 como llegaron
+func dom_texto_unicode(n: Nodo) -> String
+    if n.tipo == DOM_TEXTO
+        if n.unicode != nil
+            return n.unicode
+        end
+        return latin1_a_utf8(n.texto)
+    end
+    r = ""
+    for h in n.hijos
+        if h.tipo == DOM_TEXTO or h.tipo == DOM_ELEMENTO
+            r = r + dom_texto_unicode(h)
+        end
+    end
+    return r
+end
+
 func dom_texto(n: Nodo) -> String
     if n.tipo == DOM_TEXTO
         return n.texto

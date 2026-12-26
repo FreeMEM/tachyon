@@ -330,6 +330,15 @@ end
     return css_valor_valido(p, v)
 end
 
+@export func jsdom_valor_unicode(n: Nodo) -> String
+    return formulario_valor_unicode(n)
+end
+
+@export func jsdom_poner_valor_unicode(n: Nodo, u: String)
+    formulario_poner_valor_unicode(n, u)
+    dom_apuntar(n, TOQUE_ATRIBUTO, "value", "", utf8_a_latin1(u))
+end
+
 @export func jsdom_poner_valor(n: Nodo, v: String)
     formulario_poner_valor(n, v)
     dom_apuntar(n, TOQUE_ATRIBUTO, "value", "", v)
@@ -786,7 +795,7 @@ end
 end
 
 func _jsdom_pseudo_elemento(pe: String) -> Bool
-    return pe == "before" or pe == "after" or pe == "first-line" or pe == "first-letter" or pe == "marker" or pe == "placeholder" or pe == "selection" or pe == "backdrop" or pe == "file-selector-button" or pe == "cue" or pe == "grammar-error" or pe == "spelling-error" or str_starts(pe, "part(") or str_starts(pe, "slotted(") or str_starts(pe, "highlight(")
+    return str_starts(pe, "-webkit-") or pe == "before" or pe == "after" or pe == "first-line" or pe == "first-letter" or pe == "marker" or pe == "placeholder" or pe == "selection" or pe == "backdrop" or pe == "file-selector-button" or pe == "cue" or pe == "grammar-error" or pe == "spelling-error" or str_starts(pe, "part(") or str_starts(pe, "slotted(") or str_starts(pe, "highlight(")
 end
 
 # ¿Lleva un pseudo-elemento? (no casa con ningún elemento)
@@ -1014,6 +1023,45 @@ end
     return css_alfa(v)
 end
 
+# El relleno y el borde de un control que la página no ha tocado (los que le da lib/maqueta.dash)
+func _jsdom_de_fabrica(n: Nodo, p: String) -> String
+    t = ""
+    if n.nombre == "input"
+        t = str_lower(dom_atributo(n, "type"))
+        if t == "checkbox" or t == "radio" or t == "image" or t == "hidden" or t == "range"
+            return ""
+        end
+    end
+    boton = n.nombre == "button" or t == "submit" or t == "reset" or t == "button"
+    if p == "padding-top" or p == "padding-bottom" or p == "padding-left" or p == "padding-right"
+        if n.nombre == "select"
+            return ""
+        elif n.nombre == "textarea"
+            return "2px"
+        elif p == "padding-top" or p == "padding-bottom"
+            return "1px"
+        elif boton
+            return "6px"
+        end
+        return "2px"
+    end
+    uno = n.nombre == "textarea" or n.nombre == "select"
+    if p == "border-top-width" or p == "border-bottom-width" or p == "border-left-width" or p == "border-right-width"
+        if uno
+            return "1px"
+        end
+        return "2px"
+    elif p == "border-top-style" or p == "border-bottom-style" or p == "border-left-style" or p == "border-right-style"
+        if uno
+            return "solid"
+        elif boton
+            return "outset"
+        end
+        return "inset"
+    end
+    return ""
+end
+
 @export func jsdom_estilo_calculado(n: Nodo, propiedad: String) -> String
     _jsdom_estilo_aparte(n)
     e = n.estilo
@@ -1061,6 +1109,12 @@ end
             end
         end
         _jsdom_iniciales = d
+    end
+    if (n.nombre == "input" or n.nombre == "textarea" or n.nombre == "select" or n.nombre == "button") and (str_starts(propiedad, "padding-") or str_starts(propiedad, "border-"))
+        f = _jsdom_de_fabrica(n, propiedad)
+        if f != ""
+            return f
+        end
     end
     if _jsdom_iniciales.has(propiedad)
         return _jsdom_iniciales[propiedad]

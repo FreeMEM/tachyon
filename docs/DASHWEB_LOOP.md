@@ -9774,3 +9774,27 @@ mismos tiempos de maqueta.
 - Test: `test_jsdom_cssom_espacios`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual, páginas
   guardadas sin un píxel de diferencia; Amiga css 7/7, estilo 25/25, cssom 2/2; tiempos de gh_local iguales. Sin probar:
   Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — Tamaño de las imágenes, campos en Unicode y pseudo-elementos desconocidos
+
+- Imágenes SVG sin medidas propias (`_imagen_svg`, lib/imagenes.dash): se guarda una copia con las que les dan los navegadores
+  (300 de ancho y la proporción del viewBox, o 300x150), y `Nodo.nat_modo` dice si ocupan el ancho que haya (1) o no tienen
+  proporción (2). Antes salían a las unidades del viewBox (un logotipo a 24x24) y sin viewBox no se leían. Un SVG que se ve mayor
+  que su tamaño natural se rasteriza otra vez, no se estira.
+- Imágenes con `position: absolute` (`_absoluto_imagen`, `_img_medida`): márgenes, borde, relleno, márgenes auto, `justify-self` y
+  `align-self`, y `min-*` y `max-*` con la tabla de CSS 2.1 10.4. Con `top` y `bottom` y sin `height` no se estiran.
+- Campos de formulario: el valor con letras de fuera de Latin-1 se guarda también en UTF-8 (`Nodo.valor_u`,
+  `formulario_valor_unicode`): lo lee así el JavaScript y así se envía. Antes, "Мир" se enviaba como "Mir" y "日本" como "??". Lo
+  que se pinta en el campo sigue en Latin-1.
+- `getComputedStyle`, `clientWidth` y `clientLeft` de un control sin tocar dan su relleno y su borde de fábrica
+  (`_jsdom_de_fabrica`, `_documento_borde`); antes, 0. `<input type=search>` es `border-box`.
+- Una regla con un selector que no vale en su lista se descarta entera, y un pseudo-elemento desconocido no vale salvo los
+  `::-webkit-*` (Selectors 4). En 38 hojas de estilo de webs reales solo caen las de `::-moz-*` y `::-ms-*`, como en Chrome.
+- `:dir()` con `dir=auto` en campos y texto en Unicode; `dir=auto` cambia `direction`. `var()` sin nombre no vale.
+- No se hace: `:first-child` en `<html>` (Acid3 pide lo contrario) ni `:host` dentro de `:is()` y `:not()`.
+- WPT en Linux: css-position 192 -> 229 de 256, css-variables 395 -> 407 de 504, selectors 601 -> 634 de 890. En flexbox bajan
+  dos: `flex-shorthand-calc` (desde la tanda anterior) y `flex-aspect-ratio-img-column-017` (un SVG sin proporción en una columna).
+- Tests: `test_jsdom_controles_unicode` y `test_maqueta_imagen_medidas`; `test_maqueta_absoluto_img` daba por buena una imagen
+  estirada con `top` y `bottom`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y
+  297/306, Acid3 igual, páginas guardadas iguales salvo un icono SVG más nítido; Amiga maqueta, estilo, css, imagen, svg y
+  formularios sin fallos y tiempos de gh_local iguales. Sin probar: Windows, ARM64 y `--gcc`.

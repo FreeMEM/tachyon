@@ -2330,15 +2330,19 @@ static JSValue _jsdom_set_atr(JSContext *ctx, JSValueConst this_val, JSValueCons
 
 /* value (input, textarea, select) and checked */
 static JSValue _jsdom_value(JSContext *ctx, JSValueConst this_val) {
+    STRPTR u;
     _JSDOM_ESTE;
+    u = jsdom_valor_unicode(n);
+    if (u && *u) return JS_NewString(ctx, (const char *)u);
     return _jsdom_cadena(ctx, jsdom_valor(n));
 }
 
 static JSValue _jsdom_set_value(JSContext *ctx, JSValueConst this_val, JSValueConst v) {
-    char *t;
+    char *t, *u;
     _JSDOM_ESTE_PONER("value");
-    t = _js_texto(ctx, v);
-    jsdom_poner_valor(n, (STRPTR)(t ? t : ""));
+    t = _js_texto_u(ctx, v, &u);
+    if (u) { jsdom_poner_valor_unicode(n, (STRPTR)u); _jsdom_soltar(u); }
+    else jsdom_poner_valor(n, (STRPTR)(t ? t : ""));
     _jsdom_soltar(t);
     _jsdom_tocado(ctx, n);
     return JS_UNDEFINED;

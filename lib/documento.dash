@@ -195,6 +195,20 @@ func _documento_al_dia_exacto(d: Documento) -> Bool
         hecho = _documento_al_dia(d)
         documento_aplazar = antes
     end
+    if d.sin_maquetar + d.im.cambiados > 0 and not d.im.letras and d.pagina != nil and d.ancho > 0
+        # (imágenes que acaban de decir su tamaño: su load ya mide con él)
+        maqueta_conservar = true
+        d.aparte = nil
+        d.pagina = maquetar(d.doc, d.ancho)
+        _documento_vistas(d)
+        d.im.cambiados = 0
+        d.sin_maquetar = 0
+        d.remaquetada = true
+        if d.im.tocados != nil
+            d.im.tocados.clear()
+        end
+        hecho = true
+    end
     _exacto_dentro = false
     _exacto_ms = _exacto_ms + time_ms() - t0
     if hecho

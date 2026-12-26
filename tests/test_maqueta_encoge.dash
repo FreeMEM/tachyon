@@ -1,0 +1,52 @@
+# Test: cajas que se ajustan a lo de dentro: un <button> con display: block, los mínimos en %, lo que va al lado de un
+# flotante (sus % son del contenedor entero, y si no cabe, baja) y las imágenes estiradas o con alto en % en un flex
+# expect-out: button en bloque: 50
+# expect-out: button al 50% de mínimo: 150
+# expect-out: button en flex, 50% de mínimo: 150
+# expect-out: ancho 50% junto a un flotante: 150 en 40,0
+# expect-out: max-content que no cabe: 100 en 0,30
+# expect-out: calc con % de mínimo: 120 en 0,0
+# expect-out: calc con % de alto mínimo: 30
+# expect-out: logo en inline-flex: 100x50 en 100
+# expect-out: foto estirada en flex: 100x50 en 100
+# expect-out: foto en grid: 40x20 en 40
+import "../lib/documento.dash"
+
+func hacer(cuerpo: String) -> Documento
+    d = documento_html("http://a/", "<!DOCTYPE html><style>body{margin:0;width:300px}button{margin:0;padding:0;border:0;height:20px}i{display:inline-block;width:50px;height:9px}img{display:block}.f{float:left;height:30px}</style>" + cuerpo)
+    b = dom_por_id(d.doc, "b")
+    if b.nombre == "img"
+        b.nat_w = 40
+        b.nat_h = 20
+    end
+    documento_maquetar(d, 300)
+    return d
+end
+
+func ancho(titulo: String, cuerpo: String)
+    Print titulo + ": " + dom_por_id(hacer(cuerpo).doc, "b").caja_w
+end
+
+func sitio(titulo: String, cuerpo: String)
+    b = dom_por_id(hacer(cuerpo).doc, "b")
+    Print titulo + ": " + b.caja_w + " en " + b.caja_x + "," + b.caja_y
+end
+
+func imagen(titulo: String, caja: String, css: String)
+    d = hacer("<div><div id=a style='" + caja + "'><img id=b src=x.png style='" + css + "'></div></div>")
+    b = dom_por_id(d.doc, "b")
+    Print titulo + ": " + b.caja_w + "x" + b.caja_h + " en " + dom_por_id(d.doc, "a").caja_w
+end
+
+Main
+    ancho("button en bloque", "<button id=b style='display:block'><i></i></button>")
+    ancho("button al 50% de mínimo", "<button id=b style='display:block;min-width:50%'><i></i></button>")
+    ancho("button en flex, 50% de mínimo", "<div style='display:flex'><button id=b style='flex:none;min-width:50%'><i></i></button></div>")
+    sitio("ancho 50% junto a un flotante", "<div class=f style='width:40px'></div><div id=b style='overflow:hidden;width:50%;height:9px'></div>")
+    sitio("max-content que no cabe", "<div class=f style='width:240px'></div><div id=b style='display:flex;width:max-content;height:9px'><i></i><i></i></div>")
+    sitio("calc con % de mínimo", "<div style='float:left'><div id=b style='min-width:calc(120px + 0%);height:9px'></div></div>")
+    Print "calc con % de alto mínimo: " + dom_por_id(hacer("<div id=b style='min-height:calc(30px + 50%)'></div>").doc, "b").caja_h
+    imagen("logo en inline-flex", "display:inline-flex;align-items:center;height:50px", "height:100%")
+    imagen("foto estirada en flex", "display:flex;float:left;height:50px", "")
+    imagen("foto en grid", "display:inline-grid;height:50px", "width:100%")
+end

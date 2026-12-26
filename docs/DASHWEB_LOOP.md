@@ -10096,3 +10096,17 @@ mismos tiempos de maqueta.
 - WPT: css-sizing de 588 a 595 de 658, css-flexbox de 1611 a 1613 de 1787; css-tables, css-grid y css-position, igual.
   Referencias 493/524 y 297/306, Acid3 igual, Linux sin fallos nuevos (seis de red, repetidos a solas), Amiga maqueta 80 de 80.
   Test: `test_maqueta_celda_alto`. Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — cajas que se ajustan a su contenido: flex con imágenes, botones y lo que va junto a un flotante
+
+- Un `inline-flex`, un flex flotante, absoluto o con `width: max-content` mide a sus imágenes con el alto de la caja:
+  una estirada, o con `height: 100%`, ensancha la caja lo que le toca por su proporción (`_ancho_flex`).
+- Un `min-width` o `max-width` en % no cuenta al medir lo más ancho (un botón con `min-width: 50%` llegaba a 2000 px);
+  en `calc(100px + 50%)` el % es 0 y quedan los 100 px, también en `min-height` sin saber el alto del contenedor.
+- Un `<button>` con `display: block`, `flex` o `grid` y sin ancho se ajusta a lo suyo.
+- Junto a un flotante, los % de una caja son del contenedor entero; con `max-content` o `fit-content`, si no cabe, baja.
+- Un `inline-grid` sin columnas mide lo que su elemento más ancho; una imagen en un grid ya no se estira.
+- En Linux y Windows, el `load` de una imagen llega con la página ya maquetada con su tamaño.
+- Comparado con Chrome en 186 casos (flex, grid, botones y flotantes): iguales. Test: `test_maqueta_encoge`.
+- WPT (Linux): css-sizing 608/658 (era 595), css-position 234/256 (232), css-flexbox 1614/1787 (1613).
+- Sin probar: Windows, ARM64 y `--gcc`.

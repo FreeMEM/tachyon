@@ -2225,7 +2225,8 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     elif e.has("width") and e["width"] != "auto"
         w = 0
         if str_ends(e["width"], "-content")
-            w = _ancho_por_contenido(m, n, e["width"], interior, contenedor) - ml - mr
+            # (sus márgenes del CSS: ml lleva también lo que lo aparta de un flotante)
+            w = _ancho_por_contenido(m, n, e["width"], interior, contenedor) - _px(e, "margin-left", contenedor) - _px(e, "margin-right", contenedor)
             if not (e.has("box-sizing") and e["box-sizing"] == "border-box")
                 w = w - bl - br - pl - pr
             end
@@ -2243,7 +2244,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             # sitio; WPT separated-border-model-004d)
             w = 0
         end
-        if (w > 0 or (w == 0 and (_es_cero(e["width"]) or es_tabla or _es_cuenta(e["width"])))) and w <= interior
+        if (w > 0 or (w == 0 and (_es_cero(e["width"]) or es_tabla or _es_cuenta(e["width"]) or str_ends(e["width"], "-content")))) and w <= interior
             # margin: auto a los dos lados centra; solo a la izquierda, o en RTL sin auto a la derecha, va a la
             # derecha (CSS 2.1 10.3.3: lo que sobra, al margen izquierdo; con el contenedor en RTL se ignora el izquierdo: WPT
             # block-in-inline-margins-002a)
@@ -2283,7 +2284,8 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     # margin: auto a los dos lados (o align=center) se centra
     # (también una de width más estrecho que sus bordes: crece hasta lo que piden sus columnas, WPT
     # separated-border-model-004d)
-    if (e["display"] == "table" or e["display"] == "inline-table") and (_val(e, "width", "auto") == "auto" or (interior == 0 and not _tabla_fija(e))) and n != _medido
+    # (un <button> también se ajusta a lo suyo, con display: block, flex o grid)
+    if ((e["display"] == "table" or e["display"] == "inline-table") and (_val(e, "width", "auto") == "auto" or (interior == 0 and not _tabla_fija(e))) and n != _medido) or (n.nombre == "button" and n != _medido and n != _forzado and n.k_disp != KD_INLINE and _val(e, "width", "auto") == "auto" and not _en_flex_o_grid(n))
         wt = _ancho_flotante(m, n, ancho) - ml - mr - bl - br - pl - pr
         if interior == 0 and wt > 0
             interior = ancho
@@ -2633,10 +2635,11 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             alto = maximo
         end
     end
-    if e.has("min-height") and (_medida_puesta(e["min-height"]) or (_alto_definido >= 0 and _medida_en_cien(e["min-height"])) or _por_contenido(e, "min-height"))
+    # (sin saber el alto del contenedor, el % de un mínimo es 0, pero lo demás de la cuenta vale: calc(100px + 50%), 100)
+    if e.has("min-height") and (_medida_puesta(e["min-height"]) or (_medida_en_cien(e["min-height"]) and (_alto_definido >= 0 or _cuenta_con_pc(e["min-height"]))) or _por_contenido(e, "min-height"))
         minimo = alto_suyo
         if not _por_contenido(e, "min-height")
-            minimo = _px(e, "min-height", _alto_definido)
+            minimo = _px(e, "min-height", _mayor_de(_alto_definido, 0))
             if e.has("box-sizing") and e["box-sizing"] == "border-box"
                 minimo = minimo - bt - bb - pt - pb
             end
@@ -5727,6 +5730,11 @@ func _es_cuenta(v: String) -> Bool
     return false
 end
 
+# Una cuenta que lleva algún %: calc(100px + 50%)
+func _cuenta_con_pc(v: String) -> Bool
+    return v.length > 6 and str_code(v, v.length - 1) == 41 and str_find(v, "%") >= 0
+end
+
 func _es_cero(v: String) -> Bool
     n = v.length
     i = 0
@@ -5992,7 +6000,7 @@ func _ancho_por_dentro(m: Maquetador, h: Nodo, ancho: Int) -> Int
     end
     d = _val(e, "display", "inline")
     flexible = d == "flex" or d == "inline-flex"
-    if not (flexible or d == "block" or d == "inline-block" or d == "list-item" or d == "flow-root" or (d == "inline" and (_en_flex_o_grid(h) or _val(e, "float", "none") != "none" or _val(e, "position", "") == "absolute" or _val(e, "position", "") == "fixed")))
+    if not (flexible or d == "block" or d == "inline-block" or d == "list-item" or d == "flow-root" or d == "grid" or d == "inline-grid" or (d == "inline" and (_en_flex_o_grid(h) or _val(e, "float", "none") != "none" or _val(e, "position", "") == "absolute" or _val(e, "position", "") == "fixed")))
         return -1
     end
     if e.has("column-count") or e.has("column-width") or (e.has("contain") and (str_find(e["contain"], "size") >= 0 or e["contain"] == "strict"))
@@ -6006,6 +6014,9 @@ func _ancho_por_dentro(m: Maquetador, h: Nodo, ancho: Int) -> Int
     end
     if flexible
         return _ancho_flex(m, h, ancho)
+    end
+    if d == "grid" or d == "inline-grid"
+        return _ancho_grid_simple(m, h, ancho)
     end
     hijos = _hijos(h)
     bloques = false
@@ -6085,6 +6096,25 @@ func _ancho_por_dentro(m: Maquetador, h: Nodo, ancho: Int) -> Int
     return mayor
 end
 
+# Lo mismo de un grid de una sola columna sin medida: el mayor de sus elementos; -1 si tiene más
+func _ancho_grid_simple(m: Maquetador, h: Nodo, ancho: Int) -> Int
+    e = h.estilo
+    if ancho <= 1 or _val(e, "grid-template-columns", "none") != "none" or _val(e, "grid-template-areas", "none") != "none" or _val(e, "grid-auto-columns", "auto") != "auto" or str_find(_val(e, "grid-auto-flow", "row"), "column") >= 0 or e.has("writing-mode")
+        return -1
+    end
+    mayor = 0
+    for c in _flex_hijos(h)
+        if c.estilo.has("grid-column-start") or c.estilo.has("grid-column-end") or c.estilo.has("grid-column") or c.estilo.has("grid-area")
+            return -1
+        end
+        w = _ancho_flotante(m, c, ancho)
+        if w > mayor
+            mayor = w
+        end
+    end
+    return mayor
+end
+
 # Lo mismo de una caja flex: en fila, la suma de sus elementos (o el mayor, a lo estrecho si puede partir la línea); en
 # columna, el mayor
 func _ancho_flex(m: Maquetador, h: Nodo, ancho: Int) -> Int
@@ -6106,11 +6136,17 @@ func _ancho_flex(m: Maquetador, h: Nodo, ancho: Int) -> Int
     total = 0
     mayor = 0
     k = 0
+    # (su alto, si se sabe: una imagen que se estira a él, o con el suyo en %, tiene otro ancho)
+    alto = _alto_definido
+    cruz = -1
+    if not envuelve
+        cruz = alto
+    end
     for c in _flex_hijos(h)
         w = 0
         if fila
             it = FlexHijo(c)
-            _flex_base(m, it, true, ancho, -1, false, -1)
+            _flex_base(m, it, true, ancho, alto, cruz >= 0 and _flex_alineacion(c, e) == "stretch", cruz)
             # (en % del sitio de mentira: lo de su contenido)
             en_pc = _con_pc(c.estilo, "flex-basis") or (_con_pc(c.estilo, "width") and _val(c.estilo, "flex-basis", "auto") == "auto")
             if en_pc and not _es_media(c)
@@ -6602,6 +6638,10 @@ func _min_ancho(e: {String: String}, contenedor: Int, caja: Int) -> Int
     if v == "auto" or v == "0" or v == "0px" or v == "none" or str_ends(v, "content")
         return 0
     end
+    if contenedor >= FLEX_GRANDE and str_find(v, "%") >= 0
+        # (un % del sitio de mentira con que se mide lo más ancho, de 0: un botón con min-width: 50% medía 2000)
+        contenedor = 0
+    end
     mn = _px(e, "min-width", contenedor)
     if e.has("box-sizing") and e["box-sizing"] == "border-box"
         mn = mn - caja
@@ -7050,7 +7090,26 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 bancho = lado_ancho
             end
             _flot_salen = nil
+            # (al lado de un flotante, sus % son del contenedor entero, no de lo que queda)
+            var en_pc: {String: String} = nil
+            if lado_x >= 0
+                for k in ["width", "min-width", "max-width"]
+                    if _con_algun_pc(h.estilo, k)
+                        if en_pc == nil
+                            var guardados: {String: String} = {}
+                            en_pc = guardados
+                        end
+                        en_pc[k] = h.estilo[k]
+                        h.estilo[k] = "" + _px(h.estilo, k, ancho) + "px"
+                    end
+                end
+            end
             ocupa = _bloque(m, h, bx, yb, bancho)
+            if en_pc != nil
+                for k in en_pc.keys()
+                    h.estilo[k] = en_pc[k]
+                end
+            end
             _flot_fuera = nil
             salen = _flot_salen
             _flot_salen = nil
@@ -7337,7 +7396,14 @@ func _franja_libre(m: Maquetador, h: Nodo, flotantes: [Flotante], x: Int, y: Int
     resto = _px(e, "margin-left", ancho) + _px(e, "margin-right", ancho) + _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
     w = _val(e, "width", "auto")
     pide = resto + 1
-    if w != "auto"
+    if str_ends(w, "-content")
+        # (fit-content encoge hasta su contenido más estrecho)
+        v = w
+        if w == "fit-content"
+            v = "min-content"
+        end
+        pide = _ancho_por_contenido(m, h, v, ancho - resto, ancho)
+    elif w != "auto"
         pide = _px(e, "width", ancho)
         if _val(e, "box-sizing", "content-box") != "border-box"
             pide = pide + _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
@@ -8772,8 +8838,8 @@ func _control(m: Maquetador, n: Nodo, e: {String: String}, piezas: [Pieza], enla
             w = tope
         end
     end
-    if e.has("min-width") and _medida_puesta(e["min-width"])
-        tope = _px(e, "min-width", 0) + _lados_control(n, e)
+    if e.has("min-width") and (_medida_puesta(e["min-width"]) or (_con_pc(e, "min-width") and m.ancho_linea > 1 and m.ancho_linea < FLEX_GRANDE))
+        tope = _px(e, "min-width", m.ancho_linea) + _lados_control(n, e)
         if w < tope
             w = tope
         end
@@ -14195,7 +14261,10 @@ func _flex_tam(e: {String: String}, p: String, cien: Int, bp: Int) -> Int
         return -1
     end
     if cien < 0 and str_find(v, "%") >= 0
-        return -1
+        if not (str_starts(p, "min-") and _cuenta_con_pc(v))
+            return -1
+        end
+        cien = 0
     end
     r = _px(e, p, cien)
     if _val(e, "box-sizing", "content-box") == "border-box"
@@ -14339,6 +14408,11 @@ func _flex_base_imagen(it: FlexHijo, fila: Bool, ancho: Int, alto_fijo: Int, cru
     bph = _borde(e, "left") + _borde(e, "right") + _px(e, "padding-left", ancho) + _px(e, "padding-right", ancho)
     bpv = _borde(e, "top") + _borde(e, "bottom") + _px(e, "padding-top", ancho) + _px(e, "padding-bottom", ancho)
     w = _flex_tam(e, "width", ancho, bph)
+    # (un % del sitio de mentira con que se mide lo más ancho no cuenta)
+    mentira = ancho >= FLEX_GRANDE
+    if mentira and _con_algun_pc(e, "width")
+        w = -1
+    end
     h = _flex_tam(e, "height", alto_fijo, bpv)
     # del eje principal (p) y del cruzado (c): lo que pide, su tamaño natural, y el mínimo y el máximo del cruzado
     p = w
@@ -14394,6 +14468,14 @@ func _flex_base_imagen(it: FlexHijo, fila: Bool, ancho: Int, alto_fijo: Int, cru
     end
     it.maximo = _flex_tam(e, "max-" + prop, cien, it.bp)
     minimo = _flex_tam(e, "min-" + prop, cien, it.bp)
+    if mentira and fila
+        if _con_algun_pc(e, "max-width")
+            it.maximo = -1
+        end
+        if _con_algun_pc(e, "min-width")
+            minimo = _flex_tam(e, "min-width", 0, it.bp)
+        end
+    end
     if minimo < 0
         minimo = contenido
         if p >= 0 and p < minimo
@@ -16244,7 +16326,7 @@ func _grid(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, alto_fijo: Int) -
             al = ai
         end
         ne = it.nodo.estilo
-        if (al == "normal" or al == "stretch") and _val(ne, "height", "auto") == "auto" and it.alto != area_h
+        if (al == "stretch" or (al == "normal" and not _es_media(it.nodo))) and _val(ne, "height", "auto") == "auto" and it.alto != area_h
             mv = _px(ne, "margin-top", area_w) + _px(ne, "margin-bottom", area_w)
             bpv = _borde(ne, "top") + _borde(ne, "bottom") + _px(ne, "padding-top", area_w) + _px(ne, "padding-bottom", area_w)
             h = area_h - mv - bpv

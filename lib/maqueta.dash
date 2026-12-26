@@ -176,6 +176,7 @@ struct Pagina
     # ya liberado: el Amiga se colgaba con un <col> o con algo suelto en una tabla (WPT tables, 6 reftests)
     anonimas: [Nodo] = nil
     alto_flujo: Int = 0       # el alto de <html> en el flujo, sin lo absoluto (tarea 76, c2: _correr)
+    apilada: Bool = false     # tiene contextos de apilado anidados ya en su orden (_apilar): no se maquetan a trozos
 end
 
 # Un trozo de una línea: una palabra (o una imagen, o un salto de línea forzado)
@@ -1483,6 +1484,57 @@ func _por_capas(p: Pagina)
     p.dibujos = _por_clave(p.dibujos)
 end
 
+# Lo de un contexto de apilado (desde el dibujo antes), en su orden: su caja, sus capas negativas, lo suyo y las demás
+# (CSS 2.1 apéndice E). Fuera cuenta como una sola cosa: si el orden del árbol no da ya ese, se ordena aquí y todo queda
+# con la misma clave
+func _apilar(p: Pagina, n: Nodo, antes: Int)
+    if n.orden <= 0
+        return
+    end
+    varias = false
+    i = antes
+    while i < p.dibujos.length
+        if p.dibujos[i].capa != 0
+            varias = true
+            break
+        end
+        i = i + 1
+    end
+    if not varias
+        return
+    end
+    var l: [Dibujo] = []
+    i = antes
+    while i < p.dibujos.length
+        d = p.dibujos[i]
+        if d.nodo == n and d.capa == 0 and d.tipo != D_TEXTO and d.tipo != D_ICONO and d.tipo != D_LINEA and d.tipo != D_CONTROL
+            d.capa = -2000000000
+        end
+        l.push(d)
+        i = i + 1
+    end
+    l = _por_clave(l)
+    seguido = true
+    i = 1
+    while i < l.length and seguido
+        if l[i].pos < l[i - 1].pos or (l[i].pos == l[i - 1].pos and l[i].cat < l[i - 1].cat)
+            seguido = false
+        end
+        i = i + 1
+    end
+    if seguido
+        return
+    end
+    p.apilada = true
+    i = 0
+    while i < l.length
+        l[i].pos = n.orden
+        l[i].cat = 2
+        p.dibujos[antes + i] = l[i]
+        i = i + 1
+    end
+end
+
 func _antes_que(a: Dibujo, b: Dibujo) -> Bool
     if a.capa != b.capa
         return a.capa < b.capa
@@ -1658,8 +1710,13 @@ func _bloque_de_ya(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedo
         end
     end
     # z-index en un elemento posicionado: un contexto de apilado con todo lo suyo (el de fuera manda)
-    if n.k_pos != KP_STATIC and n.estilo.has("z-index") and n.estilo["z-index"] != "auto"
-        z = Int(n.estilo["z-index"])
+    # (o con isolation: isolate, como con z-index: 0)
+    if n.k_pos != KP_STATIC and ((n.estilo.has("z-index") and n.estilo["z-index"] != "auto") or (n.estilo.has("isolation") and n.estilo["isolation"] == "isolate"))
+        z = 0
+        if n.estilo.has("z-index") and n.estilo["z-index"] != "auto"
+            z = Int(n.estilo["z-index"])
+        end
+        _apilar(m.pagina, n, antes)
         i = antes
         while i < m.pagina.dibujos.length
             m.pagina.dibujos[i].capa = z
@@ -2142,9 +2199,10 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     var degradado: Dibujo = nil
     # varias capas de degradados, cada una con su tamaño y su sitio (tarea 48j); las de tamaño auto, de toda la caja
     var capas_llenas: [Dibujo] = []
+    var capas_sitios: [CapaSitio] = []
     capas = _val(e, "background-capas", "none") != "none" and not recorta_texto
     if capas
-        _fondo_capas(m, n, e["background-capas"], x + ml + bl, y + mt + bt, interior + pl + pr, capas_llenas)
+        _fondo_capas(m, n, e["background-capas"], x + ml + bl, y + mt + bt, interior + pl + pr, capas_llenas, capas_sitios)
     end
     if not capas and e.has("background-image") and _es_degradado(e["background-image"]) and not recorta_texto
         degradado = _degradado(e["background-image"], x + ml, y + mt, interior + bl + br + pl + pr)
@@ -2533,6 +2591,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     for dc in capas_llenas
         dc.alto = pt + alto + pb
     end
+    if capas
+        _capas_colocar(capas_sitios, pt + alto + pb)
+    end
     _cat_fondo = true
     if e.has("box-shadow") and str_find(e["box-shadow"], "inset") >= 0
         # (sobre el fondo y bajo el contenido, que ya está puesto)
@@ -2717,13 +2778,13 @@ end
 # linear-gradient, en x, y (la caja de relleno, ancho de ancho), con su background-position y background-size en px
 # (sin tamaño: toda la caja; su alto lo pone quien llama, que se apuntan en llenas). Los botones de las barras del
 # Workbench de trasfondo.freemem.space son tres degradados de un color de 9x7, 8x6 y 10x8 px sobre gris.
-func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int, llenas: [Dibujo])
+func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int, llenas: [Dibujo], sitios: [CapaSitio])
     capas = css_partir(v, 44)
     em = estilo_px(n.estilo["font-size"], 0, 0)
     i = capas.length - 1
     while i >= 0
-        var lugar: [Int] = []
-        var tam: [Int] = []
+        var lugar: [String] = []
+        var tam: [String] = []
         img = ""
         tras_barra = false
         for t in css_partir(str_trim(capas[i]), 32)
@@ -2733,37 +2794,42 @@ func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int,
             end
             if _es_degradado(tl)
                 img = str_trim(t)
-            elif str_starts(tl, "/")
+                continue
+            end
+            b = str_find(tl, "/")
+            if b >= 0 and str_find(tl, "(") < 0
+                # ("center/8px 8px", "center /8px")
+                if b > 0 and _es_lugar(tl[:b])
+                    lugar.push(tl[:b])
+                end
                 tras_barra = true
-                if tl.length > 1 and _es_longitud_css(tl[1:])
-                    tam.push(estilo_px(tl[1:], em, ancho))
-                end
-            elif _es_longitud_css(tl)
-                if tras_barra
-                    tam.push(estilo_px(tl, em, ancho))
-                else
-                    lugar.push(estilo_px(tl, em, ancho))
-                end
+                tl = tl[b + 1:]
+            end
+            if tras_barra and tam.length < 2 and (tl == "auto" or _es_longitud_css(tl))
+                tam.push(tl)
+            elif not tras_barra and _es_lugar(tl)
+                lugar.push(tl)
             end
         end
         if img != ""
-            dx = 0
-            dy = 0
-            if lugar.length >= 1
-                dx = lugar[0]
+            w = ancho
+            if tam.length >= 1 and tam[0] != "auto"
+                w = estilo_px(tam[0], em, ancho)
             end
-            if lugar.length >= 2
-                dy = lugar[1]
-            end
-            w = ancho - dx
-            if tam.length >= 1
-                w = tam[0]
-            end
-            dg = _degradado(img, x + dx, y + dy, w)
+            _capa_lugar(lugar, em, true)
+            dx = (ancho - w) * _lugar_mil / 1000 + _lugar_px
+            _capa_lugar(lugar, em, false)
+            dg = _degradado(img, x + dx, y, w)
             if dg != nil
                 dg.nodo = n
-                if tam.length >= 2
-                    dg.alto = tam[1]
+                if tam.length >= 2 and tam[1] != "auto"
+                    s = CapaSitio(dg, _lugar_mil, _lugar_px)
+                    if str_ends(tam[1], "%")
+                        s.alto_mil = _mil(tam[1])
+                    else
+                        dg.alto = estilo_px(tam[1], em, 0)
+                    end
+                    sitios.push(s)
                 else
                     llenas.push(dg)
                 end
@@ -2771,6 +2837,98 @@ func _fondo_capas(m: Maquetador, n: Nodo, v: String, x: Int, y: Int, ancho: Int,
             end
         end
         i = i - 1
+    end
+end
+
+# Una capa de fondo con su alto: su sitio en vertical se sabe cuando se sabe el alto de la caja (_capas_colocar)
+struct CapaSitio
+    d: Dibujo
+    mil: Int               # su sitio, en milésimas de lo que sobra, y en px
+    px: Int
+    alto_mil: Int = -1     # su alto en milésimas del de la caja (un %), o -1
+end
+
+func _capas_colocar(sitios: [CapaSitio], alto: Int)
+    for s in sitios
+        if s.alto_mil >= 0
+            s.d.alto = alto * s.alto_mil / 1000
+        end
+        s.d.y = s.d.y + (alto - s.d.alto) * s.mil / 1000 + s.px
+    end
+end
+
+func _es_lugar(t: String) -> Bool
+    return t == "center" or t == "left" or t == "right" or t == "top" or t == "bottom" or _es_longitud_css(t)
+end
+
+# background-position en un eje: milésimas de lo que sobra y px, en _lugar_mil y _lugar_px. De uno a cuatro valores (con
+# tres o cuatro, cada palabra lleva detrás su distancia: "right 2px bottom 3px")
+var _lugar_mil: Int = 0
+var _lugar_px: Int = 0
+
+func _capa_lugar(lugar: [String], em: Int, horizontal: Bool)
+    _lugar_mil = 0
+    _lugar_px = 0
+    if lugar.length == 0
+        return
+    end
+    if lugar.length <= 2
+        v = lugar[0]
+        otro = "center"
+        if lugar.length == 2
+            otro = lugar[1]
+        end
+        if v == "top" or v == "bottom" or otro == "left" or otro == "right"
+            cambio = v
+            v = otro
+            otro = cambio
+        end
+        if not horizontal
+            v = otro
+        end
+        if v == "center"
+            _lugar_mil = 500
+        elif v == "right" or v == "bottom"
+            _lugar_mil = 1000
+        elif str_ends(v, "%")
+            _lugar_mil = _mil_signo(v)
+        elif v != "left" and v != "top"
+            _lugar_px = estilo_px(v, em, 0)
+        end
+        return
+    end
+    i = 0
+    while i < lugar.length
+        v = lugar[i]
+        de_x = v == "left" or v == "right"
+        de_y = v == "top" or v == "bottom"
+        if v == "center"
+            # (el otro eje lleva la palabra)
+            de_x = not (lugar.has("left") or lugar.has("right"))
+            de_y = not de_x
+        end
+        if (horizontal and de_x) or (not horizontal and de_y)
+            if v == "center"
+                _lugar_mil = 500
+            elif v == "right" or v == "bottom"
+                _lugar_mil = 1000
+            end
+            if i + 1 < lugar.length and _es_longitud_css(lugar[i + 1])
+                s = lugar[i + 1]
+                if str_ends(s, "%")
+                    if _lugar_mil == 1000
+                        _lugar_mil = 1000 - _mil_signo(s)
+                    else
+                        _lugar_mil = _mil_signo(s)
+                    end
+                elif _lugar_mil == 1000
+                    _lugar_px = 0 - estilo_px(s, em, 0)
+                else
+                    _lugar_px = estilo_px(s, em, 0)
+                end
+            end
+        end
+        i = i + 1
     end
 end
 
@@ -3116,7 +3274,7 @@ func _redonda(e: {String: String}, ancho: Int, alto: Int) -> Bool
 end
 
 # transform (CSS Transforms 1 y 2): translate, scale y matrix sin giro mueven y escalan lo dibujado alrededor de
-# transform-origin (el texto se mueve pero no cambia de letra; scale(0) lo oculta). rotate solo gira una barra
+# transform-origin (el texto, con la letra de ese tamaño; scale(0) lo oculta). rotate solo gira una barra
 # (una caja que es un solo rectángulo), al múltiplo de 45 grados más cercano; skew y los giros 3D no se pintan
 func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
     total = m.pagina.dibujos.length - antes
@@ -3266,6 +3424,9 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
     while i < m.pagina.dibujos.length
         d = m.pagina.dibujos[i]
         texto = d.tipo == D_TEXTO or d.tipo == D_ICONO or d.tipo == D_CONTROL or d.tipo == D_LINEA
+        if texto and sx != 1000 and sx > 0 and sy > 0 and (d.tipo == D_TEXTO or d.tipo == D_LINEA)
+            _letra_escalar(m, d, n, sx, sy)
+        end
         nx = ox + dx + (d.x - ox) * sx / 1000
         ny = oy + dy + (d.y - oy) * sy / 1000
         if not texto
@@ -3306,6 +3467,47 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
         end
         i = i + 1
     end
+end
+
+# La letra de un texto dentro de n, que se escala: la de su tamaño ya escalado (con los transform que haya entre los dos)
+func _letra_escalar(m: Maquetador, d: Dibujo, n: Nodo, sx: Int, sy: Int)
+    if d.tipo == D_LINEA
+        d.ancho = d.ancho * sx / 1000
+        return
+    end
+    el = d.nodo
+    if el != nil and el.tipo == DOM_TEXTO
+        el = el.padre
+    end
+    if el == nil or el.tipo != DOM_ELEMENTO or el.estilo == nil or not el.estilo.has("font-size")
+        return
+    end
+    e = el.estilo
+    tam = estilo_px(e["font-size"], 0, 0)
+    antes = tam * 1000
+    a = el
+    while a != nil and a != n and a.tipo == DOM_ELEMENTO
+        t = _transformacion(a.estilo)
+        if t != ""
+            antes = antes / 1000 * maqueta_escala(t)[1]
+        end
+        a = a.padre
+    end
+    cara = _cara_de(e)
+    if d.fuente != _fuente_ancha(m, e["font-family"], (antes + 500) / 1000, cara)
+        # (letras de otro alfabeto o de otra fuente: como están)
+        return
+    end
+    nuevo = (antes / 1000 * sy + 500) / 1000
+    if nuevo < 5
+        nuevo = 5
+    end
+    d.fuente = _fuente_ancha(m, e["font-family"], nuevo, cara)
+    d.estilo = _estilo_con(d.fuente, _estilo_texto(e))
+    d.ancho = d.ancho * sx / 1000
+    d.espaciado = d.espaciado * sx / 1000
+    font_use(d.fuente)
+    d.alto = font_height()
 end
 
 # Gira una barra sobre su centro un múltiplo de 45 grados (a 0 o 90: horizontal o vertical; si no, un trazo)
@@ -4682,6 +4884,11 @@ const CELDA_EN_LINEA = " a b i u s font span strong em small big code tt br img 
 
 func _con_pc(e: {String: String}, prop: String) -> Bool
     return e.has(prop) and str_ends(e[prop], "%")
+end
+
+# (también dentro de min(), max(), clamp() o calc(): width: min(15rem, 60%))
+func _con_algun_pc(e: {String: String}, prop: String) -> Bool
+    return e.has(prop) and str_find(e[prop], "%") >= 0
 end
 
 # Si lo de dentro de n es solo texto, enlaces, letra e imágenes en línea, sin cajas ni nada que dependa del sitio
@@ -7037,7 +7244,13 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     _abs_raiz = raiz
     _abs_temporal = _abs_temporal - 1
     base = h
-    if n.estilo["display"] == "inline-table"
+    base_flex = -1
+    if n.estilo["display"] == "inline-flex" or n.estilo["display"] == "inline-grid"
+        base_flex = _base_de_flex(m, n, antes, w)
+    end
+    if base_flex >= 0
+        base = base_flex
+    elif n.estilo["display"] == "inline-table"
         # (la de una tabla, la de su primera fila: su primer texto; CSS 2.1 17.4; WPT inline-table-002a)
         i = antes
         while i < m.pagina.dibujos.length
@@ -7119,6 +7332,48 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     pz.va = _va_extremo(n.estilo)
     piezas.push(pz)
     m.blanco = 0
+end
+
+# La línea base de una caja flex o grid en línea es la de su primer elemento (CSS Flexbox 8.5): la de su primera línea de
+# texto o, si es una imagen, su borde de abajo. -1 si no hay por dónde (la caja entera, como un inline-block)
+func _base_de_flex(m: Maquetador, n: Nodo, antes: Int, ancho: Int) -> Int
+    var primero: Nodo = nil
+    if n.pseudo_antes == nil
+        for h in n.hijos
+            if h.tipo == DOM_ELEMENTO
+                if h.estilo == nil or _val(h.estilo, "display", "inline") == "none" or _fuera_de_flujo(h, n)
+                    continue
+                end
+                primero = h
+                break
+            elif h.tipo == DOM_TEXTO and str_trim(dom_texto(h)) != ""
+                break
+            end
+        end
+    end
+    imagen = primero != nil and (dom_es_imagen(primero) or primero.nombre == "svg")
+    i = antes
+    while i < m.pagina.dibujos.length
+        d = m.pagina.dibujos[i]
+        if imagen
+            if d.tipo == D_IMAGEN and d.nodo == primero
+                abajo = d.y + d.alto + _px(primero.estilo, "margin-bottom", ancho)
+                mc = _img_marco(primero.estilo, ancho)
+                if mc != nil
+                    abajo = abajo + mc[2] + mc[6]
+                end
+                # (font_baseline es la fila de la línea base, no lo que sube la letra)
+                return abajo - 1
+            end
+        elif (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and not _fuera_de_flujo(d.nodo, n)
+            font_use(d.fuente)
+            return d.y + font_baseline()
+        elif d.tipo == D_IMAGEN or d.tipo == D_CONTROL
+            return -1
+        end
+        i = i + 1
+    end
+    return -1
 end
 
 # vertical-align: middle en una caja atómica (inline-block, imagen) de alto h: su mitad, a media x de la letra de su
@@ -7769,7 +8024,7 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int) -> [Int]
     ch = 0
     if e.has("width") and e["width"] != "auto"
         cw = _px(e, "width", m.ancho_linea)
-        if _imagen_sola and _con_pc(e, "width")
+        if _imagen_sola and _con_algun_pc(e, "width")
             cw = m.ancho_linea
         end
     end
@@ -7788,7 +8043,7 @@ func _img_medida(m: Maquetador, e: {String: String}, w0: Int, h0: Int) -> [Int]
     end
     if e.has("max-width") and e["max-width"] != "none"
         mw = _px(e, "max-width", m.ancho_linea)
-        if _imagen_sola and _con_pc(e, "max-width")
+        if _imagen_sola and _con_algun_pc(e, "max-width")
             mw = m.ancho_linea
         end
         if mw > 0 and w > mw
@@ -8381,6 +8636,75 @@ func _hueco(y: Int, x: Int, ancho: Int)
     _hw = der - izq
 end
 
+# Lo que se le puede quitar al ancho sin que salgan más líneas (CSS Text 4 6.4.1); 0 con una sola o con más de seis,
+# como los navegadores
+func _equilibrar(piezas: [Pieza], ancho: Int, sangria: Int) -> Int
+    n = _cuantas_lineas(piezas, ancho, sangria)
+    if n < 2 or n > 6
+        return 0
+    end
+    # (de lo más estrecho que las deja igual a todo el ancho)
+    mal = ancho / 2 / n
+    bien = ancho
+    while bien - mal > 1
+        medio = (bien + mal) / 2
+        if _cuantas_lineas(piezas, medio, sangria) <= n
+            bien = medio
+        else
+            mal = medio
+        end
+    end
+    return ancho - bien
+end
+
+# En cuántas líneas quedan las piezas, cortando como _lineas; muchas si alguna no cabe
+func _cuantas_lineas(piezas: [Pieza], ancho: Int, sangria: Int) -> Int
+    n = 1
+    ocupado = sangria
+    vacia = true
+    # (lo que llevan desde la última pieza no pegada: pasan juntas a la siguiente)
+    grupo = 0
+    solo = true
+    for p in piezas
+        if p.salto
+            n = n + 1
+            ocupado = 0
+            vacia = true
+            grupo = 0
+            solo = true
+            continue
+        end
+        hueco = p.espacio
+        if vacia
+            hueco = 0
+        end
+        if not p.pegada
+            solo = vacia
+            grupo = 0
+        end
+        if ocupado + hueco + p.ancho > ancho and ocupado + hueco + p.ancho - _cuelga(p) > ancho and not _sin_corte_antes(p)
+            if solo
+                return 1000
+            end
+            n = n + 1
+            ocupado = grupo
+            if p.pegada
+                ocupado = ocupado + hueco
+            end
+            solo = true
+        else
+            ocupado = ocupado + hueco
+        end
+        ocupado = ocupado + p.ancho
+        if grupo > 0
+            grupo = grupo + hueco
+        end
+        grupo = grupo + p.ancho
+        vacia = vacia and _solo_hueco(p)
+    end
+    return n
+end
+
 func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {String: String}) -> Int
     cy = y
     var linea: [Pieza] = []
@@ -8399,6 +8723,11 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
     sangria = 0
     if not _sin_sangria and e.has("text-indent") and e["text-indent"] != "0" and e["text-indent"] != "0px"
         sangria = estilo_px(e["text-indent"], estilo_px(_val(e, "font-size", "16px"), 0, 0), ancho)
+    end
+    # text-wrap: balance: las mismas líneas, lo más iguales que se pueda (menos: lo que se les quita de ancho)
+    menos = 0
+    if e.has("text-wrap") and e["text-wrap"] == "balance" and _flot_linea == nil and _midiendo == 0 and not de_una and piezas.length < 200
+        menos = _equilibrar(piezas, ancho, sangria)
     end
     # cada línea, de lx (desde x) y lw de ancho: menos al lado de un flotante
     _hueco(cy, x, ancho)
@@ -8444,7 +8773,7 @@ func _lineas(m: Maquetador, todas: [Pieza], x: Int, y: Int, ancho: Int, e: {Stri
                 bajo = _hbajo
             end
         end
-        if linea.length > 0 and (de_una or (ocupado + hueco + p.ancho > lw - sangria and ocupado + hueco + p.ancho - _cuelga(p) > lw - sangria and not _sin_corte_antes(p)))
+        if linea.length > 0 and (de_una or (ocupado + hueco + p.ancho > lw - sangria - menos and ocupado + hueco + p.ancho - _cuelga(p) > lw - sangria - menos and not _sin_corte_antes(p)))
             # (el blanco del final de una palabra cuelga fuera de la línea: no cuenta para ver si cabe)
             # se corta antes de la última pieza no pegada: las pegadas pasan juntas a la siguiente
             k = linea.length
@@ -9533,18 +9862,26 @@ func _marca(m: Maquetador, n: Nodo, x: Int, y: Int)
         return
     end
     color = css_color(n.estilo["color"])
+    # (li::marker { color })
+    if n.estilo.has("-marca-color")
+        color = css_color(n.estilo["-marca-color"])
+    end
     if color < 0
         color = 0
     end
+    # (la letra de la primera línea empieza en medio de su alto)
+    arriba = (alto_linea - font_height()) / 2
     texto = marca_texto(tipo, 1)
     if texto != ""
         texto = marca_texto(tipo, _marca_numero(n))
-        d = _dibujo(D_TEXTO, x - font_text_width(texto) - 4, y + 1, font_text_width(texto), font_height(), color)
+        d = _dibujo(D_TEXTO, x - font_text_width(texto) - 4, y + arriba, font_text_width(texto), font_height(), color)
         d.texto = texto
         d.fuente = f
         m.pagina.dibujos.push(d)
     else
-        lado = tam / 3
+        # (el tamaño y el sitio de los navegadores, que salen de lo que sube la letra: unas 9 décimas de su tamaño)
+        dos = (tam * 9 + 5) / 10 * 2 / 3
+        lado = (dos + 1) / 2
         if lado < 3
             lado = 3
         end
@@ -9552,7 +9889,12 @@ func _marca(m: Maquetador, n: Nodo, x: Int, y: Int)
             # (un círculo de 4 px sale como un punto: impar y algo mayor)
             lado = lado / 2 * 2 + 1
         end
-        d = _dibujo(D_RECT, x - lado - 6, y + tam / 2 - lado / 2 + 1, lado, lado, color)
+        dy = font_baseline() - (dos + lado) / 2
+        if font_height() < lado * 2
+            # (topaz 8 en lugar de una de 16)
+            dy = (font_height() - lado) / 2
+        end
+        d = _dibujo(D_RECT, x - dos - 7, y + arriba + dy, lado, lado, color)
         # (disc, un círculo lleno; circle, uno vacío; square, y lo que no se conozca muy pequeño, un cuadrado)
         if tipo != "square" and lado >= 4
             d.tipo = D_ELIPSE
@@ -14521,6 +14863,9 @@ func _maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
         if a.estilo.has("z-index") and a.estilo["z-index"] != "auto" and _val(a.estilo, "position", "static") != "static"
             capa = Int(a.estilo["z-index"])
             con_capa = true
+            if p.apilada
+                return nada
+            end
         end
         if _invisible(a)
             velada = true
@@ -14582,6 +14927,9 @@ func _maqueta_rehacer(p: Pagina, doc: Nodo, b: Nodo) -> [Dibujo]
     end
     l2 = _limite_en(p2, b)
     if not alto_ok or l2 == nil or l2.ref == nil or m2.pegajosos != nil
+        return nada
+    end
+    if p2.apilada
         return nada
     end
     for d in p2.dibujos

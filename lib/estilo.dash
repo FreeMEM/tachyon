@@ -110,7 +110,7 @@ end
 func _pseudo_elemento_de(sel: Selector) -> String
     ultima = sel.partes[sel.partes.length - 1].simple
     pe = ultima.pseudo_elemento
-    if pe != "before" and pe != "after"
+    if pe != "before" and pe != "after" and pe != "marker"
         return ""
     end
     for parte in sel.partes
@@ -4157,7 +4157,7 @@ var _heredables_lista: [String] = nil
 func _se_hereda(p: String) -> Bool
     if _heredables == nil
         var h: {String: Int} = {}
-        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "-zoom"]
+        for k in ["color", "font-family", "font-size", "font-weight", "font-stretch", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "-zoom"]
             h[k] = 1
         end
         _heredables = h
@@ -5982,6 +5982,9 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
     viejo = n.estilo
     antes_a = n.pseudo_antes
     antes_d = n.pseudo_despues
+    if e["display"].length == 9 and e["display"] == "list-item" and _con_pseudo_posible(n, hojas)
+        e = _con_marca(n, hojas, e, vars)
+    end
     n.estilo = e
     n.vars = vars
     if n.nombre == "html" and e.has("font-size")
@@ -7102,6 +7105,35 @@ func _var_cicla(nombre: String, v: String, vars: {String: String}, vistas: {Stri
     return false
 end
 
+# El estilo de un elemento de lista con el color de su ::marker (en una copia: el suyo lo comparten otros)
+func _con_marca(n: Nodo, hojas: Hojas, e: {String: String}, vars: {String: String}) -> {String: String}
+    var claves: [String] = ["marker ", "marker " + n.nombre]
+    if dom_id(n) != ""
+        claves.push("marker #" + dom_id(n))
+    end
+    for c in dom_clases(n)
+        claves.push("marker ." + c)
+    end
+    var ganadoras: {String: Candidata} = {}
+    _con_pseudo_elemento = true
+    for k in claves
+        if hojas.indice_pe.has(k)
+            _probar(n, hojas.indice_pe[k], ganadoras)
+        end
+    end
+    _con_pseudo_elemento = false
+    if not ganadoras.has("color")
+        return e
+    end
+    me = _calcular(ganadoras, e, vars, "inline")
+    var r: {String: String} = {}
+    for k in e.keys()
+        r[k] = e[k]
+    end
+    r["-marca-color"] = me["color"]
+    return r
+end
+
 # El estilo de n::before o n::after si alguna regla le da un content que se pinta; nil si no
 func _estilo_pseudo(n: Nodo, hojas: Hojas, e: {String: String}, vars: {String: String}, cual: String) -> {String: String}
     var nada: {String: String} = nil
@@ -7430,11 +7462,12 @@ func estilo_alto_linea(v: String, em_px: Int) -> Int
     if r.unidad
         # (en px o pt, con el zoom del texto: si no, las líneas se montan; en em o % ya va en em_px)
         if estilo_zoom_texto != 100 and str_find(t, "em") < 0 and str_find(t, "%") < 0 and str_find(t, "v") < 0
-            return r.v * estilo_zoom_texto / 10000
+            return (r.v * estilo_zoom_texto + 5000) / 10000
         end
-        return r.v / 100
+        return (r.v + 50) / 100
     end
-    return r.v * em_px / 10000
+    # (al px más cercano: 1.6 con letra de 16 px son 25.6, y con 25 una página larga se quedaba corta)
+    return (r.v * em_px + 5000) / 10000
 end
 
 # text-align sin lo que solo dice de dónde viene (-webkit-center: de <center> o de align=center)

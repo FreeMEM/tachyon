@@ -1,0 +1,65 @@
+# Test: li::marker con su color, sin cambiar el de los demás; text-wrap: balance reparte el título en líneas parecidas y
+# no pone más; las capas de degradado con tamaño van a su background-position; y el alto de línea, al px más cercano
+# expect-out: marcas: naranja negra
+# expect-out: normal: uno dos tres | cuatro
+# expect-out: balance: uno dos | tres cuatro
+# expect-out: una línea: uno dos
+# expect-out: capas: 6,6 8x8; 12,11 6x6; 0,18 20x2
+# expect-out: línea: 26 19 30
+
+import "../lib/maqueta.dash"
+
+func pagina(h: String) -> Pagina
+    d = dom_desde_html("<!DOCTYPE html><style>body{margin:0}</style><body>" + h + "</body>")
+    estilo_aplicar(d, estilo_hojas(d, "prueba.html"))
+    p = maquetar(d, 300)
+    return p
+end
+
+func lineas(p: Pagina) -> String
+    r = ""
+    y = -1
+    for d in p.dibujos
+        if d.tipo == D_TEXTO
+            if y >= 0 and d.y != y
+                r = r + " |"
+            end
+            if r != ""
+                r = r + " "
+            end
+            r = r + str_trim(d.texto)
+            y = d.y
+        end
+    end
+    return r
+end
+
+Main
+    p = pagina("<style>.n::marker{color:#ff8800}</style><ul><li class=n>a</li><li>b</li></ul>")
+    r = ""
+    for d in p.dibujos
+        if d.tipo == D_ELIPSE and d.color == css_color("#ff8800")
+            r = r + " naranja"
+        elif d.tipo == D_ELIPSE and d.color == 0
+            r = r + " negra"
+        end
+    end
+    Print "marcas:" + r
+    # (con topaz, 8 px por letra: "uno dos tres cuatro" son 152)
+    Print "normal: " + lineas(pagina("<h1 style='width:120px;margin:0;font:16px x'>uno dos tres cuatro</h1>"))
+    Print "balance: " + lineas(pagina("<h1 style='width:120px;margin:0;font:16px x;text-wrap:balance'>uno dos tres cuatro</h1>"))
+    Print "una línea: " + lineas(pagina("<h1 style='width:120px;margin:0;font:16px x;text-wrap:balance'>uno dos</h1>"))
+    g = "linear-gradient(red,red)"
+    p = pagina("<div style='width:20px;height:20px;background:" + g + " left bottom/100% 2px no-repeat," + g + " right 2px bottom 3px / 6px 6px no-repeat," + g + " center / 8px 8px no-repeat,#68b'></div>")
+    r = ""
+    for d in p.dibujos
+        if d.tipo == D_DEGRADADO
+            if r != ""
+                r = r + ";"
+            end
+            r = r + " " + d.x + "," + d.y + " " + d.ancho + "x" + d.alto
+        end
+    end
+    Print "capas:" + r
+    Print "línea: " + estilo_alto_linea("1.6", 16) + " " + estilo_alto_linea("1.45", 13) + " " + estilo_alto_linea("30px", 16)
+end

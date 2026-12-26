@@ -9685,3 +9685,20 @@ mismos tiempos de maqueta.
 - Sin hacer: el texto girado 90 grados (`fa-rotate-270`), que sale derecho.
 - Tests: `test_dom_base`, `test_estilo_zoom_css`, `test_estilo_font_atajo`, `test_maqueta_flotante_con_caja`. Reftests, Acid3
   y los tiempos del Amiga, igual.
+
+### 2026-12-26 — Contextos de apilado, texto escalado, capas de fondo y títulos equilibrados
+
+- `_apilar` (lib/maqueta.dash): los contextos de apilado anidados se ordenan dentro (caja, capas negativas, lo suyo y las
+  positivas; CSS 2.1 apéndice E) y hacia fuera cuentan como uno. `isolation: isolate` en un posicionado vale como
+  `z-index: 0`. Una página con contextos reordenados (`Pagina.apilada`) no maqueta a trozos lo que está dentro de ellos.
+- `transform: scale()`: el texto se pinta con la letra de su tamaño escalado (`_letra_escalar`), con los transform de en
+  medio. Las letras de otro alfabeto y los controles siguen sin escalar.
+- `_fondo_capas`: cada capa, en su `background-position` (de uno a cuatro valores, palabras, px y %) y con alto en %. El
+  sitio en vertical se pone al saber el alto de la caja (`_capas_colocar`).
+- `text-wrap: balance` (`_equilibrar`): de dos a seis líneas, el ancho menor que no añade ninguna. Sin flotantes al lado.
+- `li::marker { color }` (`_con_marca`, en una copia del estilo), y las marcas con el tamaño y el sitio de los navegadores.
+- La línea base de `inline-flex` e `inline-grid` es la de su primer elemento (`_base_de_flex`).
+- `estilo_alto_linea` redondea al px más cercano en vez de truncar (1.6 con 16 px: 26, no 25).
+- `width: min(15rem, 60%)` en una imagen de bloque aplicaba el % dos veces.
+- Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual; Amiga estilo 28/28, pintor 3/3, documento
+  20/20, maqueta 69/69; tiempos de gh_local iguales. Sin probar: Windows, ARM64 y la línea `--gcc`.

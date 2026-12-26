@@ -240,6 +240,7 @@ struct Pieza
     sub_de: Nodo = nil       # el elemento que pone el subrayado: el blanco entre dos solo se subraya si es el mismo
     sub_menos: Int = 0       # lo que su raya (subrayado o tachado) no cubre al final: un blanco de fuera de ese elemento
     dibs: [Dibujo] = nil     # los dibujos de un inline-block maquetado al medirlo (en 0,0): se mueven a su sitio, una vez
+    sube: Int = 0            # lo que la suben (o la bajan, negativo) los vertical-align de los elementos en línea que la llevan
     chica: Int = 0           # versalitas: la línea base y el alto de su letra entera (base * 1000 + alto), o 0
 end
 
@@ -2462,6 +2463,11 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         end
     end
     antes_definido = _alto_definido
+    # (lo que la leyenda de un <fieldset> baja lo de dentro, y dónde está)
+    ley_mas = 0
+    ley_x = 0
+    ley_w = 0
+    ley_h = 0
     _alto_definido = alto_pct
     if _alto_puesto(e)
         _alto_definido = _px(e, "height", 0)
@@ -2476,6 +2482,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             _alto_definido = -1
         end
     end
+    alto_ley = _alto_definido
     alto = 0
     ini_contenido = 0
     ini_cajas = 0
@@ -2588,7 +2595,33 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if m.cajas != nil
             ini_cajas = m.cajas.length
         end
-        alto = _contenido(m, n, cx, cy, interior)
+        ley = _leyenda(n)
+        if ley != nil
+            # (la leyenda de un <fieldset>, a caballo del borde de arriba, y lo demás debajo de ella; HTML 15.3.13)
+            ley_w = _menor_de(_ancho_flotante(m, ley, interior), interior)
+            ley_x = cx
+            al = str_lower(dom_atributo(ley, "align"))
+            if al == "center"
+                ley_x = cx + (interior - ley_w) / 2
+            elif al == "right"
+                ley_x = cx + interior - ley_w
+            end
+            _alto_definido = -1
+            ley_i = m.pagina.dibujos.length
+            ley_h = _bloque_de(m, ley, ley_x, y + mt, ley_w, interior)
+            if ley_h > bt
+                ley_mas = ley_h - bt
+            elif ley_h > 0
+                k = ley_i
+                while k < m.pagina.dibujos.length
+                    _mover(m.pagina.dibujos[k], 0, (bt - ley_h) / 2)
+                    k = k + 1
+                end
+            end
+            _alto_definido = alto_ley
+            _leyenda_puesta = ley
+        end
+        alto = _contenido(m, n, cx, cy + ley_mas, interior)
         alto_contenido = alto
     end
     if n == _celda_curso
@@ -2653,6 +2686,10 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     end
     if alto < 0
         alto = 0
+    end
+    if ley_mas > 0
+        alto = alto + ley_mas
+        cap_a = ley_mas / 2
     end
     if alto > alto_contenido and ((n.nombre == "button" and str_find(_val(e, "display", ""), "flex") < 0 and str_find(_val(e, "display", ""), "grid") < 0) or (de_una and alto_contenido > 0 and estilo_alineacion(_val(e, "text-align", "start")) == "center"))
         # (lo de dentro de un botón, en medio de su alto; y un rótulo en vertical centrado)
@@ -2822,6 +2859,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     # (un borde redondo transparente no se pinta: el de los botones "quiet" de Wikipedia salía con el color del texto
     # y enmarcaba sus iconos; tarea 42g)
     sin_borde = (redonda or radios != 0) and _borde_invisible(e)
+    i_borde = m.pagina.dibujos.length
     if sin_borde
         _cat_fondo = true
     elif redonda and bt > 0 and bt == br and bt == bb and bt == bl
@@ -2847,6 +2885,9 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             end
             k = k + 1
         end
+    end
+    if ley_w > 0 and bt > 0
+        _borde_abierto(m, i_borde, ley_x, ley_x + ley_w, y + mt + _mayor_de(ley_h, bt))
     end
     _cat_fondo = false
     if _midiendo == 0 and (e.has("clip-path") or e.has("mask-image") or e.has("-webkit-mask-image") or e.has("mask") or e.has("-webkit-mask"))
@@ -6680,6 +6721,56 @@ var _flot_salen: [Flotante] = nil
 # (lo que se maqueta ahora en líneas va tras un bloque: sin text-indent)
 var _sin_sangria: Bool = false
 
+# La leyenda que se pinta en el borde de un <fieldset>: su primer <legend> hijo que va en el flujo; nil si no hay
+var _leyenda_puesta: Nodo = nil
+
+func _leyenda(n: Nodo) -> Nodo
+    if n.nombre == "fieldset"
+        for h in n.hijos
+            if h.tipo == DOM_ELEMENTO and h.nombre == "legend" and h.estilo != nil and not _oculto(h) and _flota(h) == "" and not _fuera_del_flujo(h) and _val(h.estilo, "display", "") != "contents"
+                return h
+            end
+        end
+    end
+    var nada: Nodo = nil
+    return nada
+end
+
+# Los bordes puestos desde i, abiertos por arriba entre x0 y x1 (hasta y1): los que cruzan el hueco, en trozos recortados
+func _borde_abierto(m: Maquetador, i: Int, x0: Int, x1: Int, y1: Int)
+    fin = m.pagina.dibujos.length
+    while i < fin
+        d = m.pagina.dibujos[i]
+        i = i + 1
+        if d.x >= x1 or d.x + d.ancho <= x0 or d.y >= y1
+            continue
+        end
+        der = _dibujo_igual(d)
+        _recortar_uno(der, x1, d.y, d.x + d.ancho - 1, d.y + d.alto - 1)
+        m.pagina.dibujos.push(der)
+        if d.y + d.alto > y1
+            aba = _dibujo_igual(d)
+            _recortar_uno(aba, x0, y1, x1 - 1, d.y + d.alto - 1)
+            m.pagina.dibujos.push(aba)
+        end
+        _recortar_uno(d, d.x, d.y, x0 - 1, d.y + d.alto - 1)
+    end
+end
+
+# Otro dibujo como ese (un borde: sin texto ni recorte)
+func _dibujo_igual(d: Dibujo) -> Dibujo
+    r = _dibujo(d.tipo, d.x, d.y, d.ancho, d.alto, d.color)
+    r.estilo = d.estilo
+    r.nodo = d.nodo
+    r.radio = d.radio
+    r.borde = d.borde
+    r.cat = d.cat
+    r.cw = d.cw
+    r.ch = d.ch
+    r.velado = d.velado
+    return r
+end
+
 func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     ancho_previo = m.ancho_linea
     m.ancho_linea = ancho
@@ -6725,6 +6816,18 @@ func _contenido(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int) -> Int
     # sus hijos van aquí como si fueran de n, con el enlace del <a> y su estilo para el texto suelto
     enlace_base = _enlace_bloque
     lista = _hijos(n)
+    if _leyenda_puesta != nil
+        # (la leyenda de un <fieldset> ya está en su sitio)
+        var sin_ley: [Nodo] = []
+        for h in lista
+            if h != _leyenda_puesta
+                sin_ley.push(h)
+            end
+        end
+        lista = sin_ley
+        var nadie: Nodo = nil
+        _leyenda_puesta = nadie
+    end
     var enlaces: [String] = nil
     var padres: [{String: String}] = nil
     # (y el margen, borde y relleno de los lados de cada uno: el de la izquierda delante de su primer hijo y el de la
@@ -8114,6 +8217,16 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
     for h in _hijos(n)
         _piezas(m, h, e, piezas, destino)
     end
+    if e.has("vertical-align") and e["vertical-align"] != "baseline"
+        alza = _alzado(n)
+        if alza != 0
+            k = i0
+            while k < piezas.length
+                piezas[k].sube = piezas[k].sube + alza
+                k = k + 1
+            end
+        end
+    end
     if izq > 0 and piezas.length > i0 + 1
         # (el blanco de delante va antes del hueco; lo suyo, pegado a él)
         sig = piezas[i0 + 1]
@@ -8132,6 +8245,55 @@ func _piezas(m: Maquetador, n: Nodo, e_padre: {String: String}, piezas: [Pieza],
         hd.lado = 2
         piezas.push(hd)
     end
+end
+
+# Lo que sube el vertical-align de un elemento en línea a su texto sobre la línea base de su padre (CSS 2.1 10.8.1), en px:
+# super y sub como en Chrome (un tercio y un quinto de la letra del padre, y 1 px), una longitud, un % de su line-height,
+# middle y los bordes de la letra del padre. top y bottom, que van con la línea entera, 0
+func _alzado(n: Nodo) -> Int
+    va = _val(n.estilo, "vertical-align", "baseline")
+    if va == "baseline" or va == "top" or va == "bottom" or str_starts(va, "-webkit") or n.padre == nil or n.padre.tipo != DOM_ELEMENTO or n.padre.estilo == nil
+        return 0
+    end
+    fuera = estilo_px(_val(n.padre.estilo, "font-size", "16px"), 0, 0)
+    if va == "super"
+        return fuera / 3 + 1
+    elif va == "sub"
+        return -(fuera / 5 + 1)
+    end
+    tam = estilo_px(_val(n.estilo, "font-size", "16px"), 0, 0)
+    if va == "middle"
+        return fuera / 4 - tam * 35 / 100
+    elif va == "text-top"
+        return (fuera - tam) * 9 / 10
+    elif va == "text-bottom"
+        return (tam - fuera) * 21 / 100
+    end
+    lh = tam * 115 / 100
+    if str_find(va, "%") >= 0 and n.estilo.has("line-height") and n.estilo["line-height"] != "normal"
+        v = n.estilo["line-height"]
+        c = str_code(v, v.length - 1)
+        if (c >= 48 and c <= 57) or c == 46
+            v = v + "em"
+        end
+        lh = estilo_px(v, tam, tam)
+    end
+    return estilo_px(va, tam, lh)
+end
+
+# Lo que suben a n su vertical-align y los de los elementos en línea que lo llevan
+func _alzado_total(n: Nodo) -> Int
+    r = 0
+    p = n
+    while p != nil and p.tipo == DOM_ELEMENTO and p.estilo != nil
+        _k(p)
+        if p.k_disp != KD_INLINE or _hijo_de_caja(p)
+            return r
+        end
+        r = r + _alzado(p)
+        p = p.padre
+    end
+    return r
 end
 
 # ¿Está nodo dentro de algo con position: absolute o fixed, por debajo de raiz? Lo de ahí no da la línea base de un
@@ -8353,6 +8515,8 @@ func _base_de_imagen(n: Nodo, e: {String: String}, h: Int) -> Int
         return h
     elif va == "middle"
         return _base_en_medio(n, h)
+    elif va == "-webkit-baseline-middle"
+        return h / 2
     end
     c = str_code(va, 0)
     if (c == 45 or c == 46 or (c >= 48 and c <= 57)) and (str_ends(va, "px") or str_ends(va, "em"))
@@ -10295,6 +10459,7 @@ func _palabras_partidas(piezas: [Pieza], ancho: Int) -> [Pieza]
             pz.nodo = p.nodo
             pz.espaciado = p.espaciado
             pz.lh = p.lh
+            pz.sube = p.sube
             pz.sub_color = p.sub_color
             pz.sub_grosor = p.sub_grosor
             pz.sub_sep = p.sub_sep
@@ -10396,8 +10561,8 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     for p in linea
         if p.va != 0
             con_va = true
-        elif p.base > base
-            base = p.base
+        elif p.base + p.sube > base
+            base = p.base + p.sube
         end
         total = total + p.espacio + p.ancho
         if p.lh >= 0
@@ -10425,6 +10590,8 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
                 a = p.base + (p.lh - p.alto) / 2
                 dd = p.lh - a
             end
+            a = a + p.sube
+            dd = dd - p.sube
             if a > base
                 base = a
             end
@@ -10479,8 +10646,8 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             end
             if not (p.imagen or p.caja != nil or p.control or p.video or p.icono or p.salto or (p.texto == "" and p.alto == 0))
                 sin_texto = false
-                if p.base > base_texto
-                    base_texto = p.base
+                if p.base + p.sube > base_texto
+                    base_texto = p.base + p.sube
                 end
             end
         end
@@ -10531,8 +10698,8 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
         caja_abajo = false
         caja_arriba = false
         for p in linea
-            if p.va == 0 and base - p.base + p.alto > alto
-                alto = base - p.base + p.alto
+            if p.va == 0 and base - p.base - p.sube + p.alto > alto
+                alto = base - p.base - p.sube + p.alto
                 caja_abajo = p.caja != nil
             end
             # (la línea base la pone un inline-block con texto, más alta que la letra del bloque: ya lleva su px de
@@ -10625,7 +10792,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
         if xs != nil
             xs.push(cx)
         end
-        pbase = p.base
+        pbase = p.base + p.sube
         if p.va == 1
             pbase = base + uno
         elif p.va == 2
@@ -10776,7 +10943,12 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             m.pagina.dibujos.push(_dibujo(D_LINEA, cx, y + base - pbase + uno + p.alto / 2, p.ancho - p.sub_menos, 1, p.color))
         end
         if p.sub_color >= 0 and p.texto != "" and p.ancho > 0
-            _subrayar(m, p, cx, y + base + uno + p.sub_sep)
+            alza = p.sube
+            if alza != 0 and p.sub_de != nil
+                # (la raya de uno de fuera del <sup> no sube con él)
+                alza = _alzado_total(p.sub_de)
+            end
+            _subrayar(m, p, cx, y + base + uno + p.sub_sep - alza)
         end
         cx = cx + p.ancho
     end
@@ -11042,7 +11214,7 @@ func _fondos_linea(m: Maquetador, linea: [Pieza], xs: [Int], inicio: Int, yb: In
         if (acaba[k] and not rtl) or (empieza[k] and rtl)
             br = _borde(e, "right")
         end
-        ry = yb - font_baseline() - _px(e, "padding-top", m.ancho_linea) - bt
+        ry = yb - _alzado_total(n) - font_baseline() - _px(e, "padding-top", m.ancho_linea) - bt
         rh = font_height() + _px(e, "padding-top", m.ancho_linea) + _px(e, "padding-bottom", m.ancho_linea) + bt + bb
         # (una letra de mapa de bits más baja que su tamaño, la de 8 px a 16, con un line-height dado: el fondo, hasta
         # el tamaño o el line-height, lo menor; con normal, el de la letra, como sus líneas; WPT blocks-018 e

@@ -10135,3 +10135,21 @@ mismos tiempos de maqueta.
 - `<table rules=groups>` pinta las rayas entre `thead`, `tbody` y `tfoot`, y entre grupos de columnas.
 - Test nuevo: `test_maqueta_flotantes_salto`. Referencias 493/524 y 297/306, Acid3 igual, diez webs guardadas sin
   cambios, Linux sin fallos nuevos y maqueta del Amiga 83/83.
+
+### 2026-12-26 — Elementos de HTML de siempre: sup y sub, fieldset, q, xmp, marquee, títulos abajo y la letra de máquina
+
+- `vertical-align` en los elementos en línea con texto: `super`, `sub`, longitudes, porcentajes, `middle`, `text-top` y
+  `text-bottom` (`Pieza.sube`, `_alzado`). Antes solo valía en imágenes y cajas: `<sup>` y `<sub>` eran texto pequeño a
+  ras de línea. El subrayado de fuera no sube con ellos y el fondo del elemento sí.
+- `<fieldset>` con su marco, su relleno y su `<legend>` a caballo del borde de arriba, que se abre a su paso
+  (`_leyenda`, `_borde_abierto`), también con `align`.
+- `<q>` pone sus comillas (y otras dentro de otra); `<caption align=bottom>` va debajo; `<xmp>`, `<listing>` y
+  `<plaintext>`, en letra de máquina con sus espacios; `<marquee>`, su caja con su fondo y su ancho (el texto, quieto);
+  `<menu>` y `<dir>`, como una lista.
+- `align=middle`, `absmiddle` y `texttop` de las imágenes, donde los ponen los navegadores.
+- La letra de máquina mide 13 px y no 16 cuando la familia es solo `monospace` y el tamaño no viene en px, pt, rem o vw
+  (`_letra_maquina`, `-letra-fija`): `<pre>`, `<code>` y `<tt>` ocupan lo mismo que en Chrome (medido en 35 casos).
+- Test nuevo: `test_maqueta_html_viejo`. En `test_maqueta` cambian las posiciones tras un `<pre>`: su margen es de 13 px.
+- Referencias 493/524 y 297/306, Acid3 igual, WPT sin bajar en las ocho carpetas medidas, diez webs guardadas sin cambios,
+  Linux sin fallos nuevos y Amiga: estilo 29/29 y maqueta entera (once tests que no llegaron a arrancar con la máquina
+  cargada pasan de uno en uno).

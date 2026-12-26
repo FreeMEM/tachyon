@@ -924,6 +924,10 @@ hubbub_error insert_element(hubbub_treebuilder *treebuilder,
 					appended);
 			return error;
 		}
+		if (type == UNKNOWN)
+			treebuilder->context.element_stack[
+				treebuilder->context.current_node].suma =
+					suma_del_nombre(&tag->name);
 	} else {
 		treebuilder->tree_handler->unref_node(
 				treebuilder->tree_handler->ctx, appended);
@@ -1096,6 +1100,21 @@ hubbub_error append_text(hubbub_treebuilder *treebuilder,
 	return error;
 }
 
+/* (Tachyon) la suma del nombre de una etiqueta, sin mirar mayúsculas */
+uint32_t suma_del_nombre(const hubbub_string *name)
+{
+	uint32_t s = 5381;
+	size_t i;
+
+	for (i = 0; i < name->len; i++) {
+		uint8_t c = name->ptr[i];
+		if (c >= 'A' && c <= 'Z')
+			c += 32;
+		s = s * 33 + c;
+	}
+	return s;
+}
+
 /**
  * Determine if a node is a special element
  *
@@ -1184,6 +1203,7 @@ hubbub_error element_stack_push(hubbub_treebuilder *treebuilder,
 	treebuilder->context.element_stack[slot].ns = ns;
 	treebuilder->context.element_stack[slot].type = type;
 	treebuilder->context.element_stack[slot].name = NULL;
+	treebuilder->context.element_stack[slot].suma = 0;
 	treebuilder->context.element_stack[slot].node = node;
 	treebuilder->context.element_stack[slot].tainted = false;
 

@@ -88,6 +88,8 @@ static hubbub_error process_0presentational_in_body(
 static hubbub_error process_0applet_button_marquee_object_in_body(
 		hubbub_treebuilder *treebuilder, element_type type);
 static hubbub_error process_0br_in_body(hubbub_treebuilder *treebuilder);
+static hubbub_error cierra_desconocida(hubbub_treebuilder *treebuilder,
+		uint32_t suma);
 static hubbub_error process_0generic_in_body(hubbub_treebuilder *treebuilder, 
 		element_type type);
 
@@ -478,7 +480,11 @@ hubbub_error process_end_tag(hubbub_treebuilder *treebuilder,
 					type == NOSCRIPT)) {
 		/** \todo parse error */
 	} else {
-		err = process_0generic_in_body(treebuilder, type);
+		if (type == UNKNOWN)
+			err = cierra_desconocida(treebuilder,
+				suma_del_nombre(&token->data.tag.name));
+		else
+			err = process_0generic_in_body(treebuilder, type);
 	}
 
 	return err;
@@ -2386,6 +2392,37 @@ hubbub_error process_0br_in_body(hubbub_treebuilder *treebuilder)
 		return err;
 
 	return insert_element(treebuilder, &tag, false);
+}
+
+/* (Tachyon) el cierre de una etiqueta desconocida (<x-tabla>): hasta la de su
+ * nombre, no hasta la primera desconocida */
+hubbub_error cierra_desconocida(hubbub_treebuilder *treebuilder, uint32_t suma)
+{
+	element_context *stack = treebuilder->context.element_stack;
+	uint32_t donde = treebuilder->context.current_node;
+
+	do {
+		if (stack[donde].type == UNKNOWN && stack[donde].suma == suma) {
+			close_implied_end_tags(treebuilder, UNKNOWN);
+			while (treebuilder->context.current_node >= donde) {
+				hubbub_ns ns;
+				element_type otype;
+				void *node;
+
+				element_stack_pop(treebuilder, &ns, &otype,
+						&node);
+				treebuilder->tree_handler->unref_node(
+						treebuilder->tree_handler->ctx,
+						node);
+			}
+			break;
+		} else if (!is_formatting_element(stack[donde].type) &&
+				!is_phrasing_element(stack[donde].type)) {
+			break;
+		}
+	} while (--donde > 0);
+
+	return HUBBUB_OK;
 }
 
 /**

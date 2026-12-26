@@ -699,7 +699,7 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
             end
             if aqui or decodificando < IMAGENES_DECODIFICANDO
                 _imagen_tamano_final(im, p)
-                if not aqui
+                if not aqui and not str_ends(p.fichero, SVG_CAPAS)
                     p.dec = imagen_empezar(p.fichero, p.maxw, p.maxh)
                 end
                 p.dec_t0 = time_ms()
@@ -1211,7 +1211,7 @@ func _imagen_traer(im: Imagenes, base: Url, src: String) -> Int
         if r.error != "" or r.estado < 200 or r.estado >= 300
             return 0
         end
-        return imagen_cargar(_imagen_svg(im, src, fichero))
+        return imagen_cargar(_imagen_svg(im, src, fichero, true))
     end
     if url_es_data(src)
         fichero = temporal_nuevo("img", "")
@@ -1219,10 +1219,10 @@ func _imagen_traer(im: Imagenes, base: Url, src: String) -> Int
         if not imagen_data_a_fichero(src, fichero)
             return 0
         end
-        return imagen_cargar(_imagen_svg(im, src, fichero))
+        return imagen_cargar(_imagen_svg(im, src, fichero, true))
     end
     ruta = url_fichero(direccion)
-    return imagen_cargar(_imagen_svg(im, src, ruta))
+    return imagen_cargar(_imagen_svg(im, src, ruta, true))
 end
 
 # Lo que lleva una dirección data: (imágenes y fuentes dentro de la página o del CSS: data:image/png;base64,... o
@@ -1258,7 +1258,7 @@ var _svg_modos: {String: Int} = nil
 # Si fichero es un SVG, se apunta (im.svg_ficheros), y si no dice su tamaño se copia en otro con el que le dan los
 # navegadores (CSS 2.1 10.3.2 y CSS Images 3, 4): 300 de ancho y el alto de su viewBox, o 300x150 sin él. nanosvg tomaba
 # las unidades del viewBox (un logotipo salía a 24x24), y sin viewBox no lo leía. Devuelve el fichero que vale
-func _imagen_svg(im: Imagenes, src: String, fichero: String) -> String
+func _imagen_svg_medidas(im: Imagenes, src: String, fichero: String) -> String
     f = file_open(fichero, 1005)
     if f == 0
         return fichero
@@ -1408,10 +1408,59 @@ func _imagen_svg(im: Imagenes, src: String, fichero: String) -> String
     return otro
 end
 
+# El fichero que se decodifica de una imagen que ha llegado: el mismo o, si es un SVG, una copia con sus medidas y, si lleva
+# recortes, máscaras o degradados que nanosvg no entiende (y capas), escrita otra vez como un <svg> de la página
+func _imagen_svg(im: Imagenes, src: String, fichero: String, capas: Bool) -> String
+    f = _imagen_svg_medidas(im, src, fichero)
+    if not capas or im.svg_ficheros == nil or not im.svg_ficheros.has(src) or file_size(f) > 200000
+        return f
+    end
+    t = file_read_text(f)
+    degradados = str_split(t, "<linearGradient").length + str_split(t, "<radialGradient").length - 2
+    if str_find(t, "clip-path") < 0 and str_find(t, "mask") < 0 and degradados <= str_split(t, "userSpaceOnUse").length - 1
+        return f
+    end
+    doc = dom_desde_html(t)
+    n = _svg_primero(doc)
+    if n == nil
+        return f
+    end
+    w = estilo_px(dom_atributo(n, "width"), 16, 0)
+    h = estilo_px(dom_atributo(n, "height"), 16, 0)
+    if w <= 0 or h <= 0
+        return f
+    end
+    texto = _svg_elemento(n, doc, true, w, h)
+    otro = temporal_nuevo("img", _svg_fin(texto))
+    im.ficheros.push(otro)
+    if not file_write_text(otro, texto)
+        return f
+    end
+    im.svg_ficheros[src] = otro
+    return otro
+end
+
+# El primer <svg> de un documento sin estilos, con uno vacío en cada nodo
+func _svg_primero(n: Nodo) -> Nodo
+    var r: Nodo = nil
+    var vacio: {String: String} = {}
+    n.estilo = vacio
+    if n.nombre == "svg"
+        r = n
+    end
+    for h in n.hijos
+        x = _svg_primero(h)
+        if r == nil
+            r = x
+        end
+    end
+    return r
+end
+
 func _pedida_svg(im: Imagenes, p: Pedida)
     if not p.mirada and p.fuente == ""
         p.mirada = true
-        p.fichero = _imagen_svg(im, p.src, p.fichero)
+        p.fichero = _imagen_svg(im, p.src, p.fichero, p.tinte < 0)
     end
 end
 
@@ -1505,7 +1554,7 @@ func imagenes_a_tamano(im: Imagenes, src: String, ancho: Int, alto: Int) -> Int
         copia = 0
         if im.svg_ficheros != nil and im.svg_ficheros.has(src) and (ancho > image_width(img) or alto > image_height(img)) and ancho <= 2048 and alto <= 2048
             # (un SVG que se ve mayor: dibujado otra vez a ese tamaño, no estirado)
-            copia = imagen_decodificar(im.svg_ficheros[src], ancho, alto)
+            copia = imagen_cargar_a(im.svg_ficheros[src], ancho, alto)
             if copia != 0 and (image_width(copia) != ancho or image_height(copia) != alto)
                 justa = image_scale(copia, ancho, alto)
                 image_free(copia)
@@ -1609,6 +1658,13 @@ func imagenes_puntos(im: Imagenes, src: String, ancho: Int, alto: Int) -> Int
     fichero = _mosaico_fichero(im, src)
     if fichero == "" or not im.por_src.has(src) or im.por_src[src] == 0
         return 0
+    end
+    if im.svg_ficheros != nil and im.svg_ficheros.has(src)
+        fichero = im.svg_ficheros[src]
+        if str_ends(fichero, SVG_CAPAS)
+            return _svg_juntar_capas(fichero, ancho, alto)
+        end
+        return image_decode(fichero, ancho, alto)
     end
     return image_decode(fichero, 0 - IMAGEN_MAX_ANCHO, 0 - IMAGEN_MAX_ALTO)
 end
@@ -2069,13 +2125,62 @@ func _svg_recorte(n: Nodo, raiz: Nodo, cual: String) -> Nodo
         return nada
     end
     # (medido sobre la caja del elemento: no se sabe aquí)
+    if r.nombre == "clippath" and _svg_recorte_entero(n, r)
+        return nada
+    end
     if str_lower(dom_atributo(r, "clippathunits")) == "objectboundingbox" or str_lower(dom_atributo(r, "maskcontentunits")) == "objectboundingbox"
         return nada
     end
     return r
 end
 
-# ¿Lleva algún recorte? (y, de paso, sus degradados, en _svg_degradados)
+# ¿Es un rectángulo que tapa todo el dibujo? (así los exportan muchos programas: no recorta nada, y una capa cuesta)
+func _svg_recorte_entero(n: Nodo, r: Nodo) -> Bool
+    var uno: Nodo = nil
+    for h in r.hijos
+        if h.tipo == DOM_ELEMENTO
+            if uno != nil or h.nombre != "rect"
+                return false
+            end
+            uno = h
+        end
+    end
+    if uno == nil or _svg_giro(r) != "" or _svg_giro(uno) != ""
+        return false
+    end
+    a = n
+    while a != nil and a.nombre != "svg"
+        if a.nombre == "defs" or a.nombre == "symbol" or _svg_giro(a) != ""
+            return false
+        end
+        a = a.padre
+    end
+    if a == nil
+        return false
+    end
+    x = 0
+    y = 0
+    var caja: [String] = []
+    for t in css_partir(str_replace(svg_viewbox(a), ",", " "), 32)
+        if str_trim(t) != ""
+            caja.push(str_trim(t))
+        end
+    end
+    if caja.length != 4 or not _svg_numero(dom_atributo(uno, "width")) or not _svg_numero(dom_atributo(uno, "height"))
+        return false
+    end
+    if _svg_numero(dom_atributo(uno, "x"))
+        x = _svg_mil(dom_atributo(uno, "x"))
+    end
+    if _svg_numero(dom_atributo(uno, "y"))
+        y = _svg_mil(dom_atributo(uno, "y"))
+    end
+    vx = _svg_mil(caja[0])
+    vy = _svg_mil(caja[1])
+    return x <= vx and y <= vy and x + _svg_mil(dom_atributo(uno, "width")) >= vx + _svg_mil(caja[2]) and y + _svg_mil(dom_atributo(uno, "height")) >= vy + _svg_mil(caja[3])
+end
+
+# ¿Lleva algún recorte?
 func _svg_buscar_recortes(n: Nodo, raiz: Nodo) -> Bool
     hay = false
     for h in n.hijos

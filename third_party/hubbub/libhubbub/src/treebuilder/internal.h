@@ -19,6 +19,8 @@ typedef struct element_context
 	hubbub_ns ns;			/**< Element namespace */
 	element_type type;		/**< Element type */
 	uint8_t *name;			/**< Element name (interned) */
+	uint32_t suma;			/**< (Tachyon) suma del nombre: todos los
+					 * desconocidos son UNKNOWN */
 
 	bool tainted;			/**< Only for tables.  "Once the
 					 * current table has been tainted,
@@ -140,6 +142,8 @@ hubbub_error append_text(hubbub_treebuilder *treebuilder,
 		const hubbub_string *string);
 hubbub_error complete_script(hubbub_treebuilder *treebuilder);
 
+/* (Tachyon) la suma del nombre de una etiqueta */
+uint32_t suma_del_nombre(const hubbub_string *name);
 bool is_special_element(element_type type);
 bool is_scoping_element(element_type type);
 bool is_formatting_element(element_type type);

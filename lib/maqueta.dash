@@ -2153,7 +2153,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if (e.has("box-sizing") and e["box-sizing"] == "border-box") or es_tabla
             w = w - bl - br - pl - pr
         end
-        if es_tabla and w <= 0
+        if es_tabla and (w <= 0 or (str_ends(e["width"], "-content") and _tabla_fija(e)))
             # (más estrecha que sus bordes: la tabla crece hasta lo que piden sus columnas; con 0 era auto, todo el
             # sitio; WPT separated-border-model-004d)
             w = 0
@@ -2198,12 +2198,12 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     # margin: auto a los dos lados (o align=center) se centra
     # (también una de width más estrecho que sus bordes: crece hasta lo que piden sus columnas, WPT
     # separated-border-model-004d)
-    if (e["display"] == "table" or e["display"] == "inline-table") and (_val(e, "width", "auto") == "auto" or interior == 0) and n != _medido
+    if (e["display"] == "table" or e["display"] == "inline-table") and (_val(e, "width", "auto") == "auto" or (interior == 0 and not _tabla_fija(e))) and n != _medido
         wt = _ancho_flotante(m, n, ancho) - ml - mr - bl - br - pl - pr
         if interior == 0 and wt > 0
             interior = ancho
         end
-        if wt > 0 and wt < interior
+        if wt >= 0 and wt < interior
             if e.has("margin-left") and e.has("margin-right") and e["margin-left"] == "auto" and e["margin-right"] == "auto"
                 ml = (ancho - wt - bl - br - pl - pr) / 2
             elif _val(e, "margin-left", "0") != "auto" and _val(e, "margin-right", "0") != "auto"
@@ -2392,10 +2392,35 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
     alto_contenido = 0
     cap_a = 0
     cap_b = 0
+    filas_tapadas = false
     if e["display"] == "table" or e["display"] == "inline-table"
         alto = _tabla(m, n, cx, cy, interior)
         cap_a = _tabla_cap_a
         cap_b = _tabla_cap_b
+        filas_tapadas = _tabla_encoge_v
+        if _tabla_ancho > interior or (_tabla_encoge and _tabla_ancho >= 0 and _tabla_ancho < interior)
+            # (su caja crece hasta donde llegan sus columnas, y encoge si alguna está con visibility: collapse)
+            mas = _tabla_ancho - interior
+            interior = _tabla_ancho
+            for s in sombras
+                s.ancho = s.ancho + mas
+            end
+            if caja_fondo != nil
+                caja_fondo.ancho = caja_fondo.ancho + mas
+            end
+            if degradado != nil
+                degradado.ancho = degradado.ancho + mas
+            end
+            if imagen_fondo != nil
+                imagen_fondo.ancho = imagen_fondo.ancho + mas
+            end
+            if imagen_mascara != nil
+                imagen_mascara.ancho = imagen_mascara.ancho + mas
+            end
+            for dc in capas_llenas
+                dc.ancho = dc.ancho + mas
+            end
+        end
     elif e["display"] == "flex" or e["display"] == "inline-flex" or e["display"] == "grid" or e["display"] == "inline-grid"
         # el alto del contenido si está fijado (lo necesitan las columnas y el estirado de una línea)
         alto_fijo = alto_pct
@@ -2489,7 +2514,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
             # (una tabla: su height es de la caja con el borde y sin los títulos, y lo de dentro, si es más, gana;
             # _tabla ya estira las filas: WPT fixed-table-layout-002a)
             fijado = _px(e, "height", 0) - bt - bb - pt - pb + cap_a + cap_b
-            if fijado > alto
+            if fijado > alto and not filas_tapadas
                 alto = fijado
             end
         else
@@ -4208,6 +4233,10 @@ func _absoluto(m: Maquetador, n: Nodo, cx0: Int, cy0: Int, cw0: Int, ch0: Int, p
         w = _ancho_flotante(m, n, disp)
     else
         w = _ancho_flotante(m, n, cw)
+        if es_tabla and not _tabla_fija(e)
+            # (una tabla nunca es más estrecha que sus columnas: con right, crece hacia la izquierda; WPT absolute-tables-002)
+            w = _mayor_de(w, _celda_suelo(m, n))
+        end
     end
     # más ancho que su contenedor: con width se queda (CSS 2.1 10.3.7; el escritorio de trasfondo.freemem.space, 960 en un
     # marco de 891, y la franja fija de Big Book, width: 100% más su relleno)
@@ -7462,7 +7491,9 @@ func _pieza_caja(m: Maquetador, n: Nodo, piezas: [Pieza], enlace: String)
     if m.cajas != nil
         caj0 = m.cajas.length
     end
+    _en_pieza = _en_pieza + 1
     h = _bloque_de(m, n, 0, 0, w, m.ancho_linea)
+    _en_pieza = _en_pieza - 1
     caj1 = 0
     if m.cajas != nil
         caj1 = m.cajas.length
@@ -9755,6 +9786,9 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
     if desplaza < 0
         desplaza = 0
     end
+    if _primera_base < 0 and _en_pieza == 0 and not _lineas_ensayo
+        _primera_base = y + base + uno
+    end
     cx = x + desplaza
     var actual: Dibujo = nil
     var sombra: Dibujo = nil
@@ -10743,18 +10777,36 @@ struct Celda
     caj1: Int = 0
     base: Int = -1           # con vertical-align: baseline, su línea base desde arriba de la celda (si no, -1)
     rapida: Bool = false     # se colocó por _celda_rapida: estirarla no cambia lo de dentro
+    varias: Bool = false     # llevaba colspan de más de una columna (aunque se hayan juntado)
+    tapada: Bool = false     # todas sus filas o sus columnas están con visibility: collapse
 end
 
 # Una celda maquetada al ancho de su columna (w, con borde y relleno) aunque su width diga otra cosa: con width=20% se
 # maquetaba al 20 % de la tabla y, si la columna había crecido por otra celda, sus tablas al 100 % se quedaban
 # estrechas (la columna de la derecha de amigaworld.net, descuadrada; tarea 71). h: el alto forzado, o -1
 # La línea base de una celda (la de su primer texto; sin texto, el fondo de su contenido), desde su borde de arriba
-func _celda_base(cel: Celda) -> Int
+# (la del primer renglón de la celda que se acaba de maquetar, o -1: la apunta _poner_linea fuera de lo que va aparte)
+var _primera_base: Int = -1
+var _en_pieza: Int = 0
+
+# ¿Va en un inline-block con vertical-align: top o bottom? Su texto no da la línea base (CSS 2.1 10.8)
+func _en_suelta(nodo: Nodo, raiz: Nodo) -> Bool
+    p = nodo
+    while p != nil and p != raiz
+        if p.estilo != nil and str_starts(p.estilo.get("display", ""), "inline-") and _va_extremo(p.estilo) != 0
+            return true
+        end
+        p = p.padre
+    end
+    return false
+end
+
+func _celda_base(cel: Celda, primera: Int) -> Int
     # (el texto más alto, no el primero de la lista: los dibujos no van en el orden del documento)
     arriba = -1
     base = 0
     for d in cel.dibujos
-        if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and (arriba < 0 or d.y < arriba)
+        if (d.tipo == D_TEXTO or d.tipo == D_ICONO) and d.fuente != 0 and (arriba < 0 or d.y < arriba) and not _en_suelta(d.nodo, cel.nodo)
             font_use(d.fuente)
             arriba = d.y
             base = d.y + font_baseline()
@@ -10762,6 +10814,9 @@ func _celda_base(cel: Celda) -> Int
     end
     if arriba >= 0
         return base
+    end
+    if primera >= 0
+        return primera
     end
     ce = cel.nodo.estilo
     return cel.alto - _borde(ce, "bottom") - _px(ce, "padding-bottom", 0)
@@ -10828,7 +10883,7 @@ end
 
 # Las propiedades con las que una celda es corriente: con cualquier otra (position, overflow, height, sombras...) se
 # maqueta como los demás bloques. El ancho lo pone su tabla y lo de las letras es cosa de sus líneas
-const CELDA_CORRIENTE = " display width vertical-align text-align color background-color padding-top padding-right padding-bottom padding-left font-family font-size font-weight font-style line-height white-space text-decoration letter-spacing word-spacing text-transform cursor border-collapse border-spacing list-style-type visibility direction unicode-bidi margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color -dw-bc "
+const CELDA_CORRIENTE = " display width vertical-align text-align color background-color padding-top padding-right padding-bottom padding-left font-family font-size font-weight font-style line-height white-space text-decoration letter-spacing word-spacing text-transform cursor border-collapse border-spacing caption-side empty-cells list-style-type visibility direction unicode-bidi margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color -dw-bc "
 
 # (false: todas por el camino largo, para comparar en tests/test_maqueta_celda_corriente.dash)
 var celda_rapida: Bool = true
@@ -11130,6 +11185,158 @@ func _columnas_en_pct(minc: [Int], maxc: [Int], minpc: [Int], maxpc: [Int], valp
     return total
 end
 
+# El ancho por dentro de la última tabla (_tabla): el de sus columnas y sus huecos; -1, sin columnas. Y si tenía alguna
+# columna con visibility: collapse (entonces encoge también con un width puesto)
+var _tabla_ancho: Int = -1
+var _tabla_encoge: Bool = false
+var _tabla_encoge_v: Bool = false    # y si tenía alguna fila así
+
+func _tapada(n: Nodo) -> Bool
+    return n.estilo.has("visibility") and n.estilo["visibility"] == "collapse"
+end
+
+# (una fila, también si lo está su grupo, aunque ella diga visible)
+func _fila_tapada(f: Nodo) -> Bool
+    return _tapada(f) or (f.padre != nil and f.padre.estilo != nil and _es_grupo_filas(f.padre) and _tapada(f.padre))
+end
+
+# table-layout: fixed vale con cualquier width menos auto y max-content (CSS Tables 3, 3.2.1)
+func _tabla_fija(e: {String: String}) -> Bool
+    if not e.has("table-layout") or e["table-layout"] != "fixed"
+        return false
+    end
+    w = _val(e, "width", "auto")
+    return w != "auto" and w != "max-content"
+end
+
+# El width de una columna o de una celda para repartir los anchos: auto si no tiene o si es una cuenta con % (CSS Tables 3)
+func _ancho_de_columna(e: {String: String}) -> String
+    w = _val(e, "width", "auto")
+    if w == "" or (str_find(w, "%") >= 0 and str_find(w, "(") >= 0)
+        return "auto"
+    end
+    return w
+end
+
+# Una columna en la que no empieza ninguna celda no existe (CSS Tables 3, 3.3: ni ancho ni hueco), salvo que la ponga un
+# <col> con su ancho. Quita las que sobran de celdas, cols y grupos, y da cuántas quedan
+func _juntar_columnas(celdas: [Celda], cols: [Nodo], grupos: [Nodo], ncols: Int) -> Int
+    var empieza: [Bool] = []
+    for i in (0..ncols - 1)
+        empieza.push(false)
+    end
+    for cel in celdas
+        empieza[cel.col] = true
+    end
+    var sitio: [Int] = []
+    quedan = 0
+    for i in (0..ncols - 1)
+        sitio.push(quedan)
+        queda = empieza[i]
+        if not queda and i < cols.length
+            w = _ancho_de_columna(cols[i].estilo)
+            queda = w != "auto" and not _es_cero(w)
+        end
+        if queda
+            if i < cols.length
+                cols[quedan] = cols[i]
+                grupos[quedan] = grupos[i]
+            end
+            quedan = quedan + 1
+        end
+    end
+    sitio.push(quedan)
+    if quedan == ncols
+        return ncols
+    end
+    # (las que quedan de cols: las de antes de su final)
+    fin = cols.length
+    if fin < sitio.length
+        fin = sitio[fin]
+    end
+    while cols.length > fin
+        cols.pop()
+        grupos.pop()
+    end
+    for cel in celdas
+        hasta = sitio[cel.col + cel.cols]
+        cel.col = sitio[cel.col]
+        cel.cols = hasta - cel.col
+    end
+    return quedan
+end
+
+# Las cajas, para el JavaScript, de los grupos de filas, las columnas y sus grupos (CSS Tables 3, 4.1)
+func _cajas_tabla(m: Maquetador, t: Nodo, filas: [Nodo], cols: [Nodo], grupos: [Nodo], ncols: Int, x: Int, ancho: Int, y: Int, fin: Int, xs: [Int], anchos: [Int], ys: [Int], altos: [Int])
+    var sin_ref: Dibujo = nil
+    alto = 0
+    if altos.length > 0
+        alto = ys[altos.length - 1] + altos[altos.length - 1] - y
+    end
+    for capa in (0..1)
+        i = 0
+        while i < cols.length and i < ncols
+            n = cols[i]
+            if capa == 0
+                n = grupos[i]
+            end
+            j = i
+            while j + 1 < cols.length and j + 1 < ncols and ((capa == 1 and cols[j + 1] == n) or (capa == 0 and grupos[j + 1] == n))
+                j = j + 1
+            end
+            if n != nil
+                m.cajas.push(CajaNodo(n, sin_ref, 0, 0, xs[i], y, xs[j] + anchos[j] - xs[i], alto))
+            end
+            i = j + 1
+        end
+    end
+    r = 0
+    for g in _orden_grupos(t)
+        if g.tipo != DOM_ELEMENTO or _oculto(g)
+            continue
+        end
+        r1 = r
+        while r < filas.length and (filas[r] == g or filas[r].padre == g)
+            r = r + 1
+        end
+        if not _es_grupo_filas(g)
+            continue
+        end
+        if r > r1
+            m.cajas.push(CajaNodo(g, sin_ref, 0, 0, x, ys[r1], ancho, ys[r - 1] + altos[r - 1] - ys[r1]))
+        else
+            gy = fin
+            if r < filas.length
+                gy = ys[r]
+            end
+            m.cajas.push(CajaNodo(g, sin_ref, 0, 0, x, gy, 0, 0))
+        end
+    end
+end
+
+# Una celda a la que le tapan parte de sus filas o columnas (o todas): su caja, de w por h
+func _celda_encoger(m: Maquetador, cel: Celda, w: Int, h: Int)
+    if m.cajas != nil
+        var sin_ref: Dibujo = nil
+        for i in (cel.caj0..cel.caj1 - 1)
+            c = m.cajas[i]
+            if c.nodo == cel.nodo
+                c.ref = sin_ref
+                c.x = 0
+                c.y = 0
+                c.w = w
+                c.h = h
+            end
+        end
+    end
+    for d in cel.dibujos
+        if d.nodo == cel.nodo and (d.tipo == D_RECT or d.tipo == D_FONDO or d.tipo == D_DEGRADADO) and d.y == 0 and d.alto > h
+            d.alto = h
+        end
+        _recortar_uno(d, 0, 0, w - 1, h - 1)
+    end
+end
+
 func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     e = t.estilo
     esp = 0
@@ -11150,6 +11357,10 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     fuera_arriba = _borde(e, "top") + _px(e, "padding-top", ancho)
     for h in t.hijos
         if _es_titulo(h) and _val(h.estilo, "caption-side", _val(e, "caption-side", "top")) != "bottom"
+            if tabla_rapida and _midiendo > 0
+                cy = cy + _titulo_medido(m, h, x, cy)
+                continue
+            end
             k = m.pagina.dibujos.length
             cy = cy + _bloque(m, h, x, cy, ancho)
             if fuera_arriba != 0
@@ -11187,6 +11398,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 rs = 1
             end
             cel = Celda(h, r, c, rs, cs)
+            cel.varias = cs > 1
             celdas.push(cel)
             while ocupado.length < c + cs
                 ocupado.push(0)
@@ -11202,8 +11414,23 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
         end
     end
-    if ncols == 0 or celdas.length == 0
-        return _titulos_abajo(m, t, x, cy, ancho, cap_a) - y
+    # las columnas (<col>, <colgroup>): su ancho y su fondo
+    var cols: [Nodo] = []
+    var grupos: [Nodo] = []
+    _columnas_tabla(t, cols, grupos)
+    if cols.length > ncols
+        ncols = cols.length
+    end
+    fijo = _tabla_fija(e)
+    if ncols > 0 and not fijo
+        ncols = _juntar_columnas(celdas, cols, grupos, ncols)
+    end
+    if ncols == 0 or filas.length == 0
+        r = _titulos_abajo(m, t, x, cy, ancho, cap_a) - y
+        _tabla_ancho = -1
+        _tabla_encoge = false
+        _tabla_encoge_v = false
+        return r
     end
     # ancho de las columnas
     var minc: [Int] = []
@@ -11226,7 +11453,32 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         maxpc.push(0)
     end
     tabla_auto = _val(e, "width", "auto") == "auto"
-    fijo = _val(e, "table-layout", "auto") == "fixed" and _val(e, "width", "auto") != "auto"
+    # (el width de un <col>, como el de una celda de su columna)
+    var de_col: [Bool] = []
+    if not fijo
+        for i in (0..ncols - 1)
+            de_col.push(false)
+            if i >= cols.length
+                continue
+            end
+            wc = _ancho_de_columna(cols[i].estilo)
+            if wc == "auto" or _es_cero(wc) or str_ends(wc, "-content")
+                continue
+            end
+            en_pc = str_ends(wc, "%")
+            if en_pc and (ancho <= 1 or ancho >= FLEX_GRANDE)
+                continue
+            end
+            de_col[i] = true
+            fija[i] = true
+            pct[i] = en_pc
+            minc[i] = _px(cols[i].estilo, "width", ancho)
+            maxc[i] = minc[i]
+            if en_pc and tabla_auto
+                valpc[i] = _mil(wc[:wc.length - 1])
+            end
+        end
+    end
     for span in (1..ncols)
         for cel in celdas
             if cel.cols != span or (fijo and cel.fila > 0)
@@ -11238,6 +11490,10 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             mx = 0
             if con_ancho
                 mn = _ancho_flotante(m, cel.nodo, ancho)
+                if str_ends(_val(ce, "width", ""), "%") and ancho > 1 and ancho < FLEX_GRANDE
+                    # (un % de una celda es de su caja entera, con su relleno: CSS Tables 3; WPT fractional-percent-width)
+                    mn = _px(ce, "width", ancho)
+                end
                 mx = mn
                 if not fijo
                     # el contenido no cabe en menos que su mínimo
@@ -11268,6 +11524,17 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             elif not fijo
                 mn = _ancho_flotante(m, cel.nodo, 1)
                 mx = _ancho_flotante(m, cel.nodo, FLEX_GRANDE)
+                if span == 1 and de_col[cel.col]
+                    if pct[cel.col]
+                        if mn > minpc[cel.col]
+                            minpc[cel.col] = mn
+                        end
+                        if mx > maxpc[cel.col]
+                            maxpc[cel.col] = mx
+                        end
+                    end
+                    mx = mn
+                end
             end
             if span == 1
                 if mn > minc[cel.col]
@@ -11276,7 +11543,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
                 if mx > maxc[cel.col]
                     maxc[cel.col] = mx
                 end
-                if con_ancho
+                if con_ancho and not cel.varias
                     fija[cel.col] = true
                 end
             else
@@ -11315,7 +11582,28 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         suma_min = suma_min + minc[i]
         suma_max = suma_max + maxc[i]
     end
+    # (las columnas con visibility: collapse: se reparte como si se vieran y luego se quitan, con su hueco)
+    var col_tapada: [Bool] = nil
+    for i in (0..ncols - 1)
+        if i < cols.length and _tapada(cols[i])
+            if col_tapada == nil
+                var ct: [Bool] = []
+                for j in (0..ncols - 1)
+                    ct.push(false)
+                end
+                col_tapada = ct
+            end
+            col_tapada[i] = true
+        end
+    end
     disponible = ancho - esp * (ncols + 1)
+    if col_tapada != nil and tabla_auto
+        for i in (0..ncols - 1)
+            if col_tapada[i]
+                disponible = disponible + maxc[i] + esp
+            end
+        end
+    end
     ancho_tabla = disponible
     # Si los mínimos no caben, las columnas con width en % ceden hasta lo mínimo de su contenido (un % es lo que
     # prefieren, no un mínimo), en proporción a lo que pueden ceder: en amigaworld.net-como, una del 80 % no dejaba sitio
@@ -11392,10 +11680,6 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
     end
     var anchos: [Int] = []
-    # las columnas (<col>, <colgroup>): su ancho con table-layout: fixed y su fondo
-    var cols: [Nodo] = []
-    var grupos: [Nodo] = []
-    _columnas_tabla(t, cols, grupos)
     if fijo
         _anchos_fijos(m, celdas, cols, ncols, ancho_tabla, anchos)
     elif ancho_tabla <= suma_min
@@ -11439,7 +11723,9 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
     px = x + esp
     for i in (0..ncols - 1)
         xs.push(px)
-        px = px + anchos[i] + esp
+        if col_tapada == nil or not col_tapada[i]
+            px = px + anchos[i] + esp
+        end
     end
     # midiendo (ella o lo de fuera), solo cuenta su ancho: una caja de su ancho entero en vez de maquetar cada celda al de su
     # columna (con tablas dentro de tablas, las de dentro se maquetaban una vez por cada medida de fuera, cada vez a otro
@@ -11456,7 +11742,11 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         marca = _dibujo(D_TEXTO, x, cy, total, filas.length, 0)
         marca.nodo = t
         m.pagina.dibujos.push(marca)
-        return _titulos_abajo(m, t, x, cy + filas.length, ancho, cap_a) - y
+        r = _titulos_abajo(m, t, x, cy + filas.length, ancho, cap_a) - y
+        _tabla_ancho = -1
+        _tabla_encoge = false
+        _tabla_encoge_v = false
+        return r
     end
     # cada celda a su ancho: su alto
     for cel in celdas
@@ -11467,7 +11757,14 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         cel.ancho = w
         fh = FlexHijo(cel.nodo)
         _fue_rapida = false
+        base_antes = _primera_base
+        pieza_antes = _en_pieza
+        _primera_base = -1
+        _en_pieza = 0
         cel.alto = _celda_maquetar(m, fh, w, ancho, -1)
+        base_suya = _primera_base
+        _primera_base = base_antes
+        _en_pieza = pieza_antes
         cel.rapida = _fue_rapida
         cel.dibujos = fh.dibujos
         cel.caj0 = fh.caj0
@@ -11475,7 +11772,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         # (sin vertical-align, baseline, su valor inicial: el middle de <td> y <th> viene de la hoja del navegador; con
         # middle, las columnas display: table-cell de pouet.net quedaban centradas en la más alta, fuera de la pantalla)
         if _val(cel.nodo.estilo, "vertical-align", "baseline") == "baseline"
-            cel.base = _celda_base(cel)
+            cel.base = _celda_base(cel, base_suya)
         end
     end
     var altos: [Int] = []
@@ -11561,12 +11858,61 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             end
         end
     end
+    # (las filas con visibility: collapse, fuera, con su hueco; las celdas que ocupan otras filas pierden esa parte)
+    tapadas = false
     var ys: [Int] = []
     py = cy + espv
     y0 = py
     for r in (0..filas.length - 1)
         ys.push(py)
+        if _fila_tapada(filas[r])
+            altos[r] = -espv
+            tapadas = true
+        end
         py = py + altos[r] + espv
+    end
+    if tapadas or col_tapada != nil
+        for cel in celdas
+            h = espv * (cel.filas - 1)
+            for i in (cel.fila..cel.fila + cel.filas - 1)
+                h = h + altos[i]
+            end
+            w = cel.ancho
+            if col_tapada != nil
+                w = -esp
+                for i in (cel.col..cel.col + cel.cols - 1)
+                    if not col_tapada[i]
+                        w = w + anchos[i] + esp
+                    end
+                end
+            end
+            if w <= 0 or h <= 0
+                if w < 0
+                    w = 0
+                end
+                if h < 0
+                    h = 0
+                end
+                cel.tapada = true
+                cel.dibujos.clear()
+                _celda_encoger(m, cel, w, h)
+            elif w < cel.ancho or h < cel.alto
+                _celda_encoger(m, cel, w, h)
+                cel.alto = h
+            end
+        end
+        if col_tapada != nil
+            for i in (0..ncols - 1)
+                if col_tapada[i]
+                    anchos[i] = 0
+                end
+            end
+        end
+        for r in (0..filas.length - 1)
+            if altos[r] < 0
+                altos[r] = 0
+            end
+        end
     end
     # (con border-spacing, los fondos de columnas, grupos y filas van solo debajo de sus celdas, no en el espacio de
     # entre ellas: CSS 2.1 17.5.1; WPT table-backgrounds-bs-*)
@@ -11603,6 +11949,9 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
         r = r2 + 1
     end
+    if _midiendo == 0 and m.cajas != nil
+        _cajas_tabla(m, t, filas, cols, grupos, ncols, x + esp, px - x - esp * 2, y0, py, xs, anchos, ys, altos)
+    end
     for r in (0..filas.length - 1)
         # el fondo de la fila, debajo de sus celdas
         fe = filas[r].estilo
@@ -11620,7 +11969,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         # (su caja, para el JavaScript: antes daba 0 en todo)
         if _midiendo == 0 and m.cajas != nil and filas[r].tipo == DOM_ELEMENTO
             var sin_ref: Dibujo = nil
-            m.cajas.push(CajaNodo(filas[r], sin_ref, 0, 0, x + esp, ys[r], px - x - esp, altos[r]))
+            m.cajas.push(CajaNodo(filas[r], sin_ref, 0, 0, x + esp, ys[r], px - x - esp * 2, altos[r]))
         end
     end
     # a su sitio, con vertical-align
@@ -11631,7 +11980,7 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
         end
         ce = cel.nodo.estilo
         desplazar = 0
-        if area > cel.alto
+        if area > cel.alto and not cel.tapada
             mv = _px(ce, "margin-top", ancho) + _px(ce, "margin-bottom", ancho)
             bpv = _borde(ce, "top") + _borde(ce, "bottom") + _px(ce, "padding-top", ancho) + _px(ce, "padding-bottom", ancho)
             natural = cel.alto
@@ -11664,7 +12013,19 @@ func _tabla(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int) -> Int
             m.pagina.dibujos.push(d)
         end
     end
-    return _titulos_abajo(m, t, x, py, ancho, cap_a) - y
+    r = _titulos_abajo(m, t, x, py, ancho, cap_a) - y
+    _tabla_ancho = px - x
+    _tabla_encoge = col_tapada != nil
+    _tabla_encoge_v = tapadas
+    return r
+end
+
+# Un título, al medir: ensancha la tabla lo que pide su palabra más larga, no su texto entero (CSS Tables 3, 3.8.1)
+func _titulo_medido(m: Maquetador, h: Nodo, x: Int, y: Int) -> Int
+    marca = _dibujo(D_TEXTO, x, y, _ancho_flotante(m, h, 1), 1, 0)
+    marca.nodo = h
+    m.pagina.dibujos.push(marca)
+    return 1
 end
 
 func _es_titulo(h: Nodo) -> Bool
@@ -11682,6 +12043,10 @@ func _titulos_abajo(m: Maquetador, t: Nodo, x: Int, y: Int, ancho: Int, cap_a: I
     fuera = _borde(e, "bottom") + _px(e, "padding-bottom", ancho)
     for h in t.hijos
         if _es_titulo(h) and _val(h.estilo, "caption-side", _val(e, "caption-side", "top")) == "bottom"
+            if tabla_rapida and _midiendo > 0
+                cy = cy + _titulo_medido(m, h, x, cy)
+                continue
+            end
             k = m.pagina.dibujos.length
             cy = cy + _bloque(m, h, x, cy, ancho)
             if fuera != 0
@@ -12100,20 +12465,23 @@ end
 # del ancho de la tabla sin bordes ni border-spacing (disponible). Si sobra y no hay columnas libres, se reparte en
 # proporción a su ancho; si falta, la tabla crece (WPT fixed-table-layout)
 func _anchos_fijos(m: Maquetador, celdas: [Celda], cols: [Nodo], ncols: Int, disponible: Int, anchos: [Int])
+    var en_pc: [Bool] = []
     for i in (0..ncols - 1)
         anchos.push(-1)
+        en_pc.push(false)
     end
     for i in (0..ncols - 1)
         if i < cols.length
             ce = cols[i].estilo
-            w = _val(ce, "width", "auto")
-            if w != "auto" and w != ""
-                anchos[i] = _px(ce, "width", disponible)
+            w = _ancho_de_columna(ce)
+            if w != "auto"
+                anchos[i] = _mayor_de(_px(ce, "width", disponible), 0)
+                en_pc[i] = str_ends(w, "%")
             end
         end
     end
     for cel in celdas
-        if cel.fila > 0 or _val(cel.nodo.estilo, "width", "auto") == "auto"
+        if cel.fila > 0 or _ancho_de_columna(cel.nodo.estilo) == "auto"
             continue
         end
         libres = 0
@@ -12126,6 +12494,10 @@ func _anchos_fijos(m: Maquetador, celdas: [Celda], cols: [Nodo], ncols: Int, dis
             continue
         end
         w = _ancho_flotante(m, cel.nodo, disponible)
+        de_pc = str_ends(_val(cel.nodo.estilo, "width", ""), "%")
+        if de_pc
+            w = _px(cel.nodo.estilo, "width", disponible)
+        end
         for j in (cel.col..cel.col + cel.cols - 1)
             if anchos[j] >= 0
                 w = w - anchos[j]
@@ -12143,6 +12515,7 @@ func _anchos_fijos(m: Maquetador, celdas: [Celda], cols: [Nodo], ncols: Int, dis
                     parte = parte + w % libres
                 end
                 anchos[j] = parte
+                en_pc[j] = de_pc
                 k = k + 1
             end
         end
@@ -12172,14 +12545,30 @@ func _anchos_fijos(m: Maquetador, celdas: [Celda], cols: [Nodo], ncols: Int, dis
             end
         end
     elif resto > 0
-        total = disponible - resto
+        # (a las que no van en %, si hay alguna: CSS Tables 3, WPT fixed-layout-excess-width-distribution-001)
+        total = 0
+        ultima = -1
+        for i in (0..ncols - 1)
+            if not en_pc[i]
+                total = total + anchos[i]
+                ultima = i
+            end
+        end
+        todas = ultima < 0
+        if todas
+            total = disponible - resto
+            ultima = ncols - 1
+        end
         dado = 0
         for i in (0..ncols - 1)
+            if not todas and en_pc[i]
+                continue
+            end
             extra = resto / ncols
             if total > 0
                 extra = resto * anchos[i] / total
             end
-            if i == ncols - 1
+            if i == ultima
                 extra = resto - dado
             end
             anchos[i] = anchos[i] + extra

@@ -9855,3 +9855,25 @@ mismos tiempos de maqueta.
 - Tests: `test_svg_recortes`, `test_maqueta_girado`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3
   igual, WPT de sizing, position y flexbox igual; Amiga: maqueta 75, svg 8, pintor 4 e imagen 10, y una web real en el emulador
   RTG. Sin probar: Windows, ARM64, `--gcc` y los tiempos en el Amiga.
+
+### 2026-12-26 — tablas: columnas, filas ocultas y anchos; recortes también en los ficheros SVG
+
+- `<col>` y `<colgroup>` con `width` cuentan en una tabla normal (antes, solo con `table-layout: fixed`). Una columna donde no
+  empieza ninguna celda no ocupa ni ancho ni hueco (`_juntar_columnas`): un `colspan=10` ya no deja diez huecos.
+- `visibility: collapse` en filas, grupos y columnas las quita, con su hueco; al ponerlo o quitarlo desde JavaScript se rehace
+  la maqueta (`_documento_ligera_de`).
+- La caja de una tabla crece hasta donde llegan sus columnas, también la absoluta con `right`. El `width` en % de una celda es
+  de su caja entera, con relleno. `table-layout: fixed` vale con todo `width` menos `auto` y `max-content`.
+- El título de una tabla ya no la ensancha con su texto entero: solo con lo más largo que no se puede partir.
+- Una fila con `vertical-align: baseline` y cajas en línea alineadas arriba salía casi el doble de alta: la línea base es ahora
+  la del primer renglón (`_primera_base`).
+- Los grupos de filas, las columnas y sus grupos tienen caja para el JavaScript. `border-collapse`, `border-spacing`,
+  `caption-side` y `empty-cells` se heredan.
+- Hubbub: `</x-a>` cerraba la primera etiqueta desconocida abierta, fuera cual fuera; ahora, la de su nombre
+  (`cierra_desconocida`, con la suma del nombre en la pila).
+- Los recortes, máscaras y degradados sueltos de los SVG valen también en los ficheros de una `<img>`. Un recorte que tapa
+  todo el dibujo no abre capa.
+- Test: `test_maqueta_tabla_columnas`. WPT css-tables 223 → 345 de 384; css-position 229 → 232. Reftests 493/524 y 297/306;
+  Acid3 igual; Linux sin fallos nuevos; Amiga: maqueta 76, html 9, estilo 26 y svg 8. Sin probar: Windows, ARM64, `--gcc`
+  y los tiempos en el Amiga.
+- Sin hacer: tablas en vertical, bordes de `<col>` con `border-collapse`, `frame` y `rules` con su gris.

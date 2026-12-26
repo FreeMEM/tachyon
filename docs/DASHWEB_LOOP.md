@@ -10473,3 +10473,9 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - Test: `test_jsdom_palabras`. WPT, carpetas parsing: css-align 422 → 678 de 701, css-lists 103 → 202 de 234, css-text 337 → 455 de 770,
   css-text-decor 118 → 229 de 314, css-masking 194 → 268 de 419, css-logical 331 → 430 de 517, css-multicol 83 → 115 de 183;
   css-position 238 → 246 de 261.
+
+### 2026-12-26 — El procesador que hace falta: 68020 con FPU, en todos los textos
+
+- Los README decían 68030; el resto (LEEME, web, Aminet), 68020 con FPU, que es como se compila (-m68020 -m68881). Ahora, todos igual.
+- Comprobado con la 0.14.2-beta publicada: FS-UAE con 68020 (32 bits) y 68882, 64 MB y MUI 5 en AGA: arranca y abre una página del
+  disco. Sin probar en ese procesador: la red y las webs grandes. sys32rtg38 no arranca con un 68020.

@@ -1628,6 +1628,11 @@ func http_soltar_freno()
     _http_freno_hasta = 0
 end
 
+# ¿Se está preparando la página? (las imágenes y las letras, ni por una conexión abierta: descifrarlas también cuesta)
+func http_frenado() -> Bool
+    return _http_freno_hasta != 0 and time_ms() < _http_freno_hasta
+end
+
 # ¿Tiene que esperar esa dirección? (habría que abrir una conexión cifrada, y ahora no toca)
 func http_aplazada(direccion: String) -> Bool
     if _http_freno_hasta == 0

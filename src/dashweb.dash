@@ -1505,7 +1505,12 @@ end
 
 # Los scripts de la página que ya se ve: cuando han llegado todos, se ejecutan y se aplica lo que cambian
 func avanzar_scripts(w: Ventana)
-    if not scripts_pendientes(w) or not documento_scripts(w.actual)
+    if not scripts_pendientes(w)
+        return
+    end
+    w.actual.desde = w.desde
+    w.actual.alto_vista = mui_height(w.v.pagina)
+    if not documento_scripts(w.actual)
         return
     end
     # (la maqueta, ya vista por los observadores cuando no había JavaScript: otra vez)
@@ -1805,7 +1810,10 @@ func temporizadores(w: Ventana)
             js_evaluar(w.actual.js, "__dashweb_imgs = " + faltan, "dashweb")
         end
         documento_resize(w.actual)
+        # (las descargas siguen mientras tanto: con Next.js, casi todo lo de la página corre en temporizadores)
+        js_red(1)
         espera = jsdom_temporizadores(w.actual.js)
+        js_red(0)
         w.actual.ms_temporizadores = w.actual.ms_temporizadores + time_ms() - t0
         w.actual.desde = w.desde
         w.actual.alto_vista = mui_height(w.v.pagina)
@@ -3580,6 +3588,9 @@ Main
             estilo_vars_todas = true
         else
             http_aplazar = true
+            documento_imagenes_antes_ms = 6000
+            imagenes_a_la_vez = 3
+            fuentes_a_la_vez = 1
         end
         documento_pintar_antes = true
         z = Int(preferencia(FICHERO_PREFERENCIAS, "zoom_texto"))

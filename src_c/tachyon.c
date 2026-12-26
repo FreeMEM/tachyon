@@ -3269,6 +3269,55 @@ static JSValue _jsdom_ws_cerrar(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_UNDEFINED;
 }
 
+/* TextEncoder and TextDecoder for UTF-8: the versions in the prelude go letter by letter in JavaScript, and Next.js passes
+   the data of the whole page through both (dash.freemem.space on the Amiga: 2 s for each 80 KB). */
+/* __dashweb_utf8(string): an ArrayBuffer with its UTF-8; a lone surrogate is U+FFFD (three bytes too) */
+static JSValue _jsdom_utf8(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    size_t n = 0, i, tam = 0;
+    const char *s;
+    uint8_t *b;
+    JSValue ab;
+    if (argc < 1) return JS_UNDEFINED;
+    s = JS_ToCStringLen(ctx, &n, argv[0]);
+    if (!s) return JS_EXCEPTION;
+    ab = JS_NewArrayBufferCopy(ctx, (const uint8_t *)s, n);
+    JS_FreeCString(ctx, s);
+    if (JS_IsException(ab)) return ab;
+    b = JS_GetArrayBuffer(ctx, &tam, ab);
+    if (b)
+        for (i = 0; i + 2 < tam; i++)
+            if (b[i] == 0xED && b[i + 1] >= 0xA0) { b[i] = 0xEF; b[i + 1] = 0xBF; b[i + 2] = 0xBD; i += 2; }
+    return ab;
+}
+/* __dashweb_de_utf8(Uint8Array, from): the string, or undefined if something in it is not whole, valid UTF-8 (then the
+   prelude's version says where, or keeps what is left for the next piece) */
+static JSValue _jsdom_de_utf8(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    size_t off = 0, len = 0, por = 0, tam = 0, i, k, j;
+    int32_t desde = 0;
+    uint8_t *b, c;
+    JSValue ab, r = JS_UNDEFINED;
+    if (argc < 2 || JS_ToInt32(ctx, &desde, argv[1]) || desde < 0) return JS_UNDEFINED;
+    ab = JS_GetTypedArrayBuffer(ctx, argv[0], &off, &len, &por);
+    if (JS_IsException(ab)) return ab;
+    b = JS_GetArrayBuffer(ctx, &tam, ab);
+    if (b && off + len <= tam && (size_t)desde <= len) {
+        b += off;
+        for (i = desde; i < len; i += k + 1) {
+            c = b[i];
+            k = 0;
+            if (c < 0x80) continue;
+            k = c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : 0;
+            if (!k || i + k >= len) break;
+            if (b[i + 1] < (c == 0xE0 ? 0xA0 : c == 0xF0 ? 0x90 : 0x80) || b[i + 1] > (c == 0xED ? 0x9F : c == 0xF4 ? 0x8F : 0xBF)) break;
+            for (j = 2; j <= k && b[i + j] >= 0x80 && b[i + j] <= 0xBF; j++);
+            if (j <= k) break;
+        }
+        if (i >= len) r = JS_NewStringLen(ctx, (const char *)b + desde, len - desde);
+    }
+    JS_FreeValue(ctx, ab);
+    return r;
+}
+
 static JSValue _jsdom_vista(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     _JsDom *d = _jsdom_de(ctx);
     JSValue a = JS_NewArray(ctx);
@@ -4171,6 +4220,8 @@ void jsdom_motor_dom(LONG js, struct _Dash_Nodo * doc)
     JS_SetPropertyStr(m->ctx, global, "__dashweb_vista", JS_NewCFunction(m->ctx, _jsdom_vista, "__dashweb_vista", 0));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_pedir", JS_NewCFunction(m->ctx, _jsdom_pedir, "__dashweb_pedir", 5));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_abrir", JS_NewCFunction(m->ctx, _jsdom_ws_abrir, "__dashweb_ws_abrir", 5));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_utf8", JS_NewCFunction(m->ctx, _jsdom_utf8, "__dashweb_utf8", 1));
+    JS_SetPropertyStr(m->ctx, global, "__dashweb_de_utf8", JS_NewCFunction(m->ctx, _jsdom_de_utf8, "__dashweb_de_utf8", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_enviar", JS_NewCFunction(m->ctx, _jsdom_ws_enviar, "__dashweb_ws_enviar", 2));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_ws_cerrar", JS_NewCFunction(m->ctx, _jsdom_ws_cerrar, "__dashweb_ws_cerrar", 1));
     JS_SetPropertyStr(m->ctx, global, "__dashweb_esperar", JS_NewCFunction(m->ctx, _jsdom_esperar, "__dashweb_esperar", 1));

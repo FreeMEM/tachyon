@@ -1,0 +1,51 @@
+# Test: las imágenes de lo que se ve, antes que los scripts (documento_scripts en el Amiga): cuántas faltan, y que con
+# solo_vistas las de más abajo y las que no salen en la página ni se piden.
+# expect-out: por ver 1
+# expect-out: solo las vistas: arriba si, abajo no, sin sitio no
+# expect-out: todas: arriba si, abajo si, sin sitio si
+# expect-out: faltan fuentes: false true
+
+import "../lib/imagenes.dash"
+
+func pedida(src: String) -> Pedida
+    var sin: Carga = nil
+    return Pedida(src, src, "T:no_hay", sin)
+end
+
+func si(im: Imagenes, src: String) -> String
+    for p in im.cola
+        if p.src == src and p.carga == nil
+            return "no"
+        end
+    end
+    return "si"
+end
+
+func estado(im: Imagenes, titulo: String)
+    Print titulo + ": arriba " + si(im, "http://127.0.0.1:9/arriba.png") + ", abajo " + si(im, "http://127.0.0.1:9/abajo.png") + ", sin sitio " + si(im, "http://127.0.0.1:9/fuera.png")
+end
+
+Main
+    im = imagenes_nuevas()
+    for s in ["fuera", "abajo", "arriba"]
+        im.cola.push(pedida("http://127.0.0.1:9/" + s + ".png"))
+    end
+    imagenes_posicion(im, "", 0, true)
+    imagenes_posicion(im, "http://127.0.0.1:9/arriba.png", 40, false)
+    imagenes_posicion(im, "http://127.0.0.1:9/abajo.png", 5000, false)
+    imagenes_hasta(im, 0, 600)
+    Print "por ver " + imagenes_por_ver(im, 0, 600)
+    var doc: Nodo = nil
+    im.solo_vistas = true
+    imagenes_avanzar(im, doc)
+    estado(im, "solo las vistas")
+    im.solo_vistas = false
+    imagenes_avanzar(im, doc)
+    estado(im, "todas")
+    antes = imagenes_faltan_fuentes(im)
+    f = pedida("http://127.0.0.1:9/letra.ttf")
+    f.fuente = "Letra|400|normal"
+    im.cola.push(f)
+    Print "faltan fuentes: " + antes + " " + imagenes_faltan_fuentes(im)
+    imagenes_liberar(im)
+end

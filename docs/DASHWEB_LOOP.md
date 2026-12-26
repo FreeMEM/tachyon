@@ -9504,3 +9504,22 @@ Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 100/100; Amiga: http 
 - Test: `test_documento_aparte`.
 
 Linux sin fallos nuevos; Amiga: documento 20/20, jsdom_ 71/71, js_ 15/15.
+
+### 2026-12-26 — Las imágenes de lo que se ve, antes que los scripts; UTF-8 en C
+
+- `TextEncoder.encode` y `TextDecoder.decode` (UTF-8 entero y válido) se hacen en C (`__dashweb_utf8`,
+  `__dashweb_de_utf8`); lo partido o mal escrito sigue en el preludio, que sabe dónde falla. En dash.freemem.space
+  (Next.js) los scripts pasan de 13,9 s a 4,8 s en el Amiga emulado.
+- Las descargas también avanzan mientras corren los temporizadores (`js_red`).
+- Solo en el Amiga (`documento_imagenes_antes_ms`, `imagenes_a_la_vez`, `fuentes_a_la_vez`): tres imágenes y una fuente a
+  la vez; con la página ya pintada, los scripts esperan hasta 6 s a las imágenes de lo que se ve, que se bajan y se
+  decodifican solas (`Imagenes.solo_vistas`: las de más abajo, las que no salen en la página y las fuentes, después) y se
+  pintan antes de empezar. Las fuentes de la página se aplican en una sola maqueta (`letras_tope`, 15 s como mucho).
+- Mientras se prepara la página no se empieza a bajar ninguna imagen ni fuente, tampoco por una conexión ya abierta
+  (`http_frenado`).
+- Medido (Amiga emulado con JIT, RTG, con red): el logotipo y el fondo de amigatronics.com se ven a los 23 s (antes, pasados los 43);
+  el logotipo de indieretronews.com, a los 8 (antes, 13,7); ppa.pl, con sus imágenes, a los 9 (antes, 15,8).
+- Tests: `test_js_utf8_nativo`, `test_imagenes_vistas`.
+
+Linux sin fallos nuevos; reftests 492/524 y 297/306; Acid3 igual; Amiga: js_ 16/16, jsdom_ 71/71, documento 20/20,
+imagenes 6/6, http 13/13, recursos 2/2.

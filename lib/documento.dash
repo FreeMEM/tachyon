@@ -112,6 +112,9 @@ struct Documento
     # de JavaScript que no da abasto deja libre la mitad del tiempo)
     lig_ms: Int = 0
     lig_fin: Int = 0
+    pintar_ya: Bool = false        # los scripts esperan a que se pinten las imágenes que han llegado (documento_scripts)
+    letras_tope: Int = 0           # hasta cuándo espera la maqueta a que lleguen todas las letras (documento_imagenes)
+    scripts_tope: Int = 0          # hasta cuándo esperan los scripts a las imágenes que se ven (documento_scripts)
     aparte: [Nodo] = nil           # cajas fuera de la vista maquetadas solas, sin dibujos en la página (maqueta_aparte)
     scripts_luego: Bool = false    # ya se puede pintar, pero sus scripts están por ejecutar (documento_scripts)
 end
@@ -120,6 +123,8 @@ end
 # scripts ni ejecutarlos (scripts_luego), y quien la enseña llama después a documento_scripts hasta que diga true; lo que
 # cambien va como cualquier cambio del JavaScript (documento_al_dia). Lo pide el navegador; sin esto, como siempre
 var documento_pintar_antes: Bool = false
+var documento_imagenes_antes_ms: Int = 0
+const DOCUMENTO_LETRAS_MS = 15000
 
 const DOCUMENTO_CARO = 150
 # Hasta cuánto se guarda lo que llegó de una página (YouTube: unos 300 KB de HTML); lo de más, se baja otra vez
@@ -913,6 +918,7 @@ func documento_avanzar(d: Documento) -> Bool
     traidos = d.recursos.traidos
     if antes
         d.scripts_luego = true
+        d.im.solo_vistas = documento_imagenes_antes_ms > 0
         traza("hojas listas: a pintar antes de los scripts")
     elif con_js
         traza("recursos listos: scripts")
@@ -996,6 +1002,23 @@ func documento_scripts(d: Documento) -> Bool
     if recursos_pendientes(d.recursos) > 0
         return false
     end
+    # (en el Amiga, unos segundos para las imágenes de lo que se ve: los scripts pueden acaparar la CPU mucho rato, y con
+    # la página ya pintada se quedaban sus huecos: el logotipo de amigatronics.com, 20 s)
+    if documento_imagenes_antes_ms > 0
+        if d.scripts_tope == 0
+            d.scripts_tope = time_ms() + documento_imagenes_antes_ms
+        end
+        if time_ms() < d.scripts_tope and imagenes_por_ver(d.im, d.desde, d.desde + d.alto_vista) > 0
+            return false
+        end
+        # (y las que ya han llegado, pintadas: la próxima vuelta)
+        if d.sin_pintar > 0
+            d.pintar_ya = true
+            return false
+        end
+        d.pintar_ya = false
+        d.im.solo_vistas = false
+    end
     t0 = time_ms()
     d.t_recursos = t0 - d.t_creado
     traza("recursos listos: scripts")
@@ -1012,6 +1035,7 @@ end
 
 # Se paró la carga: la página se queda como está, sin sus scripts
 func documento_sin_scripts(d: Documento)
+    d.im.solo_vistas = false
     if d.scripts_luego
         recursos_cancelar(d.recursos)
         _documento_sin_recursos(d)
@@ -2722,12 +2746,19 @@ func documento_imagenes(d: Documento) -> Bool
         return false
     end
     # (la última que faltaba: ya)
-    if imagenes_pendientes(d.im) > 0 and time_ms() - d.pintada < DOCUMENTO_REPINTAR
+    if imagenes_pendientes(d.im) > 0 and not d.pintar_ya and time_ms() - d.pintada < DOCUMENTO_REPINTAR
         return false
     end
     # (si faltan más por llegar, no se rehace la maqueta hasta que pase el triple de lo que costó la última: AmigaWorld,
     # con 29 imágenes, la hacía cinco veces, 12 de sus 35 s en el emulador; las que ya tenían su sitio se ven mientras)
     esperar = imagenes_pendientes(d.im) > 0 and d.img_maqueta_ms > 0 and time_ms() - d.img_maqueta_fin < d.img_maqueta_ms * 3
+    # (en el Amiga, las letras de la página, todas de una vez: con cada una se mide todo el texto otra vez)
+    if d.im.letras and documento_imagenes_antes_ms > 0 and imagenes_faltan_fuentes(d.im)
+        if d.letras_tope == 0
+            d.letras_tope = time_ms() + DOCUMENTO_LETRAS_MS
+        end
+        esperar = esperar or time_ms() < d.letras_tope
+    end
     if d.sin_maquetar > 0 and d.ancho > 0 and not esperar
         t0 = time_ms()
         # (y las que ya bajaron y esperan a decodificarse: así no piden otra maqueta)

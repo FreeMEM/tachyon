@@ -48,6 +48,10 @@ struct Imagenes
     vistas: {String: Int} = nil
     cambiados: Int = 0          # <img> a los que una imagen llegada les ha puesto tamaño (cambia la maqueta)
     letras: Bool = false        # (entre ellos, una fuente: lo medido ya no vale)
+    # solo las imágenes de lo que se ve; las fuentes y las demás esperan (documento_scripts)
+    solo_vistas: Bool = false
+    y0: Int = 0                 # lo que se ve de la página (imagenes_hasta)
+    y1: Int = 0
     tocados: [Nodo] = nil       # esos <img>
     recien: {String: Int} = nil # los src llegados desde el último repintado (para no repintar si no se ven)
     # Como los navegadores: una <img loading=lazy> no se baja hasta que está cerca de lo que se ve, y un fondo
@@ -141,12 +145,14 @@ end
 const IMAGEN_MAX_ANCHO = 1280
 const IMAGEN_MAX_ALTO = 1024
 
-const IMAGENES_A_LA_VEZ = 6
+# (en el Amiga, menos: lo que las frena es el procesador, no la red, y con diez a la vez el logotipo, que se pide el
+# primero, llegaba el último; dashweb los cambia)
+var imagenes_a_la_vez: Int = 6
 # Decodificando a la vez, cada una en su proceso (con una sola, freemem.space tardaba unos 5 s más)
 const IMAGENES_DECODIFICANDO = 4
 # Las fuentes van aparte, con sus propias descargas: si no, las imágenes esperaban detrás (freemem.space: 4 pesos
 # de Inter de 325 KB y 4 de Font Awesome; las imágenes empezaban a bajarse a los 28 s)
-const FUENTES_A_LA_VEZ = 4
+var fuentes_a_la_vez: Int = 4
 
 func imagenes_nuevas() -> Imagenes
     var por_src: {String: Int} = {}
@@ -406,7 +412,7 @@ func imagenes_bajar(im: Imagenes)
         if p.llegada or p.dec != nil
             continue
         end
-        if p.carga == nil and activas < IMAGENES_A_LA_VEZ and p.fuente == "" and not p.de_fondo and not p.perezosa and p.desde == 0 and not http_aplazada(p.direccion)
+        if p.carga == nil and activas < imagenes_a_la_vez and p.fuente == "" and not p.de_fondo and not p.perezosa and p.desde == 0 and not http_frenado()
             activas = activas + 1
             p.carga = http_empezar_a_fichero(p.direccion, p.fichero, 15000)
         end
@@ -630,7 +636,7 @@ func _imagenes_pedir_en(im: Imagenes, n: Nodo, base: Url)
 end
 
 # Avanza las descargas y las decodificaciones sin esperar; cuántas imágenes llegaron ahora (su tamaño ya
-# está en los <img>). Cada imagen: se baja a su fichero (hasta IMAGENES_A_LA_VEZ a la vez) y se decodifica en
+# está en los <img>). Cada imagen: se baja a su fichero (hasta imagenes_a_la_vez a la vez) y se decodifica en
 # otro proceso (hasta IMAGENES_DECODIFICANDO a la vez): la ventana no se para mientras.
 func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
     t0 = time_ms()
@@ -665,6 +671,9 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
             im.letras = true
             llegadas = llegadas + 1
             im.cola.remove(i)
+            continue
+        elif p.llegada and _imagen_espera_scripts(im, p)
+            i = i + 1
             continue
         elif p.llegada
             aqui = _imagen_peque(p)
@@ -702,12 +711,12 @@ func imagenes_avanzar(im: Imagenes, doc: Nodo) -> Int
             # (el servidor pidió esperar: http_frenada)
             i = i + 1
             continue
-        elif p.carga == nil and _imagen_aparcada(im, p)
+        elif p.carga == nil and (_imagen_aparcada(im, p) or _imagen_espera_scripts(im, p))
             i = i + 1
             continue
         else
             es_fuente = p.fuente != ""
-            if p.carga == nil and ((not es_fuente and activas < IMAGENES_A_LA_VEZ) or (es_fuente and fuentes < FUENTES_A_LA_VEZ)) and not http_aplazada(p.direccion)
+            if p.carga == nil and ((not es_fuente and activas < imagenes_a_la_vez) or (es_fuente and fuentes < fuentes_a_la_vez and not im.solo_vistas)) and not http_frenado()
                 p.carga = http_empezar_a_fichero(p.direccion, p.fichero, 15000)
             end
             if p.carga != nil
@@ -1028,10 +1037,51 @@ func _imagen_aparcada(im: Imagenes, p: Pedida) -> Bool
     return false
 end
 
+# ¿Es de fuera de lo que se ve, y ahora van las otras? (Imagenes.solo_vistas)
+func _imagen_espera_scripts(im: Imagenes, p: Pedida) -> Bool
+    if not im.solo_vistas or p.fuente != "" or im.y1 <= 0 or im.posiciones == nil
+        return false
+    end
+    if not im.posiciones.has(p.src)
+        return true                                  # (no sale en la página: un carrusel sin abrir)
+    end
+    y = im.posiciones[p.src]
+    return y > im.y1 or y < im.y0 - (im.y1 - im.y0)
+end
+
 # Hasta dónde de la página se bajan las imágenes perezosas (lo que se ve y dos pantallas más, como Chrome)
 func imagenes_hasta(im: Imagenes, desde: Int, alto: Int)
     im.hasta = desde + alto * 3
+    im.y0 = desde
+    im.y1 = desde + alto
     _imagenes_a_la_vista(im, desde, desde + alto)
+end
+
+# ¿Queda alguna fuente por llegar?
+func imagenes_faltan_fuentes(im: Imagenes) -> Bool
+    for p in im.cola
+        if p.fuente != ""
+            return true
+        end
+    end
+    return false
+end
+
+# Cuántas imágenes de lo que se ve faltan por llegar o por decodificar
+func imagenes_por_ver(im: Imagenes, y0: Int, y1: Int) -> Int
+    if im.posiciones == nil
+        return 0
+    end
+    n = 0
+    for p in im.cola
+        if p.fuente == "" and im.posiciones.has(p.src)
+            y = im.posiciones[p.src]
+            if y <= y1 and y >= y0 - (y1 - y0)
+                n = n + 1
+            end
+        end
+    end
+    return n
 end
 
 # Las fuentes y las imágenes que se ven, delante en la cola (y cada grupo, en su orden): se bajan y se decodifican antes

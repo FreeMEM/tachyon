@@ -10167,3 +10167,18 @@ mismos tiempos de maqueta.
   Windows de verdad.
 - Al probar con zenity 4: usa el portal del escritorio y el diálogo sale en la pantalla de verdad aunque el programa vaya en un Xvfb.
   Con GDK_DEBUG=no-portals y sin DBUS_SESSION_BUS_ADDRESS, no. Wine enlaza su carpeta de descargas con la de casa: cambiarla antes.
+
+### 2026-12-26 — La 0.14.1-beta, publicada
+
+- PR 56 a main (4025a7c), etiqueta v0.14.1-beta y sus 15 ficheros, hechos de 84c67e7 (el mismo árbol que main); bajados otra vez,
+  idénticos a los probados y con la firma buena.
+- Probado con esos paquetes: descarga entera y menú del botón derecho en Linux x64, en un Debian 13 ARM64 y en el Windows 11 de QEMU
+  (~/.cache/dash-emu/win11). Con la compilación anterior, solo sin el arreglo de las celdas: kdialog en el ARM64 y bajar e instalar en
+  Windows 11.
+- Amiga: batería con JIT, 327 de 327; Aminet y Wikipedia con MUI 3.8; la 0.14.0-beta publicada se actualiza sola desde el GitHub de
+  verdad y sus pestañas vuelven tras el reinicio (quedaba pendiente). Sin probar en un Amiga de verdad.
+- Con /tmp lleno (son 31 GB en memoria, de todas las sesiones), los tests del Amiga acaban con RC=0 y la salida a trozos: 18 fallos
+  falsos. TMPDIR a una carpeta de casa lo evita.
+- El ratón del Windows 11: `mouse_move` del monitor de QEMU va en relativo; sirve raton.exe de Dash (tools/windows/raton.c) lanzado con
+  una tarea programada interactiva y wscript, sin consola que tape.
+- Pendiente: Aminet (la última subida fue el 24-12; una por semana).

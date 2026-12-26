@@ -2,6 +2,7 @@
 # parada a medias (/lento) y reintentada, quitar una, la página tachyon:descargas y guardar y volver a cargar la lista.
 # emu-server: http.py 40893
 # memcheck
+# expect-out: xdg: /home/a/Mis descargas /datos/bajadas [] []
 # expect-out: dos activas: 2
 # expect-out: hecha: 1 true, error: 2 [the server answered 404]
 # expect-out: parada: 3 0
@@ -21,6 +22,9 @@ func esperar()
 end
 
 Main
+    x1 = descargas_xdg("# de xdg\nXDG_DESKTOP_DIR=\"$HOME/Escritorio\"\nXDG_DOWNLOAD_DIR=\"$HOME/Mis descargas\"\n", "/home/a")
+    x2 = descargas_xdg("XDG_DOWNLOAD_DIR=\"/datos/bajadas/\"", "/home/a")
+    Print "xdg: " + x1 + " " + x2 + " [" + descargas_xdg("#XDG_DOWNLOAD_DIR=\"x\"", "/home/a") + "] [" + descargas_xdg("", "/home/a") + "]"
     file_delete("T:prueba.descargas")
     descargas_fichero = "T:prueba.descargas"
     a = descargas_empezar("http://127.0.0.1:40893/pages/dec_base.jpg", "T:dec_base.jpg", "dec_base.jpg")

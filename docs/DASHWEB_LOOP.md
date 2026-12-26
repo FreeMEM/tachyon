@@ -10153,3 +10153,17 @@ mismos tiempos de maqueta.
 - Referencias 493/524 y 297/306, Acid3 igual, WPT sin bajar en las ocho carpetas medidas, diez webs guardadas sin cambios,
   Linux sin fallos nuevos y Amiga: estilo 29/29 y maqueta entera (once tests que no llegaron a arrancar con la máquina
   cargada pasan de uno en uno).
+
+### 2026-12-26 — Las descargas, también en Linux y Windows
+
+- Con Dash 5b37928a (diálogos de ficheros del sistema y menú del botón derecho en el escritorio): descargar, guardar enlace y "Bajar e
+  instalar..." ya preguntan dónde. En Linux hace falta zenity o kdialog (decirlo en las notas; sin ellos sale un aviso).
+- La primera vez se propone la carpeta de descargas de quien lo usa (descargas_cajon_inicial: user-dirs.dirs en Linux,
+  USERPROFILE/Downloads en Windows). En el Amiga, RAM: como antes.
+- Acentos en el escritorio: mezclado_a_control (lib/control.dash) para los avisos de abajo y los títulos de los diálogos ("canci  n.lha");
+  los nombres de dentro de un .lha y los cajones nuevos se escriben en UTF-8.
+- Probado: Linux x64 (bajar, bajar e instalar, menú), Windows x64 en Wine (bajar, y que sale el menú) y Amiga emulado con MUI 3.8
+  (instalar). Batería: 284 de 305 y 19 saltados, los fallos de siempre. Sin probar: kdialog, Linux ARM64, instalar en Windows, un
+  Windows de verdad.
+- Al probar con zenity 4: usa el portal del escritorio y el diálogo sale en la pantalla de verdad aunque el programa vaya en un Xvfb.
+  Con GDK_DEBUG=no-portals y sin DBUS_SESSION_BUS_ADDRESS, no. Wine enlaza su carpeta de descargas con la de casa: cambiarla antes.

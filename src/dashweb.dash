@@ -570,9 +570,15 @@ end
 
 # La barra de estado: un texto largo ensancharía la ventana entera (MUI le da el ancho de su texto)
 func dw_estado(w: Ventana, texto: String)
-    t = texto
+    t = mezclado_a_control(texto)
     if t.length > 48
-        t = t[:45] + "..."
+        corte = 45
+        if control_en_utf8()
+            corte = utf8_byte_de(t, 45)      # (sin partir una letra)
+        end
+        if corte < t.length
+            t = t[:corte] + "..."
+        end
     end
     mui_set_text(w.v.estado, t)
 end
@@ -1509,7 +1515,7 @@ func empezar_descarga(w: Ventana, r: Respuesta)
     # un PDF: a T: y, al acabar, con el visor del sistema, sin preguntar dónde (como en Amelinium; tarea 63h)
     if documento_es_pdf(r)
         # (nombre ya sale limpio de documento_nombre_descarga: otra vez url_fichero_nombre deshacía %2522 en comillas)
-        descargas_empezar_abriendo(direccion, "T:" + nombre, nombre)
+        descargas_empezar_abriendo(direccion, "T:" + texto_de_control(nombre), nombre)
         dw_estado(w, hueco(tr(530, "Opening %1 with the system's viewer..."), nombre))
         descargas_tic()
         actualizar_giro(w)
@@ -1539,9 +1545,9 @@ end
 func pedir_ruta(nombre: String) -> String
     cajon = preferencia(FICHERO_PREFERENCIAS, "cajon_descargas")
     if cajon == ""
-        cajon = "RAM:"
+        cajon = descargas_cajon_inicial()
     end
-    ruta = descargas_pedir_ruta(hueco(tr(112, "Save %1"), nombre), cajon, nombre)
+    ruta = descargas_pedir_ruta(mezclado_a_control(hueco(tr(112, "Save %1"), nombre)), cajon, texto_de_control(nombre))
     if ruta != "" and dialog_cajon(ruta) != cajon
         preferencia_poner(FICHERO_PREFERENCIAS, "cajon_descargas", dialog_cajon(ruta))
     end
@@ -1640,7 +1646,11 @@ end
 # En qué cajón; "" si se cancela. Se recuerda
 func instalar_cajon(nombre: String) -> String
     antes = preferencia(FICHERO_PREFERENCIAS, "cajon_instalar")
-    cajon = dialog_drawer(hueco(tr(564, "Install %1 in..."), nombre), antes)
+    donde = antes
+    if donde == "" and os_name() != "AmigaOS"
+        donde = descargas_cajon_inicial()
+    end
+    cajon = dialog_drawer(mezclado_a_control(hueco(tr(564, "Install %1 in..."), nombre)), donde)
     if cajon != "" and cajon != antes
         preferencia_poner(FICHERO_PREFERENCIAS, "cajon_instalar", cajon)
     end
@@ -1664,7 +1674,7 @@ func instalar_enlace(w: Ventana)
         dw_estado(w, hueco(tr(113, "Download cancelled: %1"), nombre))
         return
     end
-    d = descargas_empezar(destino, "T:" + nombre, nombre)
+    d = descargas_empezar(destino, "T:" + texto_de_control(nombre), nombre)
     d.instalar = cajon
     dw_estado(w, hueco2(tr(569, "Downloading %1 to install it in %2"), nombre, cajon))
     descargas_tic()
@@ -1687,7 +1697,7 @@ end
 func descarga_instalar_en(w: Ventana, d: Descarga, cajon: String, temporal: Bool)
     plan = archivo_plan(d.ruta, cajon)
     if plan.error == "" and dir_read(plan.abrir) >= 0
-        if mui_request(w.v.window, "Tachyon", hueco(tr(565, "%1 already exists. Files with the same name will be replaced."), plan.abrir), tr(566, "_Continue|_Cancel")) != 1
+        if mui_request(w.v.window, "Tachyon", mezclado_a_control(hueco(tr(565, "%1 already exists. Files with the same name will be replaced."), plan.abrir)), tr(566, "_Continue|_Cancel")) != 1
             dw_estado(w, tr(483, "Nothing was extracted."))
             return
         end

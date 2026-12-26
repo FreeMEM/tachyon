@@ -63,6 +63,35 @@ func texto_utf8_valido(t: String) -> Bool
     return true
 end
 
+# Un texto con trozos de las dos clases, para un control: en el escritorio, lo del catálogo y las rutas van en UTF-8 y los
+# nombres sacados de una dirección, en Latin-1 ("Descarga hecha: canción.lha"). Lo que ya es UTF-8 se queda como está
+func mezclado_a_control(t: String) -> String
+    if not control_en_utf8() or texto_utf8_valido(t)
+        return t
+    end
+    r = ""
+    i = 0
+    while i < t.length
+        c = str_code(t, i) & 255
+        largo = 1
+        if c >= 0xF0 and c < 0xF5
+            largo = 4
+        elif c >= 0xE0 and c < 0xF0
+            largo = 3
+        elif c >= 0xC2 and c < 0xE0
+            largo = 2
+        end
+        if largo > 1 and i + largo <= t.length and texto_utf8_valido(t[i:i + largo])
+            r = r + t[i:i + largo]
+            i = i + largo
+        else
+            r = r + latin1_to_utf8(t[i:i + 1])
+            i = i + 1
+        end
+    end
+    return r
+end
+
 # El byte donde empieza la letra n (de 0 en adelante) de un texto en UTF-8; su largo, si no tiene tantas
 func utf8_byte_de(t: String, n: Int) -> Int
     b = 0

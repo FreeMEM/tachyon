@@ -38,6 +38,8 @@ const D_VIDEO = 11       # un vídeo (<video>): texto, su dirección; nodo, el e
 const D_TRAZO = 9        # una barra girada 45 grados (transform: rotate): estilo 0 de arriba a la izquierda
                          # abajo a la derecha, 1 de abajo a la izquierda arriba a la derecha; fuente, su grosor
 
+const D_GIRADO = 15      # una caja girada (transform: rotate) cuyo contenido son cajas e imágenes: giro, lo que lleva
+
 const EST_SUBRAYADO = 1
 const EST_NEGRITA = 2
 const EST_CURSIVA = 4
@@ -51,6 +53,23 @@ struct Pegajoso
     y0: Int = 0
     fin: Int = 0
     fuera: Pegajoso = nil
+end
+
+# Lo que se gira de una vez (D_GIRADO): copias de sus dibujos, con x e y contados desde la esquina de la caja sin girar (de
+# w x h), cuánto (milésimas de grado) y dónde cae el centro del giro (en medios px), en la caja y en el dibujo ya girado
+struct Giro
+    dibujos: [Dibujo]
+    w: Int
+    h: Int
+    grados: Int
+    ox2: Int
+    oy2: Int
+    px2: Int
+    py2: Int
+    dw: Int                 # lo que mide ya girado
+    dh: Int
+    clave: String = ""
+    listo: Bool = false     # (en este repintado, está girado y se pinta así; si no, sus dibujos como estaban)
 end
 
 struct Dibujo
@@ -116,6 +135,7 @@ struct Dibujo
                          # su alfa
     relleno: Dibujo = nil   # un texto relleno con un degradado (background-clip: text): el de su caja, que no está en la
                          # página; cw y ch, dónde cae el texto en ella
+    giro: Giro = nil     # D_GIRADO, y los dibujos que van dentro (no se pintan si giro.listo)
     color0: Int = -1     # el color de un texto (o de su subrayado) sin la opacity de fuera; -1: sin ella (_opacar)
 end
 const BORDE_RAYAS = 1
@@ -2715,7 +2735,7 @@ func _bloque_en(m: Maquetador, n: Nodo, x: Int, y: Int, ancho: Int, contenedor: 
         if radios_c != 0
             _recortar_redondo(m, n, inicio, x + ml + bl, caja_y + bt, x + ml + bl + interior + pl + pr - 1, caja_y + alto_caja - bb - 1, _radios_menos(radios_c, _mayor_de(_mayor_de(bt, bb), _mayor_de(bl, br))))
         end
-        _recortar(m, inicio, x + ml, y + mt, x + ml + interior + bl + br + pl + pr - 1, y + mt + alto_caja + cap_a + cap_b - 1)
+        _recortar(m, n, inicio, x + ml, y + mt, x + ml + interior + bl + br + pl + pr - 1, y + mt + alto_caja + cap_a + cap_b - 1)
     end
     # su caja para el JavaScript (no al medir: _ancho_flotante maqueta en 0,0 para saber el ancho)
     if _midiendo == 0 and m.cajas != nil
@@ -2744,12 +2764,15 @@ func _recorta(e: {String: String}) -> Bool
     return false
 end
 
-# Los dibujos desde inicio, recortados a x0..x1, y0..y1 (con el recorte que ya tuvieran)
-func _recortar(m: Maquetador, inicio: Int, x0: Int, y0: Int, x1: Int, y1: Int)
+# Los dibujos desde inicio, recortados a x0..x1, y0..y1 (con el recorte que ya tuvieran); la sombra de n, no: es de fuera
+func _recortar(m: Maquetador, n: Nodo, inicio: Int, x0: Int, y0: Int, x1: Int, y1: Int)
     i = inicio
     while i < m.pagina.dibujos.length
-        _recortar_uno(m.pagina.dibujos[i], x0, y0, x1, y1)
+        d = m.pagina.dibujos[i]
         i = i + 1
+        if not (d.sombra and d.nodo == n)
+            _recortar_uno(d, x0, y0, x1, y1)
+        end
     end
 end
 
@@ -3355,8 +3378,8 @@ func _redonda(e: {String: String}, ancho: Int, alto: Int) -> Bool
 end
 
 # transform (CSS Transforms 1 y 2): translate, scale y matrix sin giro mueven y escalan lo dibujado alrededor de
-# transform-origin (el texto, con la letra de ese tamaño; scale(0) lo oculta). rotate solo gira una barra
-# (una caja que es un solo rectángulo), al múltiplo de 45 grados más cercano; skew y los giros 3D no se pintan
+# transform-origin (el texto, con la letra de ese tamaño; scale(0) lo oculta). rotate gira una barra (una caja que es un solo
+# rectángulo alargado) al múltiplo de 45 grados más cercano y, de verdad, lo que son cajas e imágenes (_girar_grupo); skew y los giros 3D no se pintan
 func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
     total = m.pagina.dibujos.length - antes
     if total <= 0
@@ -3368,8 +3391,19 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
     x2 = -1000000
     y2 = -1000000
     i = antes
+    solo_sombra = true
+    for k in (antes..m.pagina.dibujos.length - 1)
+        if not m.pagina.dibujos[k].sombra
+            solo_sombra = false
+        end
+    end
     while i < m.pagina.dibujos.length
         d = m.pagina.dibujos[i]
+        if d.sombra and not solo_sombra
+            # (la sombra no cuenta: su caja)
+            i = i + 1
+            continue
+        end
         if d.x < x1
             x1 = d.x
         end
@@ -3393,6 +3427,7 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
     dx = 0
     dy = 0
     giro = 0
+    fino = 0
     resto = str_lower(t)
     while true
         p = str_find(resto, "(")
@@ -3439,6 +3474,7 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
             sy = sy * _escala(a) / 1000
         elif f == "rotate" or f == "rotatez"
             giro = giro + _grados(a)
+            fino = fino + _milgrados(a)
         elif f == "matrix" or f == "matrix3d"
             # sin giro ni sesgo (b y c a 0): escala y desplazamiento; con giro, solo el desplazamiento
             ia = 0
@@ -3460,6 +3496,19 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
                 if _mil_signo(args[ib]) == 0 and _mil_signo(args[ic]) == 0
                     sx = sx * _mil_signo(args[ia]) / 1000
                     sy = sy * _mil_signo(args[id]) / 1000
+                else
+                    # (un giro escrito como matriz: a = d, b = -c)
+                    ma = _mil_signo(args[ia])
+                    mb = _mil_signo(args[ib])
+                    if _cerca(ma, _mil_signo(args[id])) and _cerca(mb, 0 - _mil_signo(args[ic]))
+                        k = Int(sqrt(Double(ma) * Double(ma) + Double(mb) * Double(mb)) + 0.5)
+                        sx = sx * k / 1000
+                        sy = sy * k / 1000
+                        # (la matriz va en milésimas: más fino que una centésima de grado no se sabe)
+                        gm = (Int(Double(atan2(Double(mb), Double(ma))) * 57295.77951 + 360005.0) / 10 - 36000) * 10
+                        fino = fino + gm
+                        giro = giro + gm / 1000
+                    end
                 end
             end
         end
@@ -3474,10 +3523,12 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
         return
     end
     giro = ((giro % 360) + 360) % 360
-    if giro % 180 != 0 and total == 1 and m.pagina.dibujos[antes].tipo == D_RECT
+    if giro % 180 != 0 and total == 1 and m.pagina.dibujos[antes].tipo == D_RECT and (w >= 4 * h or h >= 4 * w)
         _girar_barra(m.pagina.dibujos[antes], (giro + 22) / 45 * 45)
+        fino = 0
     end
-    if sx == 1000 and sy == 1000 and dx == 0 and dy == 0
+    fino = fino % 360000
+    if sx == 1000 and sy == 1000 and dx == 0 and dy == 0 and fino == 0
         return
     end
     # transform-origin (por omisión, el centro de la caja)
@@ -3547,6 +3598,9 @@ func _transformar(m: Maquetador, n: Nodo, t: String, antes: Int)
             end
         end
         i = i + 1
+    end
+    if fino != 0
+        _girar_grupo(m, n, antes, fino, ox + dx, oy + dy)
     end
 end
 
@@ -3627,6 +3681,132 @@ func _girar_barra(d: Dibujo, giro: Int)
             d.estilo = 1
         end
     end
+end
+
+func _cerca(a: Int, b: Int) -> Bool
+    return a - b < 10 and b - a < 10
+end
+
+# Gira de verdad lo dibujado desde antes, si son solo cajas e imágenes (D_GIRADO); lo que lleva textos, controles o una
+# animación se queda derecho. La sombra tampoco gira: se ve algo por debajo de la caja, para que no quede un hueco
+func _girar_grupo(m: Maquetador, n: Nodo, antes: Int, grados: Int, ox: Int, oy: Int)
+    if n.estilo.has("animation") or n.estilo.has("animation-name") or n.estilo.has("-webkit-animation")
+        return
+    end
+    x1 = 1000000
+    y1 = 1000000
+    x2 = -1000000
+    y2 = -1000000
+    for i in (antes..m.pagina.dibujos.length - 1)
+        d = m.pagina.dibujos[i]
+        if d.sombra
+            continue
+        end
+        vale = (d.tipo == D_RECT and d.borde == 0 and d.difuso == 0) or d.tipo == D_REDONDO or d.tipo == D_ELIPSE or (d.tipo == D_IMAGEN and d.nodo != nil and (d.nodo.nombre == "img" or d.nodo.nombre == "svg") and not d.nodo.estilo.has("object-fit"))
+        if not vale or d.pega != nil or d.anim != nil
+            return
+        end
+        x1 = _el_menor(x1, d.x)
+        y1 = _el_menor(y1, d.y)
+        x2 = _el_mayor(x2, d.x + d.ancho)
+        y2 = _el_mayor(y2, d.y + d.alto)
+    end
+    w = x2 - x1
+    h = y2 - y1
+    if w <= 1 or h <= 1 or w * h > 1000000 or w > 4000 or h > 4000
+        return
+    end
+    a = Double(grados) * 3.14159265358979 / 180000.0
+    co = cos(a)
+    se = sin(a)
+    # las cuatro esquinas, giradas
+    gx1 = Double(1.0e9)
+    gy1 = Double(1.0e9)
+    gx2 = Double(-1.0e9)
+    gy2 = Double(-1.0e9)
+    for k in (0..3)
+        px = Double(x1 - ox)
+        py = Double(y1 - oy)
+        if k % 2 == 1
+            px = Double(x2 - ox)
+        end
+        if k > 1
+            py = Double(y2 - oy)
+        end
+        qx = px * co - py * se
+        qy = px * se + py * co
+        if qx < gx1
+            gx1 = qx
+        end
+        if qx > gx2
+            gx2 = qx
+        end
+        if qy < gy1
+            gy1 = qy
+        end
+        if qy > gy2
+            gy2 = qy
+        end
+    end
+    nx = ox + Int(gx1) - 2
+    ny = oy + Int(gy1) - 2
+    nw = Int(gx2) - Int(gx1) + 4
+    nh = Int(gy2) - Int(gy1) + 4
+    var lista: [Dibujo] = []
+    g = Giro(lista, w, h, grados, (ox - x1) * 2, (oy - y1) * 2, (ox - nx) * 2, (oy - ny) * 2, nw, nh)
+    clave = "" + grados + " " + w + " " + h
+    hueco = Int(Double(_el_mayor(w, h)) * se / 2.0)
+    if hueco < 0
+        hueco = 0 - hueco
+    end
+    var ultimo: Dibujo = nil
+    for i in (antes..m.pagina.dibujos.length - 1)
+        d = m.pagina.dibujos[i]
+        if d.sombra
+            if hueco > 0 and d.cw > 4 * hueco and d.ch > 4 * hueco
+                d.cx = d.cx + hueco
+                d.cy = d.cy + hueco
+                d.cw = d.cw - 2 * hueco
+                d.ch = d.ch - 2 * hueco
+            end
+            continue
+        end
+        c = Dibujo(d.tipo, d.x - x1, d.y - y1, d.ancho, d.alto, d.color, d.texto, d.fuente, d.estilo, "")
+        c.espaciado = d.espaciado
+        c.radio = d.radio
+        c.recorte = d.recorte
+        c.redondeo = d.redondeo
+        c.rx0 = d.rx0 - x1
+        c.ry0 = d.ry0 - y1
+        c.rx1 = d.rx1 - x1
+        c.ry1 = d.ry1 - y1
+        g.dibujos.push(c)
+        clave = clave + "|" + c.tipo + " " + c.x + " " + c.y + " " + c.ancho + " " + c.alto + " " + c.color + " " + c.estilo + " " + c.espaciado + " " + c.radio + " " + c.redondeo + " " + c.texto
+        d.giro = g
+        ultimo = d
+    end
+    g.clave = clave
+    r = _dibujo(D_GIRADO, nx, ny, nw, nh, 0)
+    r.capa = ultimo.capa
+    r.pos = ultimo.pos
+    r.cat = ultimo.cat
+    r.fijo = ultimo.fijo
+    r.giro = g
+    m.pagina.dibujos.push(r)
+end
+
+func _el_menor(a: Int, b: Int) -> Int
+    if a < b
+        return a
+    end
+    return b
+end
+
+func _el_mayor(a: Int, b: Int) -> Int
+    if a > b
+        return a
+    end
+    return b
 end
 
 # Lo que desplaza un transform (sus translate, translateX/Y y translate3d; % de una caja de ancho x alto); los
@@ -3814,6 +3994,20 @@ func _escala(v: String) -> Int
 end
 
 # Un ángulo (deg, rad, grad, turn) en grados
+func _milgrados(v: String) -> Int
+    a = str_trim(v)
+    if str_ends(a, "deg")
+        return _mil_signo(a[:a.length - 3])
+    elif str_ends(a, "grad")
+        return _mil_signo(a[:a.length - 4]) * 9 / 10
+    elif str_ends(a, "rad")
+        return Int(Double(_mil_signo(a[:a.length - 3])) * 57.29577951)
+    elif str_ends(a, "turn")
+        return _mil_signo(a[:a.length - 4]) * 360
+    end
+    return 0
+end
+
 func _grados(v: String) -> Int
     a = str_trim(v)
     if str_ends(a, "deg")
@@ -4371,6 +4565,7 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
         end
         return
     end
+    antes_media = m.pagina.dibujos.length
     if marco != nil
         primero = m.pagina.dibujos.length
         _caja_de_pieza(m, n, marco, x, y, tw, th)
@@ -4427,6 +4622,18 @@ func _absoluto_imagen(m: Maquetador, n: Nodo, cx: Int, cy: Int, cw: Int, ch: Int
             m.pagina.dibujos[k].velado = true
         end
         k = k + 1
+    end
+    _transformar_media(m, n, antes_media)
+end
+
+# El transform de una imagen, un canvas o un vídeo que no va en un bloque suyo (en una línea o absoluto)
+func _transformar_media(m: Maquetador, n: Nodo, antes: Int)
+    if _midiendo != 0 or n == nil or n.tipo != DOM_ELEMENTO
+        return
+    end
+    t = _transformacion(n.estilo)
+    if t != ""
+        _transformar(m, n, t, antes)
     end
 end
 
@@ -9601,6 +9808,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             iy = y + base - pbase + uno + p.mar_a
             iw = p.ancho
             ih = p.alto - p.mar_a - p.mar_b
+            i_img = m.pagina.dibujos.length
             # (lo transparente de un <canvas> deja ver lo de detrás: primero, su fondo)
             mb = _img_marco(p.nodo.estilo, ancho)
             if mb != nil
@@ -9621,6 +9829,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             vd.enlace = p.enlace
             vd.nodo = p.nodo
             m.pagina.dibujos.push(vd)
+            _transformar_media(m, p.nodo, i_img)
             actual = nil
         elif p.icono
             ic = _dibujo(D_ICONO, cx, y + base - pbase + uno, p.ancho, p.alto, p.color)
@@ -9659,6 +9868,7 @@ func _poner_linea(m: Maquetador, linea: [Pieza], x: Int, y: Int, ancho: Int, e: 
             end
             m.pagina.dibujos.push(img)
             _svg_textos(m, img)
+            _transformar_media(m, p.nodo, i_img)
             # (las imágenes de la prueba de reCAPTCHA: una sola de 3x3 fotos, y cada casilla enseña la suya con
             # left: -100% y top: -100%; salían las nueve iguales)
             if _midiendo == 0 and p.nodo != nil and p.nodo.tipo == DOM_ELEMENTO and _val(p.nodo.estilo, "position", "static") == "relative"

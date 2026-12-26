@@ -9837,3 +9837,21 @@ mismos tiempos de maqueta.
   81/226, nuevas.
 - Tests: `test_maqueta_medida_propia`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3 igual; Amiga:
   maqueta, svg, estilo e imagen sin fallos, y gh_local en 2738 ms de maqueta (2675 antes). Sin probar: Windows, ARM64 y `--gcc`.
+
+### 2026-12-26 — cajas giradas, recortes de los SVG y sombras con overflow
+
+- `transform: rotate` (y `matrix()` cuando es un giro) gira de verdad lo que son cajas, bordes, óvalos e imágenes: se compone en
+  memoria y se gira de una vez (`D_GIRADO`, `_girar_grupo` en lib/maqueta.dash, `_giro_preparar` en lib/pintor.dash,
+  `src_c/capas.c`). Lo ya girado se guarda (24 como mucho). Se queda derecho lo que lleva textos, controles, `object-fit` o una
+  animación; la sombra tampoco gira. Sin `picture.datatype` V43 (AmigaOS 3.1) o mientras no llega la imagen, se pinta derecho.
+- `<img>`, `<svg>`, `<canvas>` y `<video>` en una línea o absolutos ya miran su `transform`; antes ni el
+  `translate(-50%, -50%)` de centrarlos.
+- `clip-path` y `mask` dentro de un `<svg>` de la página: nanosvg no los hace, así que el dibujo va en capas, cada una con sus
+  recortes, y se junta en memoria (`_svg_partir`, `_svg_de_capas` en lib/imagenes.dash). Sin hacer: `clipPathUnits` y
+  `maskContentUnits` en `objectBoundingBox`, y los ficheros `.svg` de una `<img>`.
+- Degradados de SVG con números sueltos (`cx=".35"`): son partes de la caja, no px. Los colores con nombre valen en `stop-color`.
+- El `transform` del `style` de un `<svg>` se aplicaba también dentro del dibujo, y los iconos girados desaparecían.
+- Una caja con `overflow: hidden` conserva su `box-shadow`: se recortaba con lo de dentro.
+- Tests: `test_svg_recortes`, `test_maqueta_girado`. Comprobado: Linux sin fallos nuevos, reftests 492/524 y 297/306, Acid3
+  igual, WPT de sizing, position y flexbox igual; Amiga: maqueta 75, svg 8, pintor 4 e imagen 10, y una web real en el emulador
+  RTG. Sin probar: Windows, ARM64, `--gcc` y los tiempos en el Amiga.

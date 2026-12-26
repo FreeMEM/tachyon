@@ -1,0 +1,114 @@
+# Test: transform: rotate de lo que son cajas e imágenes: un D_GIRADO con lo que ocupa ya girado; lo que lleva texto, no.
+# translate en una imagen suelta. La sombra de una caja con overflow: hidden, sin recortar. Y las cuentas del giro
+# (src_c/capas.c)
+# expect-out: a: girado 45000 de 100x100 en -22,-22 144x144 con 1
+# expect-out: b: girado 90000 de 100x40 en 28,-32 44x104 con 2
+# expect-out: c: sin girar
+# expect-out: d: girado 180000 de 60x30 en -2,-2 64x34 con 1
+# expect-out: e: girado 90000 de 60x30 en 13,-17 34x64 con 1
+# expect-out: f: en 20,35
+# expect-out: g: sombra recortada false dentro true
+# expect-out: giro: 0 0 0 | 0 0 1 | 0 0 0 | centro 255
+# expect-out: caja: 255 0 255 | elipse 0 255
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+import "../lib/dom.dash"
+import "../lib/imagenes.dash"
+
+func mira(d: Documento, id: String)
+    n = dom_por_id(d.doc, id)
+    r = "sin girar"
+    x = n.padre.caja_x
+    y = n.padre.caja_y
+    for i in d.pagina.dibujos
+        if i.giro != nil and i.tipo != D_GIRADO and _es_de(i.nodo, n)
+            g = i.giro
+            for q in d.pagina.dibujos
+                if q.tipo == D_GIRADO and q.giro == g
+                    r = "girado " + g.grados + " de " + g.w + "x" + g.h + " en " + (q.x - x) + "," + (q.y - y) + " " + q.ancho + "x" + q.alto + " con " + g.dibujos.length
+                end
+            end
+        end
+    end
+    Print(id + ": " + r)
+end
+
+func _es_de(n: Nodo, a: Nodo) -> Bool
+    while n != nil
+        if n == a
+            return true
+        end
+        n = n.padre
+    end
+    return false
+end
+
+func en(dentro: String) -> String
+    return "<div style='position:relative;height:200px'>" + dentro + "</div>"
+end
+
+Main
+    h = "<!DOCTYPE html><head><style>body{margin:0;font:8px/8px topaz}</style></head><body>"
+    h = h + en("<div id=a style='width:100px;height:100px;background:red;transform:rotate(45deg)'></div>")
+    h = h + en("<div id=b style='width:98px;height:38px;border:1px solid #000;border-radius:5px;background:red;transform:rotate(.25turn)'></div>")
+    h = h + en("<div id=c style='width:98px;height:38px;background:red;transform:rotate(3deg)'>hola</div>")
+    h = h + en("<img id=d src=x.png width=60 height=30 style='display:block;transform:rotate(180deg)'>")
+    h = h + en("<img id=e src=x.png width=60 height=30 style='position:absolute;left:0;top:0;transform:matrix(0,1,-1,0,0,0)'>")
+    h = h + en("<img id=f src=x.png width=60 height=30 style='position:absolute;left:50px;top:50px;transform:translate(-50%,-50%)'>")
+    h = h + en("<div id=g style='width:50px;height:50px;overflow:hidden;box-shadow:0 0 0 4px red'><div style='width:90px;height:9px;background:blue'></div></div>")
+    d = documento_html("http://x.es/", h + "</body>")
+    documento_maquetar(d, 600)
+    for id in ["a", "b", "c", "d", "e"]
+        mira(d, id)
+    end
+    f = dom_por_id(d.doc, "f")
+    n = dom_por_id(d.doc, "g")
+    sombra = true
+    dentro = false
+    for i in d.pagina.dibujos
+        if i.nodo == f
+            Print("f: en " + i.x + "," + (i.y - f.padre.caja_y))
+        end
+        if i.nodo == n and i.sombra
+            sombra = i.recorte
+        end
+        if i.nodo != nil and i.nodo.padre == n
+            dentro = i.recorte
+        end
+    end
+    Print("g: sombra recortada " + sombra + " dentro " + dentro)
+    # un punto a la izquierda del centro, girado 90 grados a la derecha: arriba... y a 180, a la derecha
+    a = buffer_alloc(36)
+    b = buffer_alloc(36)
+    buffer_fill(a, 0, 36, 0)
+    for k in (12..15)
+        buffer_set_byte(a, k, 255)
+    end
+    capa_girar(b, 3, 3, a, 3, 3, 180000, 3, 3, 3, 3)
+    buffer_fill(a, 0, 36, 255)
+    capa_girar(b, 3, 3, a, 3, 3, 30000, 3, 3, 3, 3)
+    entero = buffer_get_byte(b, 19)
+    buffer_fill(a, 0, 36, 0)
+    for k in (12..15)
+        buffer_set_byte(a, k, 255)
+    end
+    capa_girar(b, 3, 3, a, 3, 3, 180000, 3, 3, 3, 3)
+    r = "giro:"
+    for k in (0..8)
+        if k == 3 or k == 6
+            r = r + " |"
+        end
+        r = r + " " + (buffer_get_byte(b, k * 4 + 3) + 1) / 256
+    end
+    Print(r + " | centro " + entero)
+    buffer_free(a)
+    buffer_free(b)
+    c = buffer_alloc(400)
+    buffer_fill(c, 0, 400, 0)
+    capa_caja(c, 10, 10, 0, 0, 10, 10, 0, 2, 255, 255)
+    r = "caja: " + buffer_get_byte(c, 3) + " " + buffer_get_byte(c, 5 * 44 + 3) + " " + buffer_get_byte(c, 9 * 44 + 3)
+    buffer_fill(c, 0, 400, 0)
+    capa_elipse(c, 10, 10, 0, 0, 10, 10, 0, 255, 255)
+    Print(r + " | elipse " + buffer_get_byte(c, 3) + " " + buffer_get_byte(c, 5 * 44 + 3))
+    buffer_free(c)
+end

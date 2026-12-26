@@ -273,6 +273,12 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
                 continue
             end
         end
+        if d.giro != nil and im != nil and not en_bandas
+            _giro_preparar(im, d.giro)
+            if d.giro.listo and d.tipo != D_GIRADO
+                continue
+            end
+        end
         if d.redondeo != 0 and d.tipo != D_TEXTO and d.tipo != D_ICONO and d.tipo != D_CONTROL
             # el recorte con esquinas redondas: el dibujo, tantas veces como franjas de filas con el mismo ancho
             rbx = x0 + d.rx0
@@ -405,6 +411,10 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
             end
         elif d.tipo == D_REDONDO
             _redondo_pintar(d, x, y, cx0, cy0, cx1, cy1)
+        elif d.tipo == D_GIRADO
+            if im != nil and d.giro.listo
+                _imagen_recortada(imagenes_girada(d.giro.clave), x, y, d.ancho, d.alto, cx0, cy0, cx1, cy1)
+            end
         elif d.tipo == D_RECT and d.difuso > 0
             _sombra_difusa(d, x, y, cx0, cy0, cx1, cy1)
         elif d.tipo == D_RECT and d.borde != 0
@@ -2155,6 +2165,72 @@ func _redondo_pintar(d: Dibujo, x: Int, y: Int, cx0: Int, cy0: Int, cx1: Int, cy
             _tramo(x + w - id, x + w - 1 - der, yy, cx0, cy0, cx1, cy1, lapiz, d.color, alfa)
         end
     end
+end
+
+# Deja hecho lo que se pinta girado, si se puede (que hayan llegado sus imágenes, la memoria y los colores): g.listo
+func _giro_preparar(im: Imagenes, g: Giro)
+    ya = imagenes_girada(g.clave)
+    if ya >= 0
+        g.listo = ya > 0
+        return
+    end
+    g.listo = false
+    for c in g.dibujos
+        if c.tipo == D_IMAGEN and imagenes_cargada(im, c.texto) == 0
+            return
+        end
+    end
+    dw = 0
+    dh = 0
+    derecho = buffer_alloc(g.w * g.h * 4)
+    if derecho == 0
+        return
+    end
+    buffer_fill(derecho, 0, g.w * g.h * 4, 0)
+    bien = true
+    for c in g.dibujos
+        capa_dentro(0, 0, 0, 0, 0)
+        if c.recorte
+            capa_dentro(c.rx0, c.ry0, c.rx1 - c.rx0 + 1, c.ry1 - c.ry0 + 1, c.redondeo)
+        end
+        if c.tipo == D_IMAGEN
+            q = imagenes_puntos(im, c.texto, c.ancho, c.alto)
+            if q == 0
+                bien = false
+                continue
+            end
+            k = 3
+            if image_decoded_alpha(q)
+                k = 4
+            end
+            capa_imagen(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, image_decoded_pixels(q), image_decoded_width(q), image_decoded_height(q), k, c.radio)
+            image_decoded_free(q)
+        elif c.tipo == D_ELIPSE
+            capa_elipse(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, c.estilo, c.color, _alfa_de(c))
+        else
+            grosor = 0
+            if c.tipo == D_REDONDO
+                grosor = c.estilo
+            end
+            capa_caja(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, c.radio, grosor, c.color, _alfa_de(c))
+        end
+    end
+    capa_dentro(0, 0, 0, 0, 0)
+    img = 0
+    # (el tamaño, el del dibujo: _girar_grupo lo sacó de las esquinas)
+    dw = g.dw
+    dh = g.dh
+    if bien
+        girado = buffer_alloc(dw * dh * 4)
+        if girado != 0
+            capa_girar(girado, dw, dh, derecho, g.w, g.h, g.grados, g.ox2, g.oy2, g.px2, g.py2)
+            img = image_from_rgb(girado, dw, dh, true)
+            buffer_free(girado)
+        end
+    end
+    buffer_free(derecho)
+    imagenes_girada_guardar(g.clave, img)
+    g.listo = img != 0
 end
 
 # object-fit: contain (cabe entera, centrada) o cover (llena la caja, centrada y recortada); false si es fill (lo

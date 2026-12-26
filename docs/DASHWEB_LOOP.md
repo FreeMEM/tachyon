@@ -10024,3 +10024,10 @@ mismos tiempos de maqueta.
   que solo usa los conocidos sigue sin bajarla.
 - Visto en Amiga Impact (RTG, MUI 3.8): canales, redes, reloj de arena y flechas del menú. Linux sin fallos nuevos; Amiga:
   documento 20 de 20 y fuentes 3 de 3. Hecho después de d6cb3ac: no entra en los paquetes de la 0.14.0-beta ya probados.
+
+### 2026-12-26 — La 0.14.0-beta, publicada
+
+- PR 55 a main (158e778), etiqueta v0.14.0-beta y sus 15 ficheros; bajados otra vez, idénticos a los probados. Los paquetes son
+  los de d6cb3ac; el código de main es el mismo.
+- La web: de alfa a beta, versión de descarga y DeltaSoft-Amiga en Gracias.
+- Pendiente: Aminet (la última subida fue el 24-12) y ver que las pestañas vuelvan tras actualizar desde la 0.14.0.

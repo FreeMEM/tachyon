@@ -7251,6 +7251,12 @@ func _calcular_lento(ganadoras: {String: Candidata}, padre: {String: String}, pa
             _letra_maquina(e, maq, palabra)
         end
     end
+    if ganadoras.has("font-weight")
+        w = e.get("font-weight", "")
+        if w == "bolder" or w == "lighter"
+            e["font-weight"] = estilo_peso_relativo(w, padre.get("font-weight", "400"))
+        end
+    end
     if ganadoras.has("line-height")
         _linea_en_px(e)
     end
@@ -7896,6 +7902,34 @@ func _tamano_con_zoom(v: String, padre: Int) -> Int
     return (r * z + 50) / 100
 end
 
+# bolder y lighter, según el peso del padre (CSS Fonts 4, 2.2.1)
+func estilo_peso_relativo(v: String, padre: String) -> String
+    p = 400
+    if padre == "bold"
+        p = 700
+    elif padre != "" and str_code(padre, 0) >= 48 and str_code(padre, 0) <= 57
+        p = Int(str_to_double(padre))
+    end
+    if v == "bolder"
+        if p < 350
+            return "400"
+        elif p < 550
+            return "700"
+        elif p < 900
+            return "900"
+        end
+        return "" + p
+    end
+    if p < 100
+        return "" + p
+    elif p < 550
+        return "100"
+    elif p < 750
+        return "400"
+    end
+    return "700"
+end
+
 func estilo_tamano(v: String, padre: Int) -> Int
     x = str_lower(str_trim(v))
     # (los de los navegadores, con medium a 16 px)
@@ -7925,6 +7959,10 @@ func estilo_tamano(v: String, padre: Int) -> Int
     if _px_ventana and _hojas_doc != nil
         _hojas_doc.letra_vw = estilo_vw
         _hojas_doc.letra_vh = estilo_vh
+    end
+    # (calc(10px - 1em) puede salir negativa: 0)
+    if r < 0
+        return 0
     end
     return r
 end

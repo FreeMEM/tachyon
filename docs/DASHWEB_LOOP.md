@@ -10450,3 +10450,13 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - `getAnimations()` de un elemento mira siempre sus transiciones, también si ya se gastaron los 100 ms de la tarea (en el Amiga).
 - Tests: `test_maqueta_caras` y más líneas en `test_jsdom_animado`. WPT css-transforms: parsing 147 → 343 de 386, animation
   2134 → 4123 de 4750.
+
+### 2026-12-26 — Las letras desde un script
+
+- `font-family`, `font-style`, `font-weight`, `font-stretch` (y su nombre nuevo, `font-width`), `font-variant` y las demás `font-*`
+  se validan y se escriben en su forma corta (`CSS_LETRA` en `lib/jsdom_preludio.js`). `font` se abre y se junta de verdad: hasta
+  cuatro cosas en cualquier orden, tamaño, línea y familias; lo mal escrito se rechaza, también en una hoja.
+- Una abreviada seguida de una de las suyas se vuelve a juntar al leerla (`leerDe`): `font` tras cambiar `fontStyle` decía lo de antes.
+- `bolder` y `lighter` salen del peso del padre (`estilo_peso_relativo`); un `font-size` con `calc()` negativo es 0.
+- Test: `test_jsdom_letras`. WPT css-fonts: 1963 → 2684 de 3555; parsing 696 → 1337 de 1773; animations 766 → 1023 de 2630 (lo que
+  queda es sobre todo de `font-size-adjust` y `font-variation-settings`, que no se pintan y no se declaran).

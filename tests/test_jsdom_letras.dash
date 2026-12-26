@@ -1,0 +1,45 @@
+# Test: las propiedades de las letras desde un script: cómo se escriben (font abierta y juntada), lo que se rechaza,
+# y bolder y lighter según el peso del padre.
+# expect-out: italic small-caps bold expanded 10px / 2 "A b", serif
+# expect-out: italic|small-caps|bold|expanded|10px|2|"A b", serif
+# expect-out: oblique 10px serif
+# expect-out: rechaza: ||||||
+# expect-out: Arial, "Times New", sans-serif|oblique 10deg|"dlig", "liga" 0|small-caps ordinal|weight style
+# expect-out: 400 700 900 900|700 400 100 100
+# expect-out: 125%|400
+
+import "../lib/maqueta.dash"
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+Main
+    h = "<!DOCTYPE html><html><head><style>.m{font-weight:bolder}.l{font-weight:lighter}</style></head><body><div id=a></div>"
+    for w in ["100", "400", "600", "900"]
+        h = h + "<p style='font-weight:" + w + "'><b class=m></b><b class=l></b></p>"
+    end
+    doc = dom_desde_html5(h + "</body></html>")
+    css_vista(400, 300)
+    estilo_vars_todas = true
+    hojas = estilo_hojas(doc, "p.html")
+    estilo_aplicar(doc, hojas)
+    jsdom_poner_hojas(doc, hojas)
+    js = js_nuevo()
+    jsdom_preparar(js, doc)
+    p = maquetar(doc, 400)
+    jsdom_vista(js, 400, 300, 0, p.alto)
+    var nada: [Toque] = []
+    doc.toques = nada
+    s = "var e = document.getElementById('a'), r = [];"
+    s = s + "function p(k, v) { e.style.cssText = ''; e.style[k] = v; return e.style[k]; }"
+    s = s + "r.push(p('font', \"expanded bold small-caps italic 10px/2 'A b', Serif\"));"
+    s = s + "r.push(['fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'fontSize', 'lineHeight', 'fontFamily'].map(function (k) { return e.style[k]; }).join('|'));"
+    s = s + "p('font', '10px serif'); e.style.fontStyle = 'oblique'; r.push(e.style.font);"
+    s = s + "r.push('rechaza: ' + [p('font', '16px simple!'), p('font', 'bold bold 16px serif'), p('fontFamily', 'a, inherit'), p('fontFamily', '\"a\" b'), p('fontWeight', '1001'), p('fontStyle', 'oblique 91deg'), p('fontKerning', 'normal auto')].join('|'));"
+    s = s + "r.push([p('fontFamily', \"Arial, 'Times New',Sans-Serif\"), p('fontStyle', 'oblique 10deg'), p('fontFeatureSettings', \"'dlig' 1, 'liga' off\"), p('fontVariant', 'ordinal small-caps'), p('fontSynthesis', 'style weight')].join('|'));"
+    s = s + "function w(c) { return Array.prototype.map.call(document.querySelectorAll(c), function (b) { return getComputedStyle(b).fontWeight; }).join(' '); } r.push(w('.m') + '|' + w('.l').split(' ').reverse().join(' '));"
+    s = s + "e.style.cssText = 'font-stretch: expanded; font-weight: calc(200 * 2)'; r.push(getComputedStyle(e).fontStretch + '|' + getComputedStyle(e).fontWeight); r.join('~')"
+    for l in str_split(js_evaluar(js, s, "t.js"), "~")
+        Print l
+    end
+    js_liberar(js)
+end

@@ -2023,12 +2023,13 @@ end
 func jsdom_ejecutar_scripts(js: Int, doc: Nodo, base: String) -> Int
     var traidos: {String: String} = {}
     var cuerpos: {String: Respuesta} = {}
-    return jsdom_ejecutar_scripts_con(js, doc, base, traidos, cuerpos)
+    return jsdom_ejecutar_scripts_con(js, doc, base, base, traidos, cuerpos)
 end
 
 # Lo mismo con los src ya traídos (dirección -> texto, o en cuerpos su respuesta en UTF-8; lib/recursos.dash); los que
-# falten se piden
-func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {String: String}, cuerpos: {String: Respuesta}) -> Int
+# falten se piden. pagina es la dirección de verdad de la página: su location y su origen salen de ella y nunca de base,
+# que la página cambia con <base href> (con el de otro sitio leía sus cookies y su localStorage)
+func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, pagina: String, base: String, traidos: {String: String}, cuerpos: {String: Respuesta}) -> Int
     var todos: [Nodo] = []
     _jsdom_scripts(doc, todos)
     # (lo traído, también para los import de los módulos: jsdom_modulo_traer)
@@ -2055,8 +2056,9 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, base: String, traidos: {Stri
     end
     hechos = 0
     u = url_parse(base)
-    jsdom_lugar(js, base)
-    remota = u.esquema == "http" or u.esquema == "https"
+    jsdom_lugar(js, pagina)
+    up = url_parse(pagina)
+    remota = up.esquema == "http" or up.esquema == "https"
     _jsdom_mod_remota = remota
     en_linea = 0
     for s in scripts

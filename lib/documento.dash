@@ -1088,7 +1088,7 @@ func _documento_ejecutar_scripts(d: Documento)
         _documento_hojas_al_js(d)
     end
     js_red(1)
-    jsdom_ejecutar_scripts_con(d.js, d.doc, documento_base(d), d.recursos.traidos, d.recursos.scripts)
+    jsdom_ejecutar_scripts_con(d.js, d.doc, d.direccion, documento_base(d), d.recursos.traidos, d.recursos.scripts)
     js_red(0)
 end
 
@@ -1216,7 +1216,9 @@ func documento_desde_html(d: Documento, texto: String, t0: Int) -> Documento
         if jsdom_sin_preludio
             documento_soltar_js(d)
         else
-            jsdom_ejecutar_scripts(d.js, d.doc, documento_base(d))
+            var traidos: {String: String} = {}
+            var cuerpos: {String: Respuesta} = {}
+            jsdom_ejecutar_scripts_con(d.js, d.doc, d.direccion, documento_base(d), traidos, cuerpos)
             d.cambios = jsdom_cambios(d.js)
         end
     end
@@ -3007,7 +3009,18 @@ func documento_base(d: Documento) -> String
     if b == ""
         return d.direccion
     end
-    return url_text(url_resolve(url_parse(d.direccion), b))
+    return documento_base_de(d.direccion, b)
+end
+
+# El <base href> b de la página de esa dirección. Una de internet no lo pone en un fichero del disco, ni nadie en data: o
+# javascript: (como los navegadores): entonces, la de la página
+func documento_base_de(direccion: String, b: String) -> String
+    u = url_parse(direccion)
+    r = url_resolve(u, b)
+    if r.esquema == "http" or r.esquema == "https" or (r.esquema == u.esquema and r.esquema != "data" and r.esquema != "javascript")
+        return url_text(r)
+    end
+    return direccion
 end
 
 # La dirección (absoluta) del enlace <a href> que contiene a n, o ""

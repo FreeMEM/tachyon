@@ -10328,3 +10328,13 @@ botón de limpiar no limpiaba y un `<select>` pasaba a la opción siguiente en c
 - Tests: `test_color5`; `test_colores4`, con los valores exactos.
 - `overflow: clip` recorta sin hacer un contexto aparte: junta los márgenes con los de dentro y deja pasar los flotantes
   (`margin-collapsing-dynamic`, que fallaba al pintarse ya los `outline`).
+
+
+### 2026-12-26 — `<base href>` no cambia de quién es la página
+
+- `jsdom_ejecutar_scripts_con` recibe la dirección de la página aparte de la base. `location`, el origen (cookies del
+  JavaScript, `localStorage`, `fetch`) y el permiso para leer ficheros del disco salen de la primera; antes salían de la
+  base, que la página pone donde quiere.
+- `documento_base_de`: una página de internet no puede poner su base en un fichero del disco, ni nadie en `data:` o
+  `javascript:`; entonces vale la de la página.
+- Test `test_seguridad_base`. WPT domparsing cuenta otra vez las dos `url-base` (salían con el mismo nombre).

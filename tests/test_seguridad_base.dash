@@ -1,0 +1,23 @@
+# Test: <base href> cambia contra qué se resuelven las direcciones de la página, pero no quién es: su location, su
+# origen, sus cookies y su localStorage son los de su dirección de verdad. Una de internet no lo pone en el disco.
+# expect-out: http://b.example/x/: http://a.example/p.html http://a.example [] -1 undefined | http://b.example/x/
+# expect-out: enlace: http://b.example/x/y.html
+# expect-out: file:///T:: http://a.example/p.html http://a.example [] -1 undefined | http://a.example/p.html
+# expect-out: /otra/: http://a.example/p.html http://a.example [] -1 undefined | http://a.example/otra/
+
+import "../lib/documento.dash"
+
+Main
+    cookies_poner(url_parse("http://b.example/"), "secreta=1", false)
+    almacen_poner("http://b.example", "[\"k\",\"v\"]")
+    file_write_text("T:seguridad_base.js", "var leido = 1;")
+    for otra in ["http://b.example/x/", "file:///T:", "/otra/"]
+        d = documento_html("http://a.example/p.html", "<html><head><base href=\"" + otra + "\"></head><body><script type=\"text/javascript\">var o = location.href + ' ' + location.origin + ' [' + __dashweb_almacen('http://b.example') + '] ' + document.cookie.indexOf('secreta');</script><a href=y.html>y</a></body></html>")
+        Print otra + ": " + js_evaluar(d.js, "o + ' ' + typeof leido", "t.js") + " | " + documento_base(d)
+        if str_starts(otra, "http")
+            Print "enlace: " + documento_enlace(d, dom_buscar(d.doc, "a"))
+        end
+        documento_liberar(d)
+    end
+    file_delete("T:seguridad_base.js")
+end

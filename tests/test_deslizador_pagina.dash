@@ -1,0 +1,105 @@
+# Test: un deslizador con el carril y el tirador de la página (::-webkit-slider-runnable-track y ::-webkit-slider-thumb): lo que
+# mide, dónde va el tirador según el valor, sus colores, el ratón, y al cambiar de clase (lib/maqueta.dash _desliza_hacer)
+# solo-linux
+# memcheck
+# expect-out: altos: llano 16, tirador 28, carril con alto 4, carril y tirador 12, sin nada 16
+# expect-out: tirador al 0, 50 y 100 %: blanco, 30; blanco, 116; blanco, 202
+# expect-out: carril: rojo; fuera del tirador: gris
+# expect-out: el tirador a medias sobre blanco: 127 127 255
+# expect-out: bola del sistema sin appearance: none en el tirador: sí
+# expect-out: ratón en el tirador, por encima de la barra: uno; en la barra: nada
+# expect-out: con otra clase: 10, azul
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+import "../lib/pintor.dash"
+
+Window W
+    title "Deslizadores"
+    width 260
+    height 200
+end
+
+const ESTILO = "body{margin:0;background:white}input{margin:0;display:block;width:200px}.n{-webkit-appearance:none;appearance:none}.n::-webkit-slider-thumb{-webkit-appearance:none}.a::-webkit-slider-thumb{width:28px;height:28px;background:#fff;border:6px solid #888}.b::-webkit-slider-runnable-track{height:4px;background:#f00}.c::-webkit-slider-runnable-track{padding:1px;background:#f00}.c::-webkit-slider-thumb{height:10px;width:10px;background:#00f}"
+
+var otra: Documento = nil
+
+func suelta()
+    if otra != nil
+        documento_liberar(otra)
+        otra = nil
+    end
+end
+
+func pon(html: String)
+    suelta()
+    d = documento_html("http://x/a.html", "<!DOCTYPE html><html><head><style>" + ESTILO + "</style></head><body>" + html + "<script>var x=1</script></body></html>")
+    documento_maquetar(d, 240)
+    pintar(d.pagina, d.im, 0, 0, 0, 240, 180)
+    otra = d
+end
+
+func alto(html: String) -> String
+    pon(html)
+    return "" + dom_por_id(otra.doc, "i").caja_h
+end
+
+func color(c: Int) -> String
+    if c == 16777215
+        return "blanco"
+    elif c == 16711680
+        return "rojo"
+    elif c == 255
+        return "azul"
+    elif c == 8947848
+        return "gris"
+    end
+    return "" + c
+end
+
+# el color de un punto y el primero gris de la fila: el borde del tirador, de 6 px
+func donde(valor: String) -> String
+    pon("<div style='padding:20px'><input id=i type=range class='n a' value=" + valor + "></div>")
+    x = 0
+    while x < 235 and gfx_pixel_rgb(x, 34) != 8947848
+        x = x + 1
+    end
+    return color(gfx_pixel_rgb(x + 14, 34)) + ", " + (x + 10)
+end
+
+func bajo(x: Int, y: Int) -> String
+    n = maqueta_nodo_bajo(otra.doc, otra.pagina, x, y, 0)
+    if n != nil and n.nombre == "input"
+        return dom_id(n)
+    end
+    return "nada"
+end
+
+Main
+    pintor_suave = false
+    W.open
+    r = "altos: llano " + alto("<input id=i type=range>") + ", tirador " + alto("<input id=i type=range class='n a'>")
+    r = r + ", carril con alto " + alto("<input id=i type=range class='n a b'>") + ", carril y tirador " + alto("<input id=i type=range class='n c'>")
+    Print r + ", sin nada " + alto("<input id=i type=range style='-webkit-appearance:none'>")
+    Print "tirador al 0, 50 y 100 %: " + donde("0") + "; " + donde("50") + "; " + donde("100")
+    pon("<div style='padding:20px'><input id=i type=range class='n a b' value=0></div>")
+    Print "carril: " + color(gfx_pixel_rgb(150, 22)) + "; fuera del tirador: " + color(gfx_pixel_rgb(22, 30))
+    pon("<div style='padding:20px;opacity:.5'><input id=i type=range class='n c' value=0></div>")
+    c = gfx_pixel_rgb(25, 26)
+    Print "el tirador a medias sobre blanco: " + c / 65536 + " " + c / 256 % 256 + " " + c % 256
+    pon("<input id=i type=range style='-webkit-appearance:none' value=0>")
+    bola = "no"
+    if gfx_pixel_rgb(8, 8) == 30207
+        bola = "sí"
+    end
+    Print "bola del sistema sin appearance: none en el tirador: " + bola
+    pon("<style>.n{pointer-events:none}.a::-webkit-slider-thumb{pointer-events:auto}</style><div style='padding:40px 0'><input id=uno type=range class='n a b' value=0></div>")
+    Print "ratón en el tirador, por encima de la barra: " + bajo(14, 50) + "; en la barra: " + bajo(150, 42)
+    pon("<input id=i type=range class='n a' value=0>")
+    js_evaluar(otra.js, "document.getElementById('i').className = 'n d'; var s = document.createElement('style'); s.textContent = '.d::-webkit-slider-thumb{width:10px;height:10px;background:#00f}'; document.head.appendChild(s)", "t.js")
+    documento_al_dia(otra)
+    pintar(otra.pagina, otra.im, 0, 0, 0, 240, 180)
+    Print "con otra clase: " + dom_por_id(otra.doc, "i").caja_h + ", " + color(gfx_pixel_rgb(5, 5))
+    suelta()
+    W.close
+end

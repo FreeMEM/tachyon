@@ -5,12 +5,26 @@
 # "g", tras cada cambio compara la página (dibujos y cajas) con la de maquetar sin los bloques guardados, y sigue con ellos;
 # "f", como si faltara memoria de vez en cuando: la página se queda a medias (lib/memoria.dash; el cuarto argumento, la semilla);
 # el quinto argumento es el ancho de la página (943); "u", sin guardar bloques de una maqueta a otra;
+# "k", al acabar, la caja de cada elemento (para comparar dos versiones);
 # "z", espera 10 s antes de empezar (que el sistema emulado acabe de arrancar: si no, unas veces tarda el triple);
 # "b", como el navegador en el Amiga: la página se ve antes de sus scripts, las letras de una en una y todas en una maqueta. Con dash --profile da el reparto por funciones, también en el Amiga.
 import "../../lib/documento.dash"
 import "comparar.dash"
 
 const QUIETA_MS = 1500
+
+func carga_cajas(n: Nodo, de: String)
+    var cuantos: {String: Int} = {}
+    for h in n.hijos
+        if h.tipo == DOM_ELEMENTO
+            k = cuantos.get(h.nombre, 0) + 1
+            cuantos[h.nombre] = k
+            este = de + "/" + h.nombre + k
+            Print "CAJA " + este + "." + str_replace(dom_atributo(h, "class"), " ", ".") + " " + h.caja_x + " " + h.caja_y + " " + h.caja_w + " " + h.caja_h
+            carga_cajas(h, este)
+        end
+    end
+end
 
 # Tras un cambio: la página como ha quedado contra la maqueta entera de ahora
 # El estilo de cada elemento tras un cambio, contra el de calcular la página entera: cuántos salen distintos
@@ -311,6 +325,9 @@ Main
     end
     Print "después: temporizadores " + en_js + " ms, poner al día " + en_dia + " (" + veces + " veces), imágenes " + en_im + "; maquetas " + d.n_maquetas + " en " + d.ms_maquetas + " ms"
     Print "fin a los " + (time_ms() - t0) + " ms: alto " + alto + ", " + dibujos + " dibujos"
+    if str_find(que, "k") >= 0
+        carga_cajas(d.doc, "")
+    end
     if carga_semilla > 0
         Print "frenos " + memoria_frenos
     end

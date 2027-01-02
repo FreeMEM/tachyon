@@ -1,0 +1,91 @@
+# Test: las letras con contorno (-webkit-text-stroke) y las rellenas con un degradado (background-clip: text) lo conservan en una
+# caja con opacity, girada o inclinada: salían lisas, y opacity no las tocaba. Con scale, el contorno crece. El contorno de un
+# <text> de SVG, con su grueso de verdad (y debajo del relleno con paint-order: stroke).
+# memcheck
+# expect-out: suelta: 200 hueca 0
+# expect-out: opaca: grupo 50% 200 hueca 0
+# expect-out: girada: grupo 200 hueca 0
+# expect-out: inclinada: grupo 200 hueca 1
+# expect-out: escala: 400 hueca 0
+# expect-out: degradado: degradado
+# expect-out: d opaco: grupo 50% degradado
+# expect-out: d girado: grupo degradado
+# expect-out: svg: 300 hueca 0
+# expect-out: svg debajo: 150 hueca 1, lisa
+# expect-out: svg sin relleno: 100 hueca 1
+# expect-out: svg flojo: 200 hueca 0 alfa 102
+# expect-out: crece: 2 por cada lado
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/pintor.dash"
+
+func letra(d: Dibujo) -> String
+    if d.raro.relleno != nil
+        return "degradado"
+    elif d.raro.trazo == nil
+        return "lisa"
+    end
+    r = "" + d.raro.trazo[0] + " hueca " + d.raro.trazo[3]
+    if d.raro.trazo[2] != 255
+        r = r + " alfa " + d.raro.trazo[2]
+    end
+    return r
+end
+
+func suyo(n: Nodo, id: String) -> Bool
+    while n != nil
+        if n.tipo == DOM_ELEMENTO and dom_atributo(n, "id") == id
+            return true
+        end
+        n = n.padre
+    end
+    return false
+end
+
+func mira(p: Pagina, id: String) -> String
+    r = ""
+    for d in p.dibujos
+        if d.tipo == D_GIRADO
+            dentro = ""
+            for c in d.raro.giro.dibujos
+                if c.tipo == D_TEXTO and suyo(c.nodo, id)
+                    dentro = dentro + ", " + letra(c)
+                end
+            end
+            if dentro != ""
+                r = r + ", grupo "
+                if d.raro.giro.filtros != nil and d.raro.giro.filtros.length > 1
+                    r = r + d.raro.giro.filtros[1] / 100 + "% "
+                end
+                r = r + dentro[2:]
+            end
+        elif d.tipo == D_TEXTO and suyo(d.nodo, id) and d.raro.giro == nil
+            r = r + ", " + letra(d)
+        end
+    end
+    return r[2:]
+end
+
+Main
+    maqueta_grupos = true
+    svg_grupos = true
+    h = "<html><style>body { margin: 0; font: 20px Arial; background: #fff } .t { -webkit-text-stroke: 2px #1971c2; color: #fff } .d { background: linear-gradient(90deg, red, blue); -webkit-background-clip: text; color: transparent }</style><body>"
+    h = h + "<div class=t id=a>Uno</div><div class=t id=b style='opacity: .5'>Uno</div><div class=t id=c style='transform: rotate(10deg)'>Uno</div>"
+    h = h + "<div class=t id=e style='color: transparent; transform: skewX(-15deg)'>Uno</div><div class=t id=f style='transform: scale(2)'>Uno</div>"
+    h = h + "<div class=d id=g>Uno</div><div class=d id=h style='opacity: .5'>Uno</div><div class=d id=i style='transform: rotate(10deg)'>Uno</div>"
+    h = h + "<svg width=200 height=100 viewBox='0 0 100 50'><text id=j y=10 font-size=10 fill='#ffffff' stroke='#ff0000' stroke-width=1.5>Dos</text>"
+    h = h + "<text id=k y=20 font-size=10 fill='#ffffff' stroke='#ff0000' stroke-width=.75 paint-order=stroke>Dos</text><text id=l y=30 font-size=10 fill=none stroke='#ff0000' stroke-width=.5>Dos</text>"
+    h = h + "<text id=m y=40 font-size=10 fill='#ffffff' stroke='#ff0000' stroke-opacity=.4>Dos</text></svg>"
+    doc = dom_desde_html(h + "</body></html>")
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    p = maquetar(doc, 400)
+    var ids: [String] = ["a=suelta", "b=opaca", "c=girada", "e=inclinada", "f=escala", "g=degradado", "h=d opaco", "i=d girado", "j=svg", "k=svg debajo", "l=svg sin relleno", "m=svg flojo"]
+    for v in ids
+        Print v[2:] + ": " + mira(p, v[:1])
+    end
+    # (la capa de un grupo, con sitio para el contorno de fuera)
+    for d in p.dibujos
+        if d.tipo == D_GIRADO and d.raro.giro.dibujos.length > 0 and suyo(d.raro.giro.dibujos[0].nodo, "b")
+            Print "crece: " + d.raro.giro.dibujos[0].x + " por cada lado"
+        end
+    end
+end

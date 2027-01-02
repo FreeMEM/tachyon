@@ -1,0 +1,49 @@
+# El aro de outline: auto (el del foco): dos píxeles con las esquinas algo redondas, encima del borde o, si no lo hay, uno dentro y
+# otro fuera; el de un enlace, uno más allá. Lo llevan también los campos con el borde de la página, pero no los de siempre,
+# que ya tienen el suyo. Lo esperado: medido en Chrome
+# expect-out: div sin borde -1,-1 62x26 de 2, esquina 3
+# expect-out: div de 1 0,0 60x24 de 2, esquina 3
+# expect-out: div de 4 0,0 60x24 de 2, esquina 3
+# expect-out: div separado -4,-4 68x32 de 2, esquina 3
+# expect-out: redondo 0,0 60x24 de 2, esquina 8
+# expect-out: botón sin borde -1,-1 62x26 de 2, esquina 3
+# expect-out: botón de 2 0,0 60x24 de 2, esquina 3
+# expect-out: campo sin borde -1,-1 62x26 de 2, esquina 3
+# expect-out: campo de 2 0,0 60x24 de 2, esquina 3
+# expect-out: campo de siempre: no
+# expect-out: enlace -1,-1 62x26 de 2, esquina 3
+# expect-out: enlace pegado 0,0 60x24 de 2, esquina 3
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+# memcheck
+
+import "../lib/documento.dash"
+
+func caso(que: String, html: String)
+    c = "<!DOCTYPE html><style>body{margin:0}.a{position:absolute;left:100px;top:50px;width:60px;height:24px;box-sizing:border-box;padding:0;margin:0;outline:auto #000007}</style>"
+    d = documento_html("http://x/", c + html)
+    documento_maquetar(d, 600)
+    r = que + ": no"
+    for q in d.pagina.dibujos
+        if q.color == 7 and q.tipo == D_REDONDO
+            r = que + " " + (q.x - 100) + "," + (q.y - 50) + " " + q.ancho + "x" + q.alto + " de " + q.estilo + ", esquina " + maqueta_radio_de(q.radio, 0)
+        end
+    end
+    Print r
+    documento_liberar(d)
+end
+
+Main
+    css_vista(600, 400)
+    caso("div sin borde", "<div class=a></div>")
+    caso("div de 1", "<div class=a style='border:1px solid red'></div>")
+    caso("div de 4", "<div class=a style='border:4px solid red'></div>")
+    caso("div separado", "<div class=a style='outline-offset:3px'></div>")
+    caso("redondo", "<div class=a style='border:1px solid red;border-radius:8px'></div>")
+    caso("botón sin borde", "<button class=a style='border:0'>x</button>")
+    caso("botón de 2", "<button class=a style='border:2px solid red'>x</button>")
+    caso("campo sin borde", "<input class=a style='border:0'>")
+    caso("campo de 2", "<input class=a style='border:2px solid red'>")
+    caso("campo de siempre", "<input class=a>")
+    caso("enlace", "<a href='#' class=a style='border:1px solid red'>x</a>")
+    caso("enlace pegado", "<a href='#' class=a style='border:1px solid red;outline-offset:0'>x</a>")
+end

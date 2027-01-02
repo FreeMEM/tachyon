@@ -1,0 +1,55 @@
+# expect-out: 45 de 45 elecciones
+# expect-out: notas bien
+# De varias caras de una familia, cuál toca a cada peso (CSS Fonts 4, 5.2), y qué peso se pide al maquetar: el exacto, o en
+# el Amiga (a un bit por punto) solo normal o negrita
+import "../lib/fuente_web.dash"
+import "../lib/dom.dash"
+import "../lib/html.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+
+func mira(familia: String, caras: String, toca: String) -> Int
+    for p in str_split(caras, " ")
+        fuente_web_registrar(familia + "|" + p + "|normal", "T:" + familia + p)
+    end
+    bien = 0
+    peso = 100
+    for t in str_split(toca, " ")
+        fuente_web_para(familia, peso, "normal", 16)
+        if fuente_web_su_fichero == "T:" + familia + t
+            bien = bien + 1
+        else
+            Print familia + " " + peso + ": " + fuente_web_su_fichero + ", y toca " + t
+        end
+        peso = peso + 100
+    end
+    return bien
+end
+
+Main
+    n = mira("todas", "300 400 500 700 900", "300 300 300 400 500 700 700 900 900")
+    n = n + mira("dos", "400 700", "400 400 400 400 400 700 700 700 700")
+    n = n + mira("extremas", "300 600", "300 300 300 300 300 600 600 600 600")
+    n = n + mira("media", "500 900", "500 500 500 500 500 900 900 900 900")
+    n = n + mira("huecos", "200 350 800", "200 200 200 350 350 800 800 800 800")
+    Print n + " de 45 elecciones"
+    fuentes_web_notas.clear()
+    doc = dom_desde_html("<p style='font-family: x'>a <b>b</b> <i style='font-weight: 500'>c</i> <u style='font-weight: 300'>d</u> <s style='font-weight: 900'>e</s></p>")
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    maquetar(doc, 400)
+    faltan = ""
+    var pide: [String] = ["x|400|normal|100", "x|700|normal|100", "x|500|italic|100", "x|300|normal|100", "x|900|normal|100"]
+    if os_name() == "AmigaOS"
+        pide = ["x|400|normal|100", "x|700|normal|100", "x|400|italic|100"]
+    end
+    for k in pide
+        if not fuentes_web_notas.has(k)
+            faltan = faltan + " " + k
+        end
+    end
+    if faltan == "" and fuentes_web_notas.length == pide.length
+        Print "notas bien"
+    else
+        Print "notas:" + faltan + " de " + str_join(fuentes_web_notas.keys(), " ")
+    end
+end

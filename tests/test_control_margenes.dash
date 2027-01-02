@@ -1,0 +1,32 @@
+# Test: los márgenes de un control que es un bloque salen de su padre una sola vez, como los de otro bloque (se ponían dos veces); y
+# getComputedStyle dice appearance: none en un control que lo lleva
+# memcheck
+# expect-out: campo: caja en 20, campo en 20, p en 54 | entre dos: 30 | botón: 15 15 | con relleno: 0 21
+# expect-out: none auto none
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+var doc: Nodo = nil
+
+func y(id: String) -> Int
+    return dom_por_id(doc, id).caja_y
+end
+
+Main
+    h = "<!DOCTYPE html><html><head><style>body{margin:0}p{margin:0;line-height:20px}input,button{display:block;box-sizing:border-box;height:14px;margin:20px 0}</style></head><body>"
+    h = h + "<div id=a><input id=i></div><p id=p>x</p>"
+    h = h + "<div id=b><input id=j><input id=k style='margin:30px 0'></div>"
+    h = h + "<div id=c><button id=l style='margin:15px 0'>a</button></div>"
+    h = h + "<div id=d style='padding:1px'><input id=m></div>"
+    h = h + "<input id=n style='-webkit-appearance:none'><input id=o><select id=q style='appearance:none'></select><script>function d(x){return getComputedStyle(document.getElementById(x)).appearance}</script></body></html>"
+    d = documento_html("http://x/a.html", h)
+    documento_maquetar(d, 400)
+    doc = d.doc
+    r = "campo: caja en " + y("a") + ", campo en " + y("i") + ", p en " + y("p") + " | entre dos: " + (y("k") - y("j") - 14)
+    r = r + " | botón: " + (y("c") - y("k") - 14 - 15) + " " + (y("l") - y("k") - 14 - 15) + " | con relleno: " + (y("d") - y("l") - 14 - 15) + " " + (y("m") - y("d"))
+    Print r
+    Print js_evaluar(d.js, "d('n') + ' ' + d('o') + ' ' + d('q')", "t.js")
+    doc = nil
+    documento_liberar(d)
+end

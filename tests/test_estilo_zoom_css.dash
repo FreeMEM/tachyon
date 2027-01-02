@@ -1,10 +1,12 @@
 # Test: zoom de CSS (lib/estilo.dash): escala los px y la letra, no los % ni los em; se hereda como factor y un hijo
-# multiplica el suyo; los bordes no se quedan sin su px; y getComputedStyle lo da sin escalar
+# multiplica el suyo; los bordes no se quedan sin su px; y getComputedStyle lo da sin escalar. La letra, con sus
+# decimales: 17px a 0.85 son 14.45, y salía de 14 (y como 16px en getComputedStyle)
 # expect-out: caja: 1000px / 20.4px / 1px / 50% / 850
-# expect-out: letra: 11px 34px 21px
+# expect-out: letra: 11px 34px 20px
 # expect-out: doble: 34px / 1700 / 17px
 # expect-out: normal: 20px / 20px / 1000
 # expect-out: sin zoom: 24px 40px
+# expect-out: con decimales: 1445 17px | 1275 15px | 2210 26px | 1530 18px
 
 import "../lib/estilo.dash"
 
@@ -30,4 +32,15 @@ Main
     g = el(d, "s")
     Print "normal: " + g["width"] + " / " + g["font-size"] + " / " + estilo_zoom_de(g)
     Print "sin zoom: " + estilo_sin_zoom(e, "padding-left") + " " + estilo_sin_zoom(b, "font-size")
+    d2 = dom_desde_html("<style>div{zoom:.85;font-size:15px}</style><body><div><p style='font-size:17px'>a</p><b>b</b><i style='font-size:26px'>c</i><u style='font-size:1.2em'>d</u></div></body>")
+    estilo_aplicar(d2, estilo_hojas(d2, "prueba.html"))
+    t = ""
+    for id in ["p", "b", "i", "u"]
+        x = el(d2, id)
+        if t != ""
+            t = t + " |"
+        end
+        t = t + " " + estilo_letra_cien(x, estilo_px(x["font-size"], 0, 0)) + " " + estilo_sin_zoom(x, "font-size")
+    end
+    Print "con decimales:" + t
 end

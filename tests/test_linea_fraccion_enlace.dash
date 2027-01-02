@@ -1,0 +1,39 @@
+# Test: las fracciones de un line-height (20.88px) no se pierden cuando el que da el alto a las líneas es un elemento en línea y no
+# su caja: cada resultado de DuckDuckGo, un enlace con su propio interlineado, medía 3 px de menos. Lo esperado, de Chrome
+# memcheck
+# expect-out: normal: 157 157 159 128 214 152
+# expect-out: antigua: 157 157 159 128 157 152
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+func caso(caja: String, enlace: String, veces: Int) -> String
+    t = "<div style='width:10px;" + caja + "'><a style='" + enlace + "'>"
+    k = 0
+    while k < veces
+        t = t + "a "
+        k = k + 1
+    end
+    return t + "</a></div>"
+end
+
+func altos(antes: String) -> String
+    h = antes + "<style>body{margin:0;font:14px/20px Arial}</style>"
+    h = h + caso("line-height:22.4px", "", 7) + caso("", "line-height:22.4px", 7) + caso("line-height:20.3px", "line-height:22.7px", 7)
+    h = h + caso("", "line-height:25.6px;font-size:10px", 5) + caso("line-height:30.6px", "line-height:22.4px", 7) + caso("line-height:0", "line-height:1.55", 7)
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    r = ""
+    for n in dom_buscar(d.doc, "body").hijos
+        if n.tipo == DOM_ELEMENTO and n.nombre == "div"
+            r = r + " " + n.caja_h
+        end
+    end
+    documento_liberar(d)
+    return r
+end
+
+Main
+    Print "normal:" + altos("<!DOCTYPE html>")
+    Print "antigua:" + altos("")
+end

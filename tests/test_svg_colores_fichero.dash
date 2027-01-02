@@ -1,0 +1,56 @@
+# Test: los colores de una imagen .svg que el lector de SVG no sabe leer (los pintaba de gris): rgba(), hsl(), rgb() sin comas, #rrggbbaa,
+# currentColor, transparent, inherit y los nombres con mayúsculas, en el atributo, en style y en una hoja. Con los demás, el fichero se
+# lee tal cual, sin escribirlo otra vez
+# expect-out: rgba(0, 0, 0, .25): 0,0,0,63 0,0,0,63 0,0,0,63
+# expect-out: #ff00ff80: 255,0,255,127 255,0,255,127 255,0,255,127
+# expect-out: rgb(255 0 128): 255,0,128,255 255,0,128,255 255,0,128,255
+# expect-out: hsl(120,100%,50%): 0,255,0,255 0,255,0,255 0,255,0,255
+# expect-out: currentColor: 0,0,0,255 0,0,0,255 0,0,0,255
+# expect-out: Orange: 255,165,0,255 255,165,0,255 255,165,0,255
+# expect-out: transparent: nada nada nada
+# expect-out: inherit: 0,0,255,255 0,0,255,255 0,0,255,255
+# expect-out: orange, tal cual: 255,165,0,255
+# expect-out: rgb(255,0,128), tal cual: 255,0,128,255
+# expect-out: #f80, tal cual: 255,136,0,255
+# expect-out: con color: 0,128,0,255
+import "../lib/pintor.dash"
+
+func color(nombre: String, dentro: String, del_svg: String, igual: Bool) -> String
+    f = temporal_nuevo("color", ".svg")
+    ok = file_write_text(f, "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'" + del_svg + "><g fill='blue'>" + dentro + "</g></svg>")
+    im = imagenes_nuevas()
+    g = imagen_svg_probar(im, nombre, f)
+    t = svg_probar(g, 10, 10)
+    r = t[str_find_from(t, " ", str_find(t, "alfa=")) + 1:]
+    if str_ends(r, ",0")
+        r = "nada"
+    end
+    if igual and str_find(file_read_text(g), "<g fill='blue'>") < 0
+        r = r + " (escrito otra vez)"
+    end
+    imagenes_liberar(im)
+    file_delete(f)
+    return r
+end
+
+func tres(c: String)
+    a = color("a.svg", "<rect width='20' height='20' fill='" + c + "'/>", "", false)
+    b = color("b.svg", "<rect width='20' height='20' style='fill: " + c + "'/>", "", false)
+    h = color("c.svg", "<style>.a{fill:" + c + "}</style><rect class='a' width='20' height='20'/>", "", false)
+    Print c + ": " + a + " " + b + " " + h
+end
+
+func uno(c: String)
+    Print c + ", tal cual: " + color("d.svg", "<rect width='20' height='20' fill='" + c + "'/>", "", true)
+end
+
+Main
+    svg_grupos = true
+    for c in ["rgba(0, 0, 0, .25)", "#ff00ff80", "rgb(255 0 128)", "hsl(120,100%,50%)", "currentColor", "Orange", "transparent", "inherit"]
+        tres(c)
+    end
+    for c in ["orange", "rgb(255,0,128)", "#f80"]
+        uno(c)
+    end
+    Print "con color: " + color("e.svg", "<rect width='20' height='20' fill='currentColor'/>", " color='green'", false)
+end

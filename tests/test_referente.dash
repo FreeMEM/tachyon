@@ -19,6 +19,7 @@
 # expect-out: red: http://127.0.0.1:40897/pag?a=1 | http://127.0.0.1:40897/pag?a=1 | http://b.org/ | -
 # expect-out: carga: http://127.0.0.1:40897/pag?a=1, y la siguiente: -
 # expect-out: js: https://a.org/x?y []
+# expect-out: fotos del HTML: http://127.0.0.1:40897/pag?a=1 | -
 
 import "../lib/documento.dash"
 
@@ -38,6 +39,23 @@ func carga(ref: String) -> String
         red_siesta()
     end
     return c.respuesta.cuerpo
+end
+
+# El Referer con el que se adelanta una <img> del HTML: su "foto" es lo que mandó
+func foto(ref: String, atributos: String) -> String
+    im = imagenes_nuevas()
+    im.ref = ref
+    doc = dom_desde_html5("<html><body><img src=/eco_referente" + atributos + "></body></html>")
+    imagenes_pronto(im, doc, "http://127.0.0.1:40897/pag?a=1")
+    p = im.prontas["/eco_referente"]
+    t0 = time_ms()
+    while not p.llegada and time_ms() - t0 < 8000
+        imagenes_bajar(im)
+        red_siesta()
+    end
+    t = file_read_text(p.fichero)
+    imagenes_liberar(im)
+    return t
 end
 
 Main
@@ -67,4 +85,5 @@ Main
     jsdom_venido(d.js, "", "https://a.org/x?y")
     Print "js: " + js_evaluar(d.js, "document.referrer", "t") + " [" + antes + "]"
     documento_liberar(d)
+    Print "fotos del HTML: " + foto(mia, "") + " | " + foto(mia, " referrerpolicy=no-referrer")
 end

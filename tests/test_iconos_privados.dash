@@ -1,0 +1,51 @@
+# Test: los iconos de letra puestos por su código (Font Awesome y compañía): en el content de ::before y ::after ("\f140") y
+# escritos en la página (&#xe001;), también en medio de un texto. Con la letra de prueba IconosPriv.ttf (tools/letra_iconos_prueba.py:
+# U+E001 mide 1 em y U+F140, medio).
+# Su línea mide lo que diga su line-height, y el texto de al lado va en la letra siguiente de la lista
+# emu-server: http.py 41037
+# expect-out: letra true true
+# expect-out: escrito 20x20 | medio 10x20 | grande 40x40
+# expect-out: before 20x20 | after 10x20 | los dos 30x20
+# expect-out: en un texto: a A b, icono en 1 pieza
+# expect-out: heredado 20x20
+
+import "../lib/documento.dash"
+
+func caja(doc: Nodo, id: String) -> String
+    n = dom_por_id(doc, id)
+    return "" + n.caja_w + "x" + n.caja_h
+end
+
+func textos(p: Pagina, n: Nodo) -> String
+    r = ""
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and (d.nodo == n or d.nodo != nil and d.nodo.padre == n)
+            if r != ""
+                r = r + " "
+            end
+            r = r + str_trim(d.texto)
+        end
+    end
+    return r
+end
+
+Main
+    http_a_fichero("http://127.0.0.1:41037/pages/IconosPriv.ttf", "T:IconosPriv.ttf", 10000)
+    fuente_web_registrar("iconos|400|normal", "T:IconosPriv.ttf")
+    Print "letra " + (fuente_web_icono("Iconos", 400, 20, 57345) != 0) + " " + (fuente_web_icono("Iconos", 400, 20, 61760) != 0)
+    h = "<!DOCTYPE html><html><head><style>body{margin:0;font:16px/1 sans-serif} i,b,u{font:normal 20px/1 Iconos;display:inline-block;text-decoration:none} #c{font-size:40px}"
+    h = h + " #d::before,#f::before{content:'\\e001'} #e::after,#f::after{content:'\\f140'} #g{font-family:Iconos,sans-serif} span{display:inline-block}</style></head><body>"
+    h = h + "<div><i id=a>&#xe001;</i><i id=b>&#xf140;</i><i id=c>&#xe001;</i></div><div><b id=d></b><b id=e></b><b id=f></b></div>"
+    h = h + "<p id=g>a &#xe001; b</p><u><span id=h>&#xe001;</span></u></body></html>"
+    css_vista(300, 200)
+    d = documento_html("http://127.0.0.1/a.html", h)
+    documento_maquetar(d, 300)
+    doc = d.doc
+    p = d.pagina
+    Print "escrito " + caja(doc, "a") + " | medio " + caja(doc, "b") + " | grande " + caja(doc, "c")
+    Print "before " + caja(doc, "d") + " | after " + caja(doc, "e") + " | los dos " + caja(doc, "f")
+    g = textos(p, dom_por_id(doc, "g"))
+    Print "en un texto: " + g + ", icono en " + (str_split(g, "A").length - 1) + " pieza"
+    Print "heredado " + caja(doc, "h")
+    documento_liberar(d)
+end

@@ -1,6 +1,6 @@
 # Test: lo que Acid2 (acid2.acidtests.org, CSS 2.1) pide, pieza a pieza (tarea 41a). Una hoja en una dirección
 # data: (<link rel="appendix stylesheet" href="data:text/css,...">) se aplica; un borde transparent no se pinta (ni
-# con el color del texto), uno semitransparente se mezcla y uno con un color que no se entiende va con el del texto.
+# con el color del texto), uno semitransparente se mezcla y uno con un color que no se entiende no vale, y no hay borde.
 # Ir a #top lleva al borde de arriba de su caja, con su relleno (no a su texto). En modo estándar "width: 200" no
 # vale (en quirks, sí: 200px) y un ";" suelto tras una regla deja fuera la siguiente. La nariz: max-height 3em
 # corta el alto del contenido (los % de height y min-height, con el padre sin alto, no cuentan). La barbilla: una
@@ -9,7 +9,7 @@
 # expect-out: hoja data: none
 # expect-out: borde transparente: 0 dibujos
 # expect-out: borde rgba: true 128
-# expect-out: borde raro: 16711680
+# expect-out: borde raro: 0 dibujos
 # expect-out: ancla: 100 true
 # expect-out: parser: 2em 1em | quirks: 200
 # expect-out: nariz: 168x48
@@ -50,7 +50,7 @@ Main
     a = rects("border: 2px solid rgba(0, 0, 255, 0.5)")
     Print "borde rgba: " + (a.length == 4 and a[0].color == 255) + " " + a[0].raro.espaciado
     b = rects("border: 2px solid nocolor")
-    Print "borde raro: " + b[0].color
+    Print "borde raro: " + b.length + " dibujos"
     d = documento_html("http://x/", "<body style='margin:0'><div style='height:100px'></div><h2 id=top style='margin:0;padding-top:40px;font:24px/24px sans-serif'>Hola</h2></body>")
     documento_maquetar(d, 300)
     t = 0

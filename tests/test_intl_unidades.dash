@@ -1,0 +1,39 @@
+# Test: las unidades de Intl.NumberFormat ("8 h", "8 horas", "8 MB") y los tiempos relativos cortos, en los idiomas del programa.
+# Salía siempre el nombre en inglés y sin plural: "8 hour" en reddit.com. Lo que sale es lo que da Chrome (^ y ~, espacios duros)
+# expect-out: en: 1 sec/8 sec 1 hr/8 hr 1 day/8 days 1 mth/8 mths 1 yr/8 yrs | 1s/8s 1h/8h 1d/8d 1m/8m 1y/8y | 1 second/8 seconds 1 hour/8 hours 1 day/8 days 1 month/8 months 1 year/8 years | 8 MB 8B 3 km 21°C 30% 9 km/h
+# expect-out: en-GB: 1 sec/8 secs 1 hr/8 hrs 1 day/8 days 1 mth/8 mths 1 yr/8 yrs | 1s/8s 1h/8h 1d/8d 1m/8m 1y/8y | 1 second/8 seconds 1 hour/8 hours 1 day/8 days 1 month/8 months 1 year/8 years | 8 MB 8B 3 km 21°C 30% 9 km/h
+# expect-out: es: 1 s/8 s 1 h/8 h 1 d/8 d 1 m./8 m. 1 a/8 a | 1s/8s 1h/8h 1d/8d 1m/8m 1a/8a | 1 segundo/8 segundos 1 hora/8 horas 1 día/8 días 1 mes/8 meses 1 año/8 años | 8 MB 8B 3 km 21 °C 30~% 9 km/h
+# expect-out: de: 1 Sek./8 Sek. 1 Std./8 Std. 1 Tg./8 Tg. 1 Mon./8 Mon. 1 J/8 J | 1 Sek./8 Sek. 1h/8h 1 T/8 T 1 M/8 M 1 J/8 J | 1 Sekunde/8 Sekunden 1 Stunde/8 Stunden 1 Tag/8 Tage 1 Monat/8 Monate 1 Jahr/8 Jahre | 8 MB 8 B 3 km 21 °C 30~% 9 km/h
+# expect-out: fr: 1^s/8^s 1^h/8^h 1^j/8^j 1^m./8^m. 1~an/8~ans | 1s/8s 1h/8h 1j/8j 1m./8m. 1a/8a | 1~seconde/8~secondes 1~heure/8~heures 1~jour/8~jours 1~mois/8~mois 1~an/8 ans | 8^Mo 8o 3^km 21^°C 30~% 9^km/h
+# expect-out: it: 1 s/8 s 1 h/8 h 1 giorno/8 giorni 1 mese/8 mesi 1 anno/8 anni | 1s/8s 1h/8h 1g/8gg 1 mese/8 mesi 1anno/8anni | 1 secondo/8 secondi 1 ora/8 ore 1 giorno/8 giorni 1 mese/8 mesi 1 anno/8 anni | 8 MB 8B 3 km 21 °C 30% 9 km/h
+# expect-out: pl: 1 sek./8 sek. 1 godz./8 godz. 1 dzie*/8 dni 1 mies./8 mies. 1 rok/8 lat | 1 s/8 s 1 h/8 h 1 d./8 d. 1 m-c/8 m-cy 1 r./8 l. | 1 sekunda/8 sekund 1 godzina/8 godzin 1 dzie*/8 dni 1 miesi*c/8 miesi*cy 1 rok/8 lat | 8 MB 8 B 3 km 21 st. C 30% 9 km/godz.
+# expect-out: pt: 1 s/8 s 1 h/8 h 1 dia/8 dias 1 mês/8 meses 1 ano/8 anos | 1 s/8 s 1 h/8 h 1 dia/8 dias 1 mês/8 meses 1 ano/8 anos | 1 segundo/8 segundos 1 hora/8 horas 1 dia/8 dias 1 mês/8 meses 1 ano/8 anos | 8 MB 8 B 3 km 21 °C 30% 9 km/h
+# expect-out: nl: 1 sec/8 sec 1 uur/8 uur 1 dag/8 dagen 1 mnd/8 mnd 1 jr/8 jr | 1 s/8 s 1 u/8 u 1 d/8 d 1 m/8 m 1 jr/8 jr | 1 seconde/8 seconden 1 uur/8 uur 1 dag/8 dagen 1 maand/8 maanden 1 jaar/8 jaar | 8 MB 8 byte 3 km 21°C 30% 9 km/u
+# expect-out: sv: 1 s/8 s 1 tim/8 tim 1 d/8 d 1 mån/8 mån 1 år/8 år | 1s/8s 1h/8h 1d/8d 1m/8m 1å/8å | 1 sekund/8 sekunder 1 timme/8 timmar 1 dygn/8 dygn 1 månad/8 månader 1 år/8 år | 8 MB 8B 3 km 21 °C 30~% 9 km/h
+# expect-out: da: 1 sek./8 sek. 1 t./8 t. 1 dag/8 dage 1 md./8 mdr. 1 år/8 år | 1 s/8 s 1 t/8 t 1 d/8 d 1 m/8 m 1 år/8 år | 1 sekund/8 sekunder 1 time/8 timer 1 dag/8 dage 1 måned/8 måneder 1 år/8 år | 8 MB 8 B 3 km 21°C 30~% 9 km/t.
+# expect-out: nb: 1 sek/8 sek 1 t/8 t 1 d/8 d 1 md./8 md. 1 år/8 år | 1s/8s 1t/8t 1d/8d 1 m/8 m 1å/8å | 1 sekund/8 sekunder 1 time/8 timer 1 døgn/8 døgn 1 måned/8 måneder 1 år/8 år | 8 MB 8B 3 km 21 °C 30~% 9 km/t
+# expect-out: hace en: 8 sec. ago, 8 min. ago, 8 hr. ago, 8 days ago, 8 wk. ago, 8 mo. ago, 8 yr. ago | 8s ago, 8m ago, 8h ago, 8d ago, 8w ago, 8mo ago, 8y ago
+# expect-out: hace es: hace 8 s, hace 8 min, hace 8 h, hace 8 d, hace 8 sem., hace 8 m, hace 8 a | hace 8 s, hace 8 min, hace 8 h, hace 8 d, hace 8 sem., hace 8 m, hace 8 a
+# expect-out: largas: 2 inches, 2 feet, 2 degrees Celsius, 2 gigabytes, 2 kilometers per hour
+import "../lib/documento.dash"
+
+Main
+    d = documento_html("http://127.0.0.1/a.html", "<!DOCTYPE html><html><body><script></script></body></html>")
+    js_evaluar(d.js, "function prueba(l) { var r = [], f = function (u, d, n) { return new Intl.NumberFormat(l, {style: 'unit', unit: u, unitDisplay: d}).format(n).replace(/\\u00a0/g, '~').replace(/\\u202f/g, '^').replace(/[^\\x00-\\xff]/g, '*') };  ['short', 'narrow', 'long'].forEach(function (d) { r.push(['second', 'hour', 'day', 'month', 'year'].map(function (u) { return f(u, d, 1) + '/' + f(u, d, 8) }).join(' ')); });  r.push([f('megabyte', 'short', 8), f('byte', 'narrow', 8), f('kilometer', 'short', 3), f('celsius', 'short', 21), f('percent', 'short', 30), f('kilometer-per-hour', 'short', 9)].join(' ')); return r.join(' | ') } function relativo(l) { return ['short', 'narrow'].map(function (d) { var x = new Intl.RelativeTimeFormat(l, {style: d}); return ['second', 'minute', 'hour', 'day', 'week', 'month', 'year'].map(function (u) { return x.format(-8, u) }).join(', ') }).join(' | ') }", "t.js")
+    Print "en: " + js_evaluar(d.js, "prueba('en')", "t.js")
+    Print "en-GB: " + js_evaluar(d.js, "prueba('en-GB')", "t.js")
+    Print "es: " + js_evaluar(d.js, "prueba('es')", "t.js")
+    Print "de: " + js_evaluar(d.js, "prueba('de')", "t.js")
+    Print "fr: " + js_evaluar(d.js, "prueba('fr')", "t.js")
+    Print "it: " + js_evaluar(d.js, "prueba('it')", "t.js")
+    Print "pl: " + js_evaluar(d.js, "prueba('pl')", "t.js")
+    Print "pt: " + js_evaluar(d.js, "prueba('pt')", "t.js")
+    Print "nl: " + js_evaluar(d.js, "prueba('nl')", "t.js")
+    Print "sv: " + js_evaluar(d.js, "prueba('sv')", "t.js")
+    Print "da: " + js_evaluar(d.js, "prueba('da')", "t.js")
+    Print "nb: " + js_evaluar(d.js, "prueba('nb')", "t.js")
+    Print "hace en: " + js_evaluar(d.js, "relativo('en')", "t.js")
+    Print "hace es: " + js_evaluar(d.js, "relativo('es')", "t.js")
+    Print "largas: " + js_evaluar(d.js, "['inch', 'foot', 'celsius', 'gigabyte', 'kilometer-per-hour'].map(function (u) { return new Intl.NumberFormat('en', {style: 'unit', unit: u, unitDisplay: 'long'}).format(2) }).join(', ')", "t.js")
+    documento_liberar(d)
+end

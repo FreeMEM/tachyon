@@ -1,0 +1,69 @@
+# Test: el contorno de las letras (-webkit-text-stroke): su grosor, su color y si llevan relleno; se hereda; con color: transparent las letras no se
+# pintaban y ahora se ve su contorno, que va mitad por dentro y mitad por fuera del borde de la letra
+# expect-out: a: 100 1122867 255 hueca 0 velado false
+# expect-out: b: 200 13369344 255 hueca 1 velado false
+# expect-out: c: 80 32768 255 hueca 0 velado false
+# expect-out: d: 300 255 128 hueca 0 velado false
+# expect-out: e: 100 0 255 hueca 1 velado false
+# expect-out: f: sin contorno, velado true
+# expect-out: g: sin contorno, velado false
+# expect-out: soporta true true
+# expect-out: calculado 2px rgb(204, 0, 0)
+# expect-out: relleno 28, contorno por fuera true, por dentro true, en medio false
+import "../lib/documento.dash"
+import "../lib/pintor.dash"
+
+func de(p: Pagina, id: String) -> Dibujo
+    for d in p.dibujos
+        n = d.nodo
+        while n != nil and dom_atributo(n, "id") == ""
+            n = n.padre
+        end
+        if d.tipo == D_TEXTO and n != nil and dom_atributo(n, "id") == id
+            return d
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+# La opacidad de un punto de una capa de 40 de ancho
+func en(b: Int, x: Int, y: Int) -> Int
+    return buffer_get_byte(b, (y * 40 + x) * 4 + 3)
+end
+
+Main
+    h = "<!DOCTYPE html><html><head><style>#a{-webkit-text-stroke:1px #123}#b{-webkit-text-stroke:#c00 2px;color:transparent}#c{-webkit-text-stroke-width:.05em;color:#008000}"
+    h = h + "#d{-webkit-text-stroke:medium rgba(0,0,255,.5)}#e{-webkit-text-stroke:thin #000;-webkit-text-fill-color:transparent}#f{color:transparent}#g{-webkit-text-stroke:0 red}"
+    h = h + "div{font:16px sans-serif}</style></head><body><div id=a>x</div><div id=b><b>x</b></div><div id=c>x</div><div id=d>x</div><div id=e>x</div><div id=f>x</div><div id=g>x</div>"
+    h = h + "<script></script></body></html>"
+    d = documento_html("http://127.0.0.1/a.html", h)
+    documento_maquetar(d, 400)
+    for id in ["a", "b", "c", "d", "e", "f", "g"]
+        t = de(d.pagina, id)
+        if t.raro.trazo == nil
+            Print id + ": sin contorno, velado " + t.velado
+        else
+            Print id + ": " + t.raro.trazo[0] + " " + t.raro.trazo[1] + " " + t.raro.trazo[2] + " hueca " + t.raro.trazo[3] + " velado " + t.velado
+        end
+    end
+    Print "soporta " + js_evaluar(d.js, "CSS.supports('-webkit-text-stroke: 1px red') + ' ' + CSS.supports('-webkit-text-stroke-width', '2px')", "t.js")
+    Print "calculado " + js_evaluar(d.js, "var c = getComputedStyle(document.querySelector('b')); c.webkitTextStrokeWidth + ' ' + c.webkitTextStrokeColor", "t.js")
+    documento_liberar(d)
+    # una letra maciza de 4 x 7 (la "l" de una fuente, a mano): el contorno de 2 px
+    letra = buffer_alloc(40 * 20 * 4)
+    capa = buffer_alloc(40 * 20 * 4)
+    buffer_fill(letra, 0, 40 * 20 * 4, 0)
+    buffer_fill(capa, 0, 40 * 20 * 4, 0)
+    llenos = 0
+    for y in (6..12)
+        for x in (10..17)
+            buffer_set_byte(letra, (y * 40 + x) * 4 + 3, 255)
+            llenos = llenos + 1
+        end
+    end
+    capa_trazo(capa, letra, 40, 20, 256, 255, 255)
+    Print "relleno " + llenos / 2 + ", contorno por fuera " + (en(capa, 9, 9) > 200) + ", por dentro " + (en(capa, 10, 9) > 200) + ", en medio " + (en(capa, 13, 9) > 0)
+    buffer_free(letra)
+    buffer_free(capa)
+end

@@ -659,6 +659,10 @@ func _leer_cuerpo(c: Conexion, r: Respuesta, f: Int)
         r.cuerpo = ""
         if b.n > 0
             r.cuerpo = red_texto_escapado(b.buf, 0, b.n)
+            if r.cuerpo == nil
+                r.cuerpo = ""
+                r.error = _http_error_red("out of memory")
+            end
         end
         bytes_liberar(b)
     elif b != nil
@@ -704,12 +708,18 @@ func _http_inflar(r: Respuesta, datos: Int, n: Int)
             if isize > 0 and k == isize
                 _http_directos = _http_directos + 1
             end
+            var texto: String = nil
             if r.escapada
-                r.cuerpo = red_texto_escapado(dest, 0, k)
-            else
-                r.cuerpo = str_from_buffer(dest, 0, k)
+                texto = red_texto_escapado(dest, 0, k)
+            elif k <= TEXTO_MAX
+                texto = str_from_buffer(dest, 0, k)
             end
             buffer_free(dest)
+            if texto == nil
+                r.error = _http_error_red("out of memory")
+            else
+                r.cuerpo = texto
+            end
             return
         end
         buffer_free(dest)
@@ -775,6 +785,11 @@ func _leer_chunked(c: Conexion, r: Respuesta, f: Int, b: Bytes)
             r.bytes = r.bytes + llegados
         else
             trozo = red_leer(c, n)
+            if trozo.length > TEXTO_MAX - cuerpo.length
+                c.error = "out of memory"
+                c.cerrada = true
+                return
+            end
             cuerpo = cuerpo + trozo
             llegados = trozo.length
         end
@@ -2062,7 +2077,7 @@ end
 func _carga_cabecera(c: Conexion) -> Int
     n = red_pendientes(c)
     i = 0
-    while i + 3 < n
+    while i + 3 < n and i <= TEXTO_MAX
         if buffer_get_byte(c.buf, c.ini + i) == 13 and buffer_get_byte(c.buf, c.ini + i + 1) == 10 and buffer_get_byte(c.buf, c.ini + i + 2) == 13 and buffer_get_byte(c.buf, c.ini + i + 3) == 10
             return i + 4
         end
@@ -2077,7 +2092,7 @@ end
 func _carga_total(c: Conexion, cabeza: Bool) -> Int
     n = red_pendientes(c)
     i = 0
-    while i + 3 < n
+    while i + 3 < n and i <= TEXTO_MAX
         if buffer_get_byte(c.buf, c.ini + i) == 13 and buffer_get_byte(c.buf, c.ini + i + 1) == 10 and buffer_get_byte(c.buf, c.ini + i + 2) == 13 and buffer_get_byte(c.buf, c.ini + i + 3) == 10
             cabeceras = str_lower(str_from_buffer(c.buf, c.ini, i))
             estado = Int(cabeceras[9:12])

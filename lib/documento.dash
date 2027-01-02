@@ -301,7 +301,7 @@ func _documento_al_dia_exacto(d: Documento) -> Bool
         imagenes_pedir(d.im, d.doc, documento_base(d))
         documento_maquetar(d, css_vista_ancho())
         hecho = true
-    elif jsdom_cambios(d.js) != d.cambios
+    elif jsdom_cambios(d.js) != d.cambios or maqueta_ancla_doc != nil and maqueta_ancla_doc == d.doc
         antes = documento_aplazar
         documento_aplazar = false
         hecho = _documento_al_dia(d)
@@ -457,7 +457,16 @@ end
     if lado == 1 and n.nombre == "textarea" and pagina != nil
         for d in pagina.dibujos
             if d.tipo == D_CONTROL and d.nodo == n
-                return pintor_textarea_alto(d) + maqueta_relleno(n.estilo, "top", n.caja_w) + maqueta_relleno(n.estilo, "bottom", n.caja_w)
+                # (con su relleno; el de fábrica, 2 px: a la caja que crece con lo escrito le faltaban y escondía la última línea)
+                alto = pintor_textarea_alto(d)
+                for l in ["top", "bottom"]
+                    if n.estilo.has("padding-" + l)
+                        alto = alto + maqueta_relleno(n.estilo, l, n.caja_w)
+                    else
+                        alto = alto + 2
+                    end
+                end
+                return alto
             end
         end
     end
@@ -632,6 +641,12 @@ end
 # Lo que se ve, al JavaScript (innerWidth/innerHeight, scrollY, getBoundingClientRect); si cambió de tamaño desde la
 # última vez, resize pendiente, como en los navegadores (Tachyon no lo lanzaba nunca)
 func documento_vista(d: Documento, ancho: Int, alto: Int, desde: Int)
+    if d.vista_desde != desde and d.pagina != nil and d.pagina.ancla_ventana
+        raiz = dom_buscar(d.doc, "body")
+        if raiz != nil
+            maqueta_ancla_mover(d.doc, raiz)
+        end
+    end
     if d.js == 0 or d.pagina == nil
         return
     end
@@ -938,6 +953,11 @@ end
                     return false
                 end
                 if pronto and _documento_por_js_seguidas >= 4
+                    # (lo que se acaba de esconder ya no mide nada, aunque no se maquete hasta luego: con la caja de antes,
+                    # el :visible de jQuery decía que sí se veía)
+                    if not jsdom_visible(n)
+                        _documento_quitar_cajas(n)
+                    end
                     return false
                 end
                 _documento_por_js_seguidas = _documento_por_js_seguidas + 1
@@ -1213,6 +1233,9 @@ func documento_empezar(direccion: String, r: Respuesta) -> Documento
         d.im.ref = d.ref
     end
     d.recursos.origen = url_origen(url_parse(d.direccion))
+    if r.error == "" and str_lower(r.juego) != "utf-8"
+        d.recursos.juego = r.juego
+    end
     d.recursos.uso_cache = documento_uso_cache
     d.im.sitio = d.recursos.sitio
     d.im.uso_cache = documento_uso_cache
@@ -1543,9 +1566,9 @@ func documento_avanzar(d: Documento) -> Bool
     _documento_olvidar_tocados(d)
     d.t_js = time_ms() - t0
     t1 = time_ms()
-    d.titulo = jsdom_titulo(d.doc)
+    d.titulo = _titulo_corto(jsdom_titulo(d.doc))
     if d.titulo == ""
-        d.titulo = d.direccion
+        d.titulo = _titulo_corto(d.direccion)
     end
     _documento_recortar(d, traidos)
     _documento_hojas_con(d, traidos)
@@ -1810,9 +1833,9 @@ func documento_desde_html(d: Documento, texto: String, t0: Int) -> Documento
         end
     end
     _documento_olvidar_tocados(d)
-    d.titulo = jsdom_titulo(d.doc)
+    d.titulo = _titulo_corto(jsdom_titulo(d.doc))
     if d.titulo == ""
-        d.titulo = d.direccion
+        d.titulo = _titulo_corto(d.direccion)
     end
     estilo_sitio = http_sitio_de(d.direccion)
     d.im.de = estilo_sitio
@@ -1861,6 +1884,7 @@ func _documento_mas_corta(d: Documento, ancho: Int)
         fuera = dom_recortar(cuerpo, nodos / 3)
         mem_trim()
         traza("se queda a medias: " + fuera + " nodos de " + nodos + " fuera, del final (" + memoria_libre() / 1024 + " KB libres)")
+        maqueta_vista_y = d.vista_desde
         d.pagina = maquetar(d.doc, ancho)
         veces = veces + 1
     end
@@ -1879,6 +1903,7 @@ func _documento_otra(d: Documento, ancho: Int) -> Pagina
         # (en d.pagina, y sin la corta: nadie más la sujeta si hay que soltarla)
         var ninguna_ya: Pagina = nil
         antes = ninguna_ya
+        maqueta_vista_y = d.vista_desde
         d.pagina = maquetar(d.doc, ancho)
         if d.pagina.sin_memoria and d.js == 0
             _documento_mas_corta(d, ancho)
@@ -1895,6 +1920,7 @@ func _documento_otra(d: Documento, ancho: Int) -> Pagina
         return antes
     end
     d.no_cabe = 0
+    maqueta_vista_y = d.vista_desde
     p = maquetar(d.doc, ancho)
     if p.sin_memoria and p.alto <= antes.alto
         if memoria_libre() < 2 * MEMORIA_MAQUETA
@@ -2263,7 +2289,7 @@ func documento_visitados(d: Documento)
     con_marcos = dom_marcos.length > 0
     var base: Url = nil
     for dib in d.pagina.dibujos
-        if dib.nodo == nil or not (dib.tipo == D_TEXTO or (dib.tipo == D_LINEA and dib.estilo == 7))
+        if dib.nodo == nil or not (dib.tipo == D_TEXTO or (dib.tipo == D_LINEA and dib.estilo == 7)) or (dib.tipo == D_TEXTO and dib.raro.borde == MARCA_SOMBRA)
             continue
         end
         if dib.nodo != de
@@ -2417,7 +2443,9 @@ func _documento_vistas_de(d: Documento, cajas: [Nodo], con_svg: Bool)
     imagenes_posicion(d.im, "", 0, true)
     for dib in d.pagina.dibujos
         if dib.tipo == D_IMAGEN or dib.tipo == D_FONDO
-            if (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo, dib.raro.espera))
+            if _documento_foto_entera(dib)
+                imagenes_vista(d.im, dib.texto, 16000, 16000)
+            elif (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo, dib.raro.espera))
                 imagenes_vista(d.im, dib.texto, dib.ancho, dib.alto)
             elif dib.tipo == D_FONDO
                 # (un fondo a su tamaño también se apunta, que es lo que hace que se baje, pero sin medida que lo reduzca)
@@ -2437,6 +2465,11 @@ end
 # ¿Un fondo (o una máscara) se pinta a la medida de su caja? Solo con background-size cover o contain: con otro, la
 # imagen va a su tamaño y la caja enseña un trozo; reducirla a la caja estropeaba los sprites (los iconos de 16x16 de
 # pouet.net, un trozo de una imagen grande con background-position, salían como la imagen entera encogida)
+func _documento_foto_entera(dib: Dibujo) -> Bool
+    # (object-fit: none: por su caja se ve un trozo de la foto a su tamaño; reducida a la caja, se veía entera)
+    return dib.tipo == D_IMAGEN and dib.nodo != nil and dib.nodo.estilo != nil and dib.nodo.estilo.has("object-fit") and str_lower(str_trim(dib.nodo.estilo["object-fit"])) == "none"
+end
+
 func _documento_fondo_ajustado(dib: Dibujo) -> Bool
     if dib.nodo == nil or dib.nodo.estilo == nil
         return false
@@ -3040,7 +3073,9 @@ func _marco_al_dia(d: Documento, m: Marco, hueco: Dibujo) -> Bool
     marco_maquetar(m)
     for dib in marco_pagina(m.el).dibujos
         if dib.tipo == D_IMAGEN or dib.tipo == D_FONDO
-            if (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo, dib.raro.espera))
+            if _documento_foto_entera(dib)
+                imagenes_vista(d.im, dib.texto, 16000, 16000)
+            elif (dib.tipo == D_FONDO and _documento_fondo_ajustado(dib)) or (dib.tipo == D_IMAGEN and imagenes_vista_vale(dib.nodo, dib.raro.espera))
                 imagenes_vista(d.im, dib.texto, dib.ancho, dib.alto)
             elif dib.tipo == D_FONDO
                 imagenes_vista(d.im, dib.texto, 16000, 16000)
@@ -3574,6 +3609,11 @@ func _documento_todas_en(cajas: [Nodo], b: Nodo) -> Bool
 end
 
 func _documento_al_dia(d: Documento) -> Bool
+    rodada = maqueta_ancla_doc != nil and maqueta_ancla_doc == d.doc
+    if rodada
+        maqueta_ancla_doc = nil
+        d.raton_toques = true
+    end
     if not d.raton_toques and (d.js == 0 or jsdom_cambios(d.js) == d.cambios)
         return _documento_giros(d)
     end
@@ -3603,7 +3643,7 @@ func _documento_al_dia(d: Documento) -> Bool
     if d.js != 0
         d.cambios = jsdom_cambios(d.js)
     end
-    d.titulo = jsdom_titulo(d.doc)
+    d.titulo = _titulo_corto(jsdom_titulo(d.doc))
     toques = d.doc.raro.toques
     _documento_olvidar_tocados(d)
     d.zona = false
@@ -3643,9 +3683,11 @@ func _documento_al_dia(d: Documento) -> Bool
         end
     end
     # lo que cambia en el estilo, por si no mueve nada (tarea 37d)
-    ligero = not hojas_nuevas and not toca_giro and _documento_puede_ligero(d, toques)
+    ligero = not hojas_nuevas and not toca_giro and not rodada and _documento_puede_ligero(d, toques)
     # se apunta qué estilos cambian: dicen, con lo tocado, qué cajas hay que maquetar (tarea 48h)
-    solas = not hojas_nuevas and d.pagina != nil and d.ancho > 0
+    # (con algo anclado, entera: lo que se mueve puede ser el ancla de otro)
+    anclada = d.pagina != nil and d.pagina.anclada
+    solas = not hojas_nuevas and not rodada and not anclada and d.pagina != nil and d.ancho > 0
     if ligero or solas
         var cambios: [EstiloCambio] = []
         estilo_cambios = cambios
@@ -3672,7 +3714,7 @@ func _documento_al_dia(d: Documento) -> Bool
     end
     svgs = _documento_svgs_tocados(d, toques)
     _documento_zona_vacia(d)
-    if ligero and parte and not documento_exacto and _documento_solo_aparte(d, toques, estilo_cambios)
+    if ligero and parte and not anclada and not documento_exacto and _documento_solo_aparte(d, toques, estilo_cambios)
         d.zona = true
         d.lig_fin = time_ms()
         d.lig_ms = d.lig_fin - t0
@@ -3893,12 +3935,18 @@ func _documento_atributo_pide(n: Nodo, k: String) -> Int
             end
             return ATRIBUTO_PINTA
         elif q == "textarea" or q == "select" or q == "progress" or q == "meter"
+            if n.estilo != nil and n.estilo.has("field-sizing")
+                return ATRIBUTO_MUEVE
+            end
             return ATRIBUTO_PINTA
         elif q == "li" or q == "option"
             return ATRIBUTO_MUEVE
         end
     elif k == "placeholder"
         if q == "input" or q == "textarea"
+            if n.estilo != nil and n.estilo.has("field-sizing")
+                return ATRIBUTO_MUEVE
+            end
             return ATRIBUTO_PINTA
         end
     elif k == "max" or k == "min" or k == "low" or k == "high" or k == "optimum"
@@ -4269,6 +4317,9 @@ func _documento_sin_maqueta(d: Documento, toques: [Toque], cambios: [EstiloCambi
         end
         # (uno absoluto que cambia de left y top: se corre)
         corre = _documento_corrido(d, c.viejo, n)
+        if corre != nil and d.pagina.anclada
+            return _lig_no("se mueve algo que puede ser un ancla", n)
+        end
         # (el fondo, el borde y el subrayado: se retocan sus dibujos, si se puede)
         retoca = _documento_retoca(d, n, c.viejo, retoques)
         # (otra animación en lo que ya se animaba: sus dibujos son los mismos, y las animaciones se recogen otra vez)
@@ -4439,7 +4490,7 @@ func _documento_sin_maqueta(d: Documento, toques: [Toque], cambios: [EstiloCambi
     end
     for dib in d.pagina.dibujos
         # (un color nuevo: el de sus letras, sus iconos y su subrayado; el margen de una casilla es un texto sin alto)
-        if dib.nodo != nil and dib.nodo.raro.lig_color == marca and ((dib.tipo == D_TEXTO and dib.alto > 0) or dib.tipo == D_ICONO or (dib.tipo == D_LINEA and dib.estilo == 7))
+        if dib.nodo != nil and dib.nodo.raro.lig_color == marca and ((dib.tipo == D_TEXTO and dib.alto > 0 and dib.raro.borde != MARCA_SOMBRA) or dib.tipo == D_ICONO or (dib.tipo == D_LINEA and dib.estilo == 7))
             col = maqueta_color_con_filtros(dib.nodo, maqueta_color_letras(dib.nodo.estilo))
             if dib.color != col and col >= 0
                 dib.color = col
@@ -4596,8 +4647,8 @@ func _documento_otro_color(a: String, b: String) -> Bool
     if a == b
         return false
     end
-    c = css_color(a)
-    return c < 0 or c != css_color(b)
+    c = css_color_opaco(a)
+    return c < 0 or c != css_color_opaco(b) or css_alfa(a) != css_alfa(b)
 end
 
 # ¿Lo de n que pinta su fondo, su borde o su subrayado se puede cambiar sin maqueta? (y cómo, a la lista). true también
@@ -4845,9 +4896,9 @@ func _documento_corrido(d: Documento, v: {String: String}, n: Nodo) -> [Int]
     if _val_estilo(e, "right", "auto") != "auto" or _val_estilo(e, "bottom", "auto") != "auto"
         return nada
     end
-    x0 = estilo_px(v["left"], 16, 0)
-    x1 = estilo_px(e["left"], 16, 0)
-    dy = estilo_px(e["top"], 16, 0) - estilo_px(v["top"], 16, 0)
+    x0 = maqueta_sitio(v, "left")
+    x1 = maqueta_sitio(e, "left")
+    dy = maqueta_sitio(e, "top") - maqueta_sitio(v, "top")
     # (el contenedor: el de arriba con posición, o la página)
     ancho = d.ancho
     a = n.padre
@@ -5050,6 +5101,9 @@ func _documento_texto_igual(d: Documento, n: Nodo, aplicar: Bool) -> Bool
     # (sus otros dibujos, fondo o borde, no cambian si el texto no cambia de forma)
     for dib in d.pagina.dibujos
         if dib.nodo == n and dib.tipo == D_TEXTO
+            if dib_sombra_de_texto(dib)
+                return false
+            end
             dibs.push(dib)
         end
     end
@@ -5151,6 +5205,17 @@ func _documento_mover_cajas(doc: Nodo, n: Nodo, dx: Int, dy: Int, por_transform:
     end
 end
 
+# El título para la ventana, las pestañas y el historial, hasta TITULO_LETRAS: una página puede ponerse uno de megas, y el
+# programa de ventanas del escritorio se cerraba con él
+const TITULO_LETRAS = 1000
+
+func _titulo_corto(t: String) -> String
+    if t.length > TITULO_LETRAS
+        return t[:TITULO_LETRAS]
+    end
+    return t
+end
+
 # Lo que cambió el JavaScript antes del estilo entero ya no hace falta apuntarlo
 func _documento_olvidar_tocados(d: Documento)
     var nada: [Toque] = nil
@@ -5211,7 +5276,7 @@ func _documento_alts(d: Documento, avisos: {String: String})
 end
 
 func _documento_alts_en(d: Documento, n: Nodo, avisos: {String: String})
-    if n.et == 1 and avisos.get(dom_img_src(n), "") == "0:0" and _alt_poner(n)
+    if n.et == 1 and avisos.get(dom_img_src(n), "") == "0:0" and imagen_alt_poner(n)
         if d.im.tocados == nil
             var l: [Nodo] = []
             d.im.tocados = l
@@ -5227,64 +5292,6 @@ func _documento_alts_en(d: Documento, n: Nodo, avisos: {String: String})
             _documento_alts_en(d, h, avisos)
         end
     end
-end
-
-# Lo que se ve de una <img> que no llegó (HTML, 15.4.3): el texto de su alt, en la línea y sin hueco; o nada, si está vacío.
-# Con sus dos medidas dichas y en modo quirks, o si es una caja (display: block, en un flex...), su hueco con el texto
-# dentro. Sin alt, el hueco vacío de siempre
-func _alt_poner(n: Nodo) -> Bool
-    if n.raro.alt_visto != nil or not dom_tiene_atributo(n, "alt") or (n.raro.nat_w > 0 and n.raro.nat_h > 0)
-        return false
-    end
-    t = dom_nodo(DOM_TEXTO, "", dom_atributo(n, "alt"))
-    u = dom_atr_unicode(n, "alt")
-    if u != ""
-        t.unicode = u
-    end
-    t.padre = n
-    raro_alt_visto(n, t)
-    raro_alt_dentro(n, not (_alt_con_medidas(n) and (estilo_raro or not _alt_en_linea(n))))
-    if n.raro.alt_dentro
-        # (con alt="" no se pinta nada, y la caja de antes seguiría valiendo)
-        n.caja_pase = 0
-        n.caja_w = 0
-        n.caja_h = 0
-    end
-    dom_tocar(n)
-    return true
-end
-
-func _alt_con_medidas(n: Nodo) -> Bool
-    e = n.estilo
-    if estilo_img_en_cien(n)
-        return true
-    end
-    ancho = estilo_img_dim(n, "width") > 0
-    alto = estilo_img_dim(n, "height") > 0
-    if e != nil
-        if ancho and alto
-            return true
-        end
-        ancho = ancho or e.get("width", "auto") != "auto"
-        alto = alto or e.get("height", "auto") != "auto" or (ancho and e.get("aspect-ratio", "auto") != "auto")
-    end
-    return ancho and alto
-end
-
-func _alt_en_linea(n: Nodo) -> Bool
-    e = n.estilo
-    if e == nil
-        return true
-    end
-    if e.get("display", "inline") != "inline" or e.get("float", "none") != "none" or e.get("position", "static") == "absolute" or e.get("position", "static") == "fixed"
-        return false
-    end
-    p = dom_padre_pintado(n)
-    if p != nil and p.estilo != nil
-        v = p.estilo.get("display", "inline")
-        return str_find(v, "flex") < 0 and str_find(v, "grid") < 0
-    end
-    return true
 end
 
 # Las imágenes que faltan para el load de la página (__dashweb_imgs): con las que ya han llegado y aún no han dado el suyo, y

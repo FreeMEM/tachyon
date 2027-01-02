@@ -1,0 +1,50 @@
+# Una <img alt=""> que no llega guarda su sitio si se saben su ancho y su alto, también con height: auto; los de un <picture>, los del
+# <source> que vale (HTML 4.8.4.3). Con una sola medida, o con texto en el alt, no
+# expect-out: línea: 100 x 60
+# expect-out: fluida: 200 x 150
+# expect-out: con CSS: 50 x 20
+# expect-out: una medida: 0 x 0
+# expect-out: picture: 300 x 60
+# expect-out: picture fluido: 200 x 40
+# expect-out: el que no vale: 200 x 150
+# expect-out: source sin medidas: 200 x 150
+import "../lib/documento.dash"
+
+func mide(d: Documento, que: String, id: String)
+    Print(que + ": " + js_evaluar(d.js, "(function (r) { return Math.round(r.width) + ' x ' + Math.round(r.height) })(document.getElementById('" + id + "').getBoundingClientRect())", "t.js"))
+end
+
+Main
+    mala = "data:image/png;base64,AAA"
+    html = "<!DOCTYPE html><style>.f { width: 200px } .f img { width: 100%; height: auto }</style><body>"
+    html = html + "<div><img id=a alt='' width=100 height=60></div><div class=f><img id=b alt='' width=320 height=240></div>"
+    html = html + "<div><img id=c alt='' style='width:50px;height:20px'></div><div><img id=d alt='' width=100></div>"
+    html = html + "<div><picture><source srcset='" + mala + "' width=300 height=60><img id=e alt='' width=100 height=100></picture></div>"
+    html = html + "<div class=f><picture><source srcset='" + mala + "' width=300 height=60><img id=f alt='' width=320 height=240></picture></div>"
+    html = html + "<div class=f><picture><source media='(min-width: 9000px)' srcset='" + mala + "' width=300 height=60><img id=g alt='' width=320 height=240></picture></div>"
+    html = html + "<div class=f><picture><source srcset='" + mala + "'><img id=h alt='' width=320 height=240></picture></div>"
+    html = html + "<script>var n=0;'abcdefgh'.split('').forEach(function(k,i){var x=document.getElementById(k);x.onerror=x.onload=function(){n++};x.src='" + mala + "'+i})</script>"
+    d = documento_html("http://x/", html)
+    documento_maquetar(d, 400)
+    for k in (1..300)
+        documento_imagenes(d)
+        if documento_img_recoger(d)
+            documento_al_dia(d)
+        end
+        if js_evaluar(d.js, "n", "t.js") == "8"
+            break
+        end
+        time_delay(1)
+    end
+    documento_imagenes(d)
+    documento_maquetar(d, 400)
+    mide(d, "línea", "a")
+    mide(d, "fluida", "b")
+    mide(d, "con CSS", "c")
+    mide(d, "una medida", "d")
+    mide(d, "picture", "e")
+    mide(d, "picture fluido", "f")
+    mide(d, "el que no vale", "g")
+    mide(d, "source sin medidas", "h")
+    documento_liberar(d)
+end

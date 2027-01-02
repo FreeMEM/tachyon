@@ -1,0 +1,19 @@
+# Test: un <input type=hidden> no está, diga lo que diga la página (con vertical-align abría una línea vacía encima de lo demás)
+# memcheck
+# expect-out: p en 0, caja de 20 | al cambiar de tipo: 0, 20 | none block
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    h = "<!DOCTYPE html><html><head><style>body{margin:0;line-height:20px}p{margin:0}input{vertical-align:middle;width:100%;display:block}</style></head>"
+    h = h + "<body><form id=f><input id=i type=HIDDEN name=a><p id=p>x</p></form><form id=g><input id=j type=text><p id=q>x</p></form><script>function d(x){return getComputedStyle(document.getElementById(x)).display}</script></body></html>"
+    d = documento_html("http://x/a.html", h)
+    documento_maquetar(d, 400)
+    r = "p en " + dom_por_id(d.doc, "p").caja_y + ", caja de " + dom_por_id(d.doc, "f").caja_h
+    js_evaluar(d.js, "document.getElementById('j').type = 'hidden'; document.getElementById('i').style.display = 'block'", "t.js")
+    documento_al_dia(d)
+    r = r + " | al cambiar de tipo: " + (dom_por_id(d.doc, "q").caja_y - dom_por_id(d.doc, "g").caja_y) + ", " + dom_por_id(d.doc, "g").caja_h
+    Print r + " | " + js_evaluar(d.js, "d('i') + ' ' + d('q')", "t.js")
+    documento_liberar(d)
+end

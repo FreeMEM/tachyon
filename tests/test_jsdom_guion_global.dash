@@ -1,0 +1,33 @@
+# Un <script> en línea que mete el JavaScript, el texto de un setTimeout y el de un enlace javascript: corren como los de la
+# página: sus let, const y class de arriba los ven los demás y, en modo estricto, también sus var y function (con eval se
+# quedaban dentro). Lo esperado, medido en Chrome (salvo el texto de los errores).
+import "../lib/documento.dash"
+# memcheck
+# expect-out: estricto: object number | number function 110
+# expect-out: let: number number function no | number number function
+# expect-out: var: 110 110 false
+# expect-out: repetido: redeclaration of 'l1'
+# expect-out: dentro: number number
+# expect-out: temporizador: number 7
+# expect-out: linea: 1:18 | 3:3
+# expect-out: luego: number number number
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+Main
+    h = "<body><script>console.log = function () {}; var r = [], c1 = window, c2 = 5; window.onerror = function (m, f, l, c, e) { r.push(m.replace(/^.*Error: /, ''), l + ':' + c); return true; };\n"
+    h = h + "function mete(t) { var s = document.createElement('script'); s.text = t; document.head.appendChild(s); }\n"
+    h = h + "function des(k) { var d = Object.getOwnPropertyDescriptor(window, k); return d ? '' + +d.writable + +d.enumerable + +d.configurable : 'no'; }\n"
+    h = h + "function di() { var t = r.join(' '); r = []; return t; }</script></body>"
+    d = documento_html("http://127.0.0.1/p.html", h)
+    documento_maquetar(d, 400)
+    Print "estricto: " + js_evaluar(d.js, "mete('\"use strict\"; r.push(typeof c1, typeof c2, \"|\"); var c1 = c1 || {}, c3 = 3; function f3() {}'); r.push(typeof c3, typeof f3, des('c3')); di()", "t.js")
+    Print "let: " + js_evaluar(d.js, "mete('let l1 = 1; const l2 = 2; class L3 {}'); r.push(typeof l1, typeof l2, typeof L3, des('l1'), '|'); mete('r.push(typeof l1, typeof l2, typeof L3)'); di()", "t.js")
+    Print "var: " + js_evaluar(d.js, "mete('var v1 = 1; function g1() {}'); r.push(des('v1'), des('g1'), delete window.v1); di()", "t.js")
+    Print "repetido: " + js_evaluar(d.js, "mete('let l1 = 3; r.push(\"no llega\")'); di().replace(/ \\d+:\\d+$/, '')", "t.js")
+    Print "dentro: " + js_evaluar(d.js, "mete('mete(\"var n1 = 1; let n2 = 2\"); r.push(typeof n1, typeof n2)'); di()", "t.js")
+    js_evaluar(d.js, "setTimeout('let t1 = 7', 0)", "t.js")
+    jsdom_temporizadores(d.js)
+    Print "temporizador: " + js_evaluar(d.js, "mete('r.push(typeof t1, t1)'); di()", "t.js")
+    Print "linea: " + js_evaluar(d.js, "mete('r.push(\"antes\"); noexiste.x = 1'); r = [r[2], '|']; mete('\\n\\n  )('); r.splice(2, 1); di()", "t.js")
+    Print "luego: " + js_evaluar(d.js, "[typeof l1, typeof c3, typeof n2].join(' ')", "t.js")
+    documento_liberar(d)
+end

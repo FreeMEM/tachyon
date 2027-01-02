@@ -1,0 +1,72 @@
+# Test: las clases, los id, los nombres y los selectores con letras que no caben en Latin-1 (japonés, ruso, signos): cada una es la suya,
+# en el CSS, en querySelector y al buscar por id; al leerlas con JavaScript salen como se escribieron.
+# expect-out: colores 1 4 7 3; ancho 77 alto 33 margen 5 opaco 0.5
+# expect-out: selectores a 3 t t true a 2 n 1 3 a
+# expect-out: puestas true true true true true %u5317 %u5357%20x
+# expect-out: regla .%u53F0%20%7B%20color%3A%20rgb%281%2C%202%2C%203%29%3B%20%7D fuente %22%u30E1%22%2C%20sans-serif signo %22%u2192%22
+# expect-out: clases 1 true null 1 true
+# expect-out: ancla 0
+# expect-out: con la barra sola: "ab" casa, "a?" no
+# expect-out: la marca del principio de una hoja se va: a{}.
+
+import "../lib/documento.dash"
+
+Main
+    # (en \uXXXX, para que el fichero sea igual con cualquier editor)
+    t = "<!DOCTYPE html><html><head><style>.@53F0 { color: rgb(1,2,3) } #@6771@4EAC { color: rgb(4,5,6) } #@5927@962A { color: rgb(7,8,9) }"
+    t = t + "[title=\"@65E5@672C\"] { width: 77px } [data-@4E2D@6587=a] { height: 33px } .@043F@0440::before { content: \"@2192\" }"
+    t = t + ".f { font-family: \"@30E1\", sans-serif; --@8272: 5px; margin-left: var(--@8272) } @keyframes @52D5 { from { opacity: 0.5 } to { opacity: 0.5 } }"
+    t = t + ".an { animation: @52D5 9s } .\\53F0\\5317 { color: rgb(3,3,3) }</style></head><body><p class='@53F0' id=a>1</p><p id='@6771@4EAC'>2</p>"
+    t = t + "<p id='@5927@962A'>3</p><div title='@65E5@672C' id=t>4</div><div data-@4E2D@6587=a id=d>5</div><p class='f @043F@0440' id=f>6</p>"
+    t = t + "<p class=an id=an>7</p><p class='@53F0@5317' id=e>9</p><label for='@540D' id=l>x</label><input id='@540D' name='@9805' alt=n><script>var z = 1</script></body></html>"
+    var nadie: Nodo = nil
+    documento_exacto = true
+    file_write_text("T:letras_fuera.html", _letras(t))
+    d = documento_abrir("T:letras_fuera.html")
+    documento_maquetar(d, 400)
+    documento_al_dia(d)
+    s = "function c(i) { return /\\d+/.exec(getComputedStyle(document.getElementById(i)).color)[0]; } function v(i, k) { return parseFloat(getComputedStyle(document.getElementById(i))[k]); }"
+    s = s + "'colores ' + [c('a'), c('\\u6771\\u4EAC'), c('\\u5927\\u962A'), c('e')].join(' ') + '; ancho ' + v('t', 'width') + ' alto ' + v('d', 'height') + ' margen ' + v('f', 'marginLeft') + ' opaco ' + v('an', 'opacity')"
+    Print js_evaluar(d.js, s, "t.js")
+    s = "var q = document.querySelector.bind(document); 'selectores ' + [q('.\\u53F0').id, document.querySelectorAll('.\\u53F0, #\\u5927\\u962A, .\\u043F\\u0440').length, q('[title=\"\\u65E5\\u672C\"]').id, q('[title*=\\u672C]').id, q('#d').matches('[data-\\u4E2D\\u6587]'),"
+    s = s + "document.getElementsByClassName('\\u53F0')[0].id, document.getElementById('\\u6771\\u4EAC').textContent, q('label').control.alt, document.getElementsByName('\\u9805').length, window['\\u5927\\u962A'].textContent, q('body').children[q('#a').id].id].join(' ')"
+    Print js_evaluar(d.js, s, "t.js")
+    s = "var p = document.createElement('p'); p.id = '\\u5317'; p.className = '\\u5357 x'; document.body.appendChild(p); 'puestas ' + [document.getElementById('\\u5317') === p, document.getElementById('\\u5318') === null, p.classList.contains('\\u5357'), q('.\\u5357') === p, p.closest('.x.\\u5357') === p, escape(p.getAttribute('id')), escape(p.className)].join(' ')"
+    Print js_evaluar(d.js, s, "t.js")
+    s = "'regla ' + escape(document.styleSheets[0].cssRules[0].cssText) + ' fuente ' + escape(getComputedStyle(q('#f')).fontFamily) + ' signo ' + escape(getComputedStyle(q('#f'), '::before').content)"
+    Print js_evaluar(d.js, s, "t.js")
+    s = "var a = q('#a'); a.setAttribute('class', 'x\\u2003y'); var n = [a.classList.length, q('.x\\\\2003 y') === a, q('.x' + String.fromCharCode(32) + 'zz')]; a.className = 'm\\u000Bn'; 'clases ' + n.map(String).concat(a.classList.length, document.getElementsByClassName('m\\u000Bn')[0] === a).join(' ')"
+    Print js_evaluar(d.js, s, "t.js")
+    if dom_del_fragmento(d.doc, "%E6%9D%B1%E4%BA%AC") == dom_por_id(d.doc, utf8_a_marcas(_letras("@6771@4EAC")))
+        Print "ancla 0"
+    end
+    # (una marca es solo lo que va entre "_u" y "_")
+    if not texto_con_marcas("mi_ultimo_u12_") and marcas_a_utf8("a_u0062_") == "ab"
+        Print "con la barra sola: \"ab\" casa, \"a?\" no"
+    end
+    Print "la marca del principio de una hoja se va: " + texto_css(marcas_a_utf8("_uFEFF_") + "a{}") + "."
+    e = js_error(d.js)
+    if e != ""
+        Print e
+    end
+    documento_liberar(d)
+end
+
+# "@53F0" -> la letra, en UTF-8 (marcas_a_utf8 de "_u53F0_")
+func _letras(t: String) -> String
+    var r: [String] = []
+    k = 0
+    for x in str_split(t, "@")
+        if k == 0 or str_starts(x, "keyframes")
+            if k > 0
+                r.push("@")
+            end
+            r.push(x)
+        else
+            r.push(marcas_a_utf8("_u" + x[:4] + "_"))
+            r.push(x[4:])
+        end
+        k = k + 1
+    end
+    return str_join(r, "")
+end

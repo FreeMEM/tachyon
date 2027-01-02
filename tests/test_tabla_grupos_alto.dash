@@ -1,0 +1,35 @@
+# Test: el alto de <thead>, <tbody> y <tfoot> (height, del CSS o del atributo) se reparte entre sus filas, y el de la tabla va a
+# los <tbody>, antes a los que no dicen el suyo (como Chrome). Y de qué letras web es un unicode-range
+# memcheck
+# expect-out: tbody 100: a 2,49 b 53,49 | css: a 2,49 b 53,49 | fila fija: a 2,20 b 24,78
+# expect-out: tabla 200: a 2,22 b 26,172 | dos tbody: a 2,50 b 54,144 | sin tbody: a 2,97 b 101,97
+# expect-out: thead al 50%: a 2,97 b 101,97 | fila al 25%: a 2,25 b 29,73
+# expect-out: a: si si no no no | hueco: si no
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/maqueta.dash"
+
+func filas(tabla: String) -> String
+    doc = dom_desde_html("<style>body { margin: 0 } td { line-height: 20px; height: auto }</style>" + tabla)
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    p = maquetar(doc, 400)
+    a = dom_por_id(doc, "a")
+    b = dom_por_id(doc, "b")
+    return "a " + a.caja_y + "," + a.caja_h + " b " + b.caja_y + "," + b.caja_h
+end
+
+func si(v: Bool) -> String
+    if v
+        return "si"
+    end
+    return "no"
+end
+
+Main
+    a = "<tr id=a><td>a</td></tr>"
+    b = "<tr id=b><td>b</td></tr>"
+    Print "tbody 100: " + filas("<table><tbody height=100>" + a + b + "</tbody></table>") + " | css: " + filas("<table><tbody style='height: 100px'>" + a + b + "</tbody></table>") + " | fila fija: " + filas("<table><tbody height=100><tr id=a height=20><td style='padding: 0'>a</td></tr>" + b + "</tbody></table>")
+    Print "tabla 200: " + filas("<table height=200><thead>" + a + "</thead><tbody>" + b + "</tbody></table>") + " | dos tbody: " + filas("<table height=200><tbody height=50>" + a + "</tbody><tbody>" + b + "</tbody></table>") + " | sin tbody: " + filas("<table height=200><thead>" + a + "</thead><tfoot>" + b + "</tfoot></table>")
+    Print "thead al 50%: " + filas("<table height=200><thead height='50%'>" + a + "</thead><tbody>" + b + "</tbody></table>") + " | fila al 25%: " + filas("<table><tbody height=100><tr id=a style='height: 25%'><td>a</td></tr>" + b + "</tbody></table>")
+    Print "a: " + si(css_rango_latin1("U+0000-00FF, U+0131")) + " " + si(css_rango_latin1("U+20-22, U+41-5d, U+61-7e")) + " " + si(css_rango_latin1("U+a9, U+b7, U+2192")) + " " + si(css_rango_latin1("U+30-39")) + " " + si(css_rango_latin1("U+4??")) + " | hueco: " + si(css_rango_tiene("U+20-7e", 32)) + " " + si(css_rango_tiene("U+0021-00FF", 32))
+end

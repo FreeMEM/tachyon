@@ -1,0 +1,50 @@
+# Test: lo que un position: relative mueve dentro de un elemento en línea no mueve la caja de ese elemento (getBoundingClientRect) si tiene
+# algo suyo (fondo, posición...): en el precio de Amazon, con los céntimos subidos 10 px, el precio entero medía 10 px de más. Sin
+# nada suyo, es la suma de las de dentro. Con texto, una foto, un inline-block y uno dentro de otro. Lo esperado, de Chrome: lo que
+# sube cada caja frente a la de un texto sin más
+# expect-out: con fondo: b 0 -10 | c 0 -10 -20 | d 0 | e 0 | f 0 -10 -10 | g -10 -10
+# expect-out: sin nada: b -10 -10 | c -10 -10 -20 | d 0 | e 0 | f -10 -10 -10 | g -10 -10
+
+import "../lib/documento.dash"
+
+func cajas(d: Documento, id: String, base: Int, media: Bool) -> String
+    o = dom_por_id(d.doc, id)
+    r = id
+    n = o.hijos[0]
+    while n != nil and n.tipo == DOM_ELEMENTO
+        r = r + " " + (n.caja_y - o.caja_y - base)
+        var s: Nodo = nil
+        for h in n.hijos
+            if h.tipo == DOM_ELEMENTO and not media
+                s = h
+            end
+        end
+        n = s
+    end
+    return r
+end
+
+func todas(nota: String, fondo: String)
+    h = "<!DOCTYPE html><style>body{margin:8px;font:8px/60px Arial}.r{position:relative;top:-10px}div>span{" + fondo + "}</style>"
+    h = h + "<div id=a><span>uno </span></div><div id=b><span>uno <u class=r>dos</u></span></div><div id=c><span><u class=r><s class=r>dos</s></u></span></div>"
+    h = h + "<div id=d><span>uno <img class=r width=20 height=20></span></div><div id=e><span><u class=r style='display:inline-block'>dos</u></span></div>"
+    h = h + "<div id=f><span>uno <a href=x><u class=r>dos</u></a></span></div><div id=g><span class=r>uno <u>dos</u></span></div><script>1</script>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    o = dom_por_id(d.doc, "a")
+    base = o.hijos[0].caja_y - o.caja_y
+    t = ""
+    for id in ["b", "c", "d", "e", "f", "g"]
+        if t != ""
+            t = t + " | "
+        end
+        t = t + cajas(d, id, base, id == "d" or id == "e")
+    end
+    Print nota + ": " + t
+    documento_liberar(d)
+end
+
+Main
+    todas("con fondo", "background:#fd8")
+    todas("sin nada", "")
+end

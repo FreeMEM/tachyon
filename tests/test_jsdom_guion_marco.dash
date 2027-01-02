@@ -1,0 +1,34 @@
+# Test: un <script> que el JavaScript mete en el documento de un marco del mismo origen corre en la ventana de ese marco (no
+# corría ninguno): ve sus let y var, window es la del marco, y con "use strict" sus var también quedan. También en un marco
+# vacío (about:blank) y sin repetir los que ya traía; en uno con sandbox sin permiso, no. Lo esperado, lo que da Chrome.
+# expect-out: m numberobjecttruetrue | m2 numberfunctionnumber | p numbertruetrue | m3 numbernumber | dos 1 | undefinedundefinednumber
+# expect-out: vacio: 7 number undefined | caja: undefined
+# expect-out: fallo: marco ReferenceError pagina nada
+
+import "../lib/documento.dash"
+
+func pon(a: String) -> String
+    return "<iframe id=" + a + "></iframe>"
+end
+
+Main
+    marco = "<script>var r = [], c1 = window; let l0 = 4; function mete(t) { var s = document.createElement('script'); s.text = t; document.head.appendChild(s) }</script><script>var n = 0; mete('n++')</script><body>x</body>"
+    h = "<!DOCTYPE html><html><body><iframe id=f srcdoc=\"" + marco + "\"></iframe>" + pon("v") + "<iframe id=c sandbox='allow-same-origin'></iframe><script>"
+    h = h + "console.log = function () {}; var mal = 'nada'; onerror = function () { mal = 'suyo' }; function meter(d, t) { var s = d.createElement('script'); s.textContent = t; (d.body || d.documentElement).appendChild(s) }"
+    h = h + "function uno() { var w = f.contentWindow, d = f.contentDocument; w.mete('let l1 = 1; class L3 {}; var v1 = 2; r.push(\"m \" + typeof l0 + typeof c1 + (this === window) + (window !== top))'); w.mete('r.push(\"m2 \" + typeof l1 + typeof L3 + typeof v1)');"
+    h = h + " meter(d, '\"use strict\"; let l5 = 5; var v5 = 5; r.push(\"p \" + typeof l1 + (this === window) + (window !== top))'); w.mete('r.push(\"m3 \" + typeof l5 + typeof v5)'); return w.r.concat('dos ' + w.n, typeof l1 + typeof v5 + typeof w.v5).join(' | ') }"
+    h = h + "function dos() { meter(v.contentDocument, 'var q = 7'); meter(c.contentDocument, 'var q = 8'); return 'vacio: ' + v.contentWindow.q + ' ' + typeof v.contentWindow.q + ' ' + typeof q + ' | caja: ' + typeof c.contentWindow.q }"
+    h = h + "function tres() { var w = f.contentWindow, e = 'nada'; w.onerror = function (m, u, l, k, x) { e = x.name; return true }; w.mete('noExiste()'); return 'fallo: marco ' + e + ' pagina ' + mal }</script></body></html>"
+    d = documento_html("http://x.test/", h)
+    documento_maquetar(d, 400)
+    i = 0
+    while i < 5
+        jsdom_temporizadores(d.js)
+        time_delay(1)
+        i = i + 1
+    end
+    Print js_evaluar(d.js, "uno()", "t.js")
+    Print js_evaluar(d.js, "dos()", "t.js")
+    Print js_evaluar(d.js, "tres()", "t.js")
+    documento_liberar(d)
+end

@@ -294,7 +294,7 @@ func _redonda_de(f: String, t: [String], x: Int, y: Int, w: Int, h: Int, em: Int
         elif m == "farthest-corner"
             rx = _larga(_max(ax, bx), _max(ay, by))
         elif str_ends(m, "%") and str_find(m, "(") < 0
-            rx = Int(str_to_double(m[:m.length - 1]) * Double(_larga(ancho, alto)) / 141.421356)
+            rx = _cerca(str_to_double(m[:m.length - 1]) * sqrt(Double(ancho) * Double(ancho) + Double(alto) * Double(alto)) / 141.42135623731)
         else
             rx = _en16(m, em, Int(Double(_larga(ancho, alto)) / 22.627417))
         end

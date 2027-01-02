@@ -1,0 +1,37 @@
+# Test: las clases del DOM heredan unas de otras (HTMLDivElement de HTMLElement, de Element, de Node...), lo de history y navigator está
+# en su clase (hay contadores de visitas que cambian History.prototype.pushState) y los métodos del DOM se listan con for in.
+# expect-out: heredan true true true true true true
+# expect-out: instanceof false false true true
+# expect-out: construyen a 11 a-a; no TypeError TypeError TypeError
+# expect-out: history 0 true [object History] auto manual manual; pushState cambiado: 1 x
+# expect-out: navigator 0 true [object Navigator] false true
+# expect-out: onclick de lo que no es un nodo: TypeError; de un elemento null
+# expect-out: se listan insertRow true, stepUp true, innerHTML true, save true, __solido false
+
+import "../lib/documento.dash"
+
+Main
+    d = documento_html("http://prueba/", "<!DOCTYPE html><body><p>a</p><script>var z = 1; function err(f) { try { f(); return 'nada'; } catch (e) { return e.name; } }</script>")
+    documento_maquetar(d, 400)
+    Print js_evaluar(d.js, "'heredan ' + [HTMLDivElement.__proto__ === HTMLElement, HTMLVideoElement.__proto__ === HTMLMediaElement, HTMLElement.__proto__ === Element, Element.__proto__ === Node, Node.__proto__ === EventTarget, Text.__proto__ === CharacterData].join(' ')", "t.js")
+    s = "class B extends HTMLElement {} customElements.define('b-b', B); 'instanceof ' + [document.body instanceof Attr, document.body instanceof B, new B() instanceof B, document.body instanceof Node].join(' ')"
+    Print js_evaluar(d.js, s, "t.js")
+    s = "class A extends HTMLElement {} customElements.define('a-a', A); 'construyen ' + new Text('a').data + ' ' + new DocumentFragment().nodeType + ' ' + new A().localName + '; no '"
+    s = s + " + [err(function () { new HTMLDocument(); }), err(function () { new ShadowRoot(); }), err(function () { new HTMLDivElement(); })].join(' ')"
+    Print js_evaluar(d.js, s, "t.js")
+    s = "var r = history.scrollRestoration, n = 0, orig = History.prototype.pushState; history.scrollRestoration = 'manual'; var m = history.scrollRestoration; history.scrollRestoration = 'otra';"
+    s = s + "History.prototype.pushState = function () { n++; return orig.apply(this, arguments); }; history.pushState('x', '', '/b');"
+    s = s + "['history', Object.getOwnPropertyNames(history).length, history instanceof History, history, r, m, history.scrollRestoration + '; pushState cambiado:', n, history.state].join(' ')"
+    Print js_evaluar(d.js, s, "t.js")
+    Print js_evaluar(d.js, "['navigator', Object.getOwnPropertyNames(navigator).length, navigator instanceof Navigator, navigator, 'userAgentData' in navigator, navigator.userAgent.indexOf('Tachyon') == 0].join(' ')", "t.js")
+    s = "var oc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onclick').get; 'onclick de lo que no es un nodo: ' + err(function () { oc.call({}); }) + '; de un elemento ' + oc.call(document.body)"
+    Print js_evaluar(d.js, s, "t.js")
+    s = "function lista(o, k) { for (var q in o) if (q == k) return k + ' true'; return k + ' false'; } var c = document.createElement.bind(document), x = c('canvas').getContext('2d');"
+    s = s + "'se listan ' + [lista(c('table'), 'insertRow'), lista(c('input'), 'stepUp'), lista(c('b'), 'innerHTML'), lista(x, 'save'), lista(x, '__solido')].join(', ')"
+    Print js_evaluar(d.js, s, "t.js")
+    e = js_error(d.js)
+    if e != ""
+        Print e
+    end
+    documento_liberar(d)
+end

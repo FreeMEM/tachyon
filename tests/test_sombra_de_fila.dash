@@ -1,0 +1,76 @@
+# box-shadow de una fila o de un grupo de filas: en la caja de la fila (o de la primera a la última del grupo), debajo del fondo de
+# sus celdas; la de dentro, encima del fondo de la fila. Y los radios de una sombra con extensión: crecen con ella, y menos los
+# que son más pequeños que ella (CSS Backgrounds 3, 6.1.1)
+# expect-out: fila: fuera 0,-2 104x26 #7, fuera 0,20 104x26 #7
+# expect-out: separada: fuera 4,4 104x26 #7, fuera 4,34 104x26 #7
+# expect-out: grupo: fuera -3,-3 106x58 #7
+# expect-out: dentro: 1 de dentro, tras el fondo de la fila: sí
+# expect-out: radios: 4+16: 13, 8+16: 22, 12+8: 20, 20+20: 40, 0+12: 0
+# expect-out: y al revés: 4 8 12 20 0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+# memcheck
+import "../lib/documento.dash"
+
+func tabla(que: String, css: String, dentro: String)
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body{margin:0}table{border-collapse:collapse}td{padding:0;width:50px;height:26px;background:#eee}" + css + "</style><table>" + dentro + "</table>")
+    documento_maquetar(d, 600)
+    r = ""
+    for q in d.pagina.dibujos
+        if q.raro.sombra
+            if r != ""
+                r = r + ","
+            end
+            r = r + " fuera " + q.x + "," + q.y + " " + q.ancho + "x" + q.alto + " #" + q.color
+        end
+    end
+    Print que + ":" + r
+    documento_liberar(d)
+end
+
+Main
+    css_vista(600, 400)
+    filas = "<tr><td><td><tr><td><td>"
+    tabla("fila", "tr{box-shadow:2px 0 0 2px #000007}td{height:22px}", filas)
+    tabla("separada", "table{border-collapse:separate;border-spacing:4px}tr{box-shadow:0 0 0 #000007}", filas)
+    tabla("grupo", "tbody{box-shadow:0 0 0 3px #000007}", "<tbody>" + filas + "</tbody>")
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body{margin:0}table{border-collapse:collapse}td{padding:0;width:50px;height:26px}tr{background:#000008;box-shadow:inset 3px 0 #000007}</style><table><tr><td><td></table>")
+    documento_maquetar(d, 600)
+    fondo = -1
+    sombra = -1
+    cuantas = 0
+    i = 0
+    for q in d.pagina.dibujos
+        if q.color == 8
+            fondo = i
+        elif q.color == 7
+            sombra = i
+            cuantas = cuantas + 1
+        end
+        i = i + 1
+    end
+    orden = "no"
+    if fondo >= 0 and sombra > fondo
+        orden = "sí"
+    end
+    Print "dentro: " + cuantas + " de dentro, tras el fondo de la fila: " + orden
+    documento_liberar(d)
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body{margin:0}div{width:80px;height:50px}</style><div style='border-radius:4px;box-shadow:0 0 0 16px red'></div><div style='border-radius:8px;box-shadow:0 0 0 16px red'></div><div style='border-radius:12px;box-shadow:0 0 0 8px red'></div><div style='border-radius:20px;box-shadow:0 0 0 20px red'></div><div style='box-shadow:0 0 0 12px red'></div>")
+    documento_maquetar(d, 600)
+    de = ["4+16", "8+16", "12+8", "20+20", "0+12"]
+    r = ""
+    al_reves = ""
+    k = 0
+    for q in d.pagina.dibujos
+        if q.raro.sombra
+            if k > 0
+                r = r + ","
+            end
+            r = r + " " + de[k] + ": " + maqueta_radio_de(q.radio, 0)
+            al_reves = al_reves + " " + maqueta_radio_de(maqueta_radios_de_sombra(q.radio, (q.ancho - q.raro.cw) / 2), 0)
+            k = k + 1
+        end
+    end
+    Print "radios:" + r
+    Print "y al revés:" + al_reves
+    documento_liberar(d)
+end

@@ -1,0 +1,37 @@
+# Test: las cuentas que dan un número o un ángulo (calc(), min(), max()...) donde no hay medidas: opacity, flex (y su atajo),
+# font-weight, aspect-ratio, columns, repeat(), filter, los ángulos de un degradado, rotate, y los trazos de SVG (el anillo de
+# progreso de tantas webs: stroke-dashoffset: calc(440 - 440 * 87 / 100)). Lo que lleva medidas o % se queda para donde se mide.
+# Lo esperado, lo que da Chrome.
+# memcheck
+# expect-out: 0.5 1 0.333333
+# expect-out: 2 1 0% | 2 3 | 700 | 2 / 1
+# expect-out: hue-rotate(120deg) brightness(1.5) | 90deg | 0.5 2
+# expect-out: linear-gradient(90deg, rgb(255, 0, 0), rgb(0, 0, 255))
+# expect-out: 2 auto | 20px 2 | 4
+# expect-out: 57.2 | 3px | 20 10px
+# expect-out: cajas: 120 60 | 80x40 | 0,0 103,0 0,12 | 50,25
+# expect-out: fuera: calc(2) 1 0% | calc(50% + 10px) | nada
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    h = "<!DOCTYPE html><html><style>body { margin: 0; --i: 2; font: 8px Arial } div { position: relative } .f { display: flex; width: 180px } .f i { height: 10px }"
+    h = h + " .f i:first-child { flex: calc(1 * var(--i)) 1 0 } .f i + i { flex: max(1, .5) } .r { width: 80px; aspect-ratio: calc(16 / 8) }"
+    h = h + " .g { display: grid; width: 204px; gap: 2px; grid-template-columns: repeat(calc(4 / 2), 1fr) } .g i { height: 10px } .e { width: 100px; height: 100px; transform-origin: 0 0; transform: scale(calc(1 / var(--i)), calc(.25)) }</style><body>"
+    h = h + "<div class=f><i></i><i></i></div><div class=r></div><div class=g><i></i><i></i><i></i></div><div class=e></div><p id=t></p>"
+    h = h + "<script>var t = document.getElementById('t'), c = getComputedStyle(t);"
+    h = h + "function v(k, x) { t.style.cssText = ''; t.style[k] = x; return c[k]; }"
+    h = h + "function caja(s, k) { var o = document.querySelector(s).parentNode.getBoundingClientRect(); return [].map.call(document.querySelectorAll(s), function (e) { var b = e.getBoundingClientRect(); return k(b, o); }).join(' '); }</script>"
+    d = documento_html("http://x.test/", h + "</body></html>")
+    documento_maquetar(d, 400)
+    Print js_evaluar(d.js, "[v('opacity', 'calc(1 / 2)'), v('opacity', 'calc(1 + 1)'), v('opacity', 'calc(1 / 3)')].join(' ')", "t.js")
+    Print js_evaluar(d.js, "[v('flex', 'calc(1 * 2) 1 0%'), v('flexGrow', 'calc(1 * 2)') + ' ' + v('flexShrink', 'max(1, 3)'), v('fontWeight', 'calc(400 + 300)'), v('aspectRatio', 'calc(16 / 8)')].join(' | ')", "t.js")
+    Print js_evaluar(d.js, "[v('filter', 'hue-rotate(calc(60deg * 2)) brightness(calc(1 + .5))'), v('rotate', 'calc(.125turn * 2)'), v('scale', 'calc(1 / 2) 2')].join(' | ')", "t.js")
+    Print js_evaluar(d.js, "v('backgroundImage', 'linear-gradient(calc(45deg + 45deg), red, blue)')", "t.js")
+    Print js_evaluar(d.js, "v('columns', 'calc(1 * 2)'); [c.columnCount + ' ' + c.columnWidth, v('columns', 'calc(10px * 2) calc(1 + 1)'), v('tabSize', 'calc(2 * 2)')].join(' | ')", "t.js")
+    Print js_evaluar(d.js, "[v('strokeDashoffset', 'calc(440 - (440 * 87) / 100)'), v('strokeWidth', 'calc(1px * 3)'), v('strokeDasharray', 'calc(10 * 2) calc(5px * 2)')].join(' | ')", "t.js")
+    Print "cajas: " + js_evaluar(d.js, "[caja('.f i', function (b) { return b.width; }), caja('.r', function (b) { return b.width + 'x' + b.height; }), caja('.g i', function (b, o) { return (b.left - o.left) + ',' + (b.top - o.top); }), caja('.e', function (b) { return b.width + ',' + b.height; })].join(' | ')", "t.js")
+    Print "fuera: " + js_evaluar(d.js, "t.style.flex = 'calc(1 * 2) 1 0%'; var a = t.style.flex; t.style.width = 'calc(50% + 10px)'; var b = t.style.width; t.style.cssText = ''; t.style.opacity = 'calc(1px * 2)'; [a, b, t.style.opacity || 'nada'].join(' | ')", "t.js")
+    documento_liberar(d)
+end

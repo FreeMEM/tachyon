@@ -1,0 +1,32 @@
+# Test: children, childElementCount, firstElementChild y lastElementChild son de los elementos, el documento y los fragmentos, no de
+# Node: Node.prototype.children da undefined, como en los demás navegadores (mediaelement.js, el reproductor de WordPress, lo mira al
+# cargarse), y una página que se lo pone a Node.prototype por si falta no cambia el de los elementos.
+# expect-out: undefined undefined undefined undefined false
+# expect-out: texto undefined; comentario undefined
+# expect-out: body 2 P SPAN; documento 1 HTML HTML; fragmento 2 B I; sombra 1 U U; svg 1 g g; xml 1 r r
+# expect-out: sombra innerHTML true true
+# expect-out: con el de repuesto: body 2 P SPAN true
+
+import "../lib/documento.dash"
+
+Main
+    d = documento_html("http://prueba/", "<!DOCTYPE html><body><p>a</p>b<!--c--><span>d</span><script>document.currentScript.remove()</script>")
+    documento_maquetar(d, 400)
+    s = "var P = Node.prototype, B = document.body, F = document.createDocumentFragment(), H = document.createElement('div').attachShadow({mode: 'open'});"
+    s = s + "function c(n, o) { return n + ' ' + o.childElementCount + ' ' + o.firstElementChild.nodeName + ' ' + o.lastElementChild.nodeName + (o.children.length == o.childElementCount ? '' : ' MAL'); }"
+    s = s + "[P.children, P.childElementCount, P.firstElementChild, P.lastElementChild, 'children' in P].map(String).join(' ')"
+    Print js_evaluar(d.js, s, "t.js")
+    Print js_evaluar(d.js, "'texto ' + B.childNodes[1].children + '; comentario ' + B.childNodes[2].children", "t.js")
+    s = "F.append(document.createElement('b'), 'x', document.createElement('i')); H.innerHTML = '<u>1</u>2';"
+    s = s + "var V = document.createElement('div'); V.innerHTML = '<svg><g/></svg>'; var X = new DOMParser().parseFromString('<r>1</r>', 'text/xml');"
+    s = s + "[c('body', B), c('documento', document), c('fragmento', F), c('sombra', H), c('svg', V.firstChild), c('xml', X)].join('; ')"
+    Print js_evaluar(d.js, s, "t.js")
+    Print js_evaluar(d.js, "Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'innerHTML').set.call(H, '<s>1</s>'); 'sombra innerHTML ' + (H.firstChild.localName == 's') + ' ' + ('append' in DocumentFragment.prototype)", "t.js")
+    s = "Object.defineProperty(P, 'children', {get: function () { return []; }, configurable: true}); c('con el de repuesto: body', B) + ' ' + (B.children === B.children)"
+    Print js_evaluar(d.js, s, "t.js")
+    e = js_error(d.js)
+    if e != ""
+        Print e
+    end
+    documento_liberar(d)
+end

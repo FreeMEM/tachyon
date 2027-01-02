@@ -1,0 +1,38 @@
+# aspect-ratio en cajas corrientes y en piezas de una rejilla: el contenido la agranda, max-height y min-height pasan por la
+# proporción a lo ancho, y una pieza que llena su columna no se estira a lo alto (todo medido en Chrome)
+# expect-out: crece: 50x80, recorta 50x25, con mínimo 50x40
+# expect-out: topes: 40x20, 160x80, 90x30, centrada 30
+# expect-out: auto delante: 50x35
+# expect-out: rejilla: 100x50
+# expect-out: a lo alto: 200x100
+# expect-out: las dos: 100x100
+# expect-out: al principio: 200x100
+# expect-out: con tope: 40x20
+# memcheck
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/dom.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+
+func m(doc: Nodo, id: String) -> String
+    n = dom_por_id(doc, id)
+    return "" + n.caja_w + "x" + n.caja_h
+end
+
+Main
+    css = "body { margin: 0 } p { margin: 0; height: 80px } .b { width: 100px } .b div, .g div { aspect-ratio: 2/1 } .g { display: grid; grid-template: 100px / 100px 100px; width: 240px } #a, #c, #d { width: 50px } #c { overflow: hidden } #d { min-height: 40px } #e, #h { max-height: 20px } #f { min-height: 80px } #i { min-width: 90px; max-height: 30px } #h { margin: 0 auto } .b #j { aspect-ratio: auto 2/1; width: 50px; padding: 10px; box-sizing: border-box }"
+    html = "<html><head><style>" + css + "</style></head><body><div class='b'><div id='a'><p></p></div><div id='c'><p></p></div><div id='d'><p style='height: 10px'></p></div><div id='e'></div><div id='f'></div><div id='i'></div><div id='h'></div><div id='j'></div></div>"
+    html = html + "<div class='g'><div id='g1'></div></div><div class='g' style='align-items: stretch'><div id='g2'></div></div><div class='g' style='place-items: stretch'><div id='g3'></div></div><div class='g' style='justify-items: start'><div id='g4'></div></div><div class='g'><div id='g5' style='max-height: 20px'></div></div></body></html>"
+    doc = dom_desde_html(html)
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    p = maquetar(doc, 400)
+    Print "crece: " + m(doc, "a") + ", recorta " + m(doc, "c") + ", con mínimo " + m(doc, "d")
+    h = dom_por_id(doc, "h")
+    Print "topes: " + m(doc, "e") + ", " + m(doc, "f") + ", " + m(doc, "i") + ", centrada " + h.caja_x
+    Print "auto delante: " + m(doc, "j")
+    Print "rejilla: " + m(doc, "g1")
+    Print "a lo alto: " + m(doc, "g2")
+    Print "las dos: " + m(doc, "g3")
+    Print "al principio: " + m(doc, "g4")
+    Print "con tope: " + m(doc, "g5")
+end

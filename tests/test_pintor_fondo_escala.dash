@@ -1,0 +1,82 @@
+# Test: una caja con transform: scale se encoge o se agranda entera: su imagen de fondo (se coloca en la caja sin escalar, y
+# después el tamaño y el sitio, a la escala: los iconos de las tiras de imágenes al doble, con scale(.5)), sus esquinas
+# redondas, el grosor de su borde curvo y las puntas de uno de varios colores. Con zoom, la imagen de fondo también crece. Y las
+# cuentas de scale(calc(...)) y rotateY(calc(...)): daban 0 y la caja no salía (el icono de un anuncio de Bing).
+# cuadro.iff: 8x4, la fila de arriba 11110000. Blanco 2, negro 1. Lo esperado, como en Chrome.
+# emu-server: http.py 41043
+# memcheck
+# expect-out: mitad: 2 1
+# expect-out: corrida: 1 2
+# expect-out: por diez: 2 2 1 1
+# expect-out: zoom: 2 2 1 1
+# expect-out: esquina: 2 1 1
+# expect-out: borde: 4 8,8,8,8 | 12 24,24,24,24
+# expect-out: puntas: 8 8 | 24 24
+# expect-out: cuentas: 1 2 | 1 2 2 | 1 2
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/pintor.dash"
+
+Window W
+    title "Fondo a escala"
+    width 260
+    height 160
+end
+
+func lee(x0: Int, y0: Int, xs: [Int]) -> String
+    r = ""
+    for x in xs
+        r = str_trim(r + " " + gfx_pixel_read(x0 + x, y0))
+    end
+    return r
+end
+
+func bordes(p: Pagina, cual: Int) -> String
+    r = ""
+    n = 0
+    for d in p.dibujos
+        if cual == D_REDONDO and d.tipo == D_REDONDO and d.estilo > 0
+            r = r + " | " + d.estilo + " " + maqueta_radio_de(d.radio, 0) + "," + maqueta_radio_de(d.radio, 1) + "," + maqueta_radio_de(d.radio, 2) + "," + maqueta_radio_de(d.radio, 3)
+        elif cual == D_RECT and d.tipo == D_RECT and d.raro.cw > 1
+            n = n + 1
+            if n % 4 == 1
+                r = r + " | " + d.raro.cw / 2 * 2 + " " + d.raro.ch / 2 * 2
+            end
+        end
+    end
+    return r[3:]
+end
+
+Main
+    W.open
+    x0 = W.inner_left
+    y0 = W.inner_top
+    h = "<html><style>body { margin: 0; background: #fff } div { position: absolute; left: 0; transform-origin: 0 0; background-color: #fff }"
+    h = h + " .i { background-image: url(cuadro.iff) } .c { top: 60px; width: 40px; height: 40px; background: #000 } .b { top: 200px; left: 200px; width: 60px; height: 50px; box-sizing: border-box; border: 8px solid #000 }</style><body>"
+    h = h + "<div class=i style='top: 0; width: 80px; height: 10px; background-size: 80px 40px; transform: scale(.5)'></div>"
+    h = h + "<div class=i style='top: 10px; width: 80px; height: 10px; background-size: 80px 40px; background-position: -40px 0; transform: scale(.5)'></div>"
+    h = h + "<div class=i style='top: 20px; width: 8px; height: 1px; transform: scale(10)'></div>"
+    h = h + "<div class=i style='top: 4px; width: 8px; height: 1px; zoom: 10'></div>"
+    h = h + "<div style='top: 60px; width: 60px; height: 50px; border-radius: 16px; background: #000; transform: scale(.5)'></div>"
+    h = h + "<div class=b style='border-radius: 16px; transform: scale(.5)'></div><div class=b style='border-radius: 16px; transform: scale(1.5)'></div>"
+    h = h + "<div class=b style='border-color: red green blue black; transform: scale(.5)'></div><div class=b style='border-color: red green blue black; transform: scale(1.5)'></div>"
+    h = h + "<div class=c style='left: 100px; transform: scale(calc(.5))'></div><div class=c style='left: 140px; transform: scale(max(.25, .5), calc(1 / 4))'></div>"
+    h = h + "<div class=c style='left: 180px; width: 20px; height: 5px; transform: rotateY(calc(30deg * 2))'></div>"
+    doc = dom_desde_html(h + "</body></html>")
+    base = "http://127.0.0.1:41043/pages/prueba.html"
+    estilo_aplicar(doc, estilo_hojas(doc, base))
+    im = imagenes_nuevas()
+    imagenes_cargar(im, doc, base)
+    p = maquetar(doc, 240)
+    pintar(p, im, 0, x0, y0, 240, 120)
+    Print "mitad: " + lee(x0, y0 + 2, [10, 30])
+    Print "corrida: " + lee(x0, y0 + 12, [10, 30])
+    Print "por diez: " + lee(x0, y0 + 24, [5, 35, 45, 75])
+    Print "zoom: " + lee(x0, y0 + 44, [5, 35, 45, 75])
+    Print "esquina: " + lee(x0, y0 + 60, [0]) + " " + gfx_pixel_read(x0 + 4, y0 + 64) + " " + gfx_pixel_read(x0 + 15, y0 + 72)
+    Print "borde: " + bordes(p, D_REDONDO)
+    Print "puntas: " + bordes(p, D_RECT)
+    Print "cuentas: " + lee(x0 + 100, y0 + 75, [10, 30]) + " | " + lee(x0 + 140, y0 + 65, [10, 30]) + " " + gfx_pixel_read(x0 + 150, y0 + 75) + " | " + gfx_pixel_read(x0 + 185, y0 + 62) + " " + gfx_pixel_read(x0 + 195, y0 + 62)
+    imagenes_liberar(im)
+    W.close
+end

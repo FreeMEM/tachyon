@@ -1,0 +1,75 @@
+# Test: unas letras rellenas con el degradado de su fondo (background-clip: text) toman el color punto a punto: en una sola letra cabe el corte
+# de un degradado (las estrellas de una valoración, tres y media de cinco). Iba letra a letra, cada una de un color
+# expect-out: H: rojo azul, corte true
+# expect-out: HH: rojo rojo, corte false
+# expect-out: HH: azul azul, corte false
+# expect-out: desde la mitad: rojo azul, corte true
+import "../lib/pintor.dash"
+
+Window W
+    title "Letras con degradado"
+    width 260
+    height 140
+end
+
+func tono(b: Int, i: Int) -> String
+    if buffer_get_byte(b, i * 4 + 3) < 200
+        return ""
+    elif buffer_get_byte(b, i * 4) > 200 and buffer_get_byte(b, i * 4 + 2) < 50
+        return "rojo"
+    elif buffer_get_byte(b, i * 4 + 2) > 200 and buffer_get_byte(b, i * 4) < 50
+        return "azul"
+    end
+    return "otro"
+end
+
+# El color de la primera y de la última columna con tinta de cada letra
+func letra(d: Dibujo, desde: Int, sube: Int, nombre: String)
+    b = pintor_letras_degradado(d, 0 - desde, 0 - sube, 8, 8 - sube)
+    if b == 0
+        Print nombre + ": nada"
+        return
+    end
+    pri = ""
+    ult = ""
+    for x in (0..7)
+        for y in (0..7 - sube)
+            t = tono(b, y * 8 + x)
+            if t != ""
+                if pri == ""
+                    pri = t
+                end
+                ult = t
+            end
+        end
+    end
+    Print nombre + ": " + pri + " " + ult + ", corte " + (pri != ult)
+    buffer_free(b)
+end
+
+func texto(t: String) -> Dibujo
+    h = "<html><style>body{margin:0}div{display:inline-block;font:8px Topaz;line-height:8px;color:transparent;"
+    h = h + "background:linear-gradient(90deg,#f00 50%,#00f 50%);-webkit-background-clip:text;background-clip:text}</style><body><div>" + t + "</div></body></html>"
+    doc = dom_desde_html(h)
+    estilo_aplicar(doc, estilo_hojas(doc, "http://x/"))
+    p = maquetar(doc, 200)
+    for d in p.dibujos
+        if d.tipo == D_TEXTO
+            return d
+        end
+    end
+    var nada: Dibujo = nil
+    return nada
+end
+
+Main
+    W.open
+    una = texto("H")
+    letra(una, 0, 0, "H")
+    dos = texto("HH")
+    letra(dos, 0, 0, "HH")
+    letra(dos, 8, 0, "HH")
+    # (con la mitad de arriba fuera de la vista)
+    letra(una, 0, 4, "desde la mitad")
+    W.close
+end

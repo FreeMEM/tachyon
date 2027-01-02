@@ -1,0 +1,73 @@
+# Los nombres y valores -webkit- que ahora se llaman de otra manera: una web de hace años pone solo esos. Y lo que los programas
+# que encogen las hojas dejan pegado ("1px solid#ccc")
+# expect-out: -webkit-border-radius: 4px -> border-radius: 4px
+# expect-out: -webkit-border-radius: 4px 8px -> border-radius: 4px / 8px
+# expect-out: -webkit-box-sizing: border-box -> box-sizing: border-box
+# expect-out: -webkit-transform: rotate(5deg) -> transform: rotate(5deg)
+# expect-out: -webkit-margin-start: 7px -> margin-inline-start: 7px
+# expect-out: -webkit-padding-before: 7px -> padding-block-start: 7px
+# expect-out: -webkit-background-size: 10px -> background-size: 10px 10px
+# expect-out: -webkit-background-clip: padding -> background-clip: padding-box
+# expect-out: -webkit-perspective: 500 -> perspective: 500px
+# expect-out: -webkit-appearance: none -> appearance: none
+# expect-out: -webkit-line-clamp: 2 -> -webkit-line-clamp: 2
+# expect-out: display: -webkit-inline-flex -> display: inline-flex
+# expect-out: width: -webkit-fit-content -> width: fit-content
+# expect-out: width: -webkit-calc(100% - 5px) -> width: calc(100% - 5px)
+# expect-out: content: "-webkit-calc(" -> content: "-webkit-calc("
+# expect-out: background-image: -webkit-gradient(linear, left top, left bottom, from(#fff), to(#000)) -> background-image: linear-gradient(to bottom, #fff 0%, #000 100%)
+# expect-out: background-image: -webkit-gradient(linear, 0 0, 100% 100%, color-stop(.25, red), from(#fff), color-stop(75%, rgba(0,0,0,.5))) -> background-image: linear-gradient(to bottom right, #fff 0%, red 25%, rgba(0,0,0,.5) 75%)
+# expect-out: background-image: -webkit-gradient(radial, 50% 50%, 0, 50% 50%, 40, from(red), to(blue)) -> background-image: radial-gradient(circle 40px at 50% 50%, red 0%, blue 100%)
+# expect-out: border: 1px solid#ccc -> border: 1px solid #ccc
+# expect-out: font: 12px/1.2"Arial" -> font: 12px/1.2 "Arial"
+# expect-out: content: " ("counter(n)")" -> content: " (" counter(n) ")"
+# expect-out: background: url(a#b)#ccc -> background: url(a#b) #ccc
+# expect-out: --x: a#b -> --x: a#b
+# expect-out: mal: 0
+# expect-out: @supports: si si si si si no no no
+# memcheck
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/css.dash"
+
+func prueba(t: String)
+    r = t + " ->"
+    for d in css_declaraciones(t)
+        r = r + " " + d.propiedad + ": " + d.valor
+    end
+    Print r
+end
+
+func sino(t: String) -> String
+    if css_soporta(t)
+        return "si"
+    end
+    return "no"
+end
+
+Main
+    prueba("-webkit-border-radius: 4px")
+    prueba("-webkit-border-radius: 4px 8px")
+    prueba("-webkit-box-sizing: border-box")
+    prueba("-webkit-transform: rotate(5deg)")
+    prueba("-webkit-margin-start: 7px")
+    prueba("-webkit-padding-before: 7px")
+    prueba("-webkit-background-size: 10px")
+    prueba("-webkit-background-clip: padding")
+    prueba("-webkit-perspective: 500")
+    prueba("-webkit-appearance: none")
+    prueba("-webkit-line-clamp: 2")
+    prueba("display: -webkit-inline-flex")
+    prueba("width: -webkit-fit-content")
+    prueba("width: -webkit-calc(100% - 5px)")
+    prueba("content: \"-webkit-calc(\"")
+    prueba("background-image: -webkit-gradient(linear, left top, left bottom, from(#fff), to(#000))")
+    prueba("background-image: -webkit-gradient(linear, 0 0, 100% 100%, color-stop(.25, red), from(#fff), color-stop(75%, rgba(0,0,0,.5)))")
+    prueba("background-image: -webkit-gradient(radial, 50% 50%, 0, 50% 50%, 40, from(red), to(blue))")
+    prueba("border: 1px solid#ccc")
+    prueba("font: 12px/1.2\"Arial\"")
+    prueba("content: \" (\"counter(n)\")\"")
+    prueba("background: url(a#b)#ccc")
+    prueba("--x: a#b")
+    Print "mal: " + css_declaraciones("-webkit-transform-origin: (50, 50); -webkit-box-sizing: 7px").length
+    Print "@supports: " + sino("(-webkit-appearance: none)") + " " + sino("(display: -webkit-box)") + " " + sino("(scrollbar-color: auto)") + " " + sino("(-webkit-box-sizing: border-box)") + " " + sino("(background: -webkit-gradient(linear, 0 0, 0 100%, from(red), to(blue)))") + " " + sino("(animation-timeline: view())") + " " + sino("(-moz-appearance: none)") + " " + sino("(-webkit-touch-callout: none)")
+end

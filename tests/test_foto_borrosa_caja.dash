@@ -1,0 +1,23 @@
+# Test: la caja de una foto absoluta con filter: blur() es la suya, sin lo que se le difumina alrededor (getBoundingClientRect)
+# solo-linux
+# expect-out: 10,20,100,50
+# expect-out: girada: 10,20,100,50
+
+import "../lib/documento.dash"
+
+func mide(d: Documento, id: String) -> String
+    return js_evaluar(d.js, "(function(r){return [r.left,r.top,r.width,r.height].map(Math.round).join()})(document.getElementById('" + id + "').getBoundingClientRect())", "t.js")
+end
+
+Main
+    maqueta_grupos = true
+    h = "<!DOCTYPE html><style>body{margin:0}div{position:relative;height:200px}img{position:absolute;left:10px;top:20px;width:100px;height:50px;filter:blur(8px)}</style><body>"
+    h = h + "<div><img id=a src=x.png></div><script></script>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    Print mide(d, "a")
+    js_evaluar(d.js, "document.getElementById('a').style.transform='scaleX(-1)';0", "t.js")
+    documento_al_dia(d)
+    Print "girada: " + mide(d, "a")
+    documento_liberar(d)
+end

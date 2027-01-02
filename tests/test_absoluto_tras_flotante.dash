@@ -1,0 +1,42 @@
+# Test: un absoluto sin left ni right que iría en línea, sin nada escrito al lado, empieza detrás de los flotantes que lleva delante
+# (CSS 2.1 10.3.7): la flecha del idioma de amazon.es. Uno de bloque, no; y el text-indent y el text-align de su caja cuentan
+# memcheck
+# expect-out: tras uno: 50 | tras dos: 100 | de bloque: 0
+# expect-out: delante del flotante: 0 | en un span: 50
+# expect-out: centrado: 125 | a la derecha: 200, con flotante a la derecha: 150
+# expect-out: con sangría: 70 | sin sitio: 200 | con relleno: 57
+# expect-out: de derecha a izquierda: 142
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+var doc: Nodo = nil
+
+func x(id: String) -> Int
+    return dom_por_id(doc, id).caja_x
+end
+
+func caja(estilo: String, dentro: String) -> String
+    return "<div class=c style='" + estilo + "'>" + dentro + "</div>"
+end
+
+Main
+    f = "<a class=f></a>"
+    h = "<!DOCTYPE html><style>body{margin:0}.c{clear:both;position:relative;width:200px;min-height:1px}.f{float:left;width:50px;height:30px}.a{position:absolute;width:8px;height:4px}</style><body>"
+    h = h + caja("", f + "<span class=a id=a></span>") + caja("", f + f + "<span class=a id=b></span>") + caja("", f + "<div class=a id=c></div>")
+    h = h + caja("", "<span class=a id=d></span>" + f) + caja("", f + "<span><span class=a id=e></span></span>")
+    h = h + caja("text-align:center", f + "<span class=a id=g></span>") + caja("text-align:right", f + "<span class=a id=h></span>")
+    h = h + caja("text-align:right", "<a class=f style=float:right></a><span class=a id=i></span>")
+    h = h + caja("text-indent:20px", f + "<span class=a id=j></span>") + caja("", "<a class=f style=width:200px></a><span class=a id=k></span>") + caja("padding:5px 7px", f + "<span class=a id=l></span>")
+    h = h + caja("direction:rtl", "<a class=f style=float:right></a><span class=a id=m></span>")
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    doc = d.doc
+    Print "tras uno: " + x("a") + " | tras dos: " + x("b") + " | de bloque: " + x("c")
+    Print "delante del flotante: " + x("d") + " | en un span: " + x("e")
+    Print "centrado: " + x("g") + " | a la derecha: " + x("h") + ", con flotante a la derecha: " + x("i")
+    Print "con sangría: " + x("j") + " | sin sitio: " + x("k") + " | con relleno: " + x("l")
+    Print "de derecha a izquierda: " + x("m")
+    doc = nil
+    documento_liberar(d)
+end

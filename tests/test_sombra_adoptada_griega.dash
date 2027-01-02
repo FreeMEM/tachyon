@@ -1,0 +1,32 @@
+# Test: una hoja adoptada en una sombra (adoptedStyleSheets) con clases fuera de Latin-1, como las de CodeMirror (.ͼ1), y un content
+# con un signo: las mismas que en un <style> (lib/dom.dash dom_valor_latin1)
+# expect-out: clases: rgb(1, 2, 3) rgb(4, 5, 6) rgb(7, 8, 9)
+# expect-out: estilo: rgb(1, 2, 3)
+# expect-out: content: 1
+# memcheck
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+import "../lib/jsdom.dash"
+import "../lib/html5.dash"
+
+func ev(d: Documento, codigo: String) -> String
+    r = js_evaluar(d.js, codigo, "t.js")
+    if js_error(d.js) != ""
+        Print "JS: " + js_error(d.js)
+    end
+    return r
+end
+
+Main
+    h = "<!DOCTYPE html><html><head><style>.\\37C 1 { color: rgb(1, 2, 3) }</style></head><body><p id=p>a</p><div id=h></div><script>var z = 1;</script></body></html>"
+    d = documento_html("http://x.com/", h)
+    documento_maquetar(d, 800)
+    ev(d, "var s = document.getElementById('h').attachShadow({mode: 'open'}), c = new CSSStyleSheet(), G = '\\u037c'; c.replaceSync('.' + G + '1 { color: rgb(1, 2, 3) } .' + G + '1 .' + G + 'i { color: rgb(4, 5, 6) } .\\u0436::after { content: \"\\u2713\"; color: rgb(7, 8, 9) }'); s.adoptedStyleSheets = [c]; s.innerHTML = '<div class=\"x ' + G + '1\">h<span>i</span><b class=\"\\u0436\">j</b></div>'; s.querySelector('span').classList.add(G + 'i'); document.getElementById('p').className = G + '1'")
+    documento_al_dia(d)
+    Print "clases: " + ev(d, "getComputedStyle(s.querySelector('div')).color + ' ' + getComputedStyle(s.querySelector('span')).color + ' ' + getComputedStyle(s.querySelector('b'), '::after').color")
+    Print "estilo: " + ev(d, "getComputedStyle(document.getElementById('p')).color")
+    Print "content: " + ev(d, "+(getComputedStyle(s.querySelector('b'), '::after').content == '\"\\u2713\"')")
+    documento_liberar(d)
+end

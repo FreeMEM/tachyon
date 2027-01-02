@@ -1,0 +1,37 @@
+# Test: el frames de la ventana de un marco es ella misma, no la página. Era el de la página, heredado, y un guion que
+# recorre los marcos de los marcos (id5, de la publicidad de meneame.net) volvía a empezar por la página sin acabar nunca.
+# Y una función que se llama a sí misma sin fin: el error lleva en su stack los últimos niveles, no los miles que había; y si
+# atrapa sus errores y vuelve a llamarse, el tope de tiempo la corta (apuntando miles de niveles cada vez, no llegaba).
+# expect-out: marco: true true 1 0 | pagina: true 2
+# expect-out: recorre: 4 p,a,d,b
+# expect-out: padre: true
+# expect-out: sin fin: true
+# expect-out: la corta a tiempo: true true
+
+import "../lib/documento.dash"
+
+Main
+    h = "<!DOCTYPE html><html><body><iframe id=a srcdoc='<iframe id=d></iframe>'></iframe><iframe id=b></iframe><script>"
+    h = h + "function marco() { var w = a.contentWindow; return 'marco: ' + (w.frames === w) + ' ' + (w.frames[0] === w[0]) + ' ' + w.frames.length + ' ' + b.contentWindow.frames.length + ' | pagina: ' + (window.frames === window) + ' ' + frames.length }"
+    h = h + "function recorre() { var v = [], n = 0; (function t(w) { if (++n > 20) return; v.push(w.frameElement ? w.frameElement.id : 'p'); for (var i = 0; i < w.frames.length; i++) t(w.frames[i]) })(window); return 'recorre: ' + n + ' ' + v.join() }"
+    h = h + "function padre() { return 'padre: ' + (a.contentWindow.parent.frames === a.contentWindow.parent) }"
+    h = h + "function sinfin() { var e; try { (function t() { t(); return 1 })() } catch (x) { e = x } var n = e.stack.split('\\n').length; return 'sin fin: ' + (n > 9 && n < 60) }</script></body></html>"
+    d = documento_html("http://x.test/", h)
+    documento_maquetar(d, 400)
+    i = 0
+    while i < 5
+        jsdom_temporizadores(d.js)
+        time_delay(1)
+        i = i + 1
+    end
+    Print js_evaluar(d.js, "marco()", "t.js")
+    Print js_evaluar(d.js, "recorre()", "t.js")
+    Print js_evaluar(d.js, "padre()", "t.js")
+    Print js_evaluar(d.js, "sinfin()", "t.js")
+    js_tope(2)
+    t0 = time_ms()
+    js_evaluar(d.js, "(function t() { try { t() } catch (e) {} try { t() } catch (e) {} })()", "u.js")
+    c = js_cortado()
+    Print "la corta a tiempo: #{c} #{time_ms() - t0 < 30000}"
+    documento_liberar(d)
+end

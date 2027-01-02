@@ -1,0 +1,123 @@
+# Test: piezas corrientes de las webs que se pintaban mal. Las filas de una tabla con fondo a medias (las alternas de Bootstrap) salían
+# negras; la caja que tapa una sombra no se movía con su transform; el color del fondo asomaba por fuera de un borde redondo; y lo escrito
+# en un campo con más relleno arriba que abajo quedaba bajo su etiqueta. Y las sombras de dentro muy anchas (las filas alternas de Bootstrap 5) se
+# pintaban dos veces. Un degradado de fondo en un elemento en línea (un marcador, la raya que crece bajo un enlace) no se pintaba
+# expect-out: juntas: 0,0,200,26,a13 | 0,52,200,26,a13
+# expect-out: separadas: 2,2,97,26,a13 | 101,2,97,26,a13 | 2,58,97,26,a13 | 101,58,97,26,a13
+# expect-out: columna: 0,0,100,78,a128
+# expect-out: opaca: 0,0,200,26,a0
+# expect-out: movida: 130,70,100,50
+# expect-out: escalada: 25,18,150,74
+# expect-out: quieta: 50,30,100,50
+# expect-out: redondo: 1,1,38,38
+# expect-out: fino: 0,0,40,40
+# expect-out: a medias: 0,0,40,40
+# expect-out: esquinas: 1,1,98,38
+# expect-out: campos: 8 0 -5 0 3
+# expect-out: dentro, toda: 5000
+# expect-out: dentro, un marco: 1400
+# expect-out: dentro, movida: 725
+# expect-out: en línea: marcador 2, raya 1, letras 0
+import "../lib/dom.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+
+func pagina(css: String, cuerpo: String) -> Pagina
+    doc = dom_desde_html("<!DOCTYPE html><html><head><style>body{margin:0}" + css + "</style></head><body>" + cuerpo + "</body></html>")
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    return maquetar(doc, 400)
+end
+
+func filas(nombre: String, css: String)
+    t = "<table><colgroup><col class=c><col></colgroup><tbody><tr><td>a<td>b<tr><td>c<td>d<tr><td>e<td>f</table>"
+    p = pagina("table{width:200px}td{padding:4px;height:18px;line-height:18px;width:50%}" + css, t)
+    r = ""
+    for d in p.dibujos
+        if d.tipo == D_RECT and d.color == 0 and d.ancho > 0
+            if r != ""
+                r = r + " | "
+            end
+            r = r + d.x + "," + d.y + "," + d.ancho + "," + d.alto + ",a" + d.raro.espaciado
+        end
+    end
+    Print nombre + ": " + r
+end
+
+func sombra(nombre: String, css: String)
+    p = pagina(".s{position:absolute;left:50px;top:30px;width:100px;height:50px;background:#fff;box-shadow:0 4px 12px #000;" + css + "}", "<div class=s></div>")
+    for d in p.dibujos
+        if d.raro.sombra
+            Print nombre + ": " + d.raro.cx + "," + d.raro.cy + "," + d.raro.cw + "," + d.raro.ch
+        end
+    end
+end
+
+# Los puntos que pinta una sombra de dentro en una caja de 100 x 50, sumando cada vez que se pinta uno
+func dentro(nombre: String, css: String)
+    p = pagina(".d{width:100px;height:50px;box-shadow:inset " + css + " rgba(9,9,9,.5)}", "<div class=d></div>")
+    r = 0
+    for d in p.dibujos
+        if d.color == 592137
+            w = d.ancho
+            h = d.alto
+            if d.recorte
+                w = d.rx1 - d.rx0 + 1
+                h = d.ry1 - d.ry0 + 1
+            end
+            r = r + w * h
+        end
+    end
+    Print "dentro, " + nombre + ": " + r
+end
+
+# Los degradados que se pintan detrás de un <span>: uno por línea
+func tonos(css: String, t: String) -> Int
+    p = pagina("p{margin:0;width:300px;font:8px Topaz}span{background:" + css + "}", "<p>a <span>" + t + "</span> b</p>")
+    r = 0
+    for d in p.dibujos
+        if (d.tipo == D_DEGRADADO or d.tipo == D_FONDO) and d.nodo != nil and d.nodo.nombre == "span"
+            r = r + 1
+        end
+    end
+    return r
+end
+
+func fondo(nombre: String, css: String)
+    p = pagina(".r{box-sizing:border-box;width:40px;height:40px;background:#080;" + css + "}", "<div class=r></div>")
+    for d in p.dibujos
+        if d.color == css_verde() and d.estilo == 0
+            Print nombre + ": " + d.x + "," + d.y + "," + d.ancho + "," + d.alto
+            return
+        end
+    end
+    Print nombre + ": nada"
+end
+
+func css_verde() -> Int
+    return 34816
+end
+
+Main
+    filas("juntas", "table{border-collapse:collapse}tr:nth-child(odd){background:rgba(0,0,0,.05)}")
+    filas("separadas", "tr:nth-child(odd){background:rgba(0,0,0,.05)}")
+    filas("columna", "table{border-collapse:collapse}.c{background:rgba(0,0,0,.5)}")
+    filas("opaca", "table{border-collapse:collapse}tr:first-child{background:#000}")
+    sombra("movida", "transform:translate(80px,40px)")
+    sombra("escalada", "transform:scale(1.5)")
+    sombra("quieta", "")
+    fondo("redondo", "border:2px solid #fff;border-radius:50%")
+    fondo("fino", "border:1px solid #fff;border-radius:50%")
+    fondo("a medias", "border:3px solid rgba(255,255,255,.5);border-radius:50%")
+    fondo("esquinas", "border:2px solid #fff;border-radius:6px;width:100px")
+    t = ""
+    for c in ["padding:20px 10px 4px", "padding:7px", "padding:0 0 10px", "", "border:1px solid red;border-top-width:7px"]
+        doc = dom_desde_html("<!DOCTYPE html><html><body><input id=i style=\"" + c + "\"></body></html>")
+        estilo_aplicar(doc, estilo_hojas(doc, ""))
+        t = t + " " + maqueta_campo_baja(dom_por_id(doc, "i"))
+    end
+    Print "campos:" + t
+    dentro("toda", "0 0 0 9999px")
+    dentro("un marco", "0 0 0 5px")
+    dentro("movida", "5px 5px 0 0")
+    Print "en línea: marcador " + tonos("linear-gradient(transparent 60%,#fd0 60%)", "uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece") + ", raya " + tonos("linear-gradient(red,red) 0 100%/60% 2px no-repeat", "uno") + ", letras " + tonos("linear-gradient(red,red);-webkit-background-clip:text;color:transparent", "uno")
+end

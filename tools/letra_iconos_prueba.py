@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Hace tests/pages/IconosLiga.ttf: una letra mínima con ligaduras (GSUB 4), como Material Icons. Las letras a-z y _ van vacías,
-"menu" es un cuadrado de 1 em y "perm_identity" medio cuadrado. Ningún icono está en su cmap. Es de este proyecto."""
+"menu" es un cuadrado de 1 em y "perm_identity" medio cuadrado. Ningún icono está en su cmap. Y tests/pages/IconosPriv.ttf, con
+los mismos dibujos en la zona privada (U+E001 y U+F140, este de medio em de ancho), como Font Awesome. Son de este proyecto."""
 import struct, sys
 
 LETRAS = "_abcdefghijklmnopqrstuvwxyz"
@@ -17,7 +18,7 @@ def cuadro(x0, y0, x1, y1):
     return d + b"\0" * (-len(d) % 4)
 
 
-def main(salida):
+def main(salida, privados=False):
     n = 1 + len(LETRAS) + len(ICONOS)
     gid = {c: 1 + i for i, c in enumerate(LETRAS)}
     glifos = [b""] * (1 + len(LETRAS)) + [cuadro(*c) for _, c in ICONOS]
@@ -25,10 +26,14 @@ def main(salida):
     for g in glifos:
         glyf += g
         loca.append(len(glyf))
-    hmtx = u16(0, 0) * (1 + len(LETRAS)) + b"".join(u16(1000, 0) for _ in ICONOS)
+    hmtx = u16(0, 0) * (1 + len(LETRAS)) + b"".join(u16(c[2] if privados else 1000, 0) for _, c in ICONOS)
     # cmap de formato 4: "_" y a-z, y el tramo final
     fin, ini, de = [95, 122, 0xFFFF], [95, 97, 0xFFFF], [gid["_"] - 95, gid["a"] - 97, 1]
     sub = u16(4, 40, 0, 6, 4, 1, 2) + u16(*fin) + u16(0) + u16(*ini) + u16(*de) + u16(0, 0, 0)
+    if privados:
+        fin = ini = [0xE001, 0xF140, 0xFFFF]
+        de = [1 + len(LETRAS) - 0xE001, 2 + len(LETRAS) - 0xF140, 1]
+        sub = u16(4, 40, 0, 6, 4, 1, 2) + u16(*fin) + u16(0) + u16(*ini) + u16(*de) + u16(0, 0, 0)
     cmap = u16(0, 1, 3, 1) + struct.pack(">I", 12) + sub
     # GSUB: una LigatureSubst con un LigatureSet por primera letra
     sets = []
@@ -61,4 +66,6 @@ def main(salida):
     open(salida, "wb").write(d + datos)
 
 
-main(sys.argv[1] if len(sys.argv) > 1 else "tests/pages/IconosLiga.ttf")
+carpeta = sys.argv[1] if len(sys.argv) > 1 else "tests/pages"
+main(carpeta + "/IconosLiga.ttf")
+main(carpeta + "/IconosPriv.ttf", True)

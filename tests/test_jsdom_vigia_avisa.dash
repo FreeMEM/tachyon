@@ -1,0 +1,29 @@
+# jsdom_intersecciones dice si avisó a algún IntersectionObserver o ResizeObserver: la ventana atiende entonces lo que la página haya
+# hecho (el src de una foto que esperaba a verse, un temporizador) sin esperar a que pase otra cosa
+# expect-out: sin vigilantes: false
+# expect-out: uno nuevo: true, la foto pide a.png
+# expect-out: nada nuevo: false false
+# expect-out: otro, sin mirar todos: true
+# expect-out: cambia el tamaño: true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+# memcheck
+import "../lib/documento.dash"
+
+Main
+    css_vista(400, 300)
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body{margin:0}</style><body><img id=f data-src=a.png><div id=c style='width:50px;height:20px'></div><script>1</script>")
+    documento_maquetar(d, 400)
+    documento_vista(d, 400, 300, 0)
+    Print "sin vigilantes: " + jsdom_intersecciones(d.js, true)
+    js_evaluar(d.js, "var f = document.getElementById('f'), c = document.getElementById('c'); var io = new IntersectionObserver(function (l) { l.forEach(function (e) { if (e.isIntersecting && e.target == f) f.src = f.dataset.src }) }); io.observe(f); 0", "t.js")
+    si = jsdom_intersecciones(d.js, false)
+    Print "uno nuevo: " + si + ", la foto pide " + js_evaluar(d.js, "f.getAttribute('src')", "t.js")
+    documento_al_dia(d)
+    Print "nada nuevo: " + jsdom_intersecciones(d.js, false) + " " + jsdom_intersecciones(d.js, true)
+    js_evaluar(d.js, "new ResizeObserver(function () {}).observe(c); 0", "t.js")
+    Print "otro, sin mirar todos: " + jsdom_intersecciones(d.js, false)
+    js_evaluar(d.js, "c.style.width = '90px'; 0", "t.js")
+    documento_al_dia(d)
+    Print "cambia el tamaño: " + jsdom_intersecciones(d.js, true)
+    documento_liberar(d)
+end

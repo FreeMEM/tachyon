@@ -1,0 +1,93 @@
+# Un grupo con opacity que lleva una imagen sin dirección, o que no se pudo traer, también se mezcla: no espera a una foto que no
+# va a llegar. Un fondo que se ve debajo del borde lleva redondas las esquinas también con el borde tan grueso como el radio. Un
+# border-image más ancho que el borde va debajo del texto, y content: linear-gradient(...) pinta su caja
+# solo-linux
+# expect-out: sin dirección: mezclado
+# expect-out: con texto: mezclado
+# expect-out: por llegar: suelto
+# expect-out: fallida: mezclado
+# expect-out: esquina: 255,255,255 y borde 0,128,0
+# expect-out: border-image: va antes que lo de dentro
+# expect-out: content: degradado de 50x40
+import "../lib/documento.dash"
+import "../lib/pintor.dash"
+
+Window W
+    title "Huecos"
+    width 200
+    height 160
+end
+
+var x0: Int = 0
+var y0: Int = 0
+
+func color(x: Int, y: Int) -> String
+    c = gfx_pixel_rgb(x0 + x, y0 + y)
+    return "" + ((c >> 16) & 255) + "," + ((c >> 8) & 255) + "," + (c & 255)
+end
+
+# ¿Está ya hecho el dibujo del grupo?
+func grupo(d: Documento) -> String
+    for q in d.pagina.dibujos
+        if q.tipo == D_GIRADO and q.raro.giro.listo
+            return "mezclado"
+        end
+    end
+    return "suelto"
+end
+
+func pinta(html: String) -> Documento
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body{margin:0;background:white}.o{opacity:.5}img{display:block;width:60px;height:60px;background:red}</style>" + html)
+    documento_maquetar(d, 200)
+    pintar(d.pagina, d.im, 0, x0, y0, 100, 100)
+    return d
+end
+
+Main
+    maqueta_grupos = true
+    pintor_suave = true
+    W.open
+    x0 = W.inner_left + 10
+    y0 = W.inner_top + 10
+    d = pinta("<div class=o><img alt=''></div>")
+    Print "sin dirección: " + grupo(d)
+    documento_liberar(d)
+    d = pinta("<img class=o alt=hola>")
+    Print "con texto: " + grupo(d)
+    documento_liberar(d)
+    d = pinta("<div class=o><img alt='' src=no.png></div>")
+    Print "por llegar: " + grupo(d)
+    var f: {String: Bool} = {}
+    f["http://x/no.png"] = true
+    f["no.png"] = true
+    d.im.fallidas = f
+    pintar(d.pagina, d.im, 0, x0, y0, 100, 100)
+    Print "fallida: " + grupo(d)
+    documento_liberar(d)
+    d = pinta("<div style='box-sizing:border-box;width:60px;height:60px;border:5px solid green;border-radius:5px;background:linear-gradient(red,red) no-repeat'></div>")
+    Print "esquina: " + color(0, 0) + " y borde " + color(2, 30)
+    documento_liberar(d)
+    d = pinta("<div style='width:60px;height:60px;border:5px solid;border-image:linear-gradient(red,blue) 1;border-image-width:20px'>a</div>")
+    que = "no está"
+    texto = false
+    for q in d.pagina.dibujos
+        if q.tipo == D_TEXTO
+            texto = true
+        elif q.tipo == D_FONDO and q.estilo == 3
+            que = "va antes que lo de dentro"
+            if texto
+                que = "va después"
+            end
+        end
+    end
+    Print "border-image: " + que
+    documento_liberar(d)
+    d = pinta("<style>p::before{content:linear-gradient(red,blue);display:block;width:50px;height:40px}</style><p>x")
+    for q in d.pagina.dibujos
+        if q.tipo == D_DEGRADADO
+            Print "content: degradado de " + q.ancho + "x" + q.alto
+        end
+    end
+    documento_liberar(d)
+    W.close
+end

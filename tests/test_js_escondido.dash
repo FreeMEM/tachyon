@@ -1,0 +1,28 @@
+# Test: lo que el JavaScript acaba de esconder mide 0 al momento, también si ya ha pedido tantas medidas seguidas que no se maqueta con
+# cada una (documento_maquetar_por_js). Con la caja de antes, el :visible de jQuery decía que sí se veía. Lo que sigue a la vista
+# mide lo suyo, y lo escondido lo recupera al volver.
+# expect-out: escondidos 40 de 40; a la vista 40 de 40
+# expect-out: de vuelta 30 y 50
+
+import "../lib/documento.dash"
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0}span{display:inline-block;width:30px}</style><body>"
+    for i in (1..20)
+        h = h + "<div style='overflow:hidden'><span class=a>x</span><span class=b style='width:50px'>y</span></div>"
+    end
+    d = documento_html("http://prueba/", h + "<p>fin</p><script>var x = 1;</script>")
+    documento_maquetar(d, 400)
+    js_evaluar(d.js, "document.title = 'a'", "t.js")
+    documento_al_dia(d)
+    documento_maquetar(d, 400)
+    s = "var l = document.querySelectorAll('span'), bien = 0, vistas = 0; for (var i = 0; i < l.length; i++) { var o = l[(i + 1) % l.length];"
+    s = s + "if (o.offsetWidth == (o.className == 'a' && i + 1 < l.length ? 30 : o.className == 'b' ? 50 : 0)) vistas++;"
+    s = s + "l[i].style.display = 'none'; if (l[i].getBoundingClientRect().width == 0 && l[i].offsetWidth == 0 && !l[i].getClientRects().length) bien++; }"
+    s = s + "'escondidos ' + bien + ' de ' + l.length + '; a la vista ' + vistas + ' de ' + l.length"
+    Print js_evaluar(d.js, s, "t.js")
+    js_evaluar(d.js, "l[0].style.display = l[1].style.display = ''", "t.js")
+    documento_al_dia(d)
+    Print js_evaluar(d.js, "'de vuelta ' + l[0].offsetWidth + ' y ' + l[1].offsetWidth", "t.js")
+    documento_liberar(d)
+end

@@ -51,7 +51,7 @@ func desplegable_abrir(sel: Nodo, dib: Dibujo, x: Int, y: Int, vw: Int, vh: Int)
     alto_fila = font_height() + 4
     ancho = 0
     for o in filas
-        w = font_text_width(formulario_fila_texto(o))
+        w = font_text_width(maqueta_fila_texto(o))
         if o.padre != sel and o.nombre == "option"
             w = w + 12
         end
@@ -138,7 +138,7 @@ func desplegable_pintar(l: Desplegable, ox: Int, oy: Int)
             gfx_rect(x + 1, fy, derecha, fy + l.alto_fila - 1)
             tinta = color_pen(255, 255, 255)
         end
-        t = formulario_fila_texto(o)
+        t = maqueta_fila_texto(o)
         while t != "" and tx + font_text_width(t) > derecha
             t = t[:t.length - 1]
         end

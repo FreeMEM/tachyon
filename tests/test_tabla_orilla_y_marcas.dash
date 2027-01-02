@@ -1,0 +1,82 @@
+# Test: con border-collapse, un borde que solo llevan algunas celdas de la orilla se pinta solo en ellas; la marca de un elemento de lista va fuera de
+# su relleno y de su borde, y a la derecha con direction: rtl; content con un salto de línea escapado, con las comillas a varios niveles y con
+# un counter() mal escrito
+# expect-out: arriba 0 48
+# expect-out: arriba con dos celdas 0 92
+# expect-out: columna 0 48
+# expect-out: marcas 1 1 1 1
+# expect-out: derecha 1 1
+# expect-out: textos ab|1|(uno[dos])|
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+
+# Desde y hasta dónde va lo rojo que hay arriba del todo de la tabla (y < 2)
+func rojo(titulo: String, h: String)
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body{margin:0;font:16px/20px Courier}table{border-collapse:collapse}td{padding:0;width:40px;height:20px}</style>" + h)
+    documento_maquetar(d, 400)
+    p = d.pagina
+    a = 9999
+    b = 0
+    for q in p.dibujos
+        if q.color == 16711680 and q.ancho > 0 and q.alto > 0 and q.y < 2 and q.alto <= 4
+            if q.x < a
+                a = q.x
+            end
+            if q.x + q.ancho > b
+                b = q.x + q.ancho
+            end
+        end
+    end
+    Print titulo + " " + a + " " + b
+    documento_liberar(d)
+end
+
+# De cada marca (un círculo negro), si va fuera de la caja de su elemento
+func marcas(titulo: String, h: String, derecha: Bool)
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body{margin:0;font:16px/20px Courier}ul{margin:0;padding:0 40px;width:200px}</style>" + h)
+    documento_maquetar(d, 400)
+    p = d.pagina
+    r = titulo
+    for q in p.dibujos
+        if q.tipo == D_ELIPSE
+            fuera = q.x + q.ancho <= 40 and q.x > 15
+            if derecha
+                fuera = q.x >= 240 and q.x + q.ancho < 265
+            end
+            if fuera
+                r = r + " 1"
+            else
+                r = r + " " + q.x
+            end
+        end
+    end
+    Print r
+    documento_liberar(d)
+end
+
+Main
+    css_vista(1000, 700)
+    rojo("arriba", "<table><tr><td style='border:4px solid red'><td><tr><td><td></table>")
+    rojo("arriba con dos celdas", "<table><tr><td style='border:4px solid red'><td style='border:4px solid red'><td><tr><td><td><td></table>")
+    rojo("columna", "<table><col style='border:4px solid red'><col><tr><td><td><tr><td><td></table>")
+    marcas("marcas", "<ul><li>a<li style='padding-left:30px'>b<li style='border-left:10px solid'>c<li style='padding-left:20px'><div>d</div></ul>", false)
+    marcas("derecha", "<ul dir=rtl><li>a<li style='padding-right:30px'>b</ul>", true)
+    h = "<!DOCTYPE html><style>#a:before{content:'a\\\nb'}#b{counter-reset:c 1}#b:before{content:counter(c);content:counter(c,'.')}"
+    h = h + "q{quotes:'(' ')' '[' ']'}q:before{content:open-quote}q:after{content:close-quote}</style><p id=a><p id=b><p id=c><q>uno<q>dos</q></q>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    p = d.pagina
+    r = ""
+    y = -1
+    for q in p.dibujos
+        if q.tipo == D_TEXTO
+            if y >= 0 and q.y > y + 8
+                r = r + "|"
+            end
+            y = q.y
+            r = r + q.texto
+        end
+    end
+    Print "textos " + r + "|"
+    documento_liberar(d)
+end

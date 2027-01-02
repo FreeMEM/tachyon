@@ -3,6 +3,9 @@
 # emu-server: http.py 40899
 # expect-out: normal 0 | negrita 0, otra letra true | cursiva 4, la normal true
 # expect-out: solo la normal: negrita 2, la misma letra true
+# expect-out: una horquilla, 100 900: negrita 0, la misma letra true; 100 500: negrita 2
+# expect-out: font-synthesis: none | negrita 0 | cursiva 0
+# expect-out: font-synthesis: weight | negrita 2 | cursiva 0
 
 import "../lib/documento.dash"
 import "../lib/http.dash"
@@ -38,4 +41,17 @@ Main
     a = texto(d, "uno")
     b = texto(d, "dos")
     Print "solo la normal: negrita " + b.estilo + ", la misma letra " + (a.fuente == b.fuente)
+    http_a_fichero("http://127.0.0.1:40899/pages/VeraMono.woff2", "T:nVera2.woff2", 10000)
+    http_a_fichero("http://127.0.0.1:40899/pages/VeraMono.woff", "T:nVera3.woff", 10000)
+    fuente_web_registrar("toda|100|normal|900", "T:nVera2.woff2")
+    fuente_web_registrar("poca|100|normal|500", "T:nVera3.woff")
+    d = doc("toda")
+    a = texto(d, "uno")
+    b = texto(d, "dos")
+    d = doc("poca")
+    Print "una horquilla, 100 900: negrita " + b.estilo + ", la misma letra " + (a.fuente == b.fuente) + "; 100 500: negrita " + texto(d, "dos").estilo
+    for s in ["none", "weight"]
+        d = doc("sola;font-synthesis:" + s)
+        Print "font-synthesis: " + s + " | negrita " + texto(d, "dos").estilo + " | cursiva " + texto(d, "tres").estilo
+    end
 end

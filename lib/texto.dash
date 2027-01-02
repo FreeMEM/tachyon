@@ -8,6 +8,7 @@
 # y las cirílicas, por las latinas que suenan parecido) o por "?".
 
 import "entidades.dash"
+import "memoria.dash"
 
 # Las letras latinas de U+0100 a U+017F, las griegas de U+0386 a U+03CE y las cirílicas de U+0400 a U+045F
 const _LETRAS_LATINAS = "A a A a A a C c C c C c C c D d D d E e E e E e E e E e G g G g G g G g H h H h I i I i I i I i I i IJ ij J j K k k L l L l L l L l L l N n N n N n 'n N n O o O o O o OE oe R r R r R r S s S s S s S s T t T t T t U u U u U u U u U u U u W w Y y Y Z z Z z Z z s"
@@ -311,12 +312,94 @@ func latin1_a_utf8(s: String) -> String
             r = r + str_char(192 + b / 64) + str_char(128 + b % 64)
             i = i + 1
         end
+        if r.length > TEXTO_MAX
+            return r
+        end
     end
     return r
 end
 
 func utf8_a_latin1(s: String) -> String
     return _utf8_decodificar(s, false)
+end
+
+# Lo mismo para lo que se compara y no se pinta (clases, id, nombres y selectores): lo que no cabe en Latin-1 va como una marca,
+# "_u53F0_", y no como "?": dos id en japonés con las mismas letras eran el mismo, y ".台" no era ningún selector
+func utf8_a_marcas(s: String) -> String
+    if _solo_ascii(s)
+        return s
+    end
+    _utf8_marcas = true
+    r = _utf8_decodificar(s, false)
+    _utf8_marcas = false
+    return r
+end
+
+var _utf8_marcas: Bool = false
+
+func texto_marca(cp: Int) -> String
+    if cp >= 65536
+        return "_u" + _hex4(cp / 65536)[2:] + _hex4(cp % 65536) + "_"
+    end
+    return "_u" + _hex4(cp) + "_"
+end
+
+# Lo que va en una marca que empieza en i ("_u53F0_"): el carácter, o -1 si no lo es
+func _marca_de(s: String, i: Int) -> Int
+    n = s.length
+    v = 0
+    k = i + 2
+    while k < n and k < i + 9
+        c = str_code(s, k)
+        if c == 95
+            if k == i + 6 or k == i + 8
+                return v
+            end
+            return 0 - 1
+        end
+        if c >= 48 and c <= 57
+            v = v * 16 + c - 48
+        elif c >= 65 and c <= 70
+            v = v * 16 + c - 55
+        elif c >= 97 and c <= 102
+            v = v * 16 + c - 87
+        else
+            return 0 - 1
+        end
+        k = k + 1
+    end
+    return 0 - 1
+end
+
+func texto_con_marcas(s: String) -> Bool
+    i = str_find(s, "_u")
+    while i >= 0
+        if _marca_de(s, i) >= 0
+            return true
+        end
+        i = str_find_from(s, "_u", i + 1)
+    end
+    return false
+end
+
+# Un texto en Latin-1 con marcas, en UTF-8
+func marcas_a_utf8(s: String) -> String
+    var r: [String] = []
+    desde = 0
+    i = str_find(s, "_u")
+    while i >= 0
+        c = _marca_de(s, i)
+        if c >= 0
+            r.push(latin1_a_utf8(s[desde:i]))
+            r.push(_utf8_de(c))
+            desde = str_find_from(s, "_", i + 2) + 1
+            i = str_find_from(s, "_u", desde)
+        else
+            i = str_find_from(s, "_u", i + 1)
+        end
+    end
+    r.push(latin1_a_utf8(s[desde:]))
+    return str_join(r, "")
 end
 
 # Lo mismo para código JavaScript (tarea 37a4): lo que no cabe en Latin-1 sale como escape \uXXXX (y un par de
@@ -400,11 +483,17 @@ func _utf8_decodificar(s: String, js: Bool) -> String
             end
             if b == 192 and i + 1 < n and str_code(s, i + 1) < 131
                 # (un carácter nulo, 1 o 2, como los guarda un atributo: _js_con_nulos de src_c/tachyon.c)
-                r = r + "?"
+                if _utf8_marcas
+                    r = r + texto_marca(str_code(s, i + 1) - 128)
+                else
+                    r = r + "?"
+                end
                 i = i + 2
             elif largo > 0 and k == largo
                 if js and cp >= _utf8_escapar_desde
                     r = r + _js_escape(cp)
+                elif _utf8_marcas and cp > 255
+                    r = r + texto_marca(cp)
                 else
                     r = r + latin1_de(cp)
                 end
@@ -413,6 +502,9 @@ func _utf8_decodificar(s: String, js: Bool) -> String
                 r = r + latin1_de(b)
                 i = i + 1
             end
+        end
+        if r.length > TEXTO_MAX
+            return r
         end
     end
     return r
@@ -576,7 +668,7 @@ func texto_decodificar(s: String, juego: String) -> String
 end
 
 # Una hoja de estilo (UTF-8) en Latin-1: lo que no cabe, dentro de un content, un list-style, unas quotes, un text-emphasis o una variable, como
-# escape de CSS (\00276f y un blanco), que se pinta con su forma (lib/letras.dash); fuera de ahí, como en utf8_a_latin1
+# escape de CSS (\00276f y un blanco), que se pinta con su forma (lib/letras.dash); fuera de ahí (selectores, nombres), como en utf8_a_marcas
 var _css_con_textos: [String] = ["content", "list-style", "quotes", "text-emphasis", "--"]
 var _texto_fuera: String = ""
 # (la declaración que lleve lo que no cabe empieza como mucho a estos bytes de él)
@@ -585,6 +677,10 @@ const CSS_CERCA = 16384
 func texto_css(s: String) -> String
     if _solo_ascii(s)
         return s
+    end
+    if s.length > 2 and str_code(s, 0) & 255 == 239 and str_code(s, 1) & 255 == 187 and str_code(s, 2) & 255 == 191
+        # (la marca del principio de un fichero en UTF-8 no es texto: con ella, la primera regla de Bootstrap se perdía)
+        return texto_css(s[3:])
     end
     if _texto_fuera == ""
         for c in (196..255)
@@ -595,7 +691,7 @@ func texto_css(s: String) -> String
     # dos o tres)
     lejos = str_find_any(s, _texto_fuera, 0)
     if lejos < 0
-        return utf8_a_latin1(s)
+        return utf8_a_marcas(s)
     end
     # (por trozos: las hojas de iconos llevan 2.000 y sumarlos de uno en uno copiaba la hoja entera cada vez, un tercio de la
     # carga de openstreetmap.org)
@@ -658,7 +754,7 @@ func texto_css(s: String) -> String
             end
             v = s[q:fin]
             if texto_fuera_de_latin1(v)
-                trozos.push(utf8_a_latin1(s[desde:q]))
+                trozos.push(utf8_a_marcas(s[desde:q]))
                 trozos.push(_css_escapes(v))
                 desde = fin
             end
@@ -666,7 +762,7 @@ func texto_css(s: String) -> String
         end
         _css_textos_desde(s, sitios, p2)
     end
-    trozos.push(utf8_a_latin1(s[desde:]))
+    trozos.push(utf8_a_marcas(s[desde:]))
     return str_join(trozos, "")
 end
 
@@ -702,6 +798,38 @@ func _css_escapes(v: String) -> String
         i = j
     end
     return r
+end
+
+# El juego de caracteres de una hoja o de un script (CSS Syntax 3.2; HTML, "fetch a classic script"): la marca de UTF-8 del principio; el de la
+# cabecera; en una hoja, su @charset; el de su etiqueta (charset="...") y, si no, el de la página
+func texto_juego_de(cuerpo: String, cabecera: String, etiqueta: String, pagina: String, css: Bool) -> String
+    if cuerpo.length > 2 and str_code(cuerpo, 0) & 255 == 239 and str_code(cuerpo, 1) & 255 == 187 and str_code(cuerpo, 2) & 255 == 191
+        return "utf-8"
+    elif cabecera != ""
+        if not texto_es_utf8(cabecera) and _solo_ascii(cuerpo)
+            return ""
+        end
+        return cabecera
+    end
+    if css and str_starts(cuerpo, "@charset \"")
+        q = str_find_from(cuerpo, "\"", 10)
+        if q > 0 and q < 100 and cuerpo[q:q + 2] == "\";"
+            j = str_lower(str_trim(cuerpo[10:q]))
+            if str_starts(j, "utf-16")
+                return "utf-8"
+            end
+            return j
+        end
+    end
+    j = etiqueta
+    if j == ""
+        j = pagina
+    end
+    # (sin letras de fuera de ASCII da igual, y como UTF-8 no se copia)
+    if j != "" and _solo_ascii(cuerpo)
+        return ""
+    end
+    return j
 end
 
 # Lo mismo con el juego de caracteres con que vino

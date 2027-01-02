@@ -1,0 +1,41 @@
+# Test: @supports por su gramática (and y or no se mezclan sin paréntesis, not lleva un espacio detrás, lo que no se conoce es
+# falso), las variables con mayúsculas y con escapes, sus !important, y los márgenes auto de un bloque en una caja de derecha a
+# izquierda. Los valores son los de Chrome.
+# expect-out: supports 2px 1px 1px 2px 2px 1px 2px 2px 1px 2px
+# expect-out: variables 1px,2px,3px y anchos 7px,7px,6px
+# expect-out: de derecha a izquierda 10 y 140
+# expect-out: CSS.supports true,true,false,true,true,true
+
+import "../lib/documento.dash"
+
+func mide(d: Documento, e: String) -> String
+    r = js_evaluar(d.js, e, "t.js")
+    if js_error(d.js) != ""
+        return js_error(d.js)
+    end
+    return r
+end
+
+Main
+    documento_exacto = true
+    conds = ["(display:grid) and (not (display:inline-grid2))", "not (color:green)", "(color:green) and (color:red) or (color:blue)", "((color:green))", "selector(a > b)", "selector(a:foo(b))", "(--foo: green)", "foo(bar) or (color:green)", "not(color:green)", "(color:green !important)"]
+    h = "<!DOCTYPE html><style>body{margin:0} i{display:block}"
+    b = ""
+    k = 0
+    for c in conds
+        h = h + "#s" + k + "{width:1px} @supports " + c + "{#s" + k + "{width:2px}}"
+        b = b + "<i id=s" + k + "></i>"
+        k = k + 1
+    end
+    h = h + "</style><body>" + b + "<div id=a style='--Foo: 1px; --foo: 2px; --\\30: 3px'></div>"
+    h = h + "<div style='direction:rtl;width:200px'><div id=r style='width:50px;margin-right:auto;margin-left:10px;height:5px'></div><div id=r2 style='width:50px;height:5px;margin:0 10px'></div></div>"
+    h = h + "<div id=v style='--a: 7px; --b: var(--a); width: var(--b)'></div><div id=v2 style='--a: 7px !important; --a: 9px; width: var(--a)'></div><div id=v4 style='width:var(--nada, 6px)'></div>"
+    d = documento_html("http://prueba/", h + "<script>function g(i, p) { return getComputedStyle(document.getElementById(i)).getPropertyValue(p); } function x(i) { return document.getElementById(i).getBoundingClientRect().left; }</script>")
+    documento_maquetar(d, 400)
+    documento_al_dia(d)
+    Print "supports " + mide(d, "var q = []; for (var i = 0; i < 10; i++) q.push(g('s' + i, 'width')); q.join(' ')")
+    Print "variables " + mide(d, "[g('a', '--Foo'), g('a', '--foo'), g('a', '--0')].join() + ' y anchos ' + ['v', 'v2', 'v4'].map(function (i) { return g(i, 'width'); }).join()")
+    Print "de derecha a izquierda " + mide(d, "x('r') + ' y ' + x('r2')")
+    Print "CSS.supports " + mide(d, "[CSS.supports('(color:green'), CSS.supports('color:green'), CSS.supports('not (color:green)'), CSS.supports('--a: x'), CSS.supports('font-synthesis-weight', 'none'), CSS.supports('font-variant-caps', 'small-caps')].join()")
+    documento_liberar(d)
+end

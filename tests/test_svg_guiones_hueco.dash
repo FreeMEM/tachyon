@@ -1,0 +1,60 @@
+# Test: un stroke-dashoffset que deja el principio del trazo en un hueco (los gráficos de anillo, las ruedas de espera): los guiones
+# y los huecos salían cambiados. Negativo, mayor que el primer guion, con un número impar de medidas, con el trazo fijo, con
+# pathLength y en un fichero SVG. De cada raya de 100, si se ve en cinco sitios. Lo esperado, lo que da Chrome.
+# memcheck
+# expect-out: negativo: 0 1 0 1 0
+# expect-out: mayor: 0 1 0 1 0
+# expect-out: impar: 1 0 1 1 0
+# expect-out: fijo: 0 1 0 1 0
+# expect-out: regla: 0 1 0 1 0
+# expect-out: clase: 0 1 0 1 0
+# expect-out: normal: 1 0 1 1 0
+# expect-out: fichero: 0 1 0 1 0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/pintor.dash"
+
+func se_ve(f: String, xs: [Int]) -> String
+    r = ""
+    for x in xs
+        if str_ends(svg_probar(f, x, 5), ",0")
+            r = r + " 0"
+        else
+            r = r + " 1"
+        end
+    end
+    return r
+end
+
+Main
+    svg_grupos = true
+    var nombres: [String] = ["negativo", "mayor", "impar", "fijo", "regla", "clase", "normal", "", "fichero"]
+    raya = "<path d='M0 5H100' stroke='#ff0000' stroke-width='6' fill='none' "
+    h = "<html><style>.c { stroke-dasharray: 20px 30px; stroke-dashoffset: -10px }</style><body style='margin:0;background:#fff'>"
+    a = "<svg width=100 height=10>" + raya
+    h = h + a + "stroke-dasharray='20 30' stroke-dashoffset='-10'/></svg>" + a + "stroke-dasharray='20 30' stroke-dashoffset='30'/></svg>"
+    h = h + a + "stroke-dasharray='20 10 5' stroke-dashoffset='25'/></svg>"
+    h = h + "<svg width=100 height=10 viewBox='0 0 50 5'><path d='M0 2.5H50' stroke='#ff0000' stroke-width='6' fill='none' vector-effect='non-scaling-stroke' stroke-dasharray='20 30' stroke-dashoffset='-10'/></svg>"
+    h = h + a + "pathLength='50' stroke-dasharray='10 15' stroke-dashoffset='-5'/></svg>" + a + "class=c /></svg>"
+    h = h + a + "stroke-dasharray='20 10' stroke-dashoffset='5'/></svg>"
+    h = h + "<img width=100 height=10 src=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='10'><path d='M0 5H100' stroke='red' stroke-width='6' stroke-dasharray='20 30' stroke-dashoffset='-10'/></svg>\">"
+    doc = dom_desde_html(h + "</body></html>")
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    im = imagenes_nuevas()
+    imagenes_cargar(im, doc, "prueba.html")
+    for k in (0..im.ficheros.length - 1)
+        # (el fichero como llegó, y después el que se pinta)
+        if nombres[k] == ""
+            continue
+        end
+        var xs: [Int] = [5, 25, 45, 75, 95]
+        if nombres[k] == "impar"
+            xs = [7, 20, 35, 55, 70]
+        elif nombres[k] == "negativo" or nombres[k] == "fijo" or nombres[k] == "regla" or nombres[k] == "clase" or nombres[k] == "fichero"
+            xs = [5, 20, 45, 70, 90]
+        elif nombres[k] == "normal"
+            xs = [7, 20, 30, 60, 78]
+        end
+        Print nombres[k] + ":" + se_ve(im.ficheros[k], xs)
+    end
+    imagenes_liberar(im)
+end

@@ -1,0 +1,53 @@
+# display: -webkit-box, la primera caja flexible: -webkit-box-pack, -align, -flex y -direction. Lo que va en línea dentro no se hace
+# bloque: todo lo seguido es una pieza (como en Chrome)
+# expect-out: crecen: 0+50 50+130 180+20
+# expect-out: repartidos: 0 90 180
+# expect-out: al revés: 180 160
+# expect-out: columna al final: 60 80, x 90
+# expect-out: en línea: una pieza true
+# expect-out: dos líneas: 40
+# expect-out: sin box-flex no encoge: 0+150 150+150
+# expect-out: con él, sin mínimo: 0+57 57+143
+# expect-out: orden: 20 0, arriba 40
+# expect-out: márgenes sin juntar: 10 50
+# memcheck
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/dom.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+
+func caja(doc: Nodo, id: String) -> Nodo
+    return dom_por_id(doc, id)
+end
+
+func sitio(doc: Nodo, id: String) -> String
+    n = caja(doc, id)
+    return "" + n.caja_x + "+" + n.caja_w
+end
+
+Main
+    css = "body { margin: 0; font: 10px/20px Arial } .c { width: 200px; height: 100px; display: -webkit-box } .c div { width: 20px; height: 20px } #a div { width: auto } #a1 { -webkit-box-flex: 1 } #a2 { -webkit-box-flex: 3 } #a1 p, #a2 p, #a3 p { margin: 0; width: 20px } #a2 p { width: 40px } #b { -webkit-box-pack: justify } #r { -webkit-box-direction: reverse } #v { -webkit-box-orient: vertical; -webkit-box-pack: end; -webkit-box-align: center } #t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 60px; height: auto } #e div, #f div { width: 150px } #f1 { -webkit-box-flex: 3 } #f2 { -webkit-box-flex: 1 } #f #f2 { width: 180px } #o { -webkit-box-align: center } #o1 { -webkit-box-ordinal-group: 2; align-self: flex-end } #o2 { order: 5 } #w { -webkit-box-orient: vertical } #w div { margin: 10px 0 }"
+    html = "<html><head><style>" + css + "</style></head><body><div class='c' id='a'><div id='a1'><p>x</p></div><div id='a2'><p>x</p></div><div id='a3'><p>x</p></div></div><div class='c' id='b'><div id='b1'></div><div id='b2'></div><div id='b3'></div></div><div class='c' id='r'><div id='r1'></div><div id='r2'></div></div><div class='c' id='v'><div id='v1'></div><div id='v2'></div></div><div class='c' id='l' style='-webkit-box-pack: justify'><b id='l1'>uno</b><i id='l2'>dos</i></div><div id='t'>uno dos tres cuatro cinco seis siete ocho nueve diez</div><div class='c' id='e'><div id='e1'></div><div id='e2'></div></div><div class='c' id='f'><div id='f1'></div><div id='f2'></div></div><div class='c' id='o'><div id='o1'></div><div id='o2'></div></div><div class='c' id='w'><div id='w1'></div><div id='w2'></div></div></body></html>"
+    doc = dom_desde_html(html)
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    p = maquetar(doc, 400)
+    a1 = caja(doc, "a1")
+    a2 = caja(doc, "a2")
+    a3 = caja(doc, "a3")
+    Print "crecen: " + a1.caja_x + "+" + a1.caja_w + " " + a2.caja_x + "+" + a2.caja_w + " " + a3.caja_x + "+" + a3.caja_w
+    Print "repartidos: " + caja(doc, "b1").caja_x + " " + caja(doc, "b2").caja_x + " " + caja(doc, "b3").caja_x
+    Print "al revés: " + caja(doc, "r1").caja_x + " " + caja(doc, "r2").caja_x
+    v = caja(doc, "v")
+    Print "columna al final: " + (caja(doc, "v1").caja_y - v.caja_y) + " " + (caja(doc, "v2").caja_y - v.caja_y) + ", x " + caja(doc, "v1").caja_x
+    l1 = caja(doc, "l1")
+    l2 = caja(doc, "l2")
+    hueco = l2.caja_x - l1.caja_x - l1.caja_w
+    Print "en línea: una pieza " + (hueco < 4 and l1.caja_x < 4)
+    Print "dos líneas: " + caja(doc, "t").caja_h
+    Print "sin box-flex no encoge: " + sitio(doc, "e1") + " " + sitio(doc, "e2")
+    Print "con él, sin mínimo: " + sitio(doc, "f1") + " " + sitio(doc, "f2")
+    o = caja(doc, "o")
+    Print "orden: " + caja(doc, "o1").caja_x + " " + caja(doc, "o2").caja_x + ", arriba " + (caja(doc, "o1").caja_y - o.caja_y)
+    w = caja(doc, "w")
+    Print "márgenes sin juntar: " + (caja(doc, "w1").caja_y - w.caja_y) + " " + (caja(doc, "w2").caja_y - w.caja_y)
+end

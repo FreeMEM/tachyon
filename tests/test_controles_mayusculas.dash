@@ -1,0 +1,41 @@
+# text-transform en los controles: cambia lo que se ve y lo que mide el botón, el campo o el desplegable, no lo que valen
+# expect-out: botón [ENTRAR YA] vale [Entrar ya], mide lo que en mayúsculas: true
+# expect-out: <button> [ENVIAR]
+# expect-out: cada palabra [Dos Palabras]
+# expect-out: minúsculas [dos palabras]
+# expect-out: campo [ESCRITO] vale [escrito]
+# expect-out: una sharp s no cambia el largo del campo: 6 y 6, y el botón sí: 7
+# expect-out: desplegable [UNO], de ancho como en mayúsculas: true
+# expect-out: no se hereda de fuera [Entrar] [escrito] [uno]
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+# memcheck
+
+import "../lib/documento.dash"
+
+func ancho(d: Documento, id: String) -> Int
+    return dom_por_id(d.doc, id).caja_w
+end
+
+Main
+    css_vista(600, 400)
+    h = "<!DOCTYPE html><style>.m{text-transform:uppercase}.c{text-transform:capitalize}.l{text-transform:lowercase}</style>"
+    h = h + "<input type=submit class=m id=a value='Entrar ya'><input type=submit id=a2 value='ENTRAR YA'><button class=m id=b>Enviar</button>"
+    h = h + "<input type=button class=c id=c value='dos palabras'><input type=button class=l id=e value='DOS Palabras'>"
+    h = h + "<textarea class=m id=f>escrito</textarea><textarea class=m id=s>stra&szlig;e</textarea><input type=button class=m id=s2 value='stra&szlig;e'>"
+    h = h + "<select class=m id=o><option id=o1>uno</select><select id=p><option>UNO</select>"
+    h = h + "<div class=m><input type=submit id=x value=Entrar><textarea id=y>escrito</textarea><select><option id=z>uno</select></div>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    a = dom_por_id(d.doc, "a")
+    Print "botón [" + maqueta_etiqueta(a) + "] vale [" + formulario_etiqueta(a) + "], mide lo que en mayúsculas: " + (ancho(d, "a") == ancho(d, "a2"))
+    Print "<button> [" + maqueta_etiqueta(dom_por_id(d.doc, "b")) + "]"
+    Print "cada palabra [" + maqueta_etiqueta(dom_por_id(d.doc, "c")) + "]"
+    Print "minúsculas [" + maqueta_etiqueta(dom_por_id(d.doc, "e")) + "]"
+    f = dom_por_id(d.doc, "f")
+    Print "campo [" + maqueta_campo_texto(f) + "] vale [" + dom_texto(f) + "]"
+    s = dom_por_id(d.doc, "s")
+    Print "una sharp s no cambia el largo del campo: " + dom_texto(s).length + " y " + maqueta_campo_texto(s).length + ", y el botón sí: " + maqueta_etiqueta(dom_por_id(d.doc, "s2")).length
+    Print "desplegable [" + maqueta_fila_texto(dom_por_id(d.doc, "o1")) + "], de ancho como en mayúsculas: " + (ancho(d, "o") == ancho(d, "p"))
+    Print "no se hereda de fuera [" + maqueta_etiqueta(dom_por_id(d.doc, "x")) + "] [" + maqueta_campo_texto(dom_por_id(d.doc, "y")) + "] [" + maqueta_fila_texto(dom_por_id(d.doc, "z")) + "]"
+    documento_liberar(d)
+end

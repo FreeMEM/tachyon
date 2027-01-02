@@ -1,0 +1,58 @@
+# Las barras de las cajas que se desplazan, con lo que pide la página: scrollbar-color, scrollbar-width y ::-webkit-scrollbar
+# expect-out: normal: 999999/6 999999/6
+# expect-out: color: cc0000/6 cc0000/6
+# expect-out: fina: 000080/4 000080/4
+# expect-out: sin: - -
+# expect-out: webkit sin: - -
+# expect-out: webkit color: 008800/6 008800/6
+# expect-out: webkit solo de lado: - 999999/6
+# expect-out: transparente: - -
+# expect-out: heredado: ff8800/6 ff8800/6
+# expect-out: las dos: cc0000/6 cc0000/6
+# expect-out: a medias: 000000/6/128 000000/6/128
+# memcheck
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/dom.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+
+func barra(d: Dibujo, g: Int) -> String
+    if d == nil
+        return "-"
+    end
+    r = str_lower(str_from_int_hex(d.color)) + "/" + g
+    if d.raro.espaciado > 0
+        r = r + "/" + d.raro.espaciado
+    end
+    return r
+end
+
+func str_from_int_hex(c: Int) -> String
+    r = ""
+    for k in (0..5)
+        r = "0123456789abcdef"[c % 16:c % 16 + 1] + r
+        c = c / 16
+    end
+    return r
+end
+
+Main
+    css = ".b { width: 100px; height: 50px; overflow: auto } .b div { width: 300px; height: 300px } #b1, #b9 { scrollbar-color: #c00 #fdd } #b2 { scrollbar-width: thin; scrollbar-color: navy transparent } #b3 { scrollbar-width: none } #b4::-webkit-scrollbar { display: none } #b5::-webkit-scrollbar, #b9::-webkit-scrollbar { width: 12px; height: 12px } #b5::-webkit-scrollbar-thumb, #b9::-webkit-scrollbar-thumb { background: #080 } #b5::-webkit-scrollbar-thumb:hover { background: red } #b6::-webkit-scrollbar { width: 0 } #b7 { scrollbar-color: transparent transparent } #c8 { scrollbar-color: #f80 #ffc } #b10 { scrollbar-color: rgba(0, 0, 0, .5) transparent }"
+    html = "<html><head><style>" + css + "</style></head><body><div class='b' id='b0'><div>x</div></div><div class='b' id='b1'><div>x</div></div><div class='b' id='b2'><div>x</div></div><div class='b' id='b3'><div>x</div></div><div class='b' id='b4'><div>x</div></div><div class='b' id='b5'><div>x</div></div><div class='b' id='b6'><div>x</div></div><div class='b' id='b7'><div>x</div></div><div id='c8'><div class='b' id='b8'><div>x</div></div></div><div class='b' id='b9'><div>x</div></div><div class='b' id='b10'><div>x</div></div></body></html>"
+    doc = dom_desde_html(html)
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    p = maquetar(doc, 400)
+    var rotulos: [String] = ["normal", "color", "fina", "sin", "webkit sin", "webkit color", "webkit solo de lado", "transparente", "heredado", "las dos", "a medias"]
+    for k in (0..10)
+        r = maqueta_rodillo_de(p, dom_por_id(doc, "b" + k))
+        gy = 0
+        gx = 0
+        if r.tira_y != nil
+            gy = r.tira_y.ancho
+        end
+        if r.tira_x != nil
+            gx = r.tira_x.alto
+        end
+        Print rotulos[k] + ": " + barra(r.tira_y, gy) + " " + barra(r.tira_x, gx)
+    end
+end

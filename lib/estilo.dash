@@ -296,7 +296,14 @@ func _pseudo_elemento_de(sel: Selector) -> String
     if pe == "-webkit-input-placeholder"
         pe = "placeholder"
     end
-    if pe != "before" and pe != "after" and pe != "marker" and pe != "backdrop" and pe != "first-letter" and pe != "first-line" and pe != "placeholder"
+    if pe == "-webkit-scrollbar" or pe == "-webkit-scrollbar-thumb" or pe == "-webkit-slider-thumb" or pe == "-webkit-slider-runnable-track"
+        # (con el ratón encima del tirador: sin hacer)
+        for p in ultima.pseudo
+            if p == "hover" or p == "active"
+                return ""
+            end
+        end
+    elif pe != "before" and pe != "after" and pe != "marker" and pe != "backdrop" and pe != "first-letter" and pe != "first-line" and pe != "placeholder"
         return ""
     end
     for parte in sel.partes
@@ -461,6 +468,7 @@ struct Hojas
     autor: [Bool]
     traidas: {String: CssTexto} = nil  # textos de hojas ya traídos (lib/recursos.dash): no se piden otra vez
     sitio: String = "x"                # de quién son (estilo_sitio)
+    juego: String = ""                 # el juego de caracteres de la página, para las hojas que no dicen el suyo
     # (al hacerlas, los textos que se usan como hoja: luego traidas se queda solo con ellos; con todo lo traído, el
     # script de 10,8 MB de YouTube seguía en memoria mientras la página estaba abierta; tarea 38c6)
     traidas_usadas: {String: CssTexto} = nil
@@ -497,6 +505,8 @@ struct Hojas
     hay_letra: Bool = false     # alguna regla con ::first-letter
     hay_linea: Bool = false     # y con ::first-line
     hay_ayuda: Bool = false     # y con ::placeholder
+    hay_barra: Bool = false     # y con ::-webkit-scrollbar
+    hay_desliza: Bool = false   # y con las piezas de un deslizador
     # las propiedades --x que algún var() nombra: las demás no se guardan (Tailwind declara unas 45 en cada
     # elemento y WordPress unas 60 que se heredan; copiarlas en cada nodo era lo que más costaba)
     vars_usadas: {String: Int} = nil
@@ -508,6 +518,7 @@ struct Hojas
     vars_nuevas_sel: [Selector] = nil
     vars_nuevas_todo: Bool = false
     registradas: {String: Registrada} = nil     # las --x con @property (nil: ninguna)
+    intentos: {String: String} = nil            # los @position-try (nil: ninguno)
     capas_rango: {String: Int} = nil            # el puesto de cada capa (@layer), con todas las hojas
     fotogramas: {String: [Declaracion]} = nil   # los @keyframes de todas las hojas (el último de un nombre manda)
     cuadros: {String: [Fotograma]} = nil        # y todos sus fotogramas (lib/animacion.dash)
@@ -627,15 +638,15 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "mark { background-color: yellow; color: black } "
     # (noscript: dashweb ejecuta el JavaScript, y con él el HTML pide esconderlo; su contenido es texto crudo: el
     # <iframe> de Google Tag Manager de eldiario.es salía escrito arriba)
-    c = c + "head, script, style, title, meta, link, base, template, noscript, noframes, [hidden] { display: none } frameset, frame { display: block } iframe { border: 2px inset #eee } "
+    c = c + "head, script, style, title, meta, link, base, template, noscript, noframes, noembed, datalist, [hidden] { display: none } frameset, frame { display: block } iframe { border: 2px inset #eee } "
     # (la marca de <summary>, dentro de su línea; un <input type=file>, sin marco: su botón y su texto)
     c = c + "details > summary:first-of-type { display: list-item; list-style: disclosure-closed inside } details[open] > summary:first-of-type { list-style-type: disclosure-open } "
-    c = c + "abbr[title], acronym[title] { text-decoration: underline dotted } input[type=file] { padding: 0; border: 0 none } "
+    c = c + "abbr[title], acronym[title] { text-decoration: underline dotted } input[type=file] { padding: 0; border: 0 none; color: inherit } "
     c = c + "li { display: list-item } table { display: table } tr { display: table-row } "
     c = c + "td, th { display: table-cell; padding: 1px; vertical-align: middle } tbody { display: table-row-group } thead { display: table-header-group } tfoot { display: table-footer-group } "
     # (las columnas no tienen caja: sin esto, un <col> iba en una fila anónima; CSS 2.1, 17.2)
     c = c + "colgroup { display: table-column-group } col { display: table-column } "
-    c = c + "table { border-spacing: 2px; border-collapse: separate; text-indent: 0 } caption { text-align: center } "
+    c = c + "table { border-spacing: 2px; border-collapse: separate; text-indent: 0 } caption { display: table-caption; text-align: center } "
     if estilo_anillo
         c = c + ":focus-visible { outline: auto 1px } "
     end
@@ -648,11 +659,11 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "h4 { margin: 1.330em 0 1.33em; font-weight: bold } h5 { font-size: 0.83em; margin: 1.670em 0 1.67em; font-weight: bold } "
     c = c + "h6 { font-size: 0.67em; margin: 2.330em 0 2.33em; font-weight: bold } "
     c = c + "b, strong, th { font-weight: bold } i, em, cite, var, dfn, address { font-style: italic } "
-    c = c + "u, ins { text-decoration: underline } s, strike, del { text-decoration: line-through } "
+    c = c + "u, ins { text-decoration: underline } s, strike, del { text-decoration: line-through } nobr { white-space: nowrap } "
     c = c + "pre, code, tt, kbd, samp, xmp, listing, plaintext { font-family: monospace } pre, xmp, listing, plaintext { white-space: pre } "
     c = c + "xmp, listing, plaintext { display: block; margin-top: 1.0em; margin-bottom: 1em } "
     # (<marquee>: su caja, con el texto quieto)
-    c = c + "fieldset { margin: 0 2px; border: 2px groove #c0c0c0; padding: 0.35em 0.75em 0.625em } legend { padding: 0 2px } "
+    c = c + "fieldset { margin: 0 2px; border: 2px groove #efefef; padding: 0.35em 0.75em 0.625em } legend { padding: 0 2px } "
     c = c + "marquee { display: inline-block; width: 100%; text-align: left } "
     c = c + "q::before { content: open-quote } q::after { content: close-quote } "
     c = c + "ul, ol, menu, dir { padding-left: 40px } ol { list-style-type: decimal } ul, menu, dir { list-style-type: disc } "
@@ -673,6 +684,8 @@ func _estilo_leer_navegador() -> HojaCSS
     c = c + "dialog:modal { position: fixed; overflow: auto; visibility: visible; top: 0; bottom: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em) } "
     c = c + "[popover] { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: fit-content; height: fit-content; margin: auto; border: 3px solid black; padding: 0.25em; overflow: auto; background-color: white; color: black } "
     c = c + "[inert] { interactivity: inert !important } "
+    # (diga lo que diga la página: con vertical-align abría una línea vacía)
+    c = c + "input[type=hidden] { display: none !important } input[type=range] { color: #9d968e } "
     c = c + "[popover]:not(:popover-open):not(dialog[open]) { display: none } dialog:popover-open { display: block } "
     c = c + "::backdrop { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0 } :modal::backdrop { background-color: rgba(0,0,0,0.1) } "
     c = c + "img { display: inline }"
@@ -798,6 +811,9 @@ end
 # leerlas: _estilo_cargar pedía cada una al llegar a ella, con una conexión nueva, y las 14 que mete el JavaScript de
 # github.com iban en fila
 func _estilo_traer(h: Hojas, doc: Nodo, base: Url, sitio: String)
+    if doc.tipo == DOM_DOCUMENTO
+        h.juego = dom_atributo(doc, "juego")
+    end
     var faltan: [String] = []
     _estilo_faltan(h, doc, base, faltan)
     if faltan.length == 0
@@ -808,6 +824,7 @@ func _estilo_traer(h: Hojas, doc: Nodo, base: Url, sitio: String)
     r.remota = true
     r.de_prisa = true
     r.de = sitio
+    r.juego = h.juego
     for d in faltan
         recursos_pedir(r, d, true, 0)
     end
@@ -1572,14 +1589,14 @@ func _estilo_cargar(h: Hojas, direccion: String, nivel: Int)
         if r.error != "" or r.estado != 200
             return
         end
-        texto = css_sin_comentarios(texto_decodificar_css(r.cuerpo, r.juego))
+        texto = css_sin_comentarios(texto_decodificar_css(r.cuerpo, texto_juego_de(r.cuerpo, r.juego, "", h.juego, true)))
     else
         ruta = url_fichero(direccion)
         leido = file_read_text(ruta)
         if leido == nil
             return
         end
-        texto = texto_css(leido)
+        texto = texto_decodificar_css(leido, texto_juego_de(leido, "", "", h.juego, true))
     end
     h.traidas[direccion] = CssTexto(texto)
     if h.traidas_usadas != nil
@@ -1660,9 +1677,16 @@ func _cumple_atributo(n: Nodo, a: SelAtributo) -> Bool
             return false
         end
     end
-    v = dom_atributo(n, nombre)
     if a.op == ""
         return true
+    end
+    v = dom_atributo(n, nombre)
+    if n.unicode != nil and not dom_atr_nombra(nombre)
+        # (lo que no cabe en Latin-1, como lo escribe el selector: utf8_a_marcas)
+        u = dom_atr_unicode(n, nombre)
+        if u != ""
+            v = utf8_a_marcas(u)
+        end
     end
     op = a.op
     # (bandera i: sin distinguir mayúsculas; el valor ya va en minúsculas, css.dash _css_sel_atributo)
@@ -5311,7 +5335,19 @@ func _indice_acabar(h: Hojas)
     h.hay_letra = false
     h.hay_linea = false
     h.hay_ayuda = false
+    h.hay_barra = false
+    h.hay_desliza = false
     for k in h.indice_pe.keys()
+        if str_starts(k, "-webkit-scrollbar")
+            # (solo la miran las cajas que se desplazan)
+            h.hay_barra = true
+            continue
+        end
+        if str_starts(k, "-webkit-slider-")
+            # (solo la miran los deslizadores)
+            h.hay_desliza = true
+            continue
+        end
         if str_starts(k, "placeholder ")
             # (solo la miran los campos)
             h.hay_ayuda = true
@@ -5356,6 +5392,23 @@ func _indice_acabar(h: Hojas)
         end
     end
     h.registradas = regs
+    var intentos: {String: String} = nil
+    var de_capa: {String: String} = {}
+    for hoja in h.lista
+        if hoja.intentos != nil
+            if intentos == nil
+                var ni: {String: String} = {}
+                intentos = ni
+            end
+            for k in hoja.intentos.keys()
+                if not intentos.has(k) or _capa_puesto(h, de_capa[k]) <= _capa_puesto(h, hoja.intentos_capa[k])
+                    intentos[k] = hoja.intentos[k]
+                    de_capa[k] = hoja.intentos_capa[k]
+                end
+            end
+        end
+    end
+    h.intentos = intentos
     var fotogramas: {String: [Declaracion]} = {}
     var cuadros: {String: [Fotograma]} = {}
     var puestos: {String: Int} = {}
@@ -5805,6 +5858,9 @@ func estilo_hojas_seguir(h: Hojas, v: Hojas) -> Bool
         if hoja.registradas != nil and hoja.registradas.length > 0
             # (una --x con @property: cambia lo que vale sin que ninguna regla la nombre)
             return _seguir_no("trae @property")
+        end
+        if hoja.intentos != nil
+            return _seguir_no("trae @position-try")
         end
         if dom_hay_sombras
             # (::part() casa con lo de dentro de las sombras, que esa pasada no recorre: _partes_bajar. Un ::slotted() en una
@@ -7497,7 +7553,7 @@ func _es_atajo(p: String) -> Bool
     if str_find(p, "-inline") > 0 or str_find(p, "-block") > 0
         return _logica_lados(p) != nil or _logica_borde(p) != nil
     end
-    return p == "columns" or p == "column-rule" or p == "text-wrap" or p == "margin" or p == "padding" or p == "scroll-margin" or p == "scroll-padding" or p == "inset" or p == "place-items" or p == "place-content" or p == "place-self" or p == "border" or p == "border-top" or p == "border-right" or p == "border-bottom" or p == "border-left" or p == "border-image" or p == "-webkit-border-image" or p == "border-width" or p == "border-style" or p == "border-color" or p == "background" or p == "mask" or p == "list-style" or p == "outline" or p == "text-decoration" or p == "text-emphasis" or p == "font" or p == "flex" or p == "flex-flow" or p == "gap" or p == "grid-gap" or p == "grid-template" or p == "grid" or p == "container"
+    return p == "columns" or p == "-webkit-text-stroke" or p == "column-rule" or p == "text-wrap" or p == "font-variant" or p == "margin" or p == "padding" or p == "scroll-margin" or p == "scroll-padding" or p == "inset" or p == "place-items" or p == "place-content" or p == "place-self" or p == "border" or p == "border-top" or p == "border-right" or p == "border-bottom" or p == "border-left" or p == "border-image" or p == "-webkit-border-image" or p == "border-width" or p == "border-style" or p == "border-color" or p == "background" or p == "mask" or p == "list-style" or p == "outline" or p == "text-decoration" or p == "text-emphasis" or p == "font" or p == "flex" or p == "flex-flow" or p == "position-try" or p == "gap" or p == "grid-gap" or p == "grid-template" or p == "grid" or p == "container"
 end
 
 # Las declaraciones de una regla con los atajos partidos (margin en margin-top..., border, background,
@@ -7519,7 +7575,7 @@ func _props_all() -> [String]
             "border-collapse", "border-spacing", "outline-width", "outline-style", "outline-color", "outline-offset",
             "color", "background-color", "background-image", "background-position", "background-size",
             "background-repeat", "background-clip", "background-origin", "background-attachment",
-            "font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-variant", "line-height",
+            "font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-variant-caps", "line-height",
             "text-align", "text-decoration-line", "text-decoration-color", "text-decoration-style", "text-decoration-thickness",
             "text-indent", "text-transform", "text-shadow", "text-overflow", "white-space", "letter-spacing",
             "word-spacing", "word-break", "overflow-wrap", "word-wrap", "vertical-align", "list-style-type",
@@ -7548,6 +7604,12 @@ func _expandir(decl: [Declaracion]) -> [Declaracion]
         end
     end
     return r
+end
+
+func _style_con_anclas(t: String)
+    if not css_hay_anclas and (str_find(t, "anchor") >= 0 or str_find(t, "position-try") >= 0)
+        css_hay_anclas = true
+    end
 end
 
 # (el puesto de la declaración de un style que se reparte ahora)
@@ -7581,6 +7643,7 @@ func estilo_raiz_de(doc: Nodo)
         if h.tipo == DOM_ELEMENTO and h.nombre == "html" and h.estilo != nil and h.estilo.has("font-size")
             if estilo_raiz != h.estilo
                 estilo_rem = estilo_px(h.estilo["font-size"], 0, 0)
+                _rem_centesimas = _tamano_centesimas(h.estilo)
                 estilo_raiz = h.estilo
             end
             return
@@ -7786,6 +7849,9 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
     elif p == "columns"
         cuantas = "auto"
         ancho = "auto"
+        if str_find(v, "(") >= 0
+            v = _cuentas_sueltas(v)
+        end
         for t in _palabras(v)
             if t != "auto"
                 if _sin_unidad(t) and str_to_int(t, 0) > 0
@@ -7878,6 +7944,31 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         end
         _proponer(ganadoras, "text-emphasis-style", Candidata(marca, d.importante, autor, esp, orden))
         _proponer(ganadoras, "text-emphasis-color", Candidata(color, d.importante, autor, esp, orden))
+    elif p == "-webkit-text-stroke"
+        # (el contorno de las letras: su grosor y su color)
+        grueso = "0px"
+        color = "currentcolor"
+        for t in css_partir(str_trim(v), 32)
+            c0 = str_code(t + " ", 0)
+            tl = str_lower(t)
+            if tl == "thin"
+                grueso = "1px"
+            elif tl == "medium"
+                grueso = "3px"
+            elif tl == "thick"
+                grueso = "5px"
+            elif (c0 >= 48 and c0 <= 57) or c0 == 46 or str_starts(tl, "calc(")
+                grueso = t
+            elif t != ""
+                color = t
+            end
+        end
+        estilo_hay_trazo = true
+        _proponer(ganadoras, "-webkit-text-stroke-width", Candidata(grueso, d.importante, autor, esp, orden))
+        _proponer(ganadoras, "-webkit-text-stroke-color", Candidata(color, d.importante, autor, esp, orden))
+    elif p == "-webkit-text-stroke-width"
+        estilo_hay_trazo = true
+        _proponer(ganadoras, p, Candidata(v, d.importante, autor, esp, orden))
     elif p == "outline-style"
         if v != "none"
             estilo_usa_contorno = true
@@ -8032,7 +8123,12 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         _proponer(ganadoras, "list-style-image", Candidata(imagen, d.importante, autor, esp, orden))
     elif p == "font"
         _fuente(ganadoras, v, d.importante, autor, esp, orden)
+    elif p == "font-variant"
+        _variantes(ganadoras, v, d.importante, autor, esp, orden)
     elif p == "flex"
+        if str_find(v, "(") >= 0
+            v = _cuentas_sueltas(v)
+        end
         _flex_atajo(ganadoras, v, d.importante, autor, esp, orden)
     elif p == "flex-flow"
         for t in _palabras(v)
@@ -8042,6 +8138,25 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
                 _proponer(ganadoras, "flex-wrap", Candidata(t, d.importante, autor, esp, orden))
             end
         end
+    elif p == "position-try"
+        orden_i = "normal"
+        resto_i = ""
+        for t in _palabras(v)
+            if str_starts(t, "most-") or (t == "normal" and resto_i == "")
+                orden_i = t
+            else
+                resto_i = str_trim(resto_i + " " + t)
+            end
+        end
+        if resto_i == ""
+            resto_i = "none"
+        end
+        if _es_palabra(v)
+            orden_i = v
+            resto_i = v
+        end
+        _proponer(ganadoras, "position-try-order", Candidata(orden_i, d.importante, autor, esp, orden))
+        _proponer(ganadoras, "position-try-fallbacks", Candidata(resto_i, d.importante, autor, esp, orden))
     elif p == "container"
         # (nombre / tipo)
         q = str_find(v, "/")
@@ -8054,7 +8169,7 @@ func _declarar(ganadoras: {String: Candidata}, d: Declaracion, autor: Bool, esp:
         _proponer(ganadoras, "container-name", Candidata(nombre_c, d.importante, autor, esp, orden))
         _proponer(ganadoras, "container-type", Candidata(tipo_c, d.importante, autor, esp, orden))
     elif p == "grid-template" or p == "grid"
-        _grid_atajo(ganadoras, v, d.importante, autor, esp, orden)
+        _grid_atajo(ganadoras, p == "grid", v, d.importante, autor, esp, orden)
     elif p == "gap" or p == "grid-gap"
         t = _palabras(v)
         if t.length > 0
@@ -8073,10 +8188,14 @@ end
 # grid-template: none | <filas> / <columnas> | [ <nombres>? "áreas" <alto>? <nombres>? ]+ [ / <columnas> ]?
 # (CSS Grid 1, 7.4; Wikipedia en ancho: "siteNotice siteNotice" min-content "columnStart pageContent" 1fr / 12.25rem
 # minmax(0, 1fr)). grid es lo mismo, o con auto-flow a un lado: [auto-flow dense?] / <columnas> o <filas> / [...]
-func _grid_atajo(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp: Int, orden: Int)
+func _grid_atajo(g: {String: Candidata}, entera: Bool, v: String, imp: Bool, autor: Bool, esp: Int, orden: Int)
     filas = "none"
     columnas = "none"
     areas = "none"
+    # (grid también devuelve a su valor inicial las de las pistas que no se escriben)
+    flujo = "row"
+    auto_filas = "auto"
+    auto_columnas = "auto"
     if str_lower(str_trim(v)) != "none"
         trozos = css_partir(v, 47)
         antes = str_trim(trozos[0])
@@ -8084,16 +8203,21 @@ func _grid_atajo(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp:
             columnas = str_trim(trozos[1])
         end
         if str_find(antes, "auto-flow") >= 0 or str_find(columnas, "auto-flow") >= 0
-            flujo = "row"
+            medidas = _grid_sin_flujo(antes)
             if str_find(columnas, "auto-flow") >= 0
                 flujo = "column"
+                medidas = _grid_sin_flujo(columnas)
                 columnas = "none"
                 filas = antes
+                auto_columnas = medidas
+            else
+                auto_filas = medidas
             end
-            if str_find(v, "dense") >= 0
-                flujo = flujo + " dense"
+            if str_find(v, "dense") >= 0 and flujo == "row"
+                flujo = "dense"
+            elif str_find(v, "dense") >= 0
+                flujo = "column dense"
             end
-            _proponer(g, "grid-auto-flow", Candidata(flujo, imp, autor, esp, orden))
         elif str_find(antes, "\"") >= 0 or str_find(antes, "'") >= 0
             nombres = ""
             altos = ""
@@ -8126,6 +8250,25 @@ func _grid_atajo(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp:
     _proponer(g, "grid-template-rows", Candidata(filas, imp, autor, esp, orden))
     _proponer(g, "grid-template-columns", Candidata(columnas, imp, autor, esp, orden))
     _proponer(g, "grid-template-areas", Candidata(areas, imp, autor, esp, orden))
+    if entera
+        _proponer(g, "grid-auto-rows", Candidata(auto_filas, imp, autor, esp, orden))
+        _proponer(g, "grid-auto-columns", Candidata(auto_columnas, imp, autor, esp, orden))
+        _proponer(g, "grid-auto-flow", Candidata(flujo, imp, autor, esp, orden))
+    end
+end
+
+# "auto-flow dense 30px": 30px; sin medidas, auto
+func _grid_sin_flujo(v: String) -> String
+    r = ""
+    for t in _palabras(v)
+        if str_lower(t) != "auto-flow" and str_lower(t) != "dense"
+            r = r + " " + t
+        end
+    end
+    if r == ""
+        return "auto"
+    end
+    return r[1:]
 end
 
 # flex: none | auto | initial | <grow> [<shrink>] [<basis>] | <basis> (CSS Flexbox 1, 7.2)
@@ -8224,6 +8367,7 @@ func _fuente(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp: Int
     con_peso = false
     con_estilo = false
     con_linea = false
+    con_versal = false
     i = 0
     while i < t.length
         x = str_lower(t[i])
@@ -8231,7 +8375,8 @@ func _fuente(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp: Int
             _proponer(g, "font-style", Candidata(x, imp, autor, esp, orden))
             con_estilo = true
         elif x == "small-caps"
-            _proponer(g, "font-variant", Candidata(x, imp, autor, esp, orden))
+            _variantes(g, x, imp, autor, esp, orden)
+            con_versal = true
         elif x == "bold" or x == "bolder" or x == "lighter" or _es_peso(x)
             _proponer(g, "font-weight", Candidata(x, imp, autor, esp, orden))
             con_peso = true
@@ -8275,12 +8420,43 @@ func _fuente(g: {String: Candidata}, v: String, imp: Bool, autor: Bool, esp: Int
             if not con_linea
                 _proponer(g, "line-height", Candidata("normal", imp, autor, esp, orden))
             end
+            if css_hay_variantes and not con_versal
+                _variantes(g, "normal", imp, autor, esp, orden)
+            end
             if familia != ""
                 _proponer(g, "font-family", Candidata(str_trim(familia), imp, autor, esp, orden))
             end
             return
         end
         i = i + 1
+    end
+end
+
+# font-variant, repartida en las suyas (none: sin ligaduras)
+func _variantes(g: {String: Candidata}, v: String, imp: Bool, autor: Int, esp: Int, orden: Int)
+    var suyas: {String: String} = {}
+    for t in _palabras(v)
+        p = str_lower(t)
+        k = "alternates"
+        if p == "normal"
+            continue
+        elif p == "none" or str_ends(p, "-ligatures") or str_ends(p, "contextual")
+            k = "ligatures"
+        elif str_ends(p, "-caps") or p == "unicase"
+            k = "caps"
+        elif str_ends(p, "-nums") or str_ends(p, "-fractions") or p == "ordinal" or p == "slashed-zero"
+            k = "numeric"
+        elif str_starts(p, "jis") or p == "simplified" or p == "traditional" or str_ends(p, "-width") or p == "ruby"
+            k = "east-asian"
+        elif p == "sub" or p == "super"
+            k = "position"
+        elif p == "text" or p == "emoji" or p == "unicode"
+            k = "emoji"
+        end
+        suyas[k] = str_trim(suyas.get(k, "") + " " + t)
+    end
+    for k in ["ligatures", "caps", "alternates", "numeric", "east-asian", "position", "emoji"]
+        _proponer(g, "font-variant-" + k, Candidata(suyas.get(k, "normal"), imp, autor, esp, orden))
     end
 end
 
@@ -8494,7 +8670,7 @@ end
 # Las demás que se heredan y que no lee la maqueta, o que ella misma busca hacia arriba: tampoco viajan de estilo en estilo.
 # Las busca hacia arriba getComputedStyle (lib/jsdom.dash). Con su valor inicial, que un initial deja escrito: sin él,
 # valdría lo de su padre
-const HEREDA_APARTE = "cursor=auto pointer-events=auto interactivity=auto caret-color=auto caret-shape=auto accent-color=auto hyphens=manual quotes=auto orphans=2 widows=2 image-rendering=auto text-rendering=auto text-justify=auto text-underline-offset=auto text-underline-position=auto text-decoration-skip-ink=auto text-emphasis-color=currentcolor text-emphasis-style=none text-emphasis-position=auto text-orientation=mixed text-size-adjust=auto writing-mode=horizontal-tb font-kerning=auto font-variant-caps=normal font-variant-numeric=normal font-variant-ligatures=normal font-variant-east-asian=normal font-variant-position=normal font-variant-alternates=normal font-feature-settings=normal font-optical-sizing=auto font-size-adjust=none print-color-adjust=economy forced-color-adjust=auto ruby-position=over ruby-align=space-around speak=normal -webkit-text-stroke-width=0px -webkit-text-stroke-color=currentcolor -webkit-font-smoothing=auto fill=rgb(0,0,0) fill-opacity=1 fill-rule=nonzero stroke=none stroke-width=1px stroke-opacity=1 stroke-linecap=butt stroke-linejoin=miter stroke-miterlimit=4 stroke-dasharray=none stroke-dashoffset=0px paint-order=normal clip-rule=nonzero text-anchor=start dominant-baseline=auto shape-rendering=auto marker-start=none marker-mid=none marker-end=none"
+const HEREDA_APARTE = "scrollbar-color=auto cursor=auto pointer-events=auto interactivity=auto caret-color=auto caret-shape=auto accent-color=auto hyphens=manual quotes=auto orphans=2 widows=2 image-rendering=auto text-rendering=auto text-justify=auto text-underline-offset=auto text-underline-position=auto text-decoration-skip-ink=auto text-emphasis-color=currentcolor text-emphasis-style=none text-emphasis-position=auto text-orientation=mixed text-size-adjust=auto writing-mode=horizontal-tb font-kerning=auto font-variant-numeric=normal font-variant-ligatures=normal font-variant-east-asian=normal font-variant-position=normal font-variant-alternates=normal font-variant-emoji=normal font-feature-settings=normal font-optical-sizing=auto font-size-adjust=none print-color-adjust=economy forced-color-adjust=auto ruby-position=over ruby-align=space-around speak=normal -webkit-text-stroke-width=0px -webkit-text-stroke-color=currentcolor -webkit-font-smoothing=auto fill=rgb(0,0,0) fill-opacity=1 fill-rule=nonzero stroke=none stroke-width=1px stroke-opacity=1 stroke-linecap=butt stroke-linejoin=miter stroke-miterlimit=4 stroke-dasharray=none stroke-dashoffset=0px paint-order=normal clip-rule=nonzero text-anchor=start dominant-baseline=auto shape-rendering=auto marker-start=none marker-mid=none marker-end=none"
 var _hereda_aparte: {String: String} = nil
 
 # Su valor inicial, o "" si p no es una de ellas
@@ -8526,13 +8702,15 @@ end
 # (en un diccionario: antes, hasta 20 comparaciones de texto por propiedad, y _calcular lo pregunta por cada una del
 # padre en cada elemento: en Wikipedia, ~1000 comparaciones por elemento; tarea 80)
 var _heredables: {String: Int} = nil
+# Si alguna hoja pone un contorno a las letras (-webkit-text-stroke)
+var estilo_hay_trazo: Bool = false
 var _heredables_lista: [String] = nil
 var _heredables_todas: {String: Int} = nil      # y las de las tablas (estilo_hereda_tabla)
 
 func _se_hereda(p: String) -> Bool
     if _heredables == nil
         var h: {String: Int} = {}
-        for k in ["color", "color-scheme", "font-family", "font-size", "font-weight", "font-stretch", "font-variation-settings", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "list-style-position", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "line-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "tab-size", "font-variant", "-zoom", "-letra-fija"]
+        for k in ["color", "color-scheme", "font-family", "font-size", "font-weight", "font-stretch", "font-variation-settings", "font-style", "line-height", "text-align", "white-space", "list-style-type", "list-style-image", "list-style-position", "visibility", "text-indent", "letter-spacing", "word-spacing", "text-transform", "text-shadow", "overflow-wrap", "word-wrap", "word-break", "line-break", "-webkit-text-fill-color", "direction", "text-align-last", "text-wrap", "tab-size", "font-variant-caps", "font-synthesis", "font-synthesis-weight", "font-synthesis-style", "font-synthesis-small-caps", "-zoom", "-letra-fija", "-tam"]
             h[k] = 1
         end
         _heredables = h
@@ -8561,8 +8739,13 @@ func _heredables_de(padre: {String: String}) -> [String]
 end
 
 # Apunta en usadas los nombres de los var(--x) de un valor
-func _vars_nombradas(v: String, usadas: {String: Int})
+func _vars_nombradas(valor: String, usadas: {String: Int})
+    v = valor
     i = str_find(v, "var(")
+    if i >= 0 and str_find(v, "\\") >= 0
+        # (los nombres con escapes, como quedan al leer la declaración)
+        v = css_nombres_var(v)
+    end
     while i >= 0
         j = i + 4
         while j < v.length and str_code(v, j) == 32
@@ -11490,7 +11673,7 @@ func _estilo_baja_sencillo(n: Nodo, hojas: Hojas, d: {String: Int}, padre: {Stri
         return false
     end
     for k in d.keys()
-        if k == "font-size" or k == "-letra-fija" or g.has(k) or (css_colores_vivos and (k == "color" or k == "color-scheme"))
+        if k == "font-size" or k == "-letra-fija" or k == "-tam" or g.has(k) or (css_colores_vivos and (k == "color" or k == "color-scheme"))
             return false
         end
         if k == "white-space" and (g.has("white-space-collapse") or g.has("text-wrap-mode"))
@@ -11924,6 +12107,7 @@ func estilo_color_visitado(n: Nodo, hojas: Hojas) -> String
         end
     end
     if dom_tiene_atributo(n, "style")
+        _style_con_anclas(dom_atributo(n, "style"))
         for d in css_declaraciones(dom_atributo(n, "style"))
             _decl_pos = _decl_pos + 1
             if d.propiedad == "color"
@@ -12049,6 +12233,7 @@ func _estilo_cascada(n: Nodo, hojas: Hojas) -> {String: Candidata}
         for d in pistas
             _declarar(ganadoras, d, true, -1, -1)
         end
+        _style_con_anclas(dom_atributo(n, "style"))
         propias_d = css_declaraciones(dom_atributo(n, "style"))
         css_mirar_cq(dom_atributo(n, "style"))
         for d in propias_d
@@ -12449,27 +12634,86 @@ func _boton_con_elementos(n: Nodo) -> Bool
     return not hay
 end
 
+# ¿Le ha cambiado la página el fondo o el borde a un control? (su color, su grueso, sus esquinas o su tipo, el de cualquier lado: en
+# los navegadores pierde el aspecto del sistema y se dibuja con todo su borde, lo de la página y lo que no dice)
+func _sin_su_aspecto(e: {String: String}, g: {String: Candidata}) -> Bool
+    if g.has("background-color") or e.has("background-color") or (e.has("background-image") and e["background-image"] != "none") or (e.has("appearance") and e["appearance"] == "none") or (e.has("-webkit-appearance") and e["-webkit-appearance"] == "none")
+        return true
+    end
+    for lado in ["top", "right", "bottom", "left"]
+        k = "border-" + lado
+        if g.has(k + "-style") or e.has(k + "-style") or g.has(k + "-color") or g.has(k + "-width")
+            return true
+        end
+    end
+    return g.has("border-radius") or g.has("border-top-left-radius") or g.has("border-top-right-radius") or g.has("border-bottom-left-radius") or g.has("border-bottom-right-radius")
+end
+
+# El borde que le da el navegador a un control, en lo que no diga la página
+func _borde_de_fabrica(e: {String: String}, g: {String: Candidata}, tipo: String, ancho: String, color: String)
+    for lado in ["top", "right", "bottom", "left"]
+        k = "border-" + lado
+        if not e.has(k + "-style")
+            if g.has(k + "-style")
+                e[k + "-style"] = "none"
+                continue
+            end
+            e[k + "-style"] = tipo
+        end
+        if not e.has(k + "-width") and not g.has(k + "-width")
+            e[k + "-width"] = ancho
+        end
+        if not e.has(k + "-color")
+            if g.has(k + "-color")
+                e[k + "-color"] = "currentcolor"
+            else
+                e[k + "-color"] = color
+            end
+        end
+    end
+end
+
+# Los controles con borde de fábrica: 0, ninguno; 1, un campo de texto o de fecha (2 px, hundido); 2, un <textarea> (1 px); 3, un
+# <select> (igual, y su fondo lo pone quien llama)
+func _campo_clase(n: Nodo) -> Int
+    if n.nombre == "textarea"
+        return 2
+    elif n.nombre == "select"
+        return 3
+    elif n.nombre != "input"
+        return 0
+    end
+    t = " " + str_lower(dom_atributo(n, "type")) + " "
+    if str_find(" checkbox radio image hidden range color file submit reset button ", t) >= 0
+        return 0
+    end
+    return 1
+end
+
+func _campo_de_fabrica(e: {String: String}, clase: Int, g: {String: Candidata})
+    if not _sin_su_aspecto(e, g)
+        return
+    end
+    if clase == 1
+        _borde_de_fabrica(e, g, "inset", "2px", "#767676")
+    else
+        _borde_de_fabrica(e, g, "solid", "1px", "#767676")
+    end
+    if clase != 3 and not e.has("background-color") and not g.has("background-color")
+        e["background-color"] = "#ffffff"
+    end
+end
+
 # Un botón al que la página le cambia algo (fondo, borde, appearance) o que es una caja: lo que no diga, lo de los
 # navegadores (borde de 2 px en relieve, 1 y 6 px de relleno y su gris). El que no, lo dibuja entero el pintor
 # (lo que la página deja en unset, inherit o initial no es lo de fábrica, sino nada: con all: unset o background-color:
 # inherit, los menús de wordpress.org y de MDN salían grises, con la letra blanca)
 func _boton_de_fabrica(e: {String: String}, con_caja: Bool, g: {String: Candidata})
-    if not (con_caja or g.has("background-color") or g.has("border-top-style") or e.has("background-color") or e.has("border-top-style") or (e.has("background-image") and e["background-image"] != "none") or (e.has("appearance") and e["appearance"] == "none") or (e.has("-webkit-appearance") and e["-webkit-appearance"] == "none"))
+    if not (con_caja or _sin_su_aspecto(e, g))
         return
     end
+    _borde_de_fabrica(e, g, "outset", "2px", "#000000")
     for lado in ["top", "right", "bottom", "left"]
-        k = "border-" + lado
-        if not e.has(k + "-style") and g.has(k + "-style")
-            e[k + "-style"] = "none"
-        elif not e.has(k + "-style")
-            e[k + "-style"] = "outset"
-            if not e.has(k + "-width")
-                e[k + "-width"] = "2px"
-            end
-            if not e.has(k + "-color")
-                e[k + "-color"] = "#000000"
-            end
-        end
         if not e.has("padding-" + lado)
             if g.has("padding-" + lado)
                 e["padding-" + lado] = "0px"
@@ -12490,12 +12734,16 @@ func _boton_de_fabrica(e: {String: String}, con_caja: Bool, g: {String: Candidat
 end
 
 # ¿Lleva ese mismo estilo alguno de fuera al que la maqueta le pone sus medidas mientras lo coloca (un elemento de una
-# caja flex o grid, uno absoluto)? El de dentro lo vería cambiado: <div class="d-flex"><div class="d-flex"> salía con
-# el alto y el ancho del de fuera, y un width: 50% dentro de otro igual, del mismo ancho que él
+# caja flex o grid, uno absoluto, una celda)? El de dentro lo vería cambiado: <div class="d-flex"><div class="d-flex"> salía con
+# el alto y el ancho del de fuera, y un width: 50% dentro de otro igual, del mismo ancho que él; y una tabla dentro de una
+# celda más baja que su fila, estirada a toda ella
 func _lo_lleva_uno_de_fuera(p: Nodo, e: {String: String}) -> Bool
     while p != nil and p.tipo == DOM_ELEMENTO
         if p.estilo == e
             if e.has("position") and (e["position"] == "absolute" or e["position"] == "fixed")
+                return true
+            end
+            if e.has("display") and e["display"] == "table-cell"
                 return true
             end
             q = p.padre
@@ -12522,6 +12770,54 @@ func _estilo_copia(e: {String: String}) -> {String: String}
     return r
 end
 
+# Las propiedades que puede cambiar un @position-try, y las que mira una caja anclada
+const ANCLA_PROPS = "left right top bottom width height min-width min-height max-width max-height margin-left margin-right margin-top margin-bottom align-self justify-self position-anchor position-area"
+
+# Los @position-try que nombra e, ya calculados: en "~intento --x", sus propiedades y sus valores, separados con str_char(1)
+func _intentos_poner(e: {String: String}, hojas: Hojas, vars: Vars)
+    if e["position-try-fallbacks"] == "none"
+        return
+    end
+    suyas = _calc_vars
+    toca = _calc_toca_her
+    lee = _calc_lee_padre
+    for op in css_partir(e["position-try-fallbacks"], 44)
+        for t in _palabras(op)
+            if not str_starts(t, "--") or not hojas.intentos.has(t)
+                continue
+            end
+            var g: {String: Candidata} = {}
+            i = 0
+            for d in css_declaraciones(hojas.intentos[t])
+                if not d.importante
+                    _declarar(g, d, true, 0, i)
+                    i = i + 1
+                end
+            end
+            e2 = _calcular(g, e, vars, "inline")
+            s = ""
+            for k in str_split(ANCLA_PROPS, " ")
+                if e2.has(k)
+                    s = s + k + str_char(1) + e2[k] + str_char(1)
+                elif g.has(k)
+                    # (dicha y sin nada que valga: initial, unset... La de fábrica)
+                    de_fabrica = "auto"
+                    if str_starts(k, "margin")
+                        de_fabrica = "0px"
+                    elif str_starts(k, "max-") or k == "position-area"
+                        de_fabrica = "none"
+                    end
+                    s = s + k + str_char(1) + de_fabrica + str_char(1)
+                end
+            end
+            e["~intento " + t] = s
+        end
+    end
+    _calc_vars = suyas
+    _calc_toca_her = toca
+    _calc_lee_padre = lee
+end
+
 func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, debajo: [Declaracion], padre: {String: String}, padre_vars: Vars)
     clave = n.gan_clave
     var e: {String: String} = nil
@@ -12537,10 +12833,22 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
     end
     # (un <button> con elementos dentro, o vacío, es una caja aunque la página no le ponga nada)
     con_caja = es_boton and n.nombre == "button" and _boton_con_elementos(n)
+    desplegable = n.nombre == "select" and not dom_tiene_atributo(n, "multiple") and Int(dom_atributo(n, "size")) < 2
+    campo = 0
+    if not es_boton
+        campo = _campo_clase(n)
+    end
     if clave != nil and debajo == nil and valido
         gk = clave + "@" + pa.her + "@" + pa.vid
         if con_caja
             gk = gk + "@b"
+        elif desplegable
+            gk = gk + "@s"
+        elif es_boton
+            # (las mismas reglas en un enlace, un campo y un botón no dan el mismo borde)
+            gk = gk + "@n"
+        elif campo != 0
+            gk = gk + "@c" + campo
         end
         if n.raro.alta != 0
             gk = gk + "@a"
@@ -12577,6 +12885,12 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
         con_cq = _cq_usado
         if es_boton
             _boton_de_fabrica(e, con_caja, ganadoras)
+        elif campo != 0
+            _campo_de_fabrica(e, campo, ganadoras)
+        end
+        if desplegable and not e.has("background-color") and not ganadoras.has("background-color") and (e.has("border-top-style") or (e.has("appearance") and e["appearance"] == "none") or (e.has("-webkit-appearance") and e["-webkit-appearance"] == "none"))
+            # (un desplegable al que la página le quita el aspecto del sistema también es gris)
+            e["background-color"] = "#efefef"
         end
         if e.has("display") and e["display"].length >= 4 and (n.nombre == "img" or n.nombre == "video" or n.nombre == "canvas" or n.nombre == "iframe" or n.nombre == "embed" or n.nombre == "svg")
             _display_foto(e)
@@ -12615,6 +12929,9 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
             n.her = pa.her
         else
             n.her = _her_de(e)
+        end
+        if css_hay_anclas and hojas.intentos != nil and e.has("position-try-fallbacks")
+            _intentos_poner(e, hojas, vars)
         end
         if gk != "" and not _calc_lee_padre
             me = MemoEstilo(ganadoras, e, vars, n.her, n.vid)
@@ -12662,13 +12979,26 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
     end
     if n.nombre == "html" and e.has("font-size")
         estilo_rem = estilo_px(e["font-size"], 0, 0)       # 1rem: el font-size de <html>
+        _rem_centesimas = _tamano_centesimas(e)
         estilo_raiz = e
     end
     if css_hay_contadores and not estilo_con_contadores and (e.has("counter-reset") or e.has("counter-increment") or e.has("counter-set"))
         estilo_con_contadores = true
     end
     cuales = _pseudo_posibles(n, hojas)
-    if cuales != 0
+    if e.has("content") and n.nombre == "img" and (viejo == nil or viejo.get("content", "") != e["content"])
+        # (dom_img_src: la imagen es la del content)
+        dom_version_img = dom_version_img + 1
+    elif viejo != nil and n.nombre == "img" and viejo.has("content") and not e.has("content")
+        dom_version_img = dom_version_img + 1
+    end
+    if e.has("content") and n.nombre != "img" and e["display"] != "contents" and dom_content_imagen(e["content"]) != "" and not _sin_content(n)
+        # content: url(...) en un elemento (un logotipo cambiado desde la hoja): en vez de lo que lleva dentro, la imagen
+        # (CSS Content 3, 1.1); ni ::before ni ::after
+        var nadie: Nodo = nil
+        raro_pseudo_antes(n, _pseudo_seguir(antes_a, _cambiado(n, e), hojas.base))
+        raro_pseudo_despues(n, nadie)
+    elif cuales != 0
         var de_antes: {String: String} = nil
         if (cuales & PE_ANTES) != 0
             de_antes = _estilo_pseudo(n, hojas, e, vars, "before")
@@ -12719,6 +13049,12 @@ func _estilo_propio_fin(n: Nodo, hojas: Hojas, ganadoras: {String: Candidata}, d
     end
     if (hojas.hay_ayuda or n.raro.ayuda_pe != nil) and (n.nombre == "input" or n.nombre == "textarea")
         raro_ayuda_pe(n, _estilo_pseudo_suelto(n, hojas, e, vars, "placeholder"))
+    end
+    if (hojas.hay_barra or n.raro.barra_pe != nil) and (e.has("overflow") or e.has("overflow-x") or e.has("overflow-y"))
+        raro_barra_pe(n, _barra_estilo(n, hojas, e, vars))
+    end
+    if n.nombre == "input" and (hojas.hay_desliza or n.raro.carril_pe != nil or n.raro.tirador_pe != nil) and _desliza_estilo(n, hojas, e, vars)
+        letra_otra = true
     end
     if estilo_con_contadores and (not comparar or antes_a != n.raro.pseudo_antes or antes_d != n.raro.pseudo_despues or (viejo != e and (viejo == nil or _ct_otro(viejo, e))))
         dom_cuentas = dom_cuentas + 1
@@ -13349,7 +13685,9 @@ func _zoom_aplicar(e: {String: String}, ganadoras: {String: Candidata}, padre: {
             end
         end
         if f != 1000
-            e["font-size"] = "" + (estilo_px(e["font-size"], 0, 0) * f + 500) / 1000 + "px"
+            cent = Int(Double(_tamano_centesimas(e)) * Double(f) / 1000.0 + 0.5)
+            e["font-size"] = "" + (cent + 50) / 100 + "px"
+            _pon_centesimas(e, cent)
         end
     end
     for k in e.keys()
@@ -13394,11 +13732,25 @@ end
 func estilo_sin_zoom(e: {String: String}, k: String) -> String
     z = estilo_zoom_de(e)
     if z == 1000 or z <= 0 or k == "zoom"
+        if k == "font-size" and e.has("-tam")
+            cent = _tamano_centesimas(e)
+            if cent % 100 != 0
+                return str_from_double(Double(cent) / 100.0, 2) + "px"
+            end
+        end
         return e[k]
     end
     if k == "font-size"
-        # (se guarda en px enteros)
-        return "" + (estilo_px(e[k], 0, 0) * 1000 + z / 2) / z + "px"
+        # (se guarda en centésimas: lo que se le quitó al redondear, aquí entre el zoom, no se cuenta)
+        cent = Int(Double(_tamano_centesimas(e)) * 1000.0 / Double(z) + 0.5)
+        r = (cent + 50) / 100 * 100
+        if (cent - r) * (cent - r) <= (1000 / z + 1) * (1000 / z + 1)
+            cent = r
+        end
+        if cent % 100 == 0
+            return "" + cent / 100 + "px"
+        end
+        return str_from_double(Double(cent) / 100.0, 2) + "px"
     end
     return _zoom_valor(e[k], 1000, z)
 end
@@ -13505,6 +13857,8 @@ func _calcular(todas: {String: Candidata}, padre: {String: String}, padre_vars: 
     if e.has("background-color")
         v = e["background-color"]
         if v.length == 12 and str_lower(v) == "currentcolor" and e.has("color")
+            e["-vivo-background-color"] = v
+            _hay_vivos = true
             e["background-color"] = e["color"]
         end
     end
@@ -13584,7 +13938,14 @@ func _colores_vivos(e: {String: String}, padre: {String: String})
         if k != "color"
             v = e[k]
             if v.length > 12 and str_find(v, "(") > 0
-                e[k] = _color_vivo(v, color, oscuro)
+                w = _color_vivo(v, color, oscuro)
+                if w != v
+                    e[k] = w
+                    if str_find(v, "urrent") >= 0 and not _se_hereda(k) and (not _hay_zoom or str_ends(k, "color"))
+                        e["-vivo-" + k] = v
+                        _hay_vivos = true
+                    end
+                end
             end
         end
     end
@@ -13640,8 +14001,18 @@ var _registradas: {String: Registrada} = nil
 # medía 0: el botón del modo oscuro de amigatronics.com (position: fixed; bottom: 32px; top: unset) salía arriba
 # Lo que da inherit: el valor del padre ya calculado, con sus em en px (con la letra del hijo serían otros; WPT CSS2
 # margin-em-inherit-001)
+# (un color con currentcolor, como está escrito: el hijo que lo hereda lo mira con su propia letra, CSS Color 4, 9.1;
+# en "-vivo-background-color" y compañía)
+var _hay_vivos: Bool = false
+
 func _del_padre(padre: {String: String}, p: String) -> String
     v = padre[p]
+    if _hay_vivos and not _se_hereda(p) and padre.has("-vivo-" + p)
+        return padre["-vivo-" + p]
+    end
+    if str_starts(v, "calc(") and str_find(v, "em") > 0 and str_find(v, "%") < 0 and str_find(v, "rem") < 0 and p != "font-size" and padre.has("font-size")
+        return "" + estilo_px(v, estilo_px(padre["font-size"], 0, 0), 0) + "px"
+    end
     if not str_ends(v, "em") or str_ends(v, "rem") or p == "font-size" or not padre.has("font-size")
         return v
     end
@@ -13702,6 +14073,111 @@ func _cuentas_enteras(v: String) -> String
     return r + v[desde:]
 end
 
+# ¿Una propiedad que lleva números sueltos o ángulos? (sus cuentas se hacen aquí; las de medidas, donde se mide)
+func _de_numero(p: String) -> Bool
+    c = str_code(p, 0)
+    if c == 111
+        return p == "opacity"
+    elif c == 102
+        return p == "flex-grow" or p == "flex-shrink" or p == "font-weight" or p == "filter" or p == "fill-opacity"
+    elif c == 98
+        return p == "background-image" or p == "backdrop-filter"
+    elif c == 97
+        return p == "aspect-ratio"
+    elif c == 115
+        return p == "scale" or str_starts(p, "stroke-") or p == "stop-opacity"
+    elif c == 116
+        return p == "transform" or p == "tab-size"
+    elif c == 103
+        return p == "grid-template-columns" or p == "grid-template-rows"
+    end
+    return p == "rotate" or p == "zoom" or p == "mask-image" or p == "-webkit-mask-image" or p == "border-image-source"
+end
+
+func _nombre_de_cuenta(f: String) -> Bool
+    if f == "calc" or f == "min" or f == "max" or f == "clamp" or f == "-webkit-calc"
+        return true
+    end
+    return f in ["round", "mod", "rem", "abs", "sign", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp"]
+end
+
+# "1.500000" -> "1.5"
+func _sin_ceros(n: String) -> String
+    while str_ends(n, "0")
+        n = n[:n.length - 1]
+    end
+    if str_ends(n, ".")
+        n = n[:n.length - 1]
+    end
+    if n == "-0" or n == ""
+        return "0"
+    end
+    return n
+end
+
+# Las cuentas que dan un número, un ángulo o un tiempo, hechas: opacity: calc(1 / 2) es 0.5, y hue-rotate(calc(60deg * 2)),
+# hue-rotate(120deg). Las que llevan medidas o algo que no se entiende (rgb(from ... calc(r / 2))), como estaban
+func _cuentas_sueltas(v: String) -> String
+    r = ""
+    desde = 0
+    i = str_find(v, "(")
+    while i >= 0
+        k = i
+        while k > desde and _es_de_nombre(str_code(v, k - 1))
+            k = k - 1
+        end
+        if k == i or not _nombre_de_cuenta(str_lower(v[k:i]))
+            # (lo de dentro, por su cuenta)
+            i = str_find_from(v, "(", i + 1)
+            continue
+        end
+        hondo = 1
+        j = i + 1
+        while j < v.length and hondo > 0
+            x = str_code(v, j)
+            if x == 40
+                hondo = hondo + 1
+            elif x == 41
+                hondo = hondo - 1
+            end
+            j = j + 1
+        end
+        t = str_lower(v[k:j])
+        c = cuenta(t)
+        if not cuenta_mal and not c.nada and c.l == 0 and c.v < 1000000.0 and c.v > -1000000.0
+            n = _sin_ceros(str_from_double(c.v, 6))
+            if c.a == 1
+                if str_find(t, "deg") >= 0 or str_find(t, "rad") >= 0 or str_find(t, "turn") >= 0
+                    n = n + "deg"
+                else
+                    n = n + "s"
+                end
+            end
+            if c.a == 0 or c.a == 1
+                r = r + v[desde:k] + n
+                desde = j
+            end
+        end
+        i = str_find_from(v, "(", j)
+    end
+    return r + v[desde:]
+end
+
+# Lo de un trazo de SVG, que va en un texto: cada cuenta de medidas fijas, en px
+func _cuentas_en_px(v: String) -> String
+    r = ""
+    for t in _palabras(v)
+        if str_find(t, "(") > 0 and str_find(t, "%") < 0
+            c = cuenta(str_lower(t))
+            if not cuenta_mal and c.l == 1 and str_find(t, "em") < 0 and str_find(t, "v") < 0
+                t = _sin_ceros(str_from_double(c.v, 3)) + "px"
+            end
+        end
+        r = r + " " + t
+    end
+    return r[1:]
+end
+
 func _poner_valor(e: {String: String}, padre: {String: String}, p: String, v: String)
     if v.length == 12 and p == "color" and str_lower(v) == "currentcolor"
         # (en color es el del padre: CSS Color 4, 9.1)
@@ -13710,6 +14186,15 @@ func _poner_valor(e: {String: String}, padre: {String: String}, p: String, v: St
     if not _es_palabra(v)
         if _de_entero(p) and str_find(v, "(") >= 0
             e[p] = _cuentas_enteras(v)
+            return
+        end
+        if _de_numero(p) and str_find(v, "(") >= 0
+            e[p] = _cuentas_sueltas(v)
+            if p == "aspect-ratio" and str_find(e[p], "/") < 0 and _numero_solo(e[p])
+                e[p] = e[p] + " / 1"
+            elif str_starts(p, "stroke-")
+                e[p] = _cuentas_en_px(e[p])
+            end
             return
         end
         e[p] = v
@@ -14175,6 +14660,9 @@ func _calcular_con(prep: PrepGan, clave: String, ganadoras: {String: Candidata},
                 # un var() sin valor ni respaldo: inválido al calcular, como si no estuviera (lo heredado se queda)
                 continue
             end
+            if not str_starts(p, "--")
+                v = css_sin_comentarios(v)
+            end
             if _es_revert(v)
                 v = _resolver_var(_revertir_tras(p, v, ca), vars, 0)
             elif not css_valor_valido(p, v) or (not estilo_raro and _de_longitud(p) and _sin_unidad(v))
@@ -14202,6 +14690,9 @@ func _calcular_con(prep: PrepGan, clave: String, ganadoras: {String: Candidata},
             tam = _resolver_var(ganadoras["font-size"].valor, vars, 0)
             if _es_revert(tam)
                 tam = _resolver_var(_revertir_tras("font-size", tam, ganadoras["font-size"]), vars, 0)
+            elif tam != VAR_INVALIDA and str_find(ganadoras["font-size"].valor, "var(") >= 0 and (str_trim(tam) == "" or not css_valor_valido("font-size", css_sin_comentarios(tam)))
+                # (no vale al calcular: el del padre. El buscador de archive.org lo pone a auto por una --x, y salía de 0 px)
+                tam = "inherit"
             end
         end
         if css_hay_cq
@@ -14214,18 +14705,27 @@ func _calcular_con(prep: PrepGan, clave: String, ganadoras: {String: Candidata},
         if tl == "inherit" or tl == "unset" or tam == VAR_INVALIDA
             if padre.has("font-size")
                 e["font-size"] = padre["font-size"]
+                _pon_centesimas(e, _tamano_centesimas(padre))
             end
         elif tl == "initial"
+            _pon_centesimas(e, 0)
             e["font-size"] = "" + ESTILO_MEDIUM * estilo_zoom_texto / 100 + "px"
             palabra = true
             if e.has("-letra-fija")
                 e.remove("-letra-fija")
             end
         elif tl != ""
-            letra_puesta = _letra_del_padre(tam, padre)
-            e["font-size"] = "" + _tamano_con_zoom(tam, estilo_px(padre["font-size"], 0, 0)) + "px"
-            if letra_puesta
-                cuentas_letra_fuera()
+            exacto = _tamano_exacto(tl, padre)
+            if exacto >= 0
+                e["font-size"] = "" + (exacto + 50) / 100 + "px"
+                _pon_centesimas(e, exacto)
+            else
+                _pon_centesimas(e, 0)
+                letra_puesta = _letra_del_padre(tam, padre)
+                e["font-size"] = "" + _tamano_con_zoom(tam, estilo_px(padre["font-size"], 0, 0)) + "px"
+                if letra_puesta
+                    cuentas_letra_fuera()
+                end
             end
             clase = _tamano_clase(tl)
             if clase == 1
@@ -14269,8 +14769,65 @@ func _calcular_con(prep: PrepGan, clave: String, ganadoras: {String: Candidata},
     if ganadoras.has("clear")
         _lado_logico(e, "clear", padre)
     end
+    if _registradas != nil and vars != padre_vars
+        for p in prep.propias
+            if _registradas.has(p) and vars_hay(vars, p) and str_find(vars_valor(vars, p), "em") > 0 and str_find(_registradas[p].sintaxis, "length") >= 0
+                vars_poner(vars, p, _em_en_px(vars_valor(vars, p), e))
+            end
+        end
+    end
     _calc_vars = vars
     return e
+end
+
+# El valor de una --x registrada como medida, con sus em ya en px de la letra de su elemento, que es como se hereda (CSS Properties
+# and Values 1, 2.4). La barra de archive.org va con --topnavUnit--: calc(1em / 16), y cada botón la contaba con su letra: 0 px
+func _em_en_px(v: String, e: {String: String}) -> String
+    r = ""
+    desde = 0
+    hondo = 0
+    i = 0
+    while i <= v.length
+        c = 32
+        if i < v.length
+            c = str_code(v, i)
+        end
+        if c == 40
+            hondo = hondo + 1
+        elif c == 41
+            hondo = hondo - 1
+        elif hondo == 0 and (c == 32 or c == 44)
+            r = r + _em_en_px_una(v[desde:i], e)
+            if i < v.length
+                r = r + str_char(c)
+            end
+            desde = i + 1
+        end
+        i = i + 1
+    end
+    return r
+end
+
+func _em_en_px_una(v: String, e: {String: String}) -> String
+    if v.length < 3 or not e.has("font-size") or str_find(v, "em") < 0 or str_find(v, "%") >= 0 or str_find(v, "var(") >= 0
+        return v
+    end
+    c = str_code(v, 0)
+    if c >= 65 and not (str_starts(v, "calc(") or str_starts(v, "min(") or str_starts(v, "max(") or str_starts(v, "clamp("))
+        return v
+    end
+    cent = _tamano_centesimas(e)
+    nada = _calc_vale(v, 0, 0)
+    mucha = _calc_vale(v, 10000, 0)
+    if not nada.unidad or not mucha.unidad
+        return v
+    end
+    px = (Double(nada.v) + Double(mucha.v - nada.v) * Double(cent) / 1000000.0) / 100.0
+    if str_find(v, "min(") >= 0 or str_find(v, "max(") >= 0 or str_find(v, "clamp(") >= 0
+        # (sin regla de tres: con su letra, a la centésima)
+        px = Double(_calc_vale(v, (cent + 50) / 100, 0).v) / 100.0
+    end
+    return str_from_double(px, 4) + "px"
 end
 
 # Un line-height en % o en em, en px de la letra del elemento que lo pone: es lo que heredan los de dentro (CSS 2.1
@@ -14288,13 +14845,16 @@ func _linea_en_px(e: {String: String})
     if not ((c >= 48 and c <= 57) or c == 46 or c >= 65 and str_code(v, v.length - 1) == 41)
         return
     end
-    tam = estilo_px(e["font-size"], 0, 0)
-    r = _calc_vale(v, tam, tam)
-    if not r.unidad or r.v < 0
-        return
+    cent = _tamano_exacto(str_lower(v), e)
+    if cent < 0
+        tam = estilo_px(e["font-size"], 0, 0)
+        r = _calc_vale(v, tam, tam)
+        if not r.unidad or r.v < 0
+            return
+        end
+        # (en centésimas; lo que va en px crece luego con el zoom del texto: aquí, sin él)
+        cent = r.v
     end
-    # (en centésimas; lo que va en px crece luego con el zoom del texto: aquí, sin él)
-    cent = r.v
     if estilo_zoom_texto != 100 and estilo_zoom_texto > 0
         cent = cent * 100 / estilo_zoom_texto
     end
@@ -14323,39 +14883,50 @@ func _caja_vieja(e: {String: String})
     if e.has("-webkit-box-orient")
         orient = str_lower(str_trim(e["-webkit-box-orient"]))
     end
-    if orient == "vertical" or orient == "block-axis"
+    en_columna = orient == "vertical" or orient == "block-axis"
+    if en_columna and e.has("-webkit-line-clamp") and e["-webkit-line-clamp"] != "none"
         if en_linea
             e["display"] = "inline-block"
         else
-            e["display"] = "block"
+            e["display"] = "flow-root"
         end
-        if e.has("-webkit-line-clamp")
-            lineas = estilo_px(e["-webkit-line-clamp"], 0, 0)
-            if lineas > 0
-                tam = estilo_px(_val_o(e, "font-size", "16px"), 0, 0)
-                lh = estilo_alto_linea(_val_o(e, "line-height", "normal"), tam)
-                if lh < 0
-                    lh = tam * 12 / 10
-                end
-                alto = lineas * lh
-                e["-tope-mide"] = "1"
-                if e.has("max-height")
-                    mh = str_lower(str_trim(e["max-height"]))
-                    if mh != "none" and mh != "" and estilo_px(mh, tam, 0) > 0 and estilo_px(mh, tam, 0) < alto
-                        alto = estilo_px(mh, tam, 0)
-                        e["-tope-mide"] = "0"
-                    end
-                end
-                e["max-height"] = "" + alto + "px"
-                e["overflow"] = "hidden"
-                e["-tope-lineas"] = "" + lineas
-            end
+        # (las líneas las cuenta la maqueta, también las de los bloques de dentro: _tope_caja)
+        lineas = estilo_px(e["-webkit-line-clamp"], 0, 0)
+        if lineas > 0
+            e["-tope-lineas"] = "" + lineas
+            estilo_hay_tope = true
         end
+        return
     elif en_linea
         e["display"] = "inline-flex"
     else
         e["display"] = "flex"
     end
+    # (como era la primera caja flexible: -webkit-box-pack reparte a lo largo y -webkit-box-align, a lo ancho; las propiedades de
+    # la de ahora no le valen. Sus piezas: _flex_base, _flex_alineacion y _flex_hijos)
+    e["-dw-caja-vieja"] = "1"
+    va = "row"
+    if en_columna
+        va = "column"
+    end
+    if _val_o(e, "-webkit-box-direction", "normal") == "reverse"
+        va = va + "-reverse"
+    end
+    e["flex-direction"] = va
+    e["flex-wrap"] = "nowrap"
+    e["justify-content"] = _caja_vieja_lado(_val_o(e, "-webkit-box-pack", "start"), "flex-start")
+    e["align-items"] = _caja_vieja_lado(_val_o(e, "-webkit-box-align", "stretch"), "stretch")
+end
+
+func _caja_vieja_lado(v: String, sin: String) -> String
+    if v == "start" or v == "end"
+        return "flex-" + v
+    elif v == "justify"
+        return "space-between"
+    elif v == "center" or v == "baseline" or v == "stretch"
+        return v
+    end
+    return sin
 end
 
 # float y clear: inline-start o inline-end, el lado que toca según el direction del de fuera (CSS Logical 1, 3); el valor
@@ -15412,6 +15983,9 @@ func _estilo_pseudo(n: Nodo, hojas: Hojas, e: {String: String}, vars: Vars, cual
         _cq_usado = false
         _attr_nodo = n
         pe = _calcular(ganadoras, e, vars, "inline")
+        if css_hay_anclas and hojas.intentos != nil and pe.has("position-try-fallbacks")
+            _intentos_poner(pe, hojas, vars)
+        end
         if gk != "" and not _calc_lee_padre
             me = MemoEstilo(ganadoras, pe, vars, 0, 0)
             me.cq = _cq_usado
@@ -15440,11 +16014,56 @@ func _letra_admite(p: String) -> Bool
             return not (p == "border-collapse" or p == "border-spacing")
         end
     end
-    return p == "float" or p == "line-height" or p == "letter-spacing" or p == "word-spacing" or p == "vertical-align" or p == "opacity" or p == "box-shadow"
+    return p == "float" or p == "line-height" or p == "letter-spacing" or p == "word-spacing" or p == "vertical-align" or p == "opacity" or p == "box-shadow" or p == "initial-letter"
+end
+
+# initial-letter: [lo que mide la letra en líneas, en milésimas; cuántas líneas baja]; vacía si es normal o no vale
+func estilo_capital(v: String) -> [Int]
+    var r: [Int] = []
+    tam = 0
+    baja = 0
+    como = ""
+    for p in str_split(str_lower(str_trim(v)), " ")
+        if p == ""
+            continue
+        elif p == "drop" or p == "raise"
+            if como != "" or baja > 0
+                return []
+            end
+            como = p
+            continue
+        end
+        c = str_code(p, 0)
+        if c < 48 or c > 57
+            return []
+        end
+        x = Int(str_to_double(p) * 1000.0)
+        if x < 1000
+            return []
+        elif tam == 0
+            tam = x
+        elif baja > 0 or como != "" or x % 1000 != 0
+            return []
+        else
+            baja = x / 1000
+        end
+    end
+    if tam == 0
+        return r
+    end
+    if como == "raise"
+        baja = 1
+    elif baja == 0
+        baja = tam / 1000
+    end
+    r.push(tam)
+    r.push(baja)
+    return r
 end
 
 # Y con ::first-line
 var estilo_hay_linea: Bool = false
+var estilo_hay_tope: Bool = false    # (alguna caja con -webkit-line-clamp)
 
 # (el estilo de un nodo, para una lista)
 struct BordePe
@@ -15497,13 +16116,30 @@ func _estilo_pseudo_suelto(n: Nodo, hojas: Hojas, e: {String: String}, vars: Var
         end
         _con_pseudo_elemento = false
     end
+    de_barra = str_starts(cual, "-webkit-scrollbar")
+    de_desliza = str_starts(cual, "-webkit-slider-")
     for p in ganadoras.keys()
-        if not _letra_admite(p) or cual == "first-line" and not _linea_admite(p)
+        if not de_barra and not de_desliza and not _letra_admite(p) or cual == "first-line" and not _linea_admite(p)
             ganadoras.remove(p)
         end
     end
     if ganadoras.length == 0
         return nada
+    end
+    if de_barra
+        var de_ella: {String: String} = {}
+        _attr_nodo = n
+        todo = _calcular(ganadoras, e, vars, "inline")
+        for k in ["display", "width", "height", "background-color"]
+            if ganadoras.has(k) and todo.has(k)
+                de_ella[k] = todo[k]
+            end
+        end
+        return de_ella
+    end
+    if de_desliza
+        _attr_nodo = n
+        return _calcular(ganadoras, e, vars, "block")
     end
     if cual == "placeholder"
         # (solo lo suyo: su color de siempre no es el del campo)
@@ -15515,10 +16151,96 @@ func _estilo_pseudo_suelto(n: Nodo, hojas: Hojas, e: {String: String}, vars: Var
                 suyo[k] = todo[k]
             end
         end
+        # (y su letra, entera, si dice algo de ella)
+        letra = false
+        for k in ["font-size", "font-family", "font-weight", "font-style", "font-stretch"]
+            if ganadoras.has(k)
+                letra = true
+            end
+        end
+        if letra
+            for k in ["font-size", "font-family", "font-weight", "font-style", "font-stretch"]
+                if todo.has(k)
+                    suyo[k] = todo[k]
+                end
+            end
+        end
+        if ganadoras.has("text-transform") and todo.has("text-transform")
+            suyo["text-transform"] = todo["text-transform"]
+        end
         return suyo
     end
     _attr_nodo = n
     return _calcular(ganadoras, e, vars, "inline")
+end
+
+# El carril y el tirador que la página pone a un deslizador (::-webkit-slider-runnable-track y ::-webkit-slider-thumb): un
+# nodo cada uno, con su estilo; el tirador hereda del carril. true si cambian
+func _desliza_estilo(n: Nodo, hojas: Hojas, e: {String: String}, vars: Vars) -> Bool
+    var carril: {String: String} = nil
+    var tirador: {String: String} = nil
+    if hojas.hay_desliza and str_lower(dom_atributo(n, "type")) == "range"
+        carril = _estilo_pseudo_suelto(n, hojas, e, vars, "-webkit-slider-runnable-track")
+        if carril != nil
+            tirador = _estilo_pseudo_suelto(n, hojas, carril, vars, "-webkit-slider-thumb")
+        else
+            tirador = _estilo_pseudo_suelto(n, hojas, e, vars, "-webkit-slider-thumb")
+        end
+    end
+    c = _desliza_pieza(n, n.raro.carril_pe, carril, "::-webkit-slider-runnable-track")
+    t = _desliza_pieza(n, n.raro.tirador_pe, tirador, "::-webkit-slider-thumb")
+    if c == n.raro.carril_pe and t == n.raro.tirador_pe
+        return false
+    end
+    raro_desliza_pe(n, c, t)
+    return true
+end
+
+func _desliza_pieza(n: Nodo, viejo: Nodo, e: {String: String}, nombre: String) -> Nodo
+    if e == nil or (viejo != nil and _estilo_iguales(viejo.estilo, e))
+        if e != nil
+            return viejo
+        end
+        var nada: Nodo = nil
+        return nada
+    end
+    p = dom_nodo(DOM_ELEMENTO, nombre, "")
+    p.estilo = e
+    p.padre = n
+    return p
+end
+
+# Lo que dicen ::-webkit-scrollbar y su tirador de las barras de n, una caja que se desplaza; nil si nada
+func _barra_estilo(n: Nodo, hojas: Hojas, e: {String: String}, vars: Vars) -> {String: String}
+    var r: {String: String} = nil
+    x = estilo_overflow(e, 0)
+    y = estilo_overflow(e, 1)
+    if not hojas.hay_barra or x != "auto" and x != "scroll" and y != "auto" and y != "scroll"
+        return r
+    end
+    var suyo: {String: String} = {}
+    b = _estilo_pseudo_suelto(n, hojas, e, vars, "-webkit-scrollbar")
+    if b != nil
+        fuera = b.get("display", "") == "none"
+        if fuera or _medida_cero(b.get("width", "1"))
+            suyo["no-y"] = "1"
+        end
+        if fuera or _medida_cero(b.get("height", "1"))
+            suyo["no-x"] = "1"
+        end
+        t = _estilo_pseudo_suelto(n, hojas, e, vars, "-webkit-scrollbar-thumb")
+        if t != nil and t.has("background-color")
+            suyo["color"] = t["background-color"]
+        end
+    end
+    if suyo.length == 0
+        return r
+    end
+    return suyo
+end
+
+func _medida_cero(v: String) -> Bool
+    return v == "0" or v == "0px"
 end
 
 # El ::first-letter de n (solo en una caja de bloque); true si cambia
@@ -15634,6 +16356,51 @@ func _pseudo_cumplidas(n: Nodo, lista: [Entrada], cumplidas: [Entrada])
     end
 end
 
+# (los que ya son otra cosa: controles, marcos, vídeos, dibujos)
+func _sin_content(n: Nodo) -> Bool
+    k = n.nombre
+    return k == "input" or k == "select" or k == "textarea" or k == "button" or k == "iframe" or k == "video" or k == "audio" or k == "canvas" or k == "svg" or k == "object" or k == "embed" or k == "html" or k == "body" or k == "br" or k == "hr" or n.raro.en_svg
+end
+
+# Lo que se ve de un elemento con content: url(...): un nodo "::content" con la imagen dentro, del ancho y el alto que diga el
+# elemento (si no, los suyos)
+func _cambiado(n: Nodo, e: {String: String}) -> Nodo
+    d = e.get("display", "inline")
+    var pe: {String: String} = {"display": "block", "content": e["content"]}
+    if d == "inline"
+        pe["display"] = "inline"
+    end
+    for k in e.keys()
+        if _se_hereda(k)
+            pe[k] = e[k]
+        end
+    end
+    p = _pseudo_nodo(n, pe, "::content")
+    for h in p.hijos
+        if h.nombre == "img"
+            h.estilo["display"] = pe["display"]
+            for k in ["width", "height"]
+                v = e.get(k, "auto")
+                if v != "auto" and v != ""
+                    h.estilo[k] = "100%"
+                    if pe["display"] == "block"
+                        pe[k] = "100%"
+                    end
+                end
+            end
+            for k in ["object-fit", "object-position"]
+                if e.has(k)
+                    h.estilo[k] = e[k]
+                end
+            end
+            if e.get("max-width", "none") != "none"
+                h.estilo["max-width"] = "100%"
+            end
+        end
+    end
+    return p
+end
+
 # El nodo de un ::before o ::after con ese estilo (nil si no hay): sus hijos, lo que dice el content
 # (las transiciones en marcha del de antes, al nuevo)
 func _pseudo_trans(antes: Nodo, ahora: Nodo)
@@ -15650,6 +16417,16 @@ func _pseudo_nodo(n: Nodo, pe: {String: String}, nombre: String) -> Nodo
     p = dom_nodo(DOM_ELEMENTO, nombre, "")
     p.estilo = pe
     p.padre = n
+    c = ""
+    if pe["content"].length > 20
+        c = str_lower(str_trim(pe["content"]))
+    end
+    if c != "" and str_find(c, "gradient(") >= 0 and css_cierra(c, str_find(c, "(")) == c.length - 1 and str_ends(c[:str_find(c, "(")], "gradient") and pe.get("display", "inline") != "inline" and pe.get("background-image", "none") == "none"
+        # (content: linear-gradient(...): la imagen es lo que lleva dentro, de su tamaño)
+        pe["background-image"] = str_trim(pe["content"])
+        pe["background-origin"] = "content-box"
+        pe["background-clip"] = "content-box"
+    end
     _ct_comillas_de(n, pe)
     _pseudo_contenido(p, _contenido_trozos(n, pe["content"]))
     return p
@@ -15671,11 +16448,38 @@ func _pseudo_seguir(viejo: Nodo, nuevo: Nodo, base: String) -> Nodo
     end
     for h in viejo.hijos
         h.padre = viejo
-        if h.tipo == DOM_ELEMENTO and h.nombre != "img"
-            h.estilo = viejo.estilo
+    end
+    _pseudo_vestir(viejo)
+    return viejo
+end
+
+# El estilo de un icono de content: el de su pseudoelemento o, si ese es una caja (display: block, flotante, absoluto), en línea y
+# con lo que hereda. Con el mismo, el icono era un bloque vacío dentro de otro y no se veía
+func _estilo_de_icono(pe: {String: String}) -> {String: String}
+    if pe.get("display", "inline") == "inline" and pe.get("position", "static") != "absolute" and pe.get("position", "static") != "fixed" and pe.get("float", "none") == "none"
+        return pe
+    end
+    var r: {String: String} = {"display": "inline"}
+    for k in pe.keys()
+        if _se_hereda(k) or k == "-webkit-text-fill-color"
+            r[k] = pe[k]
         end
     end
-    return viejo
+    return r
+end
+
+# El estilo de los iconos de p (y de la caja en que van, en un flex)
+func _pseudo_vestir(p: Nodo)
+    for h in p.hijos
+        if h.tipo == DOM_ELEMENTO and h.nombre != "img"
+            h.estilo = _estilo_de_icono(p.estilo)
+            for g in h.hijos
+                if g.tipo == DOM_ELEMENTO
+                    g.estilo = h.estilo
+                end
+            end
+        end
+    end
 end
 
 # Los nodos de lo que dice el content de p
@@ -15689,13 +16493,36 @@ func _pseudo_contenido(p: Nodo, sueltos: [String])
             trozos.push(s)
         end
     end
+    # (en un flex o un grid, los iconos y los textos seguidos van juntos en una caja anónima: el icono suelto era una caja vacía)
+    en_caja = false
+    d = p.estilo.get("display", "inline")
+    if str_ends(d, "flex") or str_ends(d, "grid")
+        for trozo in trozos
+            if str_code(trozo, 0) == 1
+                en_caja = true
+            end
+        end
+    end
+    donde = p
     for trozo in trozos
+        if en_caja and str_code(trozo, 0) == 2
+            donde = p
+        elif en_caja
+            if donde == p
+                donde = dom_nodo(DOM_ELEMENTO, "span", "")
+                donde.estilo = _estilo_de_icono(p.estilo)
+                donde.atributos.push(Atributo("codigo", ""))
+                dom_agregar(p, donde)
+            end
+            # (lo que lleva, para ver si el de antes es igual: pseudo_mismo_contenido)
+            donde.atributos[0].valor = donde.atributos[0].valor + trozo
+        end
         if trozo.length > 0 and str_code(trozo, 0) == 1
             # un icono: "\x01" y el código en hexadecimal
             i = dom_nodo(DOM_ELEMENTO, "::icono", "")
-            i.estilo = p.estilo
+            i.estilo = _estilo_de_icono(p.estilo)
             i.atributos.push(Atributo("codigo", trozo[1:]))
-            dom_agregar(p, i)
+            dom_agregar(donde, i)
         elif trozo.length > 0 and str_code(trozo, 0) == 2
             # una imagen, en línea con lo demás y con su tamaño
             im = dom_nodo(DOM_ELEMENTO, "img", "")
@@ -15715,7 +16542,7 @@ func _pseudo_contenido(p: Nodo, sueltos: [String])
             if texto_fuera_de_latin1(trozo)
                 t.unicode = trozo
             end
-            dom_agregar(p, t)
+            dom_agregar(donde, t)
         end
     end
 end
@@ -15742,10 +16569,16 @@ func _contenido_trozos(n: Nodo, c: String) -> [String]
                         j = j + 1
                     end
                     if hex == ""
-                        texto = texto + latin1_a_utf8(c[i + 1:i + 2])
+                        # (con un salto de línea detrás, la cadena sigue en la línea siguiente)
+                        q = str_code(c, i + 1)
+                        if q != 10 and q != 13 and q != 12
+                            texto = texto + latin1_a_utf8(c[i + 1:i + 2])
+                        elif q == 13 and i + 2 < k and str_code(c, i + 2) == 10
+                            i = i + 1
+                        end
                         i = i + 2
                     else
-                        if j < k and str_code(c, j) == 32
+                        if j < k and (str_code(c, j) == 32 or (str_code(c, j) >= 9 and str_code(c, j) <= 13))
                             j = j + 1
                         end
                         codigo = str_to_int(hex, 16)
@@ -15795,6 +16628,14 @@ func _contenido_trozos(n: Nodo, c: String) -> [String]
                 fin = fin + 1
             end
             r.push(str_char(2) + css_url(c[i:fin + 1]))
+            i = fin + 1
+        elif (ch == 105 or ch == 73 or ch == 45) and dom_content_imagen(c[i:]) != ""
+            # (image-set(): la primera que lleva)
+            r.push(str_char(2) + dom_content_imagen(c[i:]))
+            fin = css_cierra(c, str_find_from(c, "(", i))
+            if fin < 0
+                return r
+            end
             i = fin + 1
         elif (ch == 111 or ch == 99 or ch == 110) and (str_starts(c[i:], "open-quote") or str_starts(c[i:], "close-quote") or str_starts(c[i:], "no-open-quote") or str_starts(c[i:], "no-close-quote"))
             estilo_con_contadores = true
@@ -16228,7 +17069,8 @@ func _ct_pseudo(n: Nodo, p: Nodo, nivel: Int)
     for t in trozos
         nuevo = nuevo + t
     end
-    if nuevo != p.raro.cuenta
+    # (el texto del principio se sacó sin saber cuántas comillas había abiertas)
+    if nuevo != p.raro.cuenta or (nuevo == "" and p.hijos.length > 0)
         raro_cuenta(p, nuevo)
         p.hijos.clear()
         _pseudo_contenido(p, trozos)
@@ -16504,10 +17346,8 @@ func _pseudo_misma_cuenta(viejo: Nodo, nuevo: Nodo)
     for h in viejo.hijos
         nuevo.hijos.push(h)
         h.padre = nuevo
-        if h.tipo == DOM_ELEMENTO and h.nombre != "img"
-            h.estilo = nuevo.estilo
-        end
     end
+    _pseudo_vestir(nuevo)
 end
 
 func _pseudo_con_imagen(p: Nodo) -> Bool
@@ -16594,6 +17434,160 @@ func _tamano_clase(v: String) -> Int
         return 2
     end
     return 1
+end
+
+# El tamaño de letra va en px enteros ("font-size"), y lo que se le quita al redondear, en "-tam": el tamaño en centésimas, si no
+# es entero. Un tamaño en em o % se saca de él: un párrafo de 1.1em en una caja de 14.4px son 15.84, letra de 16, y con la caja ya
+# redondeada a 14 salía de 15
+func _pon_centesimas(e: {String: String}, cent: Int)
+    if cent % 100 != 0
+        e["-tam"] = "" + cent
+    elif e.has("-tam")
+        e.remove("-tam")
+    end
+end
+
+# El font-size de e en centésimas de px ("-tam" no vale si algo ha cambiado el tamaño después: el zoom, una animación...)
+func _tamano_centesimas(e: {String: String}) -> Int
+    r = estilo_px(e["font-size"], 0, 0) * 100
+    if e.has("-tam")
+        cent = str_to_int(e["-tam"], 0)
+        if cent >= r - 50 and cent <= r + 50
+            return cent
+        end
+    end
+    return r
+end
+
+# El tamaño de la letra de e en centésimas de px (14.56px, 1456); tam, el entero con el que se pinta, si no se sabe mejor
+func estilo_letra_cien(e: {String: String}, tam: Int) -> Int
+    if estilo_zoom_texto != 100 or tam > 200 or not e.has("font-size")
+        return tam * 100
+    end
+    r = _tamano_centesimas(e)
+    if r < tam * 100 - 100 or r > tam * 100 + 100
+        return tam * 100
+    end
+    return r
+end
+
+# Lo que le falta (o le sobra, negativo) en 64avos de px al line-height de e en px enteros, lh, para ser el suyo: con 22.4px, lh es 22 y
+# faltan 25. Los navegadores ponen las líneas en 64avos, y un párrafo de once líneas mide 246 px y no 242 (lib/maqueta.dash)
+func estilo_linea_resto(e: {String: String}, lh: Int) -> Int
+    if estilo_zoom_texto != 100 or lh <= 0 or lh > 1000 or not e.has("line-height") or not e.has("font-size")
+        return 0
+    end
+    v = e["line-height"]
+    n = v.length
+    px = n > 2 and str_code(v, n - 1) == 120 and str_code(v, n - 2) == 112
+    if px
+        n = n - 2
+    end
+    entero = 0
+    mil = 0
+    peso = 0
+    i = 0
+    while i < n
+        k = str_code(v, i)
+        if k >= 48 and k <= 57
+            if peso == 0
+                entero = entero * 10 + k - 48
+            else
+                mil = mil + (k - 48) * peso
+                peso = peso / 10
+                if peso == 0
+                    i = n
+                end
+            end
+        elif k == 46 and peso == 0 and mil == 0
+            peso = 1000
+        else
+            return 0
+        end
+        if entero > 1000
+            return 0
+        end
+        i = i + 1
+    end
+    r = 0
+    if px
+        r = (entero * 10000 + mil) * 4 / 625
+    else
+        tam = _tamano_centesimas(e)
+        if tam > 20000 or entero > 100
+            return 0
+        end
+        # (en diezmilésimas de px: 1.6 x 14 px)
+        r = (entero * tam * 100 + mil * tam / 100) * 4 / 625
+    end
+    r = r - lh * 64
+    if r > 64 or r < -64
+        return 0
+    end
+    return r
+end
+
+# El font-size de <html>, en centésimas (_tamano_centesimas)
+var _rem_centesimas: Int = 1600
+
+# El tamaño que da el font-size v (en minúsculas y sin espacios) en centésimas de px, con el estilo del padre; -1 con lo que no es un
+# número con su unidad de siempre (calc(), vw, ch, small...), que se hace en px enteros
+func _tamano_exacto(v: String, padre: {String: String}) -> Int
+    if estilo_zoom_texto != 100 or padre == nil or not padre.has("font-size")
+        return -1
+    end
+    if v == "smaller"
+        return _tamano_centesimas(padre) * 5 / 6
+    elif v == "larger"
+        return _tamano_centesimas(padre) * 6 / 5
+    end
+    n = v.length
+    i = 0
+    entero = 0
+    while i < n and str_code(v, i) >= 48 and str_code(v, i) <= 57
+        entero = entero * 10 + str_code(v, i) - 48
+        i = i + 1
+        if entero > 2000
+            return -1
+        end
+    end
+    mil = 0
+    if i < n and str_code(v, i) == 46
+        i = i + 1
+        peso = 1000
+        while i < n and str_code(v, i) >= 48 and str_code(v, i) <= 57
+            mil = mil + (str_code(v, i) - 48) * peso
+            peso = peso / 10
+            i = i + 1
+        end
+    end
+    if i == 0 or i >= n
+        return -1
+    end
+    u = v[i:]
+    if u == "px"
+        return entero * 100 + (mil + 50) / 100
+    elif u == "pt"
+        return (entero * 400 + mil / 25 + 1) / 3
+    end
+    base = 0
+    if u == "rem"
+        base = estilo_rem * 100
+        if _rem_centesimas >= base - 50 and _rem_centesimas <= base + 50
+            base = _rem_centesimas
+        end
+    elif u == "em" or u == "%"
+        base = _tamano_centesimas(padre)
+    else
+        return -1
+    end
+    if base > 200000 or entero * (base / 100) > 200000
+        return -1
+    end
+    if u == "%"
+        return (entero * base + mil * base / 10000 + 50) / 100
+    end
+    return entero * base + (mil * base + 5000) / 10000
 end
 
 # ¿Su font-family es solo monospace?
@@ -16825,8 +17819,10 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
         t = _calc_vale(v[i:n], em_px, cien)
         if not t.unidad
             return t.v / 10000
+        elif t.v < 0
+            return 0 - (estilo_em_medio / 100 - t.v) / 100
         end
-        return t.v / 100
+        return (t.v + estilo_em_medio / 100) / 100
     end
     signo = 1
     if i < n and str_code(v, i) == 45
@@ -16895,7 +17891,7 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
             b = _minuscula(str_code(v, i + 1))
         end
         if k == 2 and a == 112 and b == 120
-            r = entero
+            r = entero + (valor4 + estilo_em_medio) / 10000
         elif k == 2 and a == 101 and b == 109
             r = entero * em_px + (valor4 * em_px + estilo_em_medio) / 10000
         elif k == 3 and a == 114 and b == 101 and _minuscula(str_code(v, i + 2)) == 109
@@ -16932,19 +17928,24 @@ func estilo_px(v: String, em_px: Int, cien: Int) -> Int
         elif k == 1 and a == 37
             if estilo_em_medio != 50
                 r = _en_cien(valor, cien, estilo_em_medio)
+            elif cien > 0 and cien <= 100000 and entero <= 20000
+                # (con sus cuatro cifras y, como en los navegadores, sin perder un punto por menos de 1/64: tres columnas de
+                # 33.33333% en 1140 son de 380)
+                r = entero * cien
+                r = r / 100 + (r % 100 * 10000 + valor4 * cien + 15625) / 1000000
             else
                 r = _en_cien(valor, cien, 0)
             end
         elif k == 2 and a == 112 and b == 116
-            r = valor3 * 4 / 3000
+            r = (valor3 * 4 + estilo_em_medio * 3 / 10) / 3000
         elif k == 2 and a == 112 and b == 99
-            r = valor3 * 16 / 1000
+            r = entero * 16 + (valor4 * 16 + estilo_em_medio) / 10000
         elif k == 2 and a == 105 and b == 110
-            r = valor3 * 96 / 1000
+            r = entero * 96 + (valor4 * 96 + estilo_em_medio) / 10000
         elif k == 2 and a == 99 and b == 109
-            r = valor3 * 378 / 10000
+            r = Int((Double(entero) + Double(valor4) / 10000.0) * 37.7952756 + Double(estilo_em_medio) / 10000.0)
         elif k == 2 and a == 109 and b == 109
-            r = valor3 * 378 / 100000
+            r = Int((Double(entero) + Double(valor4) / 10000.0) * 3.77952756 + Double(estilo_em_medio) / 10000.0)
         elif a >= 97 and a <= 122
             # las raras (svi, dvmin, cqw, cap, rlh, Q...)
             r = _px_rara(entero, valor4, v[i:n], em_px, cien)
@@ -16974,7 +17975,7 @@ func _px_rara(entero: Int, frac: Int, unidad: String, em_px: Int, cien: Int) -> 
     if str_starts(u, "cq") or str_find(u, "v") >= 0
         _px_ventana = true
     end
-    return Int((Double(entero) + Double(frac) / 10000.0) * k + 0.005)
+    return Int((Double(entero) + Double(frac) / 10000.0) * k + Double(estilo_em_medio) / 10000.0)
 end
 
 # === calc(), min(), max(), clamp() (CSS Values 4) ===
@@ -17378,19 +18379,20 @@ end
 # 0 si no se sabe
 func estilo_img_dim(n: Nodo, k: String) -> Int
     if not estilo_img_en_cien(n)
-        v = Int(dom_atributo(n, k))
+        de = dom_img_medidas(n)
+        v = Int(dom_atributo(de, k))
         if v > 0
             return v
         end
         # (con la otra en el HTML, en proporción; sin proporción, la suya)
         if n.raro.nat_w > 0 and n.raro.nat_h > 0 and n.raro.nat_modo != 2
             if k == "width"
-                v = Int(dom_atributo(n, "height"))
+                v = Int(dom_atributo(de, "height"))
                 if v > 0
                     return n.raro.nat_w * v / n.raro.nat_h
                 end
             else
-                v = Int(dom_atributo(n, "width"))
+                v = Int(dom_atributo(de, "width"))
                 if v > 0
                     return n.raro.nat_h * v / n.raro.nat_w
                 end
@@ -17410,6 +18412,80 @@ end
 func _pista(r: [Declaracion], p: String, v: String)
     if v != ""
         r.push(Declaracion(p, v, false))
+    end
+end
+
+# El color de un atributo de antes de CSS (bgcolor, text, link, <font color>), como "#rrggbb"; "" si no dice ninguno. Los navegadores
+# entienden cualquier cosa: sin la almohadilla ("FF8800"), con letras que no son cifras o de otra longitud (HTML, "legacy color value")
+func color_de_atributo(valor: String) -> String
+    if valor == ""
+        return ""
+    end
+    v = str_trim(valor)
+    if v == ""
+        return "#000000"
+    end
+    almohadilla = str_code(v, 0) == 35
+    if not almohadilla
+        v = str_lower(v)
+        if v == "transparent" or (v.length > 2 and css_color_nombre(v) >= 0)
+            return v
+        end
+    end
+    malas = 0
+    i = 0
+    if almohadilla
+        i = 1
+    end
+    desde = i
+    while i < v.length
+        c = str_code(v, i) | 32
+        if not ((c >= 97 and c <= 102) or (str_code(v, i) >= 48 and str_code(v, i) <= 57))
+            malas = malas + 1
+        end
+        i = i + 1
+    end
+    if malas == 0 and almohadilla and (v.length == 7 or v.length == 4)
+        return v
+    end
+    if v.length > 128
+        v = v[:128]
+    end
+    s = ""
+    i = desde
+    while i < v.length
+        c = str_code(v, i)
+        if (c >= 48 and c <= 57) or ((c | 32) >= 97 and (c | 32) <= 102)
+            s = s + str_char(c)
+        else
+            s = s + "0"
+        end
+        i = i + 1
+    end
+    while s.length == 0 or s.length % 3 != 0
+        s = s + "0"
+    end
+    # (sus tres tercios: de cada uno, dos cifras, sin los ceros de delante que tengan los tres)
+    n = s.length / 3
+    k = 0
+    if n > 8
+        k = n - 8
+    end
+    while n - k > 2 and str_code(s, k) == 48 and str_code(s, n + k) == 48 and str_code(s, 2 * n + k) == 48
+        k = k + 1
+    end
+    if n == 1
+        return "#0" + s[:1] + "0" + s[1:2] + "0" + s[2:]
+    end
+    return "#" + s[k:k + 2] + s[n + k:n + k + 2] + s[2 * n + k:2 * n + k + 2]
+end
+
+func _pista_color(r: [Declaracion], p: String, valor: String)
+    if valor != ""
+        v = color_de_atributo(valor)
+        if v != "transparent"
+            _pista(r, p, v)
+        end
     end
 end
 
@@ -17450,7 +18526,7 @@ end
 # border, bordercolor, frame (qué lados de fuera) y rules (qué líneas de dentro: en sus celdas) de una <table>
 func _pistas_borde_tabla(r: [Declaracion], n: Nodo)
     px = _borde_tabla(n)
-    color = str_trim(dom_atributo(n, "bordercolor"))
+    color = color_de_atributo(dom_atributo(n, "bordercolor"))
     reglas = _reglas_tabla(n)
     marco = ""
     if dom_tiene_atributo(n, "frame")
@@ -17474,15 +18550,19 @@ func _pistas_borde_tabla(r: [Declaracion], n: Nodo)
     elif marco != "void"
         marco = ""
     end
-    if marco != "" and not dom_tiene_atributo(n, "border")
+    if marco != ""
+        # (los lados de frame, lisos y de un punto, diga lo que diga border)
         px = 1
     end
     if reglas != ""
         _pista(r, "border-collapse", "collapse")
     end
     tipo = "outset"
-    if color != ""
+    if color != "" or marco != ""
         tipo = "solid"
+    end
+    if color != "" and px == 0 and marco == "" and reglas == ""
+        _pista(r, "border-color", color)
     end
     if px > 0 or marco != "" or reglas != ""
         for lado in ["top", "right", "bottom", "left"]
@@ -17495,7 +18575,47 @@ func _pistas_borde_tabla(r: [Declaracion], n: Nodo)
     end
 end
 
-# align, size, noshade y color de un <hr> (HTML 15.3.12)
+func _parte_de_tabla(nombre: String) -> Bool
+    return nombre == "td" or nombre == "th" or nombre == "tr" or nombre == "tbody" or nombre == "thead" or nombre == "tfoot" or nombre == "col" or nombre == "colgroup"
+end
+
+# valign, si dice algo: "center" no es nada, y la celda se queda en medio
+func _valign(n: Nodo) -> String
+    if not dom_tiene_atributo(n, "valign")
+        return ""
+    end
+    v = str_lower(str_trim(dom_atributo(n, "valign")))
+    if v == "top" or v == "middle" or v == "bottom" or v == "baseline" or v == "text-top" or v == "text-bottom" or v == "sub" or v == "super"
+        return v
+    end
+    return ""
+end
+
+# 0, en una lista; 1, fuera de todas; 2, fuera de todas y dentro de un <li>
+func _suelto_en(n: Nodo) -> Int
+    r = 1
+    p = n.padre
+    while p != nil and p.tipo == DOM_ELEMENTO
+        if p.nombre == "ul" or p.nombre == "ol" or p.nombre == "menu" or p.nombre == "dir"
+            return 0
+        elif p.nombre == "li"
+            r = 2
+        end
+        p = p.padre
+    end
+    return r
+end
+
+# align de lo que no coloca cajas, solo su texto
+func _pista_alinea(r: [Declaracion], al: String)
+    if al == "middle"
+        _pista(r, "text-align", "center")
+    elif al == "left" or al == "right" or al == "center" or al == "justify" or al == "start" or al == "end"
+        _pista(r, "text-align", al)
+    end
+end
+
+# align, size, noshade y color de un <hr> (HTML 15.3.12; lo grueso, en height)
 func _pistas_hr(r: [Declaracion], n: Nodo)
     al = str_lower(str_trim(dom_atributo(n, "align")))
     if al == "left"
@@ -17503,7 +18623,7 @@ func _pistas_hr(r: [Declaracion], n: Nodo)
     elif al == "right"
         _pista(r, "margin-right", "0")
     end
-    color = str_trim(dom_atributo(n, "color"))
+    color = color_de_atributo(dom_atributo(n, "color"))
     liso = color != "" or dom_tiene_atributo(n, "noshade")
     grueso = Int(dom_atributo(n, "size"))
     if liso
@@ -17514,15 +18634,11 @@ func _pistas_hr(r: [Declaracion], n: Nodo)
         for lado in ["top", "right", "bottom", "left"]
             _pista(r, "border-" + lado + "-style", "solid")
             _pista(r, "border-" + lado + "-color", color)
-            if grueso > 1
-                mitad = grueso / 2
-                if lado == "top"
-                    mitad = (grueso + 1) / 2
-                end
-                _pista(r, "border-" + lado + "-width", "" + mitad + "px")
-            end
         end
-    elif grueso > 2
+        # (como en los navegadores: relleno de su color, con el borde de siempre alrededor)
+        _pista(r, "background-color", color)
+    end
+    if grueso > 2
         _pista(r, "height", "" + (grueso - 2) + "px")
     end
     if grueso == 1
@@ -17554,13 +18670,13 @@ var _svg_pistas: {String: Int} = nil
 func _svg_es_pista(nombre: String) -> Bool
     if _svg_pistas == nil
         var h: {String: Int} = {}
-        for k in ["alignment-baseline", "clip-path", "clip-rule", "color", "color-interpolation", "cursor", "direction", "display", "dominant-baseline", "fill", "fill-opacity", "fill-rule", "filter", "flood-color", "flood-opacity", "font-family", "font-size-adjust", "font-stretch", "font-style", "font-variant", "font-weight", "image-rendering", "lighting-color", "marker-end", "marker-mid", "marker-start", "mask-type", "opacity", "paint-order", "pointer-events", "shape-rendering", "stop-color", "stop-opacity", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-width", "text-anchor", "text-overflow", "text-rendering", "unicode-bidi", "vector-effect", "visibility", "writing-mode"]
+        for k in ["alignment-baseline", "clip-path", "clip-rule", "color", "color-interpolation", "cursor", "direction", "display", "dominant-baseline", "fill", "fill-opacity", "fill-rule", "filter", "flood-color", "flood-opacity", "font-family", "font-size-adjust", "font-stretch", "font-style", "font-weight", "image-rendering", "lighting-color", "marker-end", "marker-mid", "marker-start", "mask-type", "opacity", "paint-order", "pointer-events", "shape-rendering", "stop-color", "stop-opacity", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-width", "text-anchor", "text-overflow", "text-rendering", "unicode-bidi", "vector-effect", "visibility", "writing-mode"]
             h[k] = 1
         end
         for k in ["font-size", "letter-spacing", "word-spacing", "baseline-shift"]
             h[k] = 2
         end
-        for k in ["mask", "overflow", "text-decoration", "white-space"]
+        for k in ["font-variant", "mask", "overflow", "text-decoration", "white-space"]
             h[k] = 3
         end
         _svg_pistas = h
@@ -17622,7 +18738,7 @@ end
 func _pistas_html(n: Nodo) -> [Declaracion]
     var r: [Declaracion] = []
     raro_en_svg(n, n.nombre == "svg" or (n.padre != nil and n.padre.raro.en_svg and n.padre.nombre != "foreignobject"))
-    if n.atributos.length == 0 and not (n.nombre == "body" and dom_marcos.length > 0) and n.nombre != "td" and n.nombre != "th" and n.nombre != "thead" and n.nombre != "tbody" and n.nombre != "tfoot" and n.nombre != "colgroup" and not (estilo_raro and (n.nombre == "form" or n.nombre == "input" or n.nombre == "textarea"))
+    if n.atributos.length == 0 and not (n.nombre == "body" and dom_marcos.length > 0) and n.nombre != "td" and n.nombre != "th" and n.nombre != "thead" and n.nombre != "tbody" and n.nombre != "tfoot" and n.nombre != "colgroup" and not (estilo_raro and (n.nombre == "form" or n.nombre == "input" or n.nombre == "textarea" or n.nombre == "li" or n.nombre == "ul" or n.nombre == "ol"))
         return r
     end
     nombre = n.nombre
@@ -17643,6 +18759,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         end
         if dir == "rtl" or dir == "ltr"
             _pista(r, "direction", dir)
+            css_hay_rtl = css_hay_rtl or dir == "rtl"
         end
     elif nombre == "input" and str_lower(dom_atributo(n, "type")) == "tel"
         # (un teléfono, siempre de izquierda a derecha)
@@ -17653,14 +18770,15 @@ func _pistas_html(n: Nodo) -> [Declaracion]
     if nombre == "table" or nombre == "td" or nombre == "th" or nombre == "col" or nombre == "colgroup" or nombre == "hr" or nombre == "iframe" or nombre == "embed" or nombre == "object"
         _pista(r, "width", _html_largo(dom_atributo(n, "width")))
     end
-    if nombre == "table" or nombre == "td" or nombre == "th" or nombre == "tr" or nombre == "iframe" or nombre == "embed" or nombre == "object"
+    if nombre == "table" or nombre == "td" or nombre == "th" or nombre == "tr" or nombre == "thead" or nombre == "tbody" or nombre == "tfoot" or nombre == "iframe" or nombre == "embed" or nombre == "object"
         _pista(r, "height", _html_largo(dom_atributo(n, "height")))
     end
     # (los de una imagen y un vídeo son CSS (HTML 15.4.3): con max-width: 100% y sin height: auto, el alto es el del
     # atributo; WPT inline-replaced-width-006)
     if nombre == "img" or nombre == "video" or dom_input_imagen(n)
-        _pista(r, "width", _html_largo(dom_atributo(n, "width")))
-        _pista(r, "height", _html_largo(dom_atributo(n, "height")))
+        de = dom_img_medidas(n)
+        _pista(r, "width", _html_largo(dom_atributo(de, "width")))
+        _pista(r, "height", _html_largo(dom_atributo(de, "height")))
     elif n.raro.en_svg
         _pistas_svg(r, n)
         if nombre == "image"
@@ -17671,25 +18789,25 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         _pista(r, "width", _svg_largo(dom_atributo(n, "width")))
         _pista(r, "height", _svg_largo(dom_atributo(n, "height")))
     end
-    if nombre == "body" or nombre == "table" or nombre == "tr" or nombre == "td" or nombre == "th" or nombre == "thead" or nombre == "tbody" or nombre == "tfoot"
-        _pista(r, "background-color", str_trim(dom_atributo(n, "bgcolor")))
+    if nombre == "body" or nombre == "table" or _parte_de_tabla(nombre)
+        _pista_color(r, "background-color", dom_atributo(n, "bgcolor"))
         if dom_atributo(n, "background") != ""
             _pista(r, "background-image", "url(" + dom_atributo(n, "background") + ")")
         end
     end
     if nombre == "marquee"
-        _pista(r, "background-color", str_trim(dom_atributo(n, "bgcolor")))
+        _pista_color(r, "background-color", dom_atributo(n, "bgcolor"))
         _pista(r, "width", _html_largo(dom_atributo(n, "width")))
         _pista(r, "height", _html_largo(dom_atributo(n, "height")))
     end
     if nombre == "iframe" and dom_tiene_atributo(n, "frameborder")
         fb = str_lower(str_trim(dom_atributo(n, "frameborder")))
-        if Int(fb) == 0 and fb != "yes"
+        if Int(fb) == 0
             _pista(r, "border-width", "0")
         end
     end
     if nombre == "body"
-        _pista(r, "color", str_trim(dom_atributo(n, "text")))
+        _pista_color(r, "color", dom_atributo(n, "text"))
         # (los márgenes de antes de CSS: los de IE y los de Netscape, cada uno para los dos lados)
         for par in [["marginwidth", "left", "right"], ["leftmargin", "left", "right"], ["marginheight", "top", "bottom"], ["topmargin", "top", "bottom"]]
             _pista(r, "margin-" + par[1], _html_largo(dom_atributo(n, par[0])))
@@ -17716,9 +18834,9 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         end
         if b != nil and b.tipo == DOM_ELEMENTO
             if n == _visita_de
-                _pista(r, "color", str_trim(dom_atributo(b, "vlink")))
+                _pista_color(r, "color", dom_atributo(b, "vlink"))
             else
-                _pista(r, "color", str_trim(dom_atributo(b, "link")))
+                _pista_color(r, "color", dom_atributo(b, "link"))
             end
         end
     end
@@ -17734,6 +18852,14 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         elif nombre == "img" or nombre == "iframe" or nombre == "object" or nombre == "embed" or dom_input_imagen(n)
             if al == "left" or al == "right"
                 _pista(r, "float", al)
+                if estilo_raro and nombre == "img"
+                    # (sin <!DOCTYPE>, separada del texto como en los navegadores de entonces)
+                    if al == "left"
+                        _pista(r, "margin-right", "3px")
+                    else
+                        _pista(r, "margin-left", "3px")
+                    end
+                end
             elif al == "top"
                 _pista(r, "vertical-align", "top")
             elif al == "texttop"
@@ -17754,9 +18880,14 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             end
         elif nombre.length == 2 and str_code(nombre, 0) == 104 and nombre != "hr"
             # (el de un <h1>, solo el texto)
-            if al == "left" or al == "right" or al == "center" or al == "justify"
-                _pista(r, "text-align", al)
-            end
+            _pista_alinea(r, al)
+        elif nombre == "hr" or nombre == "input" or nombre == "select" or nombre == "textarea" or nombre == "button" or nombre == "marquee"
+            # (el de una raya la mueve a ella, _pistas_hr)
+            al = ""
+        elif al == "absmiddle" and _parte_de_tabla(nombre)
+            _pista(r, "text-align", "center")
+        elif nombre != "div" and nombre != "p" and not _parte_de_tabla(nombre)
+            _pista_alinea(r, al)
         elif al == "center" or al == "middle"
             _pista(r, "text-align", "-webkit-center")
         elif al == "left" or al == "right"
@@ -17773,7 +18904,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             _pista(r, "clear", cl)
         end
     end
-    if nombre == "img" or nombre == "object" or nombre == "embed" or dom_input_imagen(n)
+    if nombre == "img" or nombre == "object" or nombre == "embed" or nombre == "input" or nombre == "marquee"
         hs = _html_largo(dom_atributo(n, "hspace"))
         _pista(r, "margin-left", hs)
         _pista(r, "margin-right", hs)
@@ -17782,7 +18913,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         _pista(r, "margin-bottom", vs)
         # (<img border="2">: un borde liso del color del texto; HTML 15.4.3)
         grueso = Int(dom_atributo(n, "border"))
-        if grueso > 0 and nombre != "embed"
+        if grueso > 0 and (nombre == "img" or nombre == "object" or dom_input_imagen(n))
             for lado in ["top", "right", "bottom", "left"]
                 _pista(r, "border-" + lado + "-width", "" + grueso + "px")
                 _pista(r, "border-" + lado + "-style", "solid")
@@ -17792,17 +18923,19 @@ func _pistas_html(n: Nodo) -> [Declaracion]
     if nombre == "hr"
         _pistas_hr(r, n)
     end
-    va = str_lower(str_trim(dom_atributo(n, "valign")))
-    if va == "" and (nombre == "td" or nombre == "th")
-        # (el de su fila o su grupo de filas: en los navegadores, vertical-align: inherit; "Búsqueda avanzada" de Google)
-        p = n.padre
-        while va == "" and p != nil and p.tipo == DOM_ELEMENTO and p.nombre != "table"
-            va = str_lower(str_trim(dom_atributo(p, "valign")))
-            p = p.padre
+    if _parte_de_tabla(nombre)
+        va = _valign(n)
+        if va == "" and (nombre == "td" or nombre == "th")
+            # (el de su fila o su grupo de filas: en los navegadores, vertical-align: inherit; "Búsqueda avanzada" de Google)
+            p = n.padre
+            while va == "" and p != nil and p.tipo == DOM_ELEMENTO and p.nombre != "table"
+                va = _valign(p)
+                p = p.padre
+            end
         end
-    end
-    if va != ""
         _pista(r, "vertical-align", va)
+    elif nombre == "img" or nombre == "table"
+        _pista(r, "vertical-align", _valign(n))
     end
     if nombre == "table"
         _pistas_borde_tabla(r, n)
@@ -17812,7 +18945,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
         # (rules=groups: una línea entre los grupos de filas y entre los de columnas)
         tabla = _tabla_de(n)
         if tabla != nil and _reglas_tabla(tabla) == "groups"
-            color = str_trim(dom_atributo(tabla, "bordercolor"))
+            color = color_de_atributo(dom_atributo(tabla, "bordercolor"))
             if nombre == "colgroup"
                 _pistas_lado(r, "left", "1px", "solid", color)
                 _pistas_lado(r, "right", "1px", "solid", color)
@@ -17832,7 +18965,7 @@ func _pistas_html(n: Nodo) -> [Declaracion]
                 end
             end
             reglas = _reglas_tabla(tabla)
-            color = str_trim(dom_atributo(tabla, "bordercolor"))
+            color = color_de_atributo(dom_atributo(tabla, "bordercolor"))
             tipo = "inset"
             if color != "" or reglas != ""
                 tipo = "solid"
@@ -17854,6 +18987,15 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             _pista(r, "white-space", "nowrap")
         end
     end
+    if estilo_raro and (nombre == "li" or nombre == "ul" or nombre == "ol")
+        # (sin <!DOCTYPE>, la viñeta de un <li> suelto va dentro; las de las listas que lleve, no)
+        suelto = _suelto_en(n)
+        if suelto > 0 and nombre == "li"
+            _pista(r, "list-style-position", "inside")
+        elif suelto == 2
+            _pista(r, "list-style-position", "outside")
+        end
+    end
     if nombre == "ol" or nombre == "ul" or nombre == "li"
         # (el type de una lista; las letras, con su mayúscula o minúscula)
         ty = str_trim(dom_atributo(n, "type"))
@@ -17869,14 +19011,18 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             ty = "decimal"
         else
             ty = str_lower(ty)
-            if ty != "disc" and ty != "circle" and ty != "square"
+            if (ty != "disc" and ty != "circle" and ty != "square" and ty != "none") or nombre == "ol"
                 ty = ""
             end
+        end
+        if nombre == "ul" and str_find("disc circle square none", ty) < 0
+            # (las letras y los números, solo en <ol> y en <li>)
+            ty = ""
         end
         _pista(r, "list-style-type", ty)
     end
     if nombre == "font"
-        _pista(r, "color", str_trim(dom_atributo(n, "color")))
+        _pista_color(r, "color", dom_atributo(n, "color"))
         _pista(r, "font-family", str_trim(dom_atributo(n, "face")))
         tam = str_trim(dom_atributo(n, "size"))
         if tam != ""
@@ -17896,7 +19042,9 @@ func _pistas_html(n: Nodo) -> [Declaracion]
             if k > 7
                 k = 7
             end
-            _pista(r, "font-size", tamanos[k])
+            if str_to_int(tam, 10) != 0 or str_find(tam, "0") >= 0
+                _pista(r, "font-size", tamanos[k])
+            end
         end
     end
     return r

@@ -1,0 +1,45 @@
+# Test: el margen de un bloque metido en un enlace (o en un <span>) se junta con los de fuera, como si el enlace no estuviera (CSS 2.1
+# 9.2.1.1 y 8.3.1): <div><a><h2>...</h2></a></div>, lo normal en los títulos de una portada
+# memcheck
+# expect-out: uno: caja 20,20 título 20
+# expect-out: dos: caja 50,20 título 50
+# expect-out: dos en el mismo enlace: caja 80,60 | 80 120
+# expect-out: con borde en el enlace: caja 150,50
+# expect-out: con relleno en la caja: caja 210,40 título 220
+# expect-out: enlace con borde de 0: caja 260,20
+# expect-out: fin 290
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+var doc: Nodo = nil
+
+func y(id: String) -> Int
+    return dom_por_id(doc, id).caja_y
+end
+
+func caja(id: String) -> String
+    return "caja " + y(id) + "," + dom_por_id(doc, id).caja_h
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0;line-height:20px}h2{margin:10px 0;font-size:16px}#a h2{margin-top:20px}</style><body>"
+    h = h + "<div id=a><a href=x><h2 id=a2>Uno</h2></a></div>"
+    h = h + "<div id=b><span><a href=x><h2 id=b2>Dos</h2></a></span></div>"
+    h = h + "<div id=c><a href=x><h2 id=c2>Tres</h2><h2 id=c3 style='margin-top:20px'>Cuatro</h2></a></div>"
+    h = h + "<div id=d><a href=x style='border-left:1px solid red'><h2>Cinco</h2></a></div>"
+    h = h + "<div id=e style='padding:10px 0 10px'><a href=x><h2 id=e2 style='margin:0'>Seis</h2></a></div>"
+    h = h + "<div id=f><a href=x style='border:0 solid red'><h2>Siete</h2></a></div><div id=g>x</div>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    doc = d.doc
+    Print "uno: " + caja("a") + " título " + y("a2")
+    Print "dos: " + caja("b") + " título " + y("b2")
+    Print "dos en el mismo enlace: " + caja("c") + " | " + y("c2") + " " + y("c3")
+    Print "con borde en el enlace: " + caja("d")
+    Print "con relleno en la caja: " + caja("e") + " título " + y("e2")
+    Print "enlace con borde de 0: " + caja("f")
+    Print "fin " + y("g")
+    doc = nil
+    documento_liberar(d)
+end

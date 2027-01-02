@@ -1,0 +1,24 @@
+# Test: el constructor de cada clase de nodo, como en los demás navegadores (era EventTarget en lo que no tenía el suyo), y las clases de
+# SVG con su propio prototipo: lo que una página pone en SVGCircleElement.prototype no sale en los demás elementos.
+# expect-out: Node Element HTMLElement Document Text Comment DocumentFragment
+# expect-out: nodos HTMLDocument Text Comment DocumentFragment HTMLElement HTMLElement HTMLUnknownElement HTMLParagraphElement
+# expect-out: svg SVGSVGElement SVGCircleElement SVGTSpanElement SVGLinearGradientElement SVGTextPathElement SVGFEGaussianBlurElement
+# expect-out: suyo 1 undefined undefined undefined
+# expect-out: clase propia X HTMLElement Y
+
+import "../lib/documento.dash"
+
+Main
+    d = documento_html("http://prueba/", "<!DOCTYPE html><body><p>a</p><svg><circle/></svg><script>var z = 1;</script>")
+    documento_maquetar(d, 400)
+    Print js_evaluar(d.js, "function n(l) { return l.map(function (o) { return o.constructor.name; }).join(' '); } n([Node.prototype, Element.prototype, Object.create(HTMLElement.prototype), Document.prototype, document.createTextNode('').__proto__, document.createComment('').__proto__, DocumentFragment.prototype])", "t.js")
+    Print js_evaluar(d.js, "'nodos ' + n([document, document.createTextNode('a'), document.createComment('a'), document.createDocumentFragment()].concat(['section', 'x-foo', 'nada', 'p'].map(function (e) { return document.createElement(e); })))", "t.js")
+    Print js_evaluar(d.js, "function s(e) { return document.createElementNS('http://www.w3.org/2000/svg', e); } 'svg ' + n(['svg', 'circle', 'tspan', 'linearGradient', 'textPath', 'feGaussianBlur'].map(s))", "t.js")
+    Print js_evaluar(d.js, "SVGCircleElement.prototype.mio = 1; 'suyo ' + [document.querySelector('circle').mio, s('path').mio, document.body.mio, Element.prototype.mio].map(String).join(' ')", "t.js")
+    Print js_evaluar(d.js, "function X() {} X.prototype = Object.create(HTMLElement.prototype); var a = X.prototype.constructor.name; X.prototype.constructor = X; class Y extends HTMLElement {} customElements.define('y-y', Y); 'clase propia ' + X.prototype.constructor.name + ' ' + a + ' ' + document.createElement('y-y').constructor.name", "t.js")
+    e = js_error(d.js)
+    if e != ""
+        Print e
+    end
+    documento_liberar(d)
+end

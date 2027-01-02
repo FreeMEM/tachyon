@@ -16,8 +16,9 @@ if [ -z "$EN_CONTENEDOR" ]; then
     mkdir -p "$B"
     [ -x "$DASH/dashc/dashc-ppc" ] || make -C "$DASH/dashc" dashc-ppc > /dev/null
     (cd "$R" && "$DASH/dashc/dashc-ppc" --cabecera "$B/dash_tipos.h" src/dashweb.dash > /dev/null)
-    python3 "$R/tools/preludio.py" be
-    cp "$R/build/preludio/preludio_bc_be.h" "$B/preludio_bc.h"
+    # (comprimido: el ejecutable no puede pasar de 16 MB, tools/paquete.sh)
+    python3 "$R/tools/preludio.py" be-br
+    cp "$R/build/preludio/preludio_bc_be_br.h" "$B/preludio_bc.h"
     case $SIS in aos4) IMG=${DASH_AOS4_IMAGEN:-docker.io/walkero/amigagccondocker:os4-gcc11};; *) IMG=${DASH_MOS_IMAGEN:-docker.io/walkero/amigagccondocker:mos-gcc11};; esac
     exec podman run --rm --network=none -v "$R:$R" -v "$DASH:$DASH:ro" -e EN_CONTENEDOR=1 -e DASH="$DASH" "$IMG" bash "$R/tools/build_ppc.sh" "$@"
 fi
@@ -84,7 +85,7 @@ fi
 
 B=$R/build/pegamento-lib/$SIS
 c "$B/tachyon.o" "$R/src_c/tachyon.c" $PF -I"$B" -I"$Q" -I"$H/libhubbub/include" -I"$H/libparserutils/include" -I"$BR/include"
-c "$B/preludio.o" "$R/src_c/preludio.c" -I"$B"
+c "$B/preludio.o" "$R/src_c/preludio.c" -I"$B" -I"$R/third_party/brotli/include"
 c "$B/compresion.o" "$R/src_c/compresion.c" -I"$DASH/runtime/zlib" -I"$Q" -I"$BR/include"
 lib "$B/libpegamento.a" "$B/tachyon.o" "$B/preludio.o" "$B/compresion.o"
 ls -l "$R"/build/*-lib/"$SIS"/*.a

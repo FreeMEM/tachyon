@@ -1,0 +1,42 @@
+# Test: el texto de ayuda de un campo con la letra que le da ::placeholder (tamaño, familia, grosor y mayúsculas; sin nada, la
+# del campo), y el alto de línea de un <textarea>, el mismo al maquetar que al pintar: en uno de dos filas caben las dos
+# emu-server: http.py 41038
+# expect-out: a: 48 hola
+# expect-out: b: 24 HOLA
+# expect-out: c: 48 Hola
+# expect-out: d: 24 hola
+# expect-out: dos filas: 2 líneas, caben true
+# expect-out: con line-height: 60 de 60
+import "../lib/documento.dash"
+import "../lib/pintor.dash"
+
+Main
+    http_a_fichero("http://127.0.0.1:41038/pages/VeraMono.ttf", "T:xVera.ttf", 10000)
+    fuente_web_registrar("vera|400|normal", "T:xVera.ttf")
+    css_vista(400, 300)
+    h = "<!DOCTYPE html><style>input,textarea{font:20px Vera;padding:0;border:0;display:block}#b::placeholder{font-size:10px;text-transform:uppercase}#c::placeholder{text-transform:capitalize}#d::placeholder{font:10px Vera}</style>"
+    for k in ["a", "b", "c"]
+        h = h + "<input id=" + k + " placeholder=hola>"
+    end
+    h = h + "<textarea id=d placeholder=hola></textarea><textarea id=e rows=2>uno&#10;dos</textarea><textarea id=f rows=2 style='line-height:30px'>uno&#10;dos</textarea>"
+    d = documento_html("http://127.0.0.1/", h)
+    documento_maquetar(d, 400)
+    for x in d.pagina.dibujos
+        if x.tipo == D_CONTROL and x.nodo != nil
+            n = x.nodo
+            k = dom_atributo(n, "id")
+            if dom_atributo(n, "placeholder") != ""
+                maqueta_letra_ayuda(n, x.fuente)
+                t = maqueta_texto_ayuda(n, dom_atributo(n, "placeholder"))
+                Print k + ": " + font_text_width(t) + " " + t
+            elif k == "e"
+                font_use(x.fuente)
+                alto = pintor_textarea_alto(x)
+                Print "dos filas: " + (alto / maqueta_alto_linea(n, n.estilo, x.fuente)) + " líneas, caben " + (alto <= n.caja_h)
+            elif k == "f"
+                Print "con line-height: " + pintor_textarea_alto(x) + " de " + n.caja_h
+            end
+        end
+    end
+    documento_liberar(d)
+end

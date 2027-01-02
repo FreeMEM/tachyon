@@ -1,0 +1,38 @@
+# Test: field-sizing: content: un campo mide lo que lleva escrito (o su ayuda si está vacío; sin nada, el cursor), un <textarea>
+# crece con sus líneas hasta su max-width, y una lista enseña todas sus filas; también cuando cambia el valor. Medían lo de siempre.
+# Y un desplegable al que la página le pone borde y no fondo es gris, como los botones.
+# memcheck
+# expect-out: a 0 1 | b 0 | c 0 | d 0 | e 0 | f 1
+# expect-out: lineas: uno 1, tres 3, tope 4 y ancho 60, vacio 1, filas 5
+# expect-out: tras cambiar: a 0, t 2 lineas
+# expect-out: gris: #efefef, #ffffff, no, no
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+Main
+    h = "<html><style>body { margin: 0 } input, textarea, select.j { field-sizing: content; border: 0; padding: 0; margin: 0 } textarea { line-height: 12px } #v { max-width: 60px }</style><body>"
+    h = h + "<span id=s1>Hello</span> <span id=s2>Write here</span> <span id=s3>Something longer</span><br>"
+    h = h + "<input id=a value=Hello><input id=a0 size=30><input id=b placeholder='Write here'><input id=c value=Hello placeholder='Write here'><input id=d size=3 value='Something longer'><br>"
+    h = h + "<textarea id=e cols=3 rows=9>Hello</textarea><textarea id=t>Hello\nWrite here\nx</textarea><textarea id=v>aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa</textarea><textarea id=w></textarea><textarea id=f placeholder='Write here'></textarea><br>"
+    h = h + "<select class=j id=l size=2><option>1<option>2<option>3<option>4<option>5</select><select id=m size=2><option>1<option>2<option>3<option>4<option>5</select>"
+    h = h + "<select id=g1 style='border: 1px solid red'><option>1</select><select id=g2 style='border: 1px solid red; background: #ffffff'><option>1</select><select id=g3><option>1</select><select id=g4 multiple style='border: 1px solid red'><option>1</select>"
+    h = h + "<script>function w(i) { return document.getElementById(i).offsetWidth } function h(i) { return document.getElementById(i).offsetHeight }"
+    h = h + "function R() { return 'a ' + (w('a') - w('s1')) + ' ' + w('a0') + ' | b ' + (w('b') - w('s2')) + ' | c ' + (w('c') - w('s1')) + ' | d ' + (w('d') - w('s3')) + ' | e ' + (w('e') - w('s1')) + ' | f ' + h('f') / 12 }"
+    h = h + "function L() { return 'uno ' + h('e') / 12 + ', tres ' + h('t') / 12 + ', tope ' + (h('v') > 36 ? 4 : h('v') / 12) + ' y ancho ' + w('v') + ', vacio ' + h('w') / 12 + ', filas ' + Math.round((h('l')) / (h('m') - 2) * 2) }</script></body></html>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    Print js_evaluar(d.js, "R()", "t.js")
+    Print "lineas: " + js_evaluar(d.js, "L()", "t.js")
+    js_evaluar(d.js, "document.getElementById('a').value = 'Something longer'; document.getElementById('t').value = 'a\\nb'", "t.js")
+    documento_al_dia(d)
+    Print "tras cambiar: a " + js_evaluar(d.js, "w('a') - w('s3')", "t.js") + ", t " + js_evaluar(d.js, "h('t') / 12", "t.js") + " lineas"
+    r = "gris: "
+    for k in ["g1", "g2", "g3", "g4"]
+        if k != "g1"
+            r = r + ", "
+        end
+        r = r + dom_por_id(d.doc, k).estilo.get("background-color", "no")
+    end
+    Print r
+    documento_liberar(d)
+end

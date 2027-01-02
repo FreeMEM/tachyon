@@ -12,8 +12,9 @@ import "../lib/documento.dash"
 Main
     d = documento_html("http://x.test/", "<body><p id=p>hola</p><x-y id=q></x-y><svg id=s><path id=t /></svg><script>1</script></body>")
     documento_maquetar(d, 800)
-    # (lo que se cambia en Node.prototype después de repartir no puede quedarse tapado por la copia de los elementos)
-    distintas = js_evaluar(d.js, "(function () { p.offsetWidth; p.offsetHeight; p.innerHTML; p.style.color = 'red'; p.getClientRects(); var m = []; Reflect.ownKeys(Node.prototype).forEach(function (k) { var a = Object.getOwnPropertyDescriptor(Node.prototype, k), b = Object.getOwnPropertyDescriptor(Element.prototype, k); if (b && (a.get !== b.get || a.set !== b.set || a.value !== b.value)) m.push(String(k)); }); return m.join(' '); })()", "t")
+    # (lo que se cambia en Node.prototype después de repartir no puede quedarse tapado por la copia de los elementos; constructor, cada
+    # uno el suyo)
+    distintas = js_evaluar(d.js, "(function () { p.offsetWidth; p.offsetHeight; p.innerHTML; p.style.color = 'red'; p.getClientRects(); var m = []; Reflect.ownKeys(Node.prototype).forEach(function (k) { if (k == 'constructor') return; var a = Object.getOwnPropertyDescriptor(Node.prototype, k), b = Object.getOwnPropertyDescriptor(Element.prototype, k); if (b && (a.get !== b.get || a.set !== b.set || a.value !== b.value)) m.push(String(k)); }); return m.join(' '); })()", "t")
     js_evaluar(d.js, "Element.prototype.nuevo = 1; Node.prototype.otro = 2;", "t")
     Print "document: " + js_evaluar(d.js, "('nuevo' in Document.prototype) + ' ' + ('nuevo' in document)", "t")
     Print "texto y fragmento: " + js_evaluar(d.js, "('nuevo' in p.firstChild) + ' ' + ('nuevo' in document.createDocumentFragment())", "t")

@@ -1,0 +1,108 @@
+# Test: cajas flex unas dentro de otras, repartos sin sitio, min-width y max-width, márgenes auto y align-content en bloques (casos al azar reducidos).
+# Cada caja, "x y ancho alto" dentro de su caso de 300 px, y el alto del caso (C). Lo esperado es lo que mide Chrome.
+# expect-out: 36 de 36 como en Chrome
+
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    var casos: [String] = []
+    var chrome: [String] = []
+    casos.push("<div style='width:20px;margin:auto;min-width:60px'></div>")
+    chrome.push("120 0 60 0|C 0")
+    casos.push("<div style='width:20px;margin-left:auto;min-width:40%'></div>")
+    chrome.push("180 0 120 0|C 0")
+    casos.push("<div style='align-content:center;height:150px'><div></div></div>")
+    chrome.push("0 0 300 150|0 75 300 0|C 150")
+    casos.push("<div style='margin-left:auto;min-width:40%;max-width:60px'></div>")
+    chrome.push("180 0 120 0|C 0")
+    casos.push("<div style='display:flex'><div style='flex-grow:0.3;min-width:60px'></div></div>")
+    chrome.push("0 0 300 0|0 0 90 0|C 0")
+    casos.push("<div><div style='align-content:flex-end'></div><div style='margin:10px 5px'></div></div>")
+    chrome.push("0 0 300 0|0 0 300 0|5 10 290 0|C 10")
+    casos.push("<div style='display:flex'><div style='display:flex'><div style='min-width:40%'></div></div></div>")
+    chrome.push("0 0 300 0|0 0 0 0|0 0 0 0|C 0")
+    casos.push("<div style='display:flex'><div style='display:flex'><div style='flex:0 1 50px'></div></div></div>")
+    chrome.push("0 0 300 0|0 0 0 0|0 0 0 0|C 0")
+    casos.push("<div style='display:flex'><div style='display:flex'><div style='flex-basis:40px'></div></div></div>")
+    chrome.push("0 0 300 0|0 0 0 0|0 0 0 0|C 0")
+    casos.push("<div style='display:flex'><div style='display:flex'><div style='flex-basis:0;width:50px'></div></div></div>")
+    chrome.push("0 0 300 0|0 0 0 0|0 0 0 0|C 0")
+    casos.push("<div style='display:flex;flex-direction:column;align-items:center'><div style='width:100%;margin:5px'></div></div>")
+    chrome.push("0 0 300 10|0 5 300 0|C 10")
+    casos.push("<div style='width:20px;display:flex'><div style='display:flex'><div style='width:50px;max-width:40%'></div></div></div>")
+    chrome.push("0 0 20 0|0 0 50 0|0 0 20 0|C 0")
+    casos.push("<div style='display:flex;flex-direction:column'><div style='width:100%;padding:0 10px;align-self:flex-end'></div></div>")
+    chrome.push("0 0 300 0|-20 0 320 0|C 0")
+    casos.push("<div style='width:30%;display:flex;flex-direction:column;flex-wrap:wrap'><div><div style='width:120px'></div></div></div>")
+    chrome.push("0 0 90 0|0 0 120 0|0 0 120 0|C 0")
+    casos.push("<div style='display:flex;flex-direction:column;flex-wrap:wrap'><div style='width:100%;padding:5px'></div><div></div></div>")
+    chrome.push("0 0 300 10|0 0 310 10|0 10 310 0|C 10")
+    casos.push("<div style='width:50px;display:flex;flex-direction:column;flex-wrap:wrap'><div><div style='width:200px'></div></div></div>")
+    chrome.push("0 0 50 0|0 0 200 0|0 0 200 0|C 0")
+    casos.push("<div style='display:flex;flex-direction:column;flex-wrap:wrap-reverse'><div style='width:100%;margin:10px 5px'></div></div>")
+    chrome.push("0 0 300 20|-5 10 300 0|C 20")
+    casos.push("<div style='display:flex;flex-direction:column-reverse;align-items:flex-end'><div style='width:100%;margin:5px'></div></div>")
+    chrome.push("0 0 300 10|-5 5 300 0|C 10")
+    casos.push("<div style='max-width:40%;display:flex;flex-direction:column;flex-wrap:wrap'><div><div style='width:200px'></div></div></div>")
+    chrome.push("0 0 120 0|0 0 200 0|0 0 200 0|C 0")
+    casos.push("<div style='display:flex;flex-direction:column-reverse'><div style='width:100%;margin:10px 5px;align-self:center'></div></div>")
+    chrome.push("0 0 300 20|0 10 300 0|C 20")
+    casos.push("<div style='width:20px;display:flex;flex-direction:column'><div style='margin:0 auto'><div style='width:50px'></div></div></div>")
+    chrome.push("0 0 20 0|0 0 50 0|0 0 50 0|C 0")
+    casos.push("<div style='width:50px;display:flex;flex-direction:column;flex-wrap:wrap-reverse'><div><div style='width:120px'></div></div></div>")
+    chrome.push("0 0 50 0|-70 0 120 0|-70 0 120 0|C 0")
+    casos.push("<div style='display:flex'><div style='display:flex'><div style='flex:1;width:20px'><div style='width:120px'></div></div></div></div>")
+    chrome.push("0 0 300 0|0 0 20 0|0 0 20 0|0 0 120 0|C 0")
+    casos.push("<div style='width:50px;display:flex;flex-direction:row-reverse;justify-content:space-evenly'><div style='min-width:60px'></div></div>")
+    chrome.push("0 0 50 0|0 0 60 0|C 0")
+    casos.push("<div style='display:flex;flex-direction:column-reverse;flex-wrap:wrap'><div style='width:100%;margin-left:10px'></div><div></div></div>")
+    chrome.push("0 0 300 0|10 0 300 0|0 0 310 0|C 0")
+    casos.push("<div style='display:flex'><div style='display:flex'><div style='flex-basis:25%;width:50px'><div style='width:120px'></div></div></div></div>")
+    chrome.push("0 0 300 0|0 0 50 0|0 0 50 0|0 0 120 0|C 0")
+    casos.push("<div style='width:20px;display:flex;flex-direction:row-reverse;justify-content:space-around'><div><div style='width:80px'></div></div></div>")
+    chrome.push("0 0 20 0|0 0 80 0|0 0 80 0|C 0")
+    casos.push("<div style='height:40px;display:flex;flex-direction:column-reverse;justify-content:space-evenly'><div><div style='height:70px'></div></div></div>")
+    chrome.push("0 0 300 40|0 0 300 70|0 0 300 70|C 40")
+    casos.push("<div style='width:20px'><div style='display:flex;flex-direction:column'><div style='margin-left:auto'><div style='width:120px'></div></div></div></div>")
+    chrome.push("0 0 20 0|0 0 20 0|0 0 120 0|0 0 120 0|C 0")
+    casos.push("<div style='width:50%'><div style='max-width:40%;display:flex;flex-direction:column'><div style='align-self:center'><div style='width:80px'></div></div></div></div>")
+    chrome.push("0 0 150 0|0 0 60 0|-10 0 80 0|-10 0 80 0|C 0")
+    casos.push("<div style='display:flex'><div style='display:flex'><div style='flex:1;width:80px'><div style='border:2px solid'><div style='width:80px'></div></div></div></div></div>")
+    chrome.push("0 0 300 4|0 0 80 4|0 0 80 4|0 0 80 4|2 2 80 0|C 4")
+    casos.push("<div style='display:flex;flex-direction:row-reverse;justify-content:space-around'><div style='flex:0 0 auto;width:100%'></div><div><div style='width:20px'></div></div></div>")
+    chrome.push("0 0 300 0|20 0 300 0|0 0 20 0|0 0 20 0|C 0")
+    casos.push("<div style='width:50px'><div style='display:flex;flex-direction:row-reverse;justify-content:space-around'><div style='flex-shrink:0;width:50px'></div><div style='min-width:40%'></div></div></div>")
+    chrome.push("0 0 50 0|0 0 50 0|20 0 50 0|0 0 20 0|C 0")
+    casos.push("<div style='display:flex'><div style='display:flex'><div style='max-width:40%;display:flex'><div style='width:120px'></div><div style='width:80px'></div><div style='width:120px'></div></div></div></div>")
+    chrome.push("0 0 300 0|0 0 320 0|0 0 128 0|0 0 48 0|48 0 32 0|80 0 48 0|C 0")
+    casos.push("<div style='display:flex'><div style='min-width:40%;display:flex;flex-direction:column'><div style='padding:5px;align-self:flex-end'><div style='width:120px'></div></div></div><div style='width:200px'></div></div>")
+    chrome.push("0 0 300 10|0 0 120 10|-10 0 130 10|-5 5 120 0|120 0 180 10|C 10")
+    casos.push("<div style='display:flex;flex-direction:row-reverse;justify-content:space-around'><div><div style='width:120px'></div></div><div><div style='width:120px'></div></div><div><div style='width:80px'></div></div></div>")
+    chrome.push("0 0 300 0|200 0 120 0|200 0 120 0|80 0 120 0|80 0 120 0|0 0 80 0|0 0 80 0|C 0")
+    h = "<!DOCTYPE html><style>body{margin:0}.c{width:300px;overflow:hidden;margin-bottom:9px}</style>"
+    for c in casos
+        h = h + "<div class=c>" + c + "</div>"
+    end
+    h = h + "<script>function medir(){var r=[];document.querySelectorAll('.c').forEach(function(c){var o=c.getBoundingClientRect(),l=[];"
+    h = h + "c.querySelectorAll('div').forEach(function(d){var b=d.getBoundingClientRect();l.push([b.left-o.left,b.top-o.top,b.width,b.height].map(function(x){return Math.round(x)}).join(' '))});"
+    h = h + "l.push('C '+Math.round(o.height));r.push(l.join('|'))});return r.join('/')}</script>"
+    d = documento_html("http://prueba/", h)
+    documento_maquetar(d, 1000)
+    documento_al_dia(d)
+    r = str_split(js_evaluar(d.js, "medir()", "t.js"), "/")
+    bien = 0
+    for i in (0..casos.length - 1)
+        if i < r.length and r[i] == chrome[i]
+            bien = bien + 1
+        else
+            Print casos[i]
+            Print "  Chrome " + chrome[i]
+            if i < r.length
+                Print "  sale   " + r[i]
+            end
+        end
+    end
+    Print "" + bien + " de " + casos.length + " como en Chrome"
+    documento_liberar(d)
+end

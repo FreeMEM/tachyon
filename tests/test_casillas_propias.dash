@@ -1,0 +1,115 @@
+# Test: una casilla con algo en su ::before es una caja como las demás (el botón de un interruptor, la marca de una casilla propia), y la del
+# sistema se queda debajo si no lleva appearance: none; una caja con el borde a rayas también gira; font con inherit de familia no vale; un
+# <hr> grueso se llena de su color; tres columnas de 33.33333% llenan su sitio; y la flecha de un menú lleva el alfa de su letra
+# expect-out: interruptor: caja 0,0 38x20 / 2,2 16x16
+# expect-out: encendido: caja 0,0 38x20 / 20,2 16x16
+# expect-out: propia sin marcar: caja 0,0 20x20 / control 0,0 20x20
+# expect-out: propia marcada: caja 0,0 20x20 / texto x
+# expect-out: del sistema: control 0,0 20x20 / texto x
+# expect-out: sin nada: control 0,0 20x20
+# expect-out: gira: 1 rayas dentro 4
+# expect-out: font: 400 700
+# expect-out: hr: 102x8
+# expect-out: columnas: 380 380 380, 760 190
+# expect-out: flecha: 140 de 255, 1 lado
+
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+import "../lib/dom.dash"
+
+const BASE = "<!DOCTYPE html><style>body,input,p{margin:0}.t{appearance:none;display:block;width:38px;height:20px;background:#ccc;position:relative}.t::before{content:'';position:absolute;inset:2px auto 2px 2px;width:16px;background:#fff}.t:checked::before{left:20px}.v{appearance:none;display:block;width:20px;height:20px;background:#eee}.v:checked::after{content:'x'}.x{display:block;width:20px;height:20px}.x::after{content:'x'}</style>"
+
+func casilla(que: String, html: String)
+    d = documento_html("http://x/", BASE + html)
+    documento_maquetar(d, 300)
+    s = ""
+    for dib in d.pagina.dibujos
+        if s != "" and dib.tipo != D_NADA
+            s = s + " /"
+        end
+        if dib.tipo == D_TEXTO
+            s = s + " texto " + dib.texto
+        elif dib.tipo == D_CONTROL
+            s = s + " control " + dib.x + "," + dib.y + " " + dib.ancho + "x" + dib.alto
+        elif dib.tipo == D_RECT
+            if s == ""
+                s = " caja"
+            end
+            s = s + " " + dib.x + "," + dib.y + " " + dib.ancho + "x" + dib.alto
+        end
+    end
+    Print que + ":" + s
+    documento_liberar(d)
+end
+
+func medidas(html: String) -> String
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body,p{margin:0}</style>" + html)
+    documento_maquetar(d, 1140)
+    s = ""
+    for id in ["a", "b", "c"]
+        n = dom_por_id(d.doc, id)
+        if n != nil
+            s = s + " " + n.caja_w + "x" + n.caja_h
+        end
+    end
+    documento_liberar(d)
+    return str_trim(s)
+end
+
+Main
+    casilla("interruptor", "<input type=checkbox class=t>")
+    casilla("encendido", "<input type=checkbox class=t checked>")
+    casilla("propia sin marcar", "<input type=checkbox class=v>")
+    casilla("propia marcada", "<input type=checkbox class=v checked>")
+    casilla("del sistema", "<input type=radio class=x>")
+    casilla("sin nada", "<input type=radio class=x style='width:20px' disabled><style>.x::after{content:none}</style>")
+    maqueta_grupos = true
+    d = documento_html("http://x/", BASE + "<p style='rotate:-6deg;margin:40px;width:80px;height:20px;border:1px dashed red'></p>")
+    documento_maquetar(d, 300)
+    giros = 0
+    dentro = 0
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_GIRADO
+            giros = giros + 1
+            for c in dib.raro.giro.dibujos
+                if c.raro.borde != 0
+                    dentro = dentro + 1
+                end
+            end
+        end
+    end
+    Print "gira: " + giros + " rayas dentro " + dentro
+    documento_liberar(d)
+    d = documento_html("http://x/", "<!DOCTYPE html><p id=a style='font:700 13px/1 inherit'>x</p><p id=b style='font:700 13px/1 Arial'>x</p>")
+    documento_maquetar(d, 300)
+    a = "400"
+    if dom_por_id(d.doc, "a").estilo.has("font-weight")
+        a = dom_por_id(d.doc, "a").estilo["font-weight"]
+    end
+    Print "font: " + str_replace(a, "normal", "400") + " " + str_replace(dom_por_id(d.doc, "b").estilo["font-weight"], "bold", "700")
+    documento_liberar(d)
+    Print "hr: " + medidas("<hr id=a size=8 noshade width=100>")
+    t = medidas("<div style='display:flex'><p id=a style='width:33.33333333%'>x</p><p id=b style='width:33.33333333%'>x</p><p id=c style='width:33.33333333%'>x</p></div>")
+    anchos = ""
+    for m in str_split(t, " ")
+        anchos = anchos + " " + m[:str_find(m, "x")]
+    end
+    t = medidas("<p id=a style='width:66.66666667%'>x</p><p id=b style='width:16.66666667%'>x</p>")
+    anchos = anchos + ","
+    for m in str_split(t, " ")
+        anchos = anchos + " " + m[:str_find(m, "x")]
+    end
+    Print "columnas:" + anchos
+    d = documento_html("http://x/", "<!DOCTYPE html><p style='color:rgba(255,255,255,.55);width:0;height:0;border-top:5px solid;border-left:5px solid transparent;border-right:5px solid transparent'></p>")
+    documento_maquetar(d, 300)
+    lados = 0
+    alfa = 0
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_RECT and dib.raro.borde != 0
+            lados = lados + 1
+            alfa = dib.raro.espaciado
+        end
+    end
+    Print "flecha: " + alfa + " de 255, " + lados + " lado"
+    documento_liberar(d)
+end

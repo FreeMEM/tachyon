@@ -10,8 +10,8 @@
 #
 # lista.txt: una prueba por línea, "prueba referencia" (rutas desde la base). Por cada una escribe
 # "WPT PASS ruta" o "WPT FAIL ruta píxeles-distintos" (o "WPT ERROR ruta motivo"). Con el JavaScript de la página
-# (sus scripts, DOMContentLoaded y load, y los temporizadores de hasta medio segundo, como el visor); sin sus fuentes,
-# salvo Ahem, que WPT da por instalada: se baja de fonts/Ahem.ttf al empezar.
+# (sus scripts, DOMContentLoaded y load, y los temporizadores de hasta medio segundo, como el visor) y las letras de sus
+# @font-face. Ahem, que WPT da por instalada, se baja de fonts/Ahem.ttf al empezar.
 
 import "../lib/html5.dash"
 import "../lib/pintor.dash"
@@ -41,6 +41,28 @@ func traer(direccion: String) -> String
     return texto
 end
 var en_utf8: Bool = false
+
+# Las letras de las páginas de antes, fuera: solo Ahem
+func solo_ahem()
+    if hay_ahem and fuentes_web != nil and fuentes_web.length > 1
+        fuentes_web.clear()
+        fuente_web_registrar("ahem|400|normal", "T:wpt_ahem.ttf")
+    end
+end
+var hay_ahem: Bool = false
+
+# Las letras de los @font-face que pidió la maqueta; dice si llegó alguna
+func traer_letras(im: Imagenes, doc: Nodo) -> Bool
+    antes = fuentes_web_version
+    imagenes_notar_fuentes(im)
+    tope = time_ms() + 4000
+    while imagenes_faltan_fuentes(im) and time_ms() < tope
+        imagenes_bajar(im)
+        imagenes_avanzar(im, doc)
+        time_delay(1)
+    end
+    return fuentes_web_version != antes
+end
 
 # Pinta la página en la ventana (el pintor pone el fondo) y devuelve "" o el motivo de no poder
 var trazar: Bool = false
@@ -74,11 +96,18 @@ func pintar_pagina(direccion: String, x0: Int, y0: Int, ancho: Int, alto: Int) -
             vueltas = vueltas + 1
         end
     end
+    solo_ahem()
     hojas = estilo_hojas(doc, direccion)
     estilo_aplicar(doc, hojas)
     im = imagenes_nuevas()
+    im.caras = estilo_caras(hojas)
     imagenes_cargar(im, doc, direccion)
     pagina = maqueta_con_cajas(maquetar(doc, ancho), doc, hojas, ancho)
+    if im.caras.length > 0 and traer_letras(im, doc)
+        estilo_aplicar(doc, hojas)
+        imagenes_cargar(im, doc, direccion)
+        pagina = maqueta_con_cajas(maquetar(doc, ancho), doc, hojas, ancho)
+    end
     if str_find(texto, "content:") >= 0 and str_find(texto, "counter") >= 0
         # (con contadores, los ::before se rehacen al maquetar: sus imágenes, con su tamaño)
         imagenes_cargar(im, doc, direccion)
@@ -178,6 +207,7 @@ func correr(base: String, fichero: String, volcado: String, todas: Bool)
     r = http_a_fichero(base + "fonts/Ahem.ttf", "T:wpt_ahem.ttf", 20000)
     if r.error == "" and r.estado == 200
         fuente_web_registrar("ahem|400|normal", "T:wpt_ahem.ttf")
+        hay_ahem = true
     end
     x0 = lx
     y0 = ly

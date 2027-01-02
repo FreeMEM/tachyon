@@ -1,0 +1,31 @@
+# Test: una caja sin fondo ni sombra que anima su opacity no enseña la sombra que se guarda de reserva (salía un bloque negro: los
+# iconos de 20minutos.es); la que sí tiene, sí (lib/animacion.dash)
+# memcheck
+# expect-out: a los 750 ms: sin sombra 0, con sombra 1
+# expect-out: a los 250 ms: sin sombra 0, con sombra 0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/animacion.dash"
+
+func vistas(p: Pagina, id: String) -> Int
+    r = 0
+    for d in p.dibujos
+        if d.raro.sombra and not d.velado and d.nodo != nil and dom_id(d.nodo) == id
+            r = r + 1
+        end
+    end
+    return r
+end
+
+Main
+    c = "@keyframes f { from { opacity: 0 } to { opacity: 1 } } div { width: 40px; height: 40px; border-radius: 50%; animation: f 1s linear infinite both } #b { box-shadow: 5px 5px 0 blue }"
+    doc = dom_desde_html("<html><head><style>" + c + "</style></head><body><div id=a></div><div id=b></div></body></html>")
+    hojas = estilo_hojas(doc, "prueba.html")
+    estilo_aplicar(doc, hojas)
+    p = maquetar(doc, 280)
+    anims = animaciones_pagina(p, hojas)
+    for ms in [750, 250]
+        animar(p, anims, ms)
+        Print "a los " + ms + " ms: sin sombra " + vistas(p, "a") + ", con sombra " + vistas(p, "b")
+    end
+end

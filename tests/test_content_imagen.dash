@@ -1,0 +1,65 @@
+# content: url(...) en un elemento: se ve la imagen en vez de lo que lleva dentro; en un <img>, en vez de la suya. Y
+# image-set() en un ::before.
+# expect-out: bloque: ::content > img a.png
+# expect-out: en línea: ::content > img b.png ancho 100%
+# expect-out: foto: c.png
+# expect-out: foto sin content: d.png
+# expect-out: antes: ::before > img e.png
+# expect-out: con texto: 1 hijos, #text
+# expect-out: contents: #text
+# expect-out: comillas sueltas: #text
+# expect-out: textos: fin
+# memcheck
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/dom.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+
+func cual(doc: Nodo, id: String) -> String
+    n = dom_por_id(doc, id)
+    p = n.raro.pseudo_antes
+    if p == nil
+        r = ""
+        for h in n.hijos
+            r = r + h.nombre
+            if h.tipo == DOM_TEXTO
+                r = r + "#text"
+            end
+        end
+        return r
+    end
+    r = p.nombre
+    for h in p.hijos
+        r = r + " > " + h.nombre + " " + dom_img_src(h)
+        if h.estilo.has("width")
+            r = r + " ancho " + h.estilo["width"]
+        end
+    end
+    return r
+end
+
+Main
+    h = "<!DOCTYPE html><style>#a{content:url(a.png)}#b{content:url('b.png') / 'logo';width:50px}#c{content:url(c.png)}#e::before{content:image-set(url(e.png) 1x, url(e2.png) 2x)}"
+    h = h + "#f{content:'x'}#g{display:contents;content:url(g.png)}#i{content:url(data:x,'a')}</style>"
+    h = h + "<div id=a>uno</div><span id=b>dos</span><img id=c src=x.png><img id=d src=d.png><p id=e></p><p id=f></p><p id=g> </p><p id=i> </p>fin"
+    doc = dom_desde_html(h)
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    Print "bloque: " + cual(doc, "a")
+    Print "en línea: " + cual(doc, "b")
+    Print "foto: " + dom_img_src(dom_por_id(doc, "c"))
+    Print "foto sin content: " + dom_img_src(dom_por_id(doc, "d"))
+    Print "antes: " + cual(doc, "e")
+    f = dom_por_id(doc, "f")
+    dom_agregar(f, dom_nodo(DOM_TEXTO, "", " "))
+    Print "con texto: " + f.hijos.length + " hijos, " + cual(doc, "f")
+    Print "contents: " + cual(doc, "g")
+    Print "comillas sueltas: " + cual(doc, "i")
+    p = maquetar(doc, 400)
+    t = ""
+    for d in p.dibujos
+        if d.tipo == D_TEXTO
+            t = t + d.texto
+        end
+    end
+    Print "textos: " + t
+end

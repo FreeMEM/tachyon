@@ -1,0 +1,35 @@
+# Test: una imagen .svg que da los colores en una hoja <style> de dentro y además lleva recortes o <use> (el logotipo de
+# openstreetmap.org): sin leer la hoja, todo salía negro
+# expect-out: recorte: 0,119,0,255 fuera no se ve
+# expect-out: use: 0,119,0,255 fuera no se ve
+# expect-out: los dos: 0,119,0,255 fuera no se ve
+# expect-out: sin nada: 0,119,0,255 fuera no se ve
+import "../lib/pintor.dash"
+
+func punto(f: String, x: Int) -> String
+    t = svg_probar(f, x, 10)
+    return t[str_find_from(t, " ", str_find(t, "alfa=")) + 1:]
+end
+
+func ver(que: String, dentro: String)
+    f = temporal_nuevo("hoja", ".svg")
+    ok = file_write_text(f, "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='40' height='20' viewBox='0 0 40 20'><style>.a{fill:#070}</style>" + dentro + "</svg>")
+    im = imagenes_nuevas()
+    g = imagen_svg_probar(im, "x.svg", f)
+    fuera = "se ve"
+    if str_ends(punto(g, 30), ",0")
+        fuera = "no se ve"
+    end
+    Print que + ": " + punto(g, 10) + " fuera " + fuera
+    imagenes_liberar(im)
+    file_delete(f)
+end
+
+Main
+    svg_grupos = true
+    c = "<clipPath id='c'><rect width='20' height='20'/></clipPath>"
+    ver("recorte", c + "<g clip-path='url(#c)'><rect class='a' width='40' height='20'/></g>")
+    ver("use", "<defs><rect id='r' class='a' width='20' height='20'/></defs><use xlink:href='#r'/>")
+    ver("los dos", c + "<defs><rect id='r' class='a' width='40' height='20'/></defs><g clip-path='url(#c)'><use href='#r'/></g>")
+    ver("sin nada", "<rect class='a' width='20' height='20'/>")
+end

@@ -7943,6 +7943,9 @@ static const char *get_prop_string(JSContext *ctx, JSValueConst obj, JSAtom prop
 }
 
 #define JS_BACKTRACE_FLAG_SKIP_FIRST_LEVEL (1 << 0)
+/* (Tachyon) cuántos niveles se apuntan en el stack de un error (Chrome, 10). Con todos, una función que se llama a sí misma
+   sin fin y atrapa sus errores apuntaba miles en cada uno: gigas de memoria, y el corte de los 30 segundos no llegaba */
+#define JS_BACKTRACE_LEVELS 30
 
 /* if filename != NULL, an additional level is added with the filename
    and line number information (used for parse error). */
@@ -7956,6 +7959,7 @@ static void build_backtrace2(JSContext *ctx, JSValueConst error_obj,
     const char *func_name_str;
     const char *str1;
     JSObject *p;
+    int levels = 0;
 
     if (!JS_IsObject(error_obj))
         return; /* protection in the out of memory case */
@@ -7986,6 +7990,8 @@ static void build_backtrace2(JSContext *ctx, JSValueConst error_obj,
             backtrace_flags &= ~JS_BACKTRACE_FLAG_SKIP_FIRST_LEVEL;
             continue;
         }
+        if (levels++ >= JS_BACKTRACE_LEVELS)
+            break;
         func_name_str = get_prop_string(ctx, sf->cur_func, JS_ATOM_name);
         if (!func_name_str || func_name_str[0] == '\0')
             str1 = "<anonymous>";

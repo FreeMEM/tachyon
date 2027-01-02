@@ -1,0 +1,25 @@
+# Test: scrollHeight de un <textarea> con el relleno de fábrica (2 px arriba y abajo), con el suyo y sin él, y la caja que crece con lo escrito.
+# Los números, los de Chrome
+# expect-out: 26,24,64 | 42,40,80 | 40,30,70 | 106,104,104 | 40,40,60 | 36,34,64
+# expect-out: crece 66 64 64
+import "../lib/documento.dash"
+import "../lib/pintor.dash"
+
+Main
+    documento_exacto = true
+    h = "<!DOCTYPE html><html><head><style>textarea{font:14px/20px monospace;width:200px}</style></head><body>"
+    for a in ["rows=1", "rows=1 style=\"padding:10px\"", "rows=1 style=\"border:5px solid red;box-sizing:border-box;padding:3px 0 7px\"", "rows=5", "rows=2 style=\"padding:0;border:0\"", "style=\"height:30px;overflow:hidden\""]
+        h = h + "<textarea " + a + ">1"
+        if a != "rows=5"
+            h = h + "\n2\n3"
+        end
+        h = h + "</textarea>"
+    end
+    h = h + "<script></script></body></html>"
+    d = documento_html("http://127.0.0.1/a.html", h)
+    documento_maquetar(d, 1000)
+    documento_al_dia(d)
+    Print js_evaluar(d.js, "var l = [].slice.call(document.querySelectorAll('textarea')); l.map(function (t) { return [t.offsetHeight, t.clientHeight, t.scrollHeight].join(','); }).join(' | ')", "t.js")
+    Print js_evaluar(d.js, "var t = l[0]; t.style.boxSizing = 'border-box'; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; 'crece ' + [t.offsetHeight, t.clientHeight, t.scrollHeight].join(' ')", "t.js")
+    documento_liberar(d)
+end

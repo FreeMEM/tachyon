@@ -1,0 +1,237 @@
+# Test: tras un cambio del JavaScript, lo que se rehace (un trozo, lo de después corrido o la página con lo guardado) da las
+# mismas cajas que maquetarla otra vez entera. Páginas al azar de test_documento_ancla_azar que daban otra cosa, reducidas.
+# expect-out: 28 de 28 iguales
+
+import "../lib/documento.dash"
+
+var semilla: Int = 1
+func azar(n: Int) -> Int
+    semilla = (semilla * 1103 + 12345) % 65536
+    return semilla / 7 % n
+end
+
+var cuantas_van: Int = 0
+func caja(hondo: Int) -> String
+    estilos = ["", "", "display:flex", "display:flex;align-items:center", "display:flex;flex-direction:column", "display:flex;flex-wrap:wrap", "display:flex;justify-content:space-between", "display:grid;grid-template-columns:1fr 1fr", "display:grid;grid-template-columns:auto 1fr", "display:grid", "display:grid;grid-template-columns:minmax(0,1fr) 80px;gap:4px", "display:inline-block", "display:inline-block;width:100%", "display:inline-block;overflow:hidden", "display:inline-block;vertical-align:top", "display:inline", "display:inline", "display:inline-flex", "display:inline-grid", "float:left", "float:right;width:40%", "position:absolute;left:5px;right:9px", "position:absolute;width:60%", "position:absolute", "position:relative", "overflow:hidden", "overflow:hidden;width:50%", "min-width:0;flex:1", "flex:1", "max-width:90px", "width:max-content", "display:table", "margin:5px;padding:4px"]
+    cuantas_van = cuantas_van + 1
+    nombre = ["div", "div", "x-caja"][azar(3)]
+    r = "<" + nombre + " id=c" + cuantas_van + " style='" + estilos[azar(estilos.length)] + ";background:#" + (100 + azar(800)) + "'>"
+    for i in (1..1 + azar(4))
+        if hondo < 5 and azar(3) != 0
+            r = r + caja(hondo + 1)
+        elif azar(6) == 0
+            r = r + "<input value=uno>"
+        else
+            r = r + "texto " + azar(1000) + " con unas palabras "
+        end
+    end
+    return r + "</" + nombre + ">"
+end
+
+func suelto() -> String
+    r = "position:" + ["absolute", "absolute", "absolute", "fixed"][azar(4)] + ";background:#" + (100 + azar(800))
+    r = r + ["", "", ";left:20px", ";right:10px", ";left:10%", ";left:5px;right:30px"][azar(6)]
+    r = r + ["", "", ";top:0", ";top:25px", ";bottom:4px", ";top:10%", ";top:-1000px"][azar(7)]
+    r = r + ["", "", ";width:80px", ";width:50%", ";width:60px;height:40px", ";height:30%"][azar(6)]
+    r = r + ["", "", "", ";z-index:5", ";z-index:-1", ";opacity:.5", ";overflow:hidden", ";margin:7px", ";padding:6px", ";border:2px solid", ";display:flex", ";display:inline-block", ";transform:translate(5px,5px)", ";outline:1px solid", ";box-shadow:2px 2px 3px red", ";border-radius:4px;overflow:hidden"][azar(16)]
+    return r
+end
+
+func dentro() -> String
+    return ["", "hola", "uno dos tres cuatro cinco seis siete", "<b>x</b><p>parrafo</p>", "<div style='position:relative;top:3px;background:#abc'>rel</div>texto", "<div style='position:absolute;right:0;top:0;background:#cba'>abs</div>texto y mas", "<ul><li>a<li>b</ul>", "<span style='position:absolute'>s</span>", "<input value=1>", "<div style='overflow:auto;height:20px;width:50px'>a<br>b<br>c</div>"][azar(10)]
+end
+
+func cajas(n: Nodo) -> String
+    r = ""
+    if n.tipo == DOM_ELEMENTO
+        r = dom_atributo(n, "id") + n.nombre + " " + n.caja_x + "," + n.caja_y + " " + n.caja_w + "x" + n.caja_h + ";"
+    end
+    for h in n.hijos
+        r = r + cajas(h)
+    end
+    return r
+end
+
+func igual(d: Dibujo, o: Dibujo) -> Bool
+    return d.nodo == o.nodo and d.tipo == o.tipo and d.x == o.x and d.y == o.y and d.ancho == o.ancho and d.alto == o.alto and d.texto == o.texto and d.color == o.color and d.recorte == o.recorte and (not d.recorte or (d.rx0 == o.rx0 and d.ry0 == o.ry0 and d.rx1 == o.rx1 and d.ry1 == o.ry1))
+end
+
+# (sin las barras, que se ponen al día al desplazar, ni las cajas sin área)
+func a_la_vista(p: Pagina) -> [Dibujo]
+    var l: [Dibujo] = []
+    for d in p.dibujos
+        es = (d.tipo == 1 or d.tipo == 12) and (d.ancho == 0 or d.alto == 0) and d.raro.borde == 0
+        if p.rodillos != nil
+            for r in p.rodillos
+                if r.tira_x == d or r.tira_y == d
+                    es = true
+                end
+            end
+        end
+        if not es
+            l.push(d)
+        end
+    end
+    return l
+end
+
+func pisados(a: Dibujo, b: Dibujo) -> Bool
+    return a.x < b.x + b.ancho and b.x < a.x + a.ancho and a.y < b.y + b.alto and b.y < a.y + a.alto
+end
+
+func contorno(d: Dibujo) -> Bool
+    return d.nodo != nil and d.nodo.tipo == DOM_ELEMENTO and d.nodo.estilo.has("outline-style") and d.nodo.estilo["outline-style"] != "none"
+end
+
+func iguales(a: [Dibujo], b: [Dibujo]) -> Bool
+    if a.length != b.length
+        return false
+    end
+    var va: [Int] = []
+    var ya: [Bool] = []
+    for o in b
+        ya.push(false)
+    end
+    i = 0
+    while i < a.length
+        k = i
+        if not (not ya[i] and igual(a[i], b[i]))
+            k = 0
+            while k < b.length and (ya[k] or not igual(a[i], b[k]))
+                k = k + 1
+            end
+            if k == b.length
+                return false
+            end
+        end
+        ya[k] = true
+        j = 0
+        while j < i
+            if va[j] > k and pisados(a[i], a[j]) and not contorno(a[i]) and not contorno(a[j])
+                return false
+            end
+            j = j + 1
+        end
+        va.push(k)
+        i = i + 1
+    end
+    return true
+end
+
+func probar(que: String, html: String, cambios: [String]) -> Bool
+    d = documento_html("http://prueba/", html)
+    documento_maquetar(d, 400)
+    js_evaluar(d.js, "document.title='a'", "t.js")
+    documento_al_dia(d)
+    documento_maquetar(d, 400)
+    js_evaluar(d.js, "document.body.style.color='#111'", "t.js")
+    documento_al_dia(d)
+    documento_maquetar(d, 400)
+    bien = true
+    for c in cambios
+        js_evaluar(d.js, c, "t.js")
+        documento_al_dia(d)
+        p = d.pagina
+        antes = cajas(d.doc)
+        alto = p.alto
+        documento_maquetar(d, 400)
+        ahora = cajas(d.doc)
+        if antes != ahora or alto != d.pagina.alto or not iguales(a_la_vista(p), a_la_vista(d.pagina))
+            Print que + ": " + c
+            Print "  rehecho " + alto + ": " + antes
+            Print "  entero  " + d.pagina.alto + ": " + ahora
+            bien = false
+        end
+    end
+    documento_liberar(d)
+    return bien
+end
+
+Main
+    bien = 0
+    if probar("un absoluto dentro de lo que se mide y luego se repone de lo guardado", "<!DOCTYPE html><body><div id=\"c1\" style=\"width:max-content;background:#508\"><div id=\"c2\" style=\"width:max-content;background:#278\"><x-caja id=\"c12\" style=\";background:#666\"><div id=\"c13\" style=\"display:inline-block;background:#325\"><x-caja id=\"c14\" style=\"background:#198\"><input value=\"uno\"></x-caja><x-caja id=\"c15\" style=\"position:absolute\">texto </x-caja>texto 80 con unas palabras </div>texto </x-caja><input value=\"uno\">texto 625 con unas palabras </div></div><div id=\"c34\" style=\"\"></div><script></script></body>", ["document.getElementById('c34').appendChild(document.createElement('p')).textContent='parrafo nuevo'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto en una caja en línea vacía", "<!DOCTYPE html><body>texto <div id=\"c29\" style=\"position:absolute\">texto 609 con unas palabras <div id=\"c32\" style=\"display:inline-flex\"><input value=\"uno\"></div><input value=\"uno\"><div id=\"c38\" style=\"width:max-content;background:#308\"><div id=\"c39\" style=\"display:inline-block;background:#770\"><div id=\"c42\" style=\"position:absolute\"></div></div></div></div><script></script></body>", ["document.getElementById('c32').innerHTML='<b>otra</b> cosa'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto sin nada en una caja flex en línea", "<!DOCTYPE html><style>body{margin:8px;display:flex}</style><body><div id=\"c3\" style=\"position:absolute\"><x-caja id=\"c13\" style=\"\">texto </x-caja>texto 731 con unas palabras texto 990 con unas palabras <div id=\"c14\" style=\"width:max-content;background:#278\"><x-caja id=\"c21\" style=\"display:inline-flex;background:#193\"><div id=\"c22\" style=\"position:absolute\"></div></x-caja></div></div><script></script></body>", ["var x=document.getElementById('c13').firstChild;if(x&&x.nodeType==3)x.data='una dos tres cuatro cinco seis siete'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto detrás de una caja de alto fijo en la que crece un texto", "<!DOCTYPE html><body><div id=\"c1\" style=\"\"><div id=\"c21\" style=\"width:40%\">texto </div></div><div id=\"c33\" style=\"position:absolute\">texto </div><script></script></body>", ["document.getElementById('c1').style.height='26px'", "var x=document.getElementById('c21').lastChild;if(x&&x.nodeType==3)x.data='texto 496 con unas palabras '"])
+        bien = bien + 1
+    end
+    if probar("una caja con width en % al lado de un flotante", "<!DOCTYPE html><body><div id=\"c18\" style=\"float:right;width:40%\">texto </div><div id=\"c19\" style=\"overflow:hidden;width:50%\">texto 376 con unas palabras texto 699 con unas palabras </div><script></script></body>", ["var x=document.getElementById('c19').firstChild;if(x&&x.nodeType==3)x.data='una dos tres cuatro cinco seis siete'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto en una caja en línea vacía dentro de otro absoluto", "<!DOCTYPE html><style>body{margin:0;display:flex}</style><body><x-caja id=\"c1\" style=\"\">texto </x-caja><div id=\"c32\" style=\"\"><x-caja id=\"c33\" style=\"position:absolute\"><div id=\"c34\" style=\"display:inline-block;background:#551\"><x-caja id=\"c36\" style=\"position:absolute;background:#549\"></x-caja></div></x-caja></div><script></script></body>", ["document.getElementById('c1').style.display=document.getElementById('c1').style.display=='none'?'block':'none'"])
+        bien = bien + 1
+    end
+    if probar("se esconde un bloque entre una caja en línea y un texto", "<body><x-caja id=\"c1\" style=\"display:inline-block\"></x-caja><div id=\"c37\" style=\"\">texto </div>texto <script></script></body>", ["document.getElementById('c37').style.display=document.getElementById('c37').style.display=='none'?'block':'none'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto que espera su línea en una caja de fuera", "<body><x-caja id=\"c2\" style=\"display:inline-flex\"><div id=\"c3\" style=\"display:flex\">texto <div id=\"c4\" style=\"overflow:hidden\"><x-caja id=\"c5\" style=\"position:relative\"><div id=\"c6\" style=\"\"></div></x-caja><div id=\"c7\" style=\"margin:5px\"><input value=\"uno\"></div></div>texto <input value=\"uno\">texto </div>texto 55 con unas palabras </x-caja><script></script></body>", ["document.getElementById('c4').insertBefore(document.createTextNode('un texto nuevo que ocupa algo '), document.getElementById('c4').firstChild)"])
+        bien = bien + 1
+    end
+    if probar("una tabla que encoge y cabe al lado de un flotante", "<body><div id=\"c1\" style=\"float:right\">texto </div><x-caja id=\"c3\" style=\"display:table\"><div id=\"c9\" style=\"width:max-content\">texto 565 con unas palabras texto 537 con unas palabras texto 269 con unas palabras </div></x-caja><script></script></body>", ["var x=document.getElementById('c9').lastChild;if(x&&x.nodeType==3)x.data='texto 150 con unas palabras '"])
+        bien = bien + 1
+    end
+    if probar("lo mismo con una caja flex en línea", "<body><div id=\"c22\" style=\"float:left\">texto </div><div id=\"c36\" style=\"width:max-content\"><div id=\"c38\" style=\"\"><div id=\"c39\" style=\"display:inline-flex\"><input value=\"uno\"></div></div><div id=\"c53\" style=\"\"></div></div><script></script></body>", ["document.getElementById('c53').insertBefore(document.createTextNode('un texto nuevo que ocupa algo '), document.getElementById('c53').firstChild)"])
+        bien = bien + 1
+    end
+    if probar("una rejilla dentro de un absoluto y algo en línea con margen y un bloque dentro", "<body><div id=\"c1\" style=\"position:absolute\"><div id=\"c18\" style=\"display:grid;grid-template-columns:1fr 1fr\">texto <div id=\"c25\" style=\"\"></div><div id=\"c32\" style=\"\"></div></div><x-caja id=\"c42\" style=\"margin:5px\"><div id=\"c46\" style=\"\"></div></x-caja></div><script></script></body>", ["document.getElementById('c32').insertBefore(document.createTextNode('un texto nuevo que ocupa algo '), document.getElementById('c32').firstChild)"])
+        bien = bien + 1
+    end
+    if probar("un flotante delante de una caja con width: max-content", "<body><div id=\"c1\" style=\"float:left\"></div><div id=\"c2\" style=\"width:max-content\"><div id=\"c4\" style=\"\"><div id=\"c7\" style=\"display:inline-block\"></div></div></div><script></script></body>", ["document.getElementById('c1').style.padding='1px'"])
+        bien = bien + 1
+    end
+    if probar("se esconde un bloque detrás de algo en línea que acaba en un párrafo", "<!DOCTYPE html><body><x-caja id=\"c1\" style=\"\"></x-caja><div id=\"c2\" style=\"\">texto </div><p>fin</p><script></script></body>", ["document.getElementById('c1').appendChild(document.createElement('p')).textContent='parrafo nuevo'", "document.getElementById('c2').style.display=document.getElementById('c2').style.display=='none'?'block':'none'"])
+        bien = bien + 1
+    end
+    if probar("la caja de un elemento en línea de un flex que se maqueta varias veces", "<!DOCTYPE html><style>body{margin:8px;display:flex}</style><body><x-caja id=\"c1\" style=\"\"><x-caja id=\"c2\" style=\"display:inline-block\"><x-caja id=\"c21\" style=\"\"><input value=\"uno\"><div id=\"c22\" style=\"display:inline-block;vertical-align:top\"><input value=\"uno\"></div></x-caja></x-caja></x-caja><div id=\"c48\" style=\"\">texto 648 con unas palabras </div><script></script></body>", ["document.getElementById('c48').style.padding='3px'"])
+        bien = bien + 1
+    end
+    if probar("una medida de dentro que se corta", "<body><x-caja id=\"c1\" style=\"display:table\"><div id=\"c15\" style=\"max-width:90px\"><x-caja id=\"c16\" style=\"display:inline-block\"><div id=\"c18\" style=\"display:inline-block;width:100%\"></div>texto 457 con unas palabras texto 59 con unas palabras </x-caja></div></x-caja><script></script></body>", ["document.getElementById('c1').style.padding='0px'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto dentro de otro, tras un texto", "<body><div id=\"c35\" style=\"\"></div><div id=\"c58\" style=\"position:absolute\"><div id=\"c85\" style=\"display:inline-block\"><x-caja id=\"c87\" style=\"position:absolute\">texto </x-caja><x-caja id=\"c90\" style=\"\"><x-caja id=\"c91\" style=\"position:absolute\"></x-caja></x-caja></div></div><script></script></body>", ["document.getElementById('c35').insertBefore(document.createTextNode('un texto nuevo que ocupa algo '), document.getElementById('c35').firstChild)"])
+        bien = bien + 1
+    end
+    if probar("un width en % de un sitio de 1", "<style>body{margin:8px;display:flex}</style><body><x-caja id=\"c1\" style=\"\">texto 180 con unas palabras texto 731 con unas palabras <input value=\"uno\"></x-caja><div id=\"c57\" style=\"display:grid;grid-template-columns:minmax(0,1fr) 80px;gap:4px\"><div id=\"c60\" style=\"max-width:90px\"><x-caja id=\"c64\" style=\"display:flex;flex-direction:column\"><div id=\"c65\" style=\"width:50%\"><x-caja id=\"c66\" style=\"display:flex\"></x-caja></div></x-caja></div></div><script></script></body>", ["document.getElementById('c66').appendChild(document.createElement('p')).textContent='parrafo nuevo'", "document.getElementById('c66').appendChild(document.createElement('p')).textContent='parrafo nuevo'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto sin left tras otro con left", "<!DOCTYPE html><style>body{margin:0;position:relative}</style><body><x-caja id=\"c1\" style=\"position:absolute;left:5px\"></x-caja><x-caja id=\"c3\" style=\"position:absolute\"></x-caja><script></script></body>", ["document.getElementById('c1').innerHTML='<b>otra</b> cosa'"])
+        bien = bien + 1
+    end
+    if probar("se esconde el único absoluto de una página sin nada en el flujo", "<style>body{margin:0;display:flex}</style><body><x-caja id=\"c4\" style=\"position:absolute\">texto </x-caja><script></script></body>", ["document.getElementById('c4').style.display=document.getElementById('c4').style.display=='none'?'block':'none'"])
+        bien = bien + 1
+    end
+    if probar("la línea base de una rejilla que empieza por un campo", "<body><div id=\"c5\" style=\"display:inline-grid\"><input value=\"uno\"><div id=\"c6\" style=\"\"><div id=\"c7\" style=\"display:grid\"><x-caja id=\"c8\" style=\"\">texto </x-caja>texto </div></div></div><script></script></body>", ["document.getElementById('c7').style.height='43px'", "document.getElementById('c8').style.height='75px'"])
+        bien = bien + 1
+    end
+    if probar("se esconde un bloque entre dos textos", "<body>uno <b id=\"b\">dos</b> <div id=\"c37\">medio </div>tres <i id=\"i\">cuatro</i><p id=\"p\">cinco</p><script></script></body>", ["document.getElementById('c37').style.display='none'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto entre bloques de una página flex", "<style>body{margin:0;display:flex}</style><body><div id=\"c15\" style=\"width:100%\">texto <div id=\"c17\" style=\"\"></div><x-caja id=\"c30\" style=\"position:absolute\"></x-caja><div id=\"c47\" style=\"\"><x-caja id=\"c48\" style=\"position:relative\">texto </x-caja></div></div><input value=\"uno\"><x-caja id=\"c112\" style=\"\"></x-caja><script></script></body>", ["document.getElementById('c112').insertBefore(document.createTextNode('un texto nuevo que ocupa algo '), document.getElementById('c112').firstChild)"])
+        bien = bien + 1
+    end
+    if probar("un absoluto en línea al lado de un flotante de fuera", "<!DOCTYPE html><body><div id=\"c1\" style=\"\"><div id=\"c2\" style=\"float:left\">texto </div></div><div id=\"c16\" style=\"\"><x-caja id=\"c17\" style=\"position:absolute\"></x-caja><div id=\"c42\" style=\"display:inline-block\"></div></div><script></script></body>", ["document.getElementById('c17').innerHTML='<b>otra</b> cosa'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto en una línea que baja de un flotante de fuera", "<!DOCTYPE html><body><div id=\"c1\" style=\"\"><div id=\"c2\" style=\"float:left\">texto 867 con unas palabras </div></div><div id=\"c16\" style=\"\"><x-caja id=\"c17\" style=\"position:absolute\"></x-caja><div id=\"c43\" style=\"display:inline-grid\">texto 21 con unas palabras </div></div><script></script></body>", ["document.getElementById('c17').innerHTML='<b>otra</b> cosa'"])
+        bien = bien + 1
+    end
+    if probar("entra un absoluto en línea al lado de un flotante de fuera", "<!DOCTYPE html><body><div id=\"c1\"><div id=\"c2\" style=\"float:left\">texto </div></div><div id=\"c16\"><b>x</b></div><p id=p>otro</p><script></script></body>", ["var s=document.createElement('span');s.style.position='absolute';s.textContent='nuevo';document.getElementById('c16').insertBefore(s,document.getElementById('c16').firstChild)"])
+        bien = bien + 1
+    end
+    if probar("un absoluto dentro de una línea que baja de un flotante de dentro de otra", "<!DOCTYPE html><body><x-caja id=\"c2\" style=\"\"><div id=\"c3\" style=\"float:right\">texto </div></x-caja><div id=\"c11\" style=\"\"><x-caja id=\"c15\" style=\"position:absolute\"><x-caja id=\"c19\" style=\"\"></x-caja></x-caja><div id=\"c35\" style=\"display:inline-block\">texto 830 con unas palabras texto 272 con unas palabras </div></div><script></script></body>", ["document.getElementById('c19').innerHTML='<b>otra</b> cosa'"])
+        bien = bien + 1
+    end
+    if probar("un absoluto con left en una línea que baja de un flotante", "<!DOCTYPE html><body><div id=\"c3\" style=\"float:right\">texto </div><div id=\"c11\" style=\"\"><x-caja id=\"c12\" style=\"position:absolute;left:5px\"><x-caja id=\"c19\" style=\"\"></x-caja></x-caja><div id=\"c35\" style=\"display:inline-block\">texto 830 con unas palabras texto 272 con unas palabras </div></div><script></script></body>", ["document.getElementById('c19').innerHTML='<b>otra</b> cosa'"])
+        bien = bien + 1
+    end
+    if probar("el orden de pintado de lo que no cambia, dentro de algo posicionado", "<!DOCTYPE html><body><x-caja id=\"c1\" style=\"position:relative\"><div id=\"c42\" style=\"position:absolute;background:#528\"></div><x-caja id=\"c51\" style=\"display:inline-grid\"><x-caja id=\"c52\" style=\"display:inline-flex;background:#344\"><input value=\"uno\"></x-caja></x-caja></x-caja><script></script></body>", ["document.getElementById('c42').appendChild(document.createElement('p')).textContent='parrafo nuevo'"])
+        bien = bien + 1
+    end
+    Print "" + bien + " de 28 iguales"
+end

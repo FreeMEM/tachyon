@@ -1,0 +1,118 @@
+# Test: los controles respetan el texto transparente, el color con transparencia y opacity, también la de quien los lleva dentro; y
+# el contorno de una caja se ve entero aunque lleve dentro algo con overflow: hidden (lib/pintor.dash, lib/maqueta.dash _contorno)
+# solo-linux
+# memcheck
+# expect-out: transparente: botón no, campo no, desplegable no, texto no, normal sí
+# expect-out: relleno transparente: no
+# expect-out: casi invisible: no
+# expect-out: fondo del botón a medias: sí
+# expect-out: borde a medias: sí
+# expect-out: dentro de un translúcido, más claro: sí
+# expect-out: rojo al 30 %, más claro: sí
+# expect-out: contorno: 13369344 13369344
+# expect-out: contorno fuera de quien recorta: 16777215
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+import "../lib/pintor.dash"
+
+Window W
+    title "Controles"
+    width 260
+    height 200
+end
+
+var otra: Documento = nil
+
+func suelta()
+    if otra != nil
+        documento_liberar(otra)
+        otra = nil
+    end
+end
+
+func pon(html: String)
+    suelta()
+    d = documento_html("http://x/a.html", "<!DOCTYPE html><html><body style='margin:0;background:white'>" + html + "</body></html>")
+    documento_maquetar(d, 200)
+    pintar(d.pagina, d.im, 0, 0, 0, 200, 100)
+    otra = d
+end
+
+# lo más oscuro (0-765) de dentro del control: su texto
+func oscuro() -> Int
+    r = 765
+    for y in (7..22)
+        for x in (12..80)
+            c = gfx_pixel_rgb(x, y)
+            r = menor(r, c / 65536 + c / 256 % 256 + c % 256)
+        end
+    end
+    return r
+end
+
+func menor(a: Int, b: Int) -> Int
+    if a < b
+        return a
+    end
+    return b
+end
+
+const LLANO = "background:#fff;border:1px solid #ddd;width:100px;height:30px;box-sizing:border-box;padding:2px 10px;font:16px Arial;display:block;"
+
+func se_ve(html: String) -> String
+    pon(html)
+    if oscuro() < 500
+        return "sí"
+    end
+    return "no"
+end
+
+func ver()
+    t = "color:transparent;" + LLANO
+    Print "transparente: botón " + se_ve("<input type=submit value=Hola style='" + t + "'>") + ", campo " + se_ve("<input value=Hola style='" + t + "'>") + ", desplegable " + se_ve("<select style='" + t + "'><option>Hola</select>") + ", texto " + se_ve("<textarea style='" + t + "'>Hola</textarea>") + ", normal " + se_ve("<input value=Hola style='" + LLANO + "'>")
+    Print "relleno transparente: " + se_ve("<input value=Hola style='-webkit-text-fill-color:transparent;" + LLANO + "'>")
+    Print "casi invisible: " + se_ve("<input type=submit value=Hola style='opacity:.01;" + LLANO + "'>")
+    pon("<input type=submit value='' style='opacity:.4;background:#c00;border:0;width:100px;height:30px'>")
+    Print "fondo del botón a medias: " + medias(48, 12)
+    pon("<input value='' style='opacity:.4;background:#fee;border:4px solid #f00;width:100px;height:20px'>")
+    Print "borde a medias: " + medias(48, 0)
+    pon("<input value=Hola style='" + LLANO + "'>")
+    a = oscuro()
+    pon("<div style='opacity:.3'><input value=Hola style='" + LLANO + "'></div>")
+    Print "dentro de un translúcido, más claro: " + mas(a + 300)
+    pon("<input value=Hola style='color:rgba(200,0,0,.3);" + LLANO + "'>")
+    Print "rojo al 30 %, más claro: " + mas(a + 300)
+    pon("<div style='margin:10px;width:100px;height:40px;outline:2px solid #c00'><p style='margin:0;overflow:hidden'>uno</p></div>")
+    Print "contorno: " + gfx_pixel_rgb(50, 9) + " " + gfx_pixel_rgb(50, 50)
+    pon("<div style='overflow:hidden;width:60px;height:30px;margin:10px'><div style='width:100px;height:40px;outline:2px solid #c00'><p style='margin:0;overflow:hidden'>uno</p></div></div>")
+    Print "contorno fuera de quien recorta: " + gfx_pixel_rgb(50, 50)
+    suelta()
+end
+
+# el verde medio de un cuadro de 4x4, entre el rojo puro y el blanco (sin muchos colores, la mezcla va a puntos)
+func medias(x0: Int, y0: Int) -> String
+    v = 0
+    for y in (0..3)
+        for x in (0..3)
+            v = v + gfx_pixel_rgb(x0 + x, y0 + y) / 256 % 256
+        end
+    end
+    if v > 2100 and v < 2750
+        return "sí"
+    end
+    return "no, " + v
+end
+
+func mas(minimo: Int) -> String
+    if oscuro() > minimo
+        return "sí"
+    end
+    return "no, " + oscuro()
+end
+
+Main
+    W.open
+    ver()
+    W.close
+end

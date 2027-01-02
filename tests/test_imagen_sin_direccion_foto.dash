@@ -1,0 +1,65 @@
+# A una <img> sin dirección (test_imagen_sin_direccion) se le pone la suya después, como hacen las webs que cargan las fotos al llegar a
+# ellas: sale con su tamaño y su alt se va
+# solo-linux
+# expect-out: con su foto: a: 2x1 | b: 400x200 | e: sin texto 2x1
+# expect-out: nueva: 0x0, y con su foto 2x1
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+# memcheck
+import "../lib/documento.dash"
+
+var d: Documento = nil
+
+func mide(id: String, sitio: Bool) -> String
+    r = "r.width + 'x' + r.height"
+    if sitio
+        r = r + " + ' en ' + r.left + ',' + Math.round(r.top)"
+    end
+    return js_evaluar(d.js, "(function (r) { return " + r + " })(document.getElementById('" + id + "').getBoundingClientRect())", "t.js")
+end
+
+func texto(id: String) -> String
+    n = dom_por_id(d.doc, id)
+    for x in d.pagina.dibujos
+        if x.tipo == D_TEXTO and x.nodo != nil and (x.nodo == n or x.nodo.padre == n)
+            return "texto " + x.texto
+        end
+    end
+    return "sin texto"
+end
+
+func espera()
+    for k in (1..200)
+        documento_imagenes(d)
+        if documento_img_recoger(d)
+            documento_al_dia(d)
+        end
+        if imagenes_pendientes(d.im) == 0 and k > 3
+            break
+        end
+        time_delay(1)
+    end
+    documento_imagenes(d)
+    documento_maquetar(d, 400)
+end
+
+Main
+    css_vista(400, 600)
+    documento_exacto = true
+    h = "<!DOCTYPE html><style>body{margin:0;font:8px/8px Topaz}p{margin:0;height:20px}img{vertical-align:top}</style><body><p>x</p><p><img id=a data-src=x></p><p><img id=b data-src=x style='width:100%;height:auto'></p>"
+    h = h + "<p><img id=c alt='' data-src=x style='width:50px'></p><p><img id=d data-src=x width=40 height=20></p><p><img id=e alt=hola data-src=x></p><p><img id=f data-src=x style='display:block'></p><p id=z></p>"
+    h = h + "<script>var F='data:image/gif;base64,R0lGODlhAgABAPAAAP8AAAAAACH5BAAAAAAALAAAAAACAAEAAAICBAoAOw=='</script>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    js_evaluar(d.js, "['a', 'b', 'e'].forEach(function (k) { document.getElementById(k).src = F }); 0", "t.js")
+    documento_al_dia(d)
+    espera()
+    Print "con su foto: a: " + mide("a", false) + " | b: " + mide("b", false) + " | e: " + texto("e") + " " + mide("e", false)
+    js_evaluar(d.js, "var q = new Image(); q.id = 'q'; document.getElementById('z').appendChild(q); 0", "t.js")
+    documento_al_dia(d)
+    antes = mide("q", false)
+    js_evaluar(d.js, "q.src = F; 0", "t.js")
+    documento_al_dia(d)
+    espera()
+    Print "nueva: " + antes + ", y con su foto " + mide("q", false)
+    documento_liberar(d)
+end

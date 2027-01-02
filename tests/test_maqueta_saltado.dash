@@ -1,0 +1,38 @@
+# Test: content-visibility: hidden: lo de dentro no se maqueta ni ocupa sitio, y la caja conserva su fondo, su borde y lo que diga de
+# tamaño; al quitarlo, vuelve.
+# memcheck
+# expect-out: bloque: 200x10 sigue en 10
+# expect-out: con alto: 200x30 sigue en 30
+# expect-out: con el tamaño dicho: 200x45 sigue en 45
+# expect-out: en flex: 10x30 sigue en 30
+# expect-out: inline-block: 6x6 sigue en 30
+# expect-out: en style:  sigue en 0
+# expect-out: en una linea no vale:  sigue en 30
+# expect-out: se enseña: 200x30 sigue en 30
+# expect-out: y se esconde: 200x0 sigue en 0
+# expect-out: se ve: false,true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+Main
+    h = "<!DOCTYPE html><html><head></head><body><style>body{margin:0}.c{width:200px}b{display:block;width:50px;height:30px}.h{content-visibility:hidden}.r{padding:4px;border:1px solid}</style><div id=z></div><script>"
+    h = h + "var z=document.getElementById('z'); "
+    h = h + "function M(h){z.innerHTML='<div class=c>'+h+'</div><p id=f style=\"margin:0;height:5px\"></p>';return A()} "
+    h = h + "function A(){return Array.prototype.map.call(z.querySelectorAll('.h'),function(e){return e.offsetWidth+'x'+e.offsetHeight}).join(' ')+' sigue en '+document.getElementById('f').offsetTop} "
+    documento_exacto = true
+    h = h + "</script></body></html>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    Print js_evaluar(d.js, "'bloque: '+M('<div class=\"h r\"><b></b></div>')", "t.js")
+    Print js_evaluar(d.js, "'con alto: '+M('<div class=h style=\"height:30px\"><b></b><b></b></div>')", "t.js")
+    Print js_evaluar(d.js, "'con el tamaño dicho: '+M('<div class=h style=\"contain-intrinsic-size:70px 45px\"><b></b></div>')", "t.js")
+    Print js_evaluar(d.js, "'en flex: '+M('<div style=\"display:flex\"><div class=\"h r\"><b></b></div><b></b></div>')", "t.js")
+    Print js_evaluar(d.js, "'inline-block: '+M('<div style=\"font-size:0\"><div class=h style=\"display:inline-block;padding:3px\"><b></b></div><b style=\"display:inline-block\"></b></div>')", "t.js")
+    Print js_evaluar(d.js, "'en style: '+M('<div class=c><div style=\"content-visibility:hidden\"><b></b></div></div>')", "t.js")
+    Print js_evaluar(d.js, "'en una linea no vale: '+M('<span class=\"g\" style=\"content-visibility:hidden\"><b></b></span>')", "t.js")
+    Print js_evaluar(d.js, "'se enseña: '+(M('<div class=h><b></b></div>'),z.querySelector('.h').style.contentVisibility='visible',A())", "t.js")
+    Print js_evaluar(d.js, "'y se esconde: '+(z.querySelector('.h').style.contentVisibility='hidden',A())", "t.js")
+    Print js_evaluar(d.js, "'se ve: '+[z.querySelector('b').checkVisibility(),z.querySelector('.h').checkVisibility()]", "t.js")
+    documento_liberar(d)
+    documento_exacto = false
+end

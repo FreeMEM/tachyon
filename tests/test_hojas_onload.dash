@@ -1,0 +1,24 @@
+# Test: el load de los <link> y <style> escritos en la página: con él piden muchas webs su hoja sin frenar la primera vista
+# (media="print" onload="this.media='all'", o rel=preload y luego stylesheet). Una vez cada uno, y antes del load de la página
+# expect-out: colores: rgb(1, 2, 3) rgb(4, 5, 6) rgb(7, 8, 9)
+# expect-out: avisos: print preload style oyente | window
+import "../lib/documento.dash"
+
+Main
+    h = "<!DOCTYPE html><html><head><script>var a = [], w = '';</script>"
+    h = h + "<link rel=stylesheet media=print onload=\"this.media='all';a.push('print')\" href=\"data:text/css,%23a{color:rgb(1,2,3)}\">"
+    h = h + "<link rel=preload as=style onload=\"this.onload=null;this.rel='stylesheet';a.push('preload')\" href=\"data:text/css,%23b{color:rgb(4,5,6)}\">"
+    h = h + "<style onload=\"a.push('style')\">#c{color:rgb(7,8,9)}</style><link id=l rel=stylesheet href=\"data:text/css,i{color:red}\">"
+    h = h + "<script>l.addEventListener('load', function () { a.push('oyente'); }); window.onload = function () { w = a.join(' ') + ' | window'; };</script></head>"
+    h = h + "<body><p id=a>a</p><p id=b>b</p><p id=c>c</p></body></html>"
+    d = documento_html("http://127.0.0.1/a.html", h)
+    documento_maquetar(d, 400)
+    for k in (1..30)
+        jsdom_temporizadores(d.js)
+        time_delay(1)
+    end
+    documento_al_dia(d)
+    Print "colores: " + js_evaluar(d.js, "['a','b','c'].map(function (i) { return getComputedStyle(document.getElementById(i)).color; }).join(' ')", "t.js")
+    Print "avisos: " + js_evaluar(d.js, "w", "t.js")
+    documento_liberar(d)
+end

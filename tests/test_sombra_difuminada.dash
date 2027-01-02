@@ -1,0 +1,133 @@
+# Test: text-shadow difuminada o a medias. El pintor la hace en una capa con las letras borrosas; en una pantalla de 256 colores las que
+# quedarían peor no salen (raro.ch). Una quieta y sin difuminar no se ve, salvo con la letra transparente
+# expect-out: nítida: 1,1 difuso 0 opacidad 0 sobra 0
+# expect-out: suave: 0,1 difuso 3 opacidad 153 sobra 5
+# expect-out: halo: 0,0 difuso 8 opacidad 0 sobra 13 solo en capa
+# expect-out: pálida: 3,3 difuso 0 opacidad 51 sobra 0 solo en capa
+# expect-out: truco: ninguna
+# expect-out: quieta: ninguna
+# expect-out: quieta, letra transparente: 0,0 difuso 0 opacidad 0 sobra 0
+# expect-out: letra transparente y sin color: ninguna
+# expect-out: capa nítida: 255 fuera 0
+# expect-out: capa a medias: 128 fuera 0
+# expect-out: capa borrosa: menos de 255, fuera algo, color 0000ff
+# expect-out: cabe: true
+# expect-out: en un grupo: con su halo
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+import "../lib/pintor.dash"
+
+func sombra(html: String) -> Dibujo
+    d = documento_html("http://x/", "<!DOCTYPE html><style>body,p{margin:0;font:20px/24px Arial}</style>" + html)
+    documento_maquetar(d, 400)
+    var r: Dibujo = nil
+    for i in d.pagina.dibujos
+        if dib_sombra_de_texto(i)
+            r = i
+        elif i.tipo == D_TEXTO and i.texto != "" and r != nil
+            r.rx0 = r.x - i.x
+            r.ry0 = r.y - i.y
+        end
+    end
+    return r
+end
+
+func ver(que: String, estilo: String)
+    s = sombra("<p style='" + estilo + "'>Hola</p>")
+    if s == nil
+        Print que + ": ninguna"
+        return
+    end
+    sobra = 0
+    if s.raro.sobra != nil
+        sobra = s.raro.sobra[0]
+    end
+    fin = ""
+    if s.raro.ch != 0
+        fin = " solo en capa"
+    end
+    Print que + ": " + s.rx0 + "," + s.ry0 + " difuso " + s.raro.difuso + " opacidad " + s.raro.cw + " sobra " + sobra + fin
+end
+
+# La opacidad mayor de unas columnas de la capa
+func mayor(capa: Int, w: Int, h: Int, desde: Int, hasta: Int) -> Int
+    r = 0
+    for y in (0..h - 1)
+        for x in (desde..hasta)
+            a = buffer_get_byte(capa, (y * w + x) * 4 + 3)
+            if a > r
+                r = a
+            end
+        end
+    end
+    return r
+end
+
+Main
+    ver("nítida", "text-shadow:1px 1px 0 #000")
+    ver("suave", "text-shadow:0 1px 3px rgba(0,0,0,.6)")
+    ver("halo", "text-shadow:0 0 8px #0af")
+    ver("pálida", "text-shadow:3px 3px 0 rgba(0,0,0,.2)")
+    ver("truco", "text-shadow:0 0 1px rgba(0,0,0,.01)")
+    ver("quieta", "text-shadow:0 0 0 #000")
+    ver("quieta, letra transparente", "color:transparent;text-shadow:0 0 0 #000")
+    ver("letra transparente y sin color", "color:transparent;text-shadow:1px 1px 2px")
+    # (una raya de lado a lado, que mide igual con cualquier letra: con 20 px a cada lado)
+    for caso in ["nítida|0 1px 0 #00f", "a medias|0 1px 0 rgba(0,0,255,.5)", "borrosa|0 1px 6px #00f"]
+        k = str_find(caso, "|")
+        s = sombra("<p style='text-shadow:" + caso[k + 1:] + "'>HHHH</p>")
+        w = s.ancho + 40
+        h = s.alto + 40
+        capa = pintor_sombra_letras(s, 20, 20, w, h)
+        dentro = mayor(capa, w, h, 20, 19 + s.ancho)
+        fuera = mayor(capa, w, h, 12, 17)
+        if caso[:k] != "borrosa"
+            Print "capa " + caso[:k] + ": " + dentro + " fuera " + fuera
+        else
+            t = "capa borrosa: "
+            if dentro < 255 and dentro > 60
+                t = t + "menos de 255"
+            end
+            if fuera > 0
+                t = t + ", fuera algo"
+            end
+            i = 0
+            while buffer_get_byte(capa, i + 3) == 0
+                i = i + 4
+            end
+            rgb = buffer_get_byte(capa, i) * 65536 + buffer_get_byte(capa, i + 1) * 256 + buffer_get_byte(capa, i + 2)
+            if rgb == 255
+                t = t + ", color 0000ff"
+            end
+            Print t
+            # (lo borroso cabe en lo que se pide de más por arriba y por abajo)
+            a = 0
+            b = 0
+            for y in (0..h - 1)
+                if buffer_get_byte(capa, (y * w + 20 + s.ancho / 8) * 4 + 3) > 0
+                    if a == 0
+                        a = y + 1
+                    end
+                    b = y
+                end
+            end
+            Print "cabe: " + (a > 1 and b < h - 1 and b > a)
+        end
+        buffer_free(capa)
+    end
+    maqueta_grupos = true
+    d = documento_html("http://x/", "<!DOCTYPE html><p style='transform:rotate(9deg);width:90px;text-shadow:0 0 8px #0af'>Hola</p>")
+    documento_maquetar(d, 400)
+    t = "nada"
+    for i in d.pagina.dibujos
+        if i.tipo == D_GIRADO
+            for c in i.raro.giro.dibujos
+                if dib_sombra_de_texto(c) and c.raro.difuso == 8 and c.raro.sobra != nil
+                    t = "con su halo"
+                end
+            end
+        end
+    end
+    Print "en un grupo: " + t
+    documento_liberar(d)
+end

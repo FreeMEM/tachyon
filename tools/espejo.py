@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Un espejo local de una web para medir Tachyon con páginas reales sin red (tarea 76; el usuario, 2026-11-17: "que
-Tachyon sea absurdamente más rápido que Amelinium"). Sirve por HTTP en 127.0.0.1:PUERTO lo de ORIGEN como si fuera
-él: la primera vez que se pide una dirección la trae el PC (una vez) y la guarda en ~/.cache/dashweb/espejo/<sitio>/;
+"""Un espejo local de una web para medir Tachyon con páginas reales sin red (tarea 76). Sirve por HTTP en
+127.0.0.1:PUERTO lo de ORIGEN como si fuera él: la primera vez que se pide una dirección la trae el PC (una vez) y la guarda en ~/.cache/dashweb/espejo/<sitio>/;
 después la da siempre de ahí, también sin red. Lo de otros servidores que nombra la página (imágenes de
 upload.wikimedia.org...) va por /__o/<servidor>/..., y las direcciones absolutas del texto (HTML, CSS, JS, JSON) se
 cambian a esa forma. Con --sin-red, lo que no está guardado da 404 (para medir siempre lo mismo).
@@ -51,6 +50,9 @@ def main():
         t = re.sub(r"https?:(\\?/\\?/)" + re.escape(principal) + r"(?=[/\\\"' )?#]|$)", "", t)
 
         def otro(m):
+            # (los de www.w3.org son nombres de espacios, no direcciones: cambiado, un SVG no se ve en Chrome)
+            if m.group(2) == "www.w3.org":
+                return m.group(0)
             barra = m.group(1)
             sep = "\\/" if "\\" in barra else "/"
             return sep + "__o" + sep + m.group(2)
@@ -59,9 +61,17 @@ def main():
 
     def traer(servidor: str, ruta: str):
         f = dir_ / clave(servidor, ruta)
+        # (un navegador pide la barra vertical de una ruta tal cual y otro como %7C: la copia vale para los dos)
+        for otra in (ruta.replace("|", "%7C"), ruta.replace("%7C", "|")):
+            if not f.exists():
+                f = dir_ / clave(servidor, otra)
+        if not f.exists():
+            f = dir_ / clave(servidor, ruta)
         if f.exists():
             m = json.loads((dir_ / (f.name + ".json")).read_text())
-            return m["estado"], m["tipo"], f.read_bytes()
+            # (las copias de antes llevan cambiado también www.w3.org: ver reescribir)
+            c = f.read_bytes().replace(b"/__o/www.w3.org/", b"http://www.w3.org/")
+            return m["estado"], m["tipo"], c.replace(b"\\/__o\\/www.w3.org\\/", b"http:\\/\\/www.w3.org\\/")
         if a.sin_red:
             # (lo que lleva un número al azar en la consulta, como detect.js de whichbrowser en html5test: lo guardado
             # con la misma ruta y otra consulta)

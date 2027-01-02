@@ -1,0 +1,57 @@
+# -webkit-line-clamp cuenta también las líneas de los bloques de dentro: la caja acaba donde la última que se ve, con su letra, más
+# el relleno de los de por medio (medido en Chrome). Lo de dentro con contexto propio no cuenta
+# expect-out: suelto 40, título 48, tope suyo 45, alto puesto 70
+# expect-out: varios bloques 64, relleno 53, márgenes 58, sin pasar 68
+# expect-out: aparte 60, lista 77
+# expect-out: pocas 40, con display: none 20
+# expect-out: recorta: no
+# expect-out: puntos: uno...
+# expect-out: cambia: 24
+# memcheck
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/dom.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+
+func alto(doc: Nodo, id: String) -> String
+    n = dom_por_id(doc, id)
+    return "" + n.caja_h
+end
+
+func caja(id: String, lineas: Int, mas: String, dentro: String) -> String
+    return "<div class='t' id='" + id + "' style='-webkit-line-clamp: " + lineas + ";" + mas + "'>" + dentro + "</div>"
+end
+
+Main
+    t = "uno<br>dos<br>tres<br>cuatro"
+    css = "body, p, h2, ul { margin: 0; padding: 0 } body { font: 14px/20px Arial } h2 { font: 16px/24px Arial } .t { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; width: 200px }"
+    html = "<html><head><style>" + css + "</style></head><body>" + caja("a", 2, "", t) + caja("b", 2, "", "<h2>" + t + "</h2>") + caja("c", 2, "max-height: 45px", "<h2>" + t + "</h2>") + caja("d", 2, "height: 70px", "<h2>" + t + "</h2>")
+    html = html + caja("e", 3, "", "<h2>uno</h2><p>" + t + "</p>") + caja("f", 2, "", "<div style='padding: 5px; margin: 3px'><p>" + t + "</p></div>") + caja("g", 2, "", "<h2 style='margin: 10px 0'>" + t + "</h2>") + caja("h", 2, "", "<h2 style='margin: 10px 0'>uno<br>dos</h2>")
+    html = html + caja("i", 2, "", "<div style='overflow: hidden'>uno<br>dos<br>tres</div>") + caja("j", 3, "", "<ul style='padding: 4px'><li style='border-bottom: 2px solid'>uno<li style='border-bottom: 2px solid'>dos<li style='border-bottom: 2px solid; padding-bottom: 3px'>tres<li>cuatro</ul>")
+    html = html + caja("k", 5, "", "<p>uno</p><p>dos</p>") + caja("l", 1, "", "<p>uno</p><p style='display: none'>dos</p>") + caja("m", 1, "", "<p>uno</p><p>dos</p>") + "</body></html>"
+    doc = dom_desde_html(html)
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    p = maquetar(doc, 400)
+    Print "suelto " + alto(doc, "a") + ", título " + alto(doc, "b") + ", tope suyo " + alto(doc, "c") + ", alto puesto " + alto(doc, "d")
+    Print "varios bloques " + alto(doc, "e") + ", relleno " + alto(doc, "f") + ", márgenes " + alto(doc, "g") + ", sin pasar " + alto(doc, "h")
+    Print "aparte " + alto(doc, "i") + ", lista " + alto(doc, "j")
+    Print "pocas " + alto(doc, "k") + ", con display: none " + alto(doc, "l")
+    b = dom_por_id(doc, "b")
+    que = "no"
+    if b.estilo.has("max-height")
+        que = "sí"
+    end
+    Print "recorta: " + que
+    m = dom_por_id(doc, "m")
+    texto = ""
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and d.y >= m.caja_y and d.y < m.caja_y + 20
+            texto = texto + d.texto
+        end
+    end
+    Print "puntos: " + texto
+    # (al maquetar otra vez con menos líneas)
+    b.estilo["-tope-lineas"] = "1"
+    p = maquetar(doc, 400)
+    Print "cambia: " + alto(doc, "b")
+end

@@ -1,0 +1,53 @@
+# Test: una línea que se sale poco por abajo o por arriba de una caja con overflow: hidden se corta justo en su borde: los rabos
+# de la "p" y de la "g" salían por debajo de la caja, y las tildes de las mayúsculas, por encima. Lo que asoma sin tinta (la
+# letra es más alta que su línea) no cambia nada
+# solo-linux
+# memcheck
+# expect-out: sin recortar: por debajo true, por arriba true
+# expect-out: recortada: por debajo false, por arriba false
+# expect-out: lo de dentro: true true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+import "../lib/pintor.dash"
+
+Window W
+    title "Rabos"
+    width 260
+    height 200
+end
+
+# ¿Hay tinta entre esas dos filas?
+func tinta(x: Int, y0: Int, y1: Int) -> Bool
+    for j in (y0..y1)
+        for i in (0..149)
+            if gfx_pixel_rgb(x + i, j) != 16777215
+                return true
+            end
+        end
+    end
+    return false
+end
+
+func pon(css: String, x0: Int, y0: Int) -> Documento
+    h = "<html><head><style>body{margin:0;background:#fff;color:#000;font:8px/8px Topaz}div{" + css + "width:150px}</style></head>"
+    h = h + "<body><div style='margin-top:10px;height:7px'>pgjpgj</div><div style='margin-top:13px;height:20px'><p style='margin:-1px 0 0'>&Aacute;&Eacute;&Oacute;</p></div></body></html>"
+    d = documento_html("http://x/a.html", h)
+    documento_maquetar(d, 200)
+    pintar(d.pagina, d.im, 0, x0, y0, 200, 120)
+    return d
+end
+
+Main
+    W.open
+    x0 = W.inner_left + 10
+    y0 = W.inner_top + 10
+    d = pon("", x0, y0)
+    Print "sin recortar: por debajo " + tinta(x0, y0 + 17, y0 + 24) + ", por arriba " + tinta(x0, y0 + 25, y0 + 29)
+    documento_liberar(d)
+    d = pon("overflow:hidden;", x0, y0)
+    Print "recortada: por debajo " + tinta(x0, y0 + 17, y0 + 24) + ", por arriba " + tinta(x0, y0 + 25, y0 + 29)
+    Print "lo de dentro: " + tinta(x0, y0 + 10, y0 + 16) + " " + tinta(x0, y0 + 30, y0 + 49)
+    documento_liberar(d)
+    W.close
+end

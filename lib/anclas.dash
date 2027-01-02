@@ -1,0 +1,353 @@
+# CSS Anchor Positioning 1: lo que se lee de los valores (anchor(), anchor-size(), position-area y las tácticas de
+# position-try-fallbacks). Colocar cada caja, en lib/maqueta.dash (_absoluto_anclado).
+#
+# Un modo es el writing-mode y la dirección de una caja en un número: 2 * (0, horizontal; 1, vertical-rl; 2, vertical-lr;
+# 3, sideways-rl; 4, sideways-lr) + (1, de derecha a izquierda).
+
+import "css.dash"
+
+# Una llamada a anchor() o anchor-size() dentro de un valor: de qué letra a qué letra va y lo que pide
+struct LlamadaAncla
+    en: Int
+    fin: Int                 # (la de detrás de su paréntesis)
+    mide: Bool               # anchor-size()
+    nombre: String = ""
+    lado: String = ""
+    con_respaldo: Bool = false
+    respaldo: String = ""
+end
+
+const ANCLA_NADA = -99999999
+
+# El paréntesis que cierra el que se abre en i (o el final del texto)
+func ancla_cierre(t: String, i: Int) -> Int
+    hondo = 0
+    while i < t.length
+        c = str_code(t, i)
+        if c == 40
+            hondo = hondo + 1
+        elif c == 41
+            hondo = hondo - 1
+            if hondo == 0
+                return i
+            end
+        end
+        i = i + 1
+    end
+    return t.length
+end
+
+# La primera llamada de un valor desde la letra desde (nil: ninguna)
+func ancla_llamada(t: String, desde: Int) -> LlamadaAncla
+    var nada: LlamadaAncla = nil
+    i = desde
+    while true
+        i = str_find_from(t, "anchor", i)
+        if i < 0
+            i = str_find_from(str_lower(t), "anchor", desde)
+            if i < 0 or t[i:i + 6] == "anchor"
+                return nada
+            end
+        end
+        j = i + 6
+        mide = str_lower(t[j:j + 5]) == "-size"
+        if mide
+            j = j + 5
+        end
+        antes = 32
+        if i > 0
+            antes = str_code(t, i - 1)
+        end
+        if str_code(t, j) == 40 and not (antes == 45 or antes == 95 or (antes >= 48 and antes <= 57) or (antes >= 97 and antes <= 122) or (antes >= 65 and antes <= 90))
+            fin = ancla_cierre(t, j)
+            r = LlamadaAncla(i, fin + 1, mide)
+            partes = css_partir(t[j + 1:fin], 44)
+            if partes.length > 0
+                for p in css_partir(str_trim(partes[0]), 32)
+                    p = str_trim(p)
+                    if str_starts(p, "--")
+                        r.nombre = p
+                    elif p != ""
+                        r.lado = str_lower(p)
+                    end
+                end
+                # (anchor-size(10px): solo el respaldo)
+                if mide and r.lado != "" and not ancla_es_medida(r.lado)
+                    r.con_respaldo = true
+                    r.respaldo = r.lado
+                    r.lado = "?"
+                end
+            end
+            if partes.length > 1
+                r.con_respaldo = true
+                r.respaldo = str_trim(partes[1])
+            end
+            return r
+        end
+        i = i + 6
+    end
+    return nada
+end
+
+func ancla_es_medida(t: String) -> Bool
+    return t == "width" or t == "height" or t == "block" or t == "inline" or t == "self-block" or t == "self-inline"
+end
+
+# ¿Está el principio de ese eje (0, de lado; 1, de arriba abajo) a la izquierda o arriba?
+func ancla_directo(modo: Int, eje: Int) -> Bool
+    wm = modo / 2
+    rtl = modo % 2 == 1
+    if wm == 0
+        return eje == 1 or not rtl
+    end
+    if eje == 0
+        return wm == 2 or wm == 4
+    end
+    if wm == 4
+        return rtl
+    end
+    return not rtl
+end
+
+# El eje (0, de lado; 1, de arriba abajo) en que se apilan los bloques
+func ancla_eje_bloque(modo: Int) -> Int
+    if modo < 2
+        return 1
+    end
+    return 0
+end
+
+# Dónde cae el lado de un ancla que va de a0 a a1 en ese eje, para una propiedad del principio (left, top) o del final; los modos,
+# el de la caja que lo contiene y el suyo. ANCLA_NADA si el lado no es de ese eje
+func ancla_punto(lado: String, eje: Int, del_principio: Bool, modo: Int, suyo: Int, a0: Int, a1: Int) -> Int
+    if lado == "center"
+        return (a0 + a1) / 2
+    end
+    if lado == "inside" or lado == "outside"
+        if (lado == "inside") == del_principio
+            return a0
+        end
+        return a1
+    end
+    if eje == 0
+        if lado == "left"
+            return a0
+        elif lado == "right"
+            return a1
+        end
+    elif lado == "top"
+        return a0
+    elif lado == "bottom"
+        return a1
+    end
+    m = modo
+    if str_starts(lado, "self-")
+        m = suyo
+        lado = lado[5:]
+    end
+    if lado == "start" or lado == "end"
+        if (lado == "start") == ancla_directo(m, eje)
+            return a0
+        end
+        return a1
+    end
+    if str_ends(lado, "%")
+        mil = str_to_double(lado[:lado.length - 1])
+        if not ancla_directo(modo, eje)
+            mil = 100.0 - mil
+        end
+        r = Float(a1 - a0) * mil / 100.0
+        if r < 0.0
+            return a0 + Int(r - 0.5)
+        end
+        return a0 + Int(r + 0.5)
+    end
+    return ANCLA_NADA
+end
+
+# Una palabra de position-area: [eje, tramo, de quién es su principio]. El eje: 0, de lado; 1, de arriba abajo; 2, el de los
+# bloques; 3, el de las líneas; 4, el que falte. El tramo: 0, el principio; 1, el centro; 2, el final; 3, el principio y el
+# centro; 4, el centro y el final; 5, todo. De quién: 0, izquierda o arriba; 1, de la caja que lo contiene; 2, suyo
+func _area_palabra(p: String) -> [Int]
+    var nada: [Int] = []
+    if p == "center"
+        return [4, 1, 0]
+    elif p == "span-all"
+        return [4, 5, 0]
+    end
+    mas = 0
+    if str_starts(p, "span-")
+        mas = 3
+        p = p[5:]
+    end
+    if p == "left" or p == "right" or p == "top" or p == "bottom"
+        eje = 0
+        if p == "top" or p == "bottom"
+            eje = 1
+        end
+        if p == "left" or p == "top"
+            return [eje, mas, 0]
+        elif mas == 0
+            return [eje, 2, 0]
+        end
+        return [eje, 4, 0]
+    end
+    de = 1
+    if str_starts(p, "self-")
+        de = 2
+        p = p[5:]
+    end
+    eje = 4
+    if str_starts(p, "x-")
+        eje = 0
+        p = p[2:]
+    elif str_starts(p, "y-")
+        eje = 1
+        p = p[2:]
+    elif str_starts(p, "block-")
+        eje = 2
+        p = p[6:]
+    elif str_starts(p, "inline-")
+        eje = 3
+        p = p[7:]
+    end
+    if p == "start"
+        return [eje, mas, de]
+    elif p == "end"
+        if mas == 0
+            return [eje, 2, de]
+        end
+        return [eje, 4, de]
+    end
+    return nada
+end
+
+# position-area: las líneas entre las que queda, [x0, x1, y0, y1], de las cuatro de cada eje (0, el borde de la caja; 1 y 2, los
+# del ancla; 3, el otro borde). Vacía con none o si no vale
+func ancla_area(v: String, modo: Int, suyo: Int) -> [Int]
+    var nada: [Int] = []
+    var l: [[Int]] = []
+    for p in css_partir(str_lower(str_trim(v)), 32)
+        p = str_trim(p)
+        if p != ""
+            q = _area_palabra(p)
+            if q.length == 0
+                return nada
+            end
+            l.push(q)
+        end
+    end
+    if l.length == 0 or l.length > 2
+        return nada
+    end
+    a = l[0]
+    if l.length == 1
+        if a[0] == 4
+            l.push([4, a[1], a[2]])
+        else
+            l.push([_otro_eje(a[0]), 5, 0])
+        end
+    end
+    b = l[1]
+    if a[0] == 4 and b[0] == 4
+        if a[2] != 0 and b[2] != 0 and a[2] != b[2]
+            return nada
+        end
+        a[0] = 2
+        b[0] = 3
+    elif a[0] == 4
+        if a[2] != 0
+            return nada
+        end
+        a[0] = _otro_eje(b[0])
+    elif b[0] == 4
+        if b[2] != 0
+            return nada
+        end
+        b[0] = _otro_eje(a[0])
+    end
+    if b[0] != _otro_eje(a[0]) or (a[0] >= 2 and a[2] != 0 and b[2] != 0 and a[2] != b[2])
+        return nada
+    end
+    r = [0, 3, 0, 3]
+    for q in [a, b]
+        m = modo
+        if q[2] == 2 or (q[0] >= 2 and (a[2] == 2 or b[2] == 2))
+            m = suyo
+        end
+        eje = q[0]
+        if eje == 2
+            eje = ancla_eje_bloque(m)
+        elif eje == 3
+            eje = 1 - ancla_eje_bloque(m)
+        end
+        t = q[1]
+        x0 = 0
+        x1 = 3
+        if t == 1 or t == 4
+            x0 = 1
+        elif t == 2
+            x0 = 2
+        end
+        if t == 0
+            x1 = 1
+        elif t == 1 or t == 3
+            x1 = 2
+        end
+        if q[2] != 0 and not ancla_directo(m, eje)
+            x = x0
+            x0 = 3 - x1
+            x1 = 3 - x
+        end
+        r[eje * 2] = x0
+        r[eje * 2 + 1] = x1
+    end
+    return r
+end
+
+func _otro_eje(eje: Int) -> Int
+    if eje < 2
+        return 1 - eje
+    end
+    return 5 - eje
+end
+
+# Un valor con los lados de sus anchor() y anchor-size() cambiados: pares, [de, a, de, a...]; con cien, también los %, del revés
+func ancla_cambiar(t: String, pares: [String], cien: Bool) -> String
+    i = 0
+    while true
+        c = ancla_llamada(t, i)
+        if c == nil
+            return t
+        end
+        lado = c.lado
+        if cien and not c.mide and str_ends(lado, "%")
+            lado = str_from_double(100.0 - str_to_double(lado[:lado.length - 1]), 2) + "%"
+        end
+        k = 0
+        while k + 1 < pares.length
+            if c.lado == pares[k]
+                lado = pares[k + 1]
+            end
+            k = k + 2
+        end
+        s = "anchor("
+        if c.mide
+            s = "anchor-size("
+        end
+        s = s + c.nombre
+        if lado != "" and lado != "?"
+            s = s + " " + lado
+        end
+        if c.con_respaldo
+            if c.nombre != "" or (lado != "" and lado != "?")
+                s = s + ", "
+            end
+            s = s + ancla_cambiar(c.respaldo, pares, cien)
+        end
+        s = s + ")"
+        t = t[:c.en] + s + t[c.fin:]
+        i = c.en + s.length
+    end
+    return t
+end

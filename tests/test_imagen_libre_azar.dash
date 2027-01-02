@@ -1,0 +1,135 @@
+# Test: una imagen que llega y no pide maquetar otra vez (Raro.nat_libre: su caja mide lo mismo sea cual sea la imagen, y nadie de
+# fuera ha mirado la suya) deja las cajas de la página como las de la maqueta entera. Páginas al azar (siempre las mismas) con
+# rejillas, flex, flotantes, tablas y columnas, e imágenes con width, height, aspect-ratio, máximos y mínimos al azar.
+# expect-out: libres, bastantes; distintas, 0
+
+import "../lib/imagenes.dash"
+
+var semilla: Int = 1
+func azar(n: Int) -> Int
+    semilla = (semilla * 1103 + 12345) % 65536
+    return semilla / 7 % n
+end
+
+var fotos: Int = 0
+var im: Imagenes = nil
+
+func foto() -> String
+    fotos = fotos + 1
+    r = "<img id=f" + fotos + " src=f" + fotos + ".gif style='"
+    r = r + ["", "width:100%;", "width:100%;", "width:100%;", "width:50%;", "width:60px;", "width:auto;", "width:calc(100% - 10px);", "width:min-content;"][azar(9)]
+    r = r + ["", "", "", "height:auto;", "height:100%;", "height:40px;", "height:50%;"][azar(7)]
+    r = r + ["", "aspect-ratio:16/9;", "aspect-ratio:16/9;", "aspect-ratio:1;", "aspect-ratio:auto 4/3;"][azar(5)]
+    r = r + ["", "", "", "max-width:100%;", "max-width:50px;", "min-width:80px;", "max-height:30px;", "min-height:20px;", "min-width:0;"][azar(9)]
+    r = r + ["", "", "display:block;", "display:block;", "float:left;", "position:absolute;", "position:absolute;inset:0;", "vertical-align:middle;", "box-sizing:border-box;padding:5px;", "object-fit:cover;", "border:2px solid;", "margin:auto;display:block;"][azar(12)]
+    return r + "'" + ["", "", "", " width=40", " width=40 height=30", " alt=nombre", " width=80%"][azar(7)] + ">"
+end
+
+func caja(hondo: Int) -> String
+    estilos = ["", "", "display:grid;grid-template-columns:1fr", "display:grid;grid-template-columns:1fr 1fr", "display:grid;grid-template-columns:repeat(4,1fr);gap:5px", "display:grid", "display:grid;grid-template-columns:auto 1fr", "display:grid;grid-template-columns:auto auto", "display:grid;grid-template-columns:minmax(0,1fr) 80px", "display:grid;grid-template-columns:min-content max-content", "display:grid;grid-template-columns:repeat(3,1fr);width:100%;min-width:fit-content", "display:grid;grid-template-columns:fit-content(90px) 1fr", "display:grid;grid-auto-flow:column", "display:grid;grid-template-rows:auto 1fr;height:120px", "display:flex", "display:flex;flex-wrap:wrap", "display:flex;flex-direction:column", "display:flex;align-items:center;height:70px", "display:inline-block", "display:inline-flex", "display:inline-grid", "float:left", "float:right;max-width:50%", "position:relative", "position:relative;width:150px", "position:absolute;top:10px;left:20px", "width:max-content", "width:min-content", "width:fit-content", "min-width:min-content;width:30px", "max-width:max-content", "min-width:fit-content;width:50%", "min-width:fit-content;max-width:calc(100% - 32px);width:100%", "display:table", "display:table-cell", "columns:2", "height:60px", "aspect-ratio:2", "margin:5px;padding:4px;border:1px solid", "flex:1", "flex:1 1 40%;min-width:0", "flex:none", "grid-column:span 2", "grid-column:1/-1", "align-self:end", "justify-self:start", "overflow:hidden", "overflow:hidden;width:100px;height:50px"]
+    r = "<div style='" + estilos[azar(estilos.length)] + "'>"
+    for i in (1..1 + azar(3))
+        if hondo < 5 and azar(3) != 0
+            r = r + caja(hondo + 1)
+        elif azar(3) != 0
+            r = r + foto()
+        elif azar(6) == 0
+            r = r + "<table><tr><td>" + foto() + "<td>celda</table>"
+        else
+            r = r + ["texto ", "<p>unas palabras seguidas</p>", "<span>uno dos</span> "][azar(3)]
+        end
+    end
+    return r + "</div>"
+end
+
+# Llega la imagen k, de w x h: un GIF, su cabecera
+func llega(doc: Nodo, k: Int, w: Int, h: Int)
+    fichero = "T:libre_azar.gif"
+    b = buffer_alloc(64)
+    i = 0
+    while i < 64
+        buffer_set_byte(b, i, 0)
+        i = i + 1
+    end
+    i = 0
+    for c in [71, 73, 70, 56, 57, 97, w % 256, w / 256, h % 256, h / 256]
+        buffer_set_byte(b, i, c)
+        i = i + 1
+    end
+    f = file_open(fichero, 1006)
+    file_write(f, b, 64)
+    file_close(f)
+    buffer_free(b)
+    src = "f" + k + ".gif"
+    var sin: Carga = nil
+    p = Pedida(src, src, fichero, sin)
+    p.llegada = true
+    im.cola.push(p)
+    imagenes_saber_medidas(im, doc, true)
+    file_delete(fichero)
+end
+
+func cajas(n: Nodo) -> String
+    r = ""
+    if n.tipo == DOM_ELEMENTO
+        r = n.nombre + " " + n.caja_x + "," + n.caja_y + " " + n.caja_w + "x" + n.caja_h + ";"
+    end
+    for h in n.hijos
+        r = r + cajas(h)
+    end
+    return r
+end
+
+Main
+    desde = 1
+    hasta = 40
+    if arg_count() > 1
+        desde = Int(arg(0))
+        hasta = Int(arg(1))
+    end
+    libres = 0
+    distintas = 0
+    todas = 0
+    s = desde
+    while s <= hasta
+        semilla = s
+        fotos = 0
+        html = "<!DOCTYPE html><style>body{margin:0}</style><body>" + caja(1) + caja(2)
+        doc = dom_desde_html(html)
+        estilo_aplicar(doc, estilo_hojas(doc, ""))
+        im = imagenes_nuevas()
+        p = maquetar(doc, 400)
+        for k in (1..fotos)
+            todas = todas + 1
+            im.cambiados = 0
+            antes = cajas(doc)
+            alto = p.alto
+            llega(doc, k, [1, 20, 300, 900, 64, 500][azar(6)], [1, 20, 300, 900, 64, 500][azar(6)])
+            p = maquetar(doc, 400)
+            if im.cambiados == 0
+                libres = libres + 1
+                if antes != cajas(doc) or alto != p.alto
+                    distintas = distintas + 1
+                    if arg_count() > 1
+                        Print "distinta: " + s + " foto " + k + " de " + fotos
+                        if arg_count() > 2
+                            Print html
+                            Print antes
+                            Print cajas(doc)
+                        end
+                    end
+                end
+            end
+        end
+        imagenes_liberar(im)
+        s = s + 1
+    end
+    cuantas = "bastantes"
+    if libres < 20
+        cuantas = "pocas"
+    end
+    if arg_count() > 1
+        cuantas = "" + libres + " de " + todas
+    end
+    Print "libres, " + cuantas + "; distintas, " + distintas
+end

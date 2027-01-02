@@ -621,7 +621,8 @@ func _animar_uno(g: Animado, ms: Int, z: ZonaAnim)
     end
     for d in g.dibs
         nvelado = velado
-        if not con_opacidad
+        if not con_opacidad or (d.raro.sombra and d.raro.bvelado and maqueta_sombra_de_reserva(d))
+            # (la sombra que no tiene, guardada por si los fotogramas la traen: con opacity animada se veía, negra)
             nvelado = d.raro.bvelado
         end
         nx = d.raro.bx + dx
@@ -645,7 +646,7 @@ func _animar_uno(g: Animado, ms: Int, z: ZonaAnim)
             nh = d.raro.bh
         end
         ncolor = d.raro.bcolor
-        if color >= 0 and texto
+        if color >= 0 and texto and (d.tipo != D_TEXTO or d.raro.borde != MARCA_SOMBRA)
             ncolor = color
         end
         if fondo >= 0 and d.nodo == d.raro.anim and not d.raro.sombra and (d.tipo == D_RECT or d.tipo == D_REDONDO or d.tipo == D_ELIPSE)

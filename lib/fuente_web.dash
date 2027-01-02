@@ -42,9 +42,10 @@ func fuente_web_ancha(fichero: String, tam: Int, ancho: Int) -> Int
 end
 
 # Un icono de una fuente de la página (el carácter codigo, de la zona privada de Unicode: los de Xataka, tarea 42g)
-# como la "A" de una fuente de Amiga a tam px: 0 si ninguna familia de la lista tiene fuente o no la tiene
-func fuente_web_icono(familias: String, tam: Int, codigo: Int) -> Int
-    fichero = _fuente_web_fichero(familias, 400, "normal", 100)
+# como la "A" de una fuente de Amiga a tam px: 0 si ninguna familia de la lista tiene fuente o no la tiene. Con su peso:
+# Font Awesome 5 lleva los macizos en el 900 y los de línea en el 400
+func fuente_web_icono(familias: String, peso: Int, tam: Int, codigo: Int) -> Int
+    fichero = _fuente_web_fichero(familias, peso, "normal", 100)
     if fichero == "" or codigo <= 0
         return 0
     end
@@ -171,6 +172,29 @@ func fuente_web_lejos(ancho: Int, menor: Int, mayor: Int) -> Int
             return ancho - mayor
         end
         return ancho - mayor + 1000
+    end
+    return 0
+end
+
+# Lo lejos que queda una cara de un peso (CSS Fonts 4, 5.2): de 400 a 500, primero hasta el 500, luego las más finas y luego las
+# demás; por debajo, primero las más finas; por encima, primero las más negras
+func fuente_web_lejos_peso(peso: Int, menor: Int, mayor: Int) -> Int
+    if mayor < menor
+        mayor = menor
+    end
+    if peso < menor
+        if peso < 400 or (peso <= 500 and menor > 500)
+            return menor - peso + 1000
+        end
+        return menor - peso
+    end
+    if peso > mayor
+        if peso > 500
+            return peso - mayor + 1000
+        elif peso >= 400
+            return peso - mayor + 500
+        end
+        return peso - mayor
     end
     return 0
 end
@@ -334,6 +358,11 @@ func fuente_web_para_ancha(familias: String, peso: Int, estilo: String, tam: Int
         _fuentes_web_hechas[clave] = f
         if f != 0
             _fuentes_web_de[f] = fichero
+            font_use(f)
+            font_style(0)
+            if font_text_width("aeinorstuAEINORSTU0123456789") == 0
+                _fuentes_web_mudas[f] = 1
+            end
         end
         lleva = 0
         if de_peso >= 600
@@ -345,7 +374,8 @@ func fuente_web_para_ancha(familias: String, peso: Int, estilo: String, tam: Int
         for k in fuentes_web.keys()
             if fuentes_web[k] == fichero
                 trozos = css_partir(k, 124)
-                if Int(trozos[1]) >= 600
+                # (con una horquilla, 100 900, también: aunque el fichero sea de un solo grosor, no se engorda)
+                if Int(trozos[1]) >= 600 or (trozos.length > 3 and Int(trozos[3]) >= 600)
                     lleva = 1
                 end
                 if trozos[2] != "normal"
@@ -363,6 +393,12 @@ func fuente_web_para_ancha(familias: String, peso: Int, estilo: String, tam: Int
     end
     fuente_web_su_fichero = fichero
     return _fuentes_web_hechas[clave]
+end
+
+# ¿Esa letra no trae ni letras ni números? (una de solo iconos: con font-family: iconos, Arial, el texto va en Arial)
+var _fuentes_web_mudas: {Int: Int} = {}
+func fuente_web_muda(f: Int) -> Bool
+    return _fuentes_web_mudas.length > 0 and _fuentes_web_mudas.has(f)
 end
 
 # El fichero de una fuente de la página ya hecha; "" si no lo es
@@ -383,7 +419,7 @@ func fuente_web_es_cursiva() -> Bool
     return _fw_cursiva
 end
 
-# El fichero de una fuente de la página en TrueType (un WOFF2, descomprimido en otro); "" si no se puede
+# El fichero de una fuente de la página en TrueType (un WOFF2 o un WOFF, descomprimido en otro); "" si no se puede
 func fuente_web_ttf(fichero: String) -> String
     f = file_open(fichero, 1005)
     if f == 0
@@ -399,7 +435,7 @@ func fuente_web_ttf(fichero: String) -> String
     if que == 65536
         return fichero
     end
-    if que != 0x774F4632
+    if que != 0x774F4632 and que != 0x774F4646
         return ""
     end
     return _fuente_web_de_peso(fichero, 0)
@@ -418,8 +454,9 @@ func fuente_web_sacados(fichero: String) -> [String]
     return r
 end
 
-# ¿Alguna es variable? (la maqueta solo mira entonces el peso exacto de cada texto)
-var fuentes_web_variables: Bool = false
+# ¿Se mira el peso exacto de cada texto? En el Amiga, solo si alguna es variable: a un bit por punto casi no se nota, y cada
+# peso es otra letra que bajar. En los demás, siempre: una página que trae la fina, la media y la extranegra las usa
+var fuentes_web_variables: Bool = os_name() != "AmigaOS"
 # "fichero|peso" -> el fichero con esa letra ("" si se queda la de fábrica)
 var _fuentes_web_pesos: {String: String} = nil
 
@@ -437,7 +474,9 @@ func _fuente_web_de_peso(fichero: String, peso: Int) -> String
         end
         salida = temporal_nuevo("peso", ".ttf")
         t0 = time_ms()
-        if _fuente_peso(fichero, salida, peso, minimo) == 0
+        if peso == 0 and _woff_suelto(fichero, salida)
+            bien = true
+        elif _fuente_peso(fichero, salida, peso, minimo) == 0
             salida = ""
         end
         if traza_activa
@@ -446,6 +485,87 @@ func _fuente_web_de_peso(fichero: String, peso: Int) -> String
         _fuentes_web_pesos[clave] = salida
     end
     return _fuentes_web_pesos[clave]
+end
+
+# Un WOFF (1.0) de letras TrueType, en salida con sus tablas descomprimidas; false si no lo es o no se puede
+func _woff_suelto(fichero: String, salida: String) -> Bool
+    largo = file_size(fichero)
+    if largo < 64 or largo > 8000000
+        return false
+    end
+    f = file_open(fichero, 1005)
+    if f == 0
+        return false
+    end
+    w = buffer_alloc(largo)
+    leido = 0
+    if w != 0
+        leido = file_read(f, w, largo)
+    end
+    file_close(f)
+    n = 0
+    total = 0
+    if leido == largo and buffer_get_long(w, 0) == 0x774F4646 and buffer_get_long(w, 4) == 65536
+        n = _u16(w, 12)
+        total = 12 + n * 16
+        if n > 64 or 44 + n * 20 > largo
+            n = 0
+        end
+        i = 0
+        while i < n
+            e = 44 + i * 20
+            comp = buffer_get_long(w, e + 8)
+            suyo = buffer_get_long(w, e + 12)
+            pos = buffer_get_long(w, e + 4)
+            if comp < 0 or suyo < 0 or pos < 0 or suyo > 16000000 or comp > largo or pos > largo - comp or comp > suyo
+                n = 0
+            else
+                total = total + (suyo + 3) / 4 * 4
+                if total > 16000000
+                    n = 0
+                end
+            end
+            i = i + 1
+        end
+    end
+    bien = false
+    if n > 0
+        s = buffer_alloc(total)
+        if s != 0
+            buffer_fill(s, 0, total, 0)
+            # (searchRange y compañía se quedan a 0: nadie los mira)
+            buffer_set_long(s, 0, 65536)
+            buffer_set_word(s, 4, n)
+            sitio = 12 + n * 16
+            bien = true
+            i = 0
+            while i < n and bien
+                e = 44 + i * 20
+                pos = buffer_get_long(w, e + 4)
+                comp = buffer_get_long(w, e + 8)
+                suyo = buffer_get_long(w, e + 12)
+                buffer_copy(s, 12 + i * 16, w, e, 4)
+                buffer_copy(s, 16 + i * 16, w, e + 16, 4)
+                buffer_set_long(s, 20 + i * 16, sitio)
+                buffer_set_long(s, 24 + i * 16, suyo)
+                if comp < suyo
+                    bien = inflate_auto(w + pos, comp, s + sitio, suyo) == suyo
+                elif suyo > 0
+                    buffer_copy(s, sitio, w, pos, suyo)
+                end
+                sitio = sitio + (suyo + 3) / 4 * 4
+                i = i + 1
+            end
+            if bien
+                bien = file_save(salida, s, total) == total
+            end
+            buffer_free(s)
+        end
+    end
+    if w != 0
+        buffer_free(w)
+    end
+    return bien
 end
 
 # Borra lo sacado de ese fichero (se va su página)
@@ -517,27 +637,22 @@ func _fuente_web_fichero(familias: String, peso: Int, estilo: String, ancho: Int
         end
         familia = str_lower(str_trim(str_replace(str_replace(parte, "\"", ""), "'", "")))
         mejor = ""
-        distancia = 100000000
+        distancia = 1000000000
         for k in fuentes_web.keys()
             if str_starts(k, familia + "|")
                 trozos = css_partir(k, 124)
-                d = Int(trozos[1]) - peso
-                if d < 0
-                    d = 0 - d
-                    if trozos.length > 3 and Int(trozos[3]) > 0
-                        d = peso - Int(trozos[3])
-                        if d < 0
-                            d = 0
-                        end
-                    end
+                hasta = 0
+                if trozos.length > 3
+                    hasta = Int(trozos[3])
                 end
+                d = fuente_web_lejos_peso(peso, Int(trozos[1]), hasta)
                 if trozos[2] != estilo
-                    d = d + 1000
+                    d = d + 10000
                 end
                 if trozos.length > 5
-                    d = d + 2000 * fuente_web_lejos(ancho, Int(trozos[4]), Int(trozos[5]))
+                    d = d + 20000 * fuente_web_lejos(ancho, Int(trozos[4]), Int(trozos[5]))
                 elif ancho != 100
-                    d = d + 2000 * fuente_web_lejos(ancho, 100, 100)
+                    d = d + 20000 * fuente_web_lejos(ancho, 100, 100)
                 end
                 if d < distancia
                     distancia = d
@@ -567,11 +682,30 @@ end
 # fichero -> la altura de la x en milésimas del em, y la de las mayúsculas por 10000 (0: no se sabe)
 var _fuentes_web_ex: {String: Int} = nil
 
+# Los ficheros de las que no llevan el espacio, por su unicode-range (CSS Fonts 4, "first available font": lo que mide la línea
+# y la unidad ex sale de la primera que lo lleve)
+var _fuentes_web_sin_hueco: {String: Bool} = nil
+
+func fuente_web_sin_hueco(fichero: String, sin: Bool)
+    if _fuentes_web_sin_hueco == nil
+        if not sin
+            return
+        end
+        var h: {String: Bool} = {}
+        _fuentes_web_sin_hueco = h
+    end
+    if sin
+        _fuentes_web_sin_hueco[fichero] = true
+    elif _fuentes_web_sin_hueco.has(fichero)
+        _fuentes_web_sin_hueco.remove(fichero)
+    end
+end
+
 # La altura de la x de la fuente de la web de un font-family, en milésimas del em; 0 si no es una fuente de la web o
 # su fichero no la dice (entonces ex es medio em, como hasta ahora)
 func fuente_web_ex(familias: String) -> Int
     fichero = _fuente_web_fichero(familias, 400, "normal", 100)
-    if fichero == ""
+    if fichero == "" or (_fuentes_web_sin_hueco != nil and _fuentes_web_sin_hueco.has(fichero))
         return 0
     end
     if _fuentes_web_ex == nil
@@ -602,11 +736,14 @@ end
 var fuente_web_sube: Int = 0
 var fuente_web_baja: Int = 0
 var fuente_web_hueco: Int = 0
-var _fuentes_web_med: {String: Int} = nil   # fichero y "|s", "|b" o "|h"
+# (y el ancho medio de sus letras, xAvgCharWidth, y el de la más ancha, xMax - xMin: los campos de texto; 0: no lo dice)
+var fuente_web_media: Int = 0
+var fuente_web_larga: Int = 0
+var _fuentes_web_med: {String: Int} = nil   # fichero y "|s", "|b", "|h", "|m" o "|a"
 
 # Pone las de ese fichero (tabla hhea; las de OS/2 si pide USE_TYPO_METRICS, como los navegadores); false si no las dice
 func fuente_web_medidas(fichero: String) -> Bool
-    if fichero == ""
+    if fichero == "" or (_fuentes_web_sin_hueco != nil and _fuentes_web_sin_hueco.has(fichero))
         return false
     end
     if _fuentes_web_med == nil
@@ -614,14 +751,18 @@ func fuente_web_medidas(fichero: String) -> Bool
         _fuentes_web_med = h
     end
     if not _fuentes_web_med.has(fichero + "|s")
-        _ttf_medidas(fuente_web_ttf(fichero))
+        _ttf_medidas(fichero)
         _fuentes_web_med[fichero + "|s"] = fuente_web_sube
         _fuentes_web_med[fichero + "|b"] = fuente_web_baja
         _fuentes_web_med[fichero + "|h"] = fuente_web_hueco
+        _fuentes_web_med[fichero + "|m"] = fuente_web_media
+        _fuentes_web_med[fichero + "|a"] = fuente_web_larga
     end
     fuente_web_sube = _fuentes_web_med[fichero + "|s"]
     fuente_web_baja = _fuentes_web_med[fichero + "|b"]
     fuente_web_hueco = _fuentes_web_med[fichero + "|h"]
+    fuente_web_media = _fuentes_web_med[fichero + "|m"]
+    fuente_web_larga = _fuentes_web_med[fichero + "|a"]
     return fuente_web_sube > 0
 end
 
@@ -633,116 +774,149 @@ func _s16(b: Int, i: Int) -> Int
     return v
 end
 
+# Lo que dicen de la letra entera las tablas de un fichero TrueType, OpenType, WOFF o WOFF2: deja en b los 54 bytes de head (en
+# 0), los 36 de hhea (en 64) y hasta 128 de OS/2 (en 128; a cero lo que no traiga). false si le falta head o hhea. b, de
+# LETRA_BUFER
+const LETRA_BUFER = 2304
+func _letra_tablas(fichero: String, b: Int) -> Bool
+    buffer_fill(b, 0, LETRA_BUFER, 0)
+    f = file_open(fichero, 1005)
+    if f == 0
+        return false
+    end
+    que = 0
+    if file_read(f, b + 256, 12) == 12
+        que = buffer_get_long(b, 256)
+    end
+    if que == 0x774F4632
+        file_close(f)
+        suelto = fuente_web_ttf(fichero)
+        if suelto == "" or suelto == fichero
+            return false
+        end
+        return _letra_tablas(suelto, b)
+    end
+    # (en un WOFF cada tabla va comprimida por su cuenta, o tal cual si no ganaba nada)
+    woff = que == 0x774F4646
+    tablas = _u16(b, 260)
+    paso = 16
+    if woff
+        paso = 20
+        if file_read(f, b + 256, 32) != 32
+            tablas = 0
+        else
+            # (numTables va en el byte 12 de la cabecera, que es el primero de estos 32)
+            tablas = _u16(b, 256)
+        end
+    elif que != 65536 and que != 0x4F54544F and que != 0x74727565
+        tablas = 0
+    end
+    if tablas > 48
+        tablas = 48
+    end
+    hay = 0
+    if tablas > 0 and file_read(f, b + 256, tablas * paso) == tablas * paso
+        i = 0
+        while i < tablas
+            e = 256 + i * paso
+            tag = str_from_buffer(b, e, 4)
+            sitio = -1
+            cabe = 0
+            if tag == "head"
+                sitio = 0
+                cabe = 54
+            elif tag == "hhea"
+                sitio = 64
+                cabe = 36
+            elif tag == "OS/2"
+                sitio = 128
+                cabe = 128
+            end
+            if sitio >= 0
+                largo = buffer_get_long(b, e + 12)
+                mide = largo
+                pos = buffer_get_long(b, e + 8)
+                if woff
+                    pos = buffer_get_long(b, e + 4)
+                    mide = buffer_get_long(b, e + 8)
+                end
+                if cabe > largo
+                    cabe = largo
+                end
+                puesto = 0
+                if pos > 0 and cabe > 0
+                    file_seek(f, pos, 0 - 1)
+                    if mide >= largo
+                        puesto = file_read(f, b + sitio, cabe)
+                    elif mide > 0 and mide <= 512 and largo <= 512 and file_read(f, b + 1280, mide) == mide
+                        if inflate_auto(b + 1280, mide, b + 1792, 512) >= cabe
+                            buffer_copy(b, sitio, b, 1792, cabe)
+                            puesto = cabe
+                        end
+                    end
+                end
+                if puesto == cabe and cabe >= 36 and sitio < 128
+                    hay = hay + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    file_close(f)
+    return hay == 2
+end
+
+# En diezmilésimas del em, redondeado (Inter sube 0,96875: cortado a 9687, la de 16 px medía 1 px de menos)
+func _letra_mil(v: Int, upem: Int) -> Int
+    if v < 0
+        return -((-v * 10000 + upem / 2) / upem)
+    end
+    return (v * 10000 + upem / 2) / upem
+end
+
 func _ttf_medidas(fichero: String)
     fuente_web_sube = 0
     fuente_web_baja = 0
     fuente_web_hueco = 0
+    fuente_web_media = 0
+    fuente_web_larga = 0
     if fichero == ""
         return
     end
-    f = file_open(fichero, 1005)
-    if f == 0
-        return
-    end
-    b = buffer_alloc(512)
-    hhea = 0
-    os2 = 0
-    cabeza = 0
-    if file_read(f, b, 12) == 12
-        tablas = _u16(b, 4)
-        if tablas > 31
-            tablas = 31
-        end
-        if file_read(f, b, tablas * 16) == tablas * 16
-            i = 0
-            while i < tablas
-                tag = str_from_buffer(b, i * 16, 4)
-                pos = (_u16(b, i * 16 + 8) << 16) | _u16(b, i * 16 + 10)
-                if tag == "OS/2"
-                    os2 = pos
-                elif tag == "head"
-                    cabeza = pos
-                elif tag == "hhea"
-                    hhea = pos
-                end
-                i = i + 1
-            end
+    b = buffer_alloc(LETRA_BUFER)
+    if _letra_tablas(fichero, b) and _u16(b, 18) > 0
+        upem = _u16(b, 18)
+        fuente_web_media = _letra_mil(_s16(b, 128 + 2), upem)
+        fuente_web_larga = _letra_mil(_s16(b, 40) - _s16(b, 36), upem)
+        # (fsSelection, bit 7)
+        if (_u16(b, 128 + 62) & 128) != 0 or (_u16(b, 68) == 0 and _u16(b, 70) == 0)
+            fuente_web_sube = _letra_mil(_s16(b, 128 + 68), upem)
+            fuente_web_baja = -_letra_mil(_s16(b, 128 + 70), upem)
+            fuente_web_hueco = _letra_mil(_s16(b, 128 + 72), upem)
+        else
+            fuente_web_sube = _letra_mil(_s16(b, 68), upem)
+            fuente_web_baja = -_letra_mil(_s16(b, 70), upem)
+            fuente_web_hueco = _letra_mil(_s16(b, 72), upem)
         end
     end
-    if hhea > 0 and cabeza > 0
-        upem = 0
-        file_seek(f, cabeza + 18, 0 - 1)
-        if file_read(f, b, 2) == 2
-            upem = _u16(b, 0)
-        end
-        file_seek(f, hhea, 0 - 1)
-        if upem > 0 and file_read(f, b, 10) == 10
-            fuente_web_sube = _s16(b, 4) * 10000 / upem
-            fuente_web_baja = -_s16(b, 6) * 10000 / upem
-            fuente_web_hueco = _s16(b, 8) * 10000 / upem
-            if os2 > 0
-                file_seek(f, os2, 0 - 1)
-                # (fsSelection, bit 7)
-                if file_read(f, b, 78) == 78 and (_u16(b, 62) & 128) != 0
-                    fuente_web_sube = _s16(b, 68) * 10000 / upem
-                    fuente_web_baja = -_s16(b, 70) * 10000 / upem
-                    fuente_web_hueco = _s16(b, 72) * 10000 / upem
-                end
-            end
-        end
-    end
-    file_close(f)
     buffer_free(b)
 end
 
-# sxHeight de la tabla OS/2 (versión 2 o más) entre unitsPerEm de head; 0 si no es un TTF/OTF sin comprimir (un WOFF)
+# sxHeight y sCapHeight de la tabla OS/2 (versión 2 o más) entre unitsPerEm de head; 0 si no los dice
 func _ttf_ex(fichero: String) -> Int
-    f = file_open(fichero, 1005)
-    if f == 0
-        return 0
-    end
-    b = buffer_alloc(512)
+    b = buffer_alloc(LETRA_BUFER)
     r = 0
-    if file_read(f, b, 12) == 12 and str_from_buffer(b, 0, 4) != "wOFF" and str_from_buffer(b, 0, 4) != "wOF2"
-        tablas = _u16(b, 4)
-        if tablas > 31
-            tablas = 31
-        end
-        os2 = 0
-        cabeza = 0
-        if file_read(f, b, tablas * 16) == tablas * 16
-            i = 0
-            while i < tablas
-                tag = str_from_buffer(b, i * 16, 4)
-                pos = (_u16(b, i * 16 + 8) << 16) | _u16(b, i * 16 + 10)
-                if tag == "OS/2"
-                    os2 = pos
-                elif tag == "head"
-                    cabeza = pos
-                end
-                i = i + 1
-            end
-        end
-        if os2 > 0 and cabeza > 0
-            file_seek(f, cabeza + 18, 0 - 1)
-            upem = 0
-            if file_read(f, b, 2) == 2
-                upem = _u16(b, 0)
-            end
-            file_seek(f, os2, 0 - 1)
-            if upem > 0 and file_read(f, b, 90) == 90 and _u16(b, 0) >= 2
-                alto = _u16(b, 86)
-                if alto > 0 and alto < 32768
-                    r = alto * 1000 / upem
-                    alto = _u16(b, 88)
-                    if alto > 0 and alto < 32768
-                        r = r + alto * 1000 / upem * 10000
-                    end
-                end
+    if _letra_tablas(fichero, b) and _u16(b, 18) > 0 and _u16(b, 128) >= 2
+        upem = _u16(b, 18)
+        alto = _u16(b, 128 + 86)
+        if alto > 0 and alto < 32768
+            r = alto * 1000 / upem
+            alto = _u16(b, 128 + 88)
+            if alto > 0 and alto < 32768
+                r = r + alto * 1000 / upem * 10000
             end
         end
     end
-    file_close(f)
     buffer_free(b)
     return r
 end

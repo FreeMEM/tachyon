@@ -1,0 +1,62 @@
+# El color de la página cuando es translúcido: mezclado con blanco, en toda la ventana y una sola vez; el de un <iframe> deja
+# ver la página de fuera. Y un fondo que solo cambia de opacidad es otro color.
+# expect-out: rgba .2: d8e2ea, fondos 0
+# expect-out: rgba .5: 969696, fondos 0
+# expect-out: opaco: 336699, fondos 1
+# expect-out: html opacity: dddddd
+# expect-out: transparent: ffffff con false
+# expect-out: con el de html: ffffcc, fondos 1
+# expect-out: letras: 6c7266
+# expect-out: solo 3c7800 alfa 51
+# memcheck
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/dom.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+
+func hex(c: Int) -> String
+    r = ""
+    for i in (0..5)
+        d = (c >> ((5 - i) * 4)) & 15
+        r = r + "0123456789abcdef"[d:d + 1]
+    end
+    return r
+end
+
+func pagina(h: String) -> Pagina
+    doc = dom_desde_html(h)
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    return maquetar(doc, 400)
+end
+
+func fondos(p: Pagina) -> Int
+    k = 0
+    for d in p.dibujos
+        if d.tipo == D_RECT and d.nodo != nil and d.nodo.nombre == "body"
+            k = k + 1
+        end
+    end
+    return k
+end
+
+Main
+    p = pagina("<!DOCTYPE html><body style='background:rgba(60,110,150,.2)'>a")
+    Print "rgba .2: " + hex(p.fondo) + ", fondos " + fondos(p)
+    p = pagina("<!DOCTYPE html><html style='background:rgba(45,45,45,.5)'><body>a")
+    Print "rgba .5: " + hex(p.fondo) + ", fondos " + fondos(p)
+    p = pagina("<!DOCTYPE html><body style='background:#369'>a")
+    Print "opaco: " + hex(p.fondo) + ", fondos " + fondos(p)
+    p = pagina("<!DOCTYPE html><html style='background:#bbb;opacity:.5'><body>a")
+    Print "html opacity: " + hex(p.fondo)
+    p = pagina("<!DOCTYPE html><body style='background:rgba(0,0,0,0)'>a")
+    Print "transparent: " + hex(p.fondo) + " con " + p.con_fondo
+    p = pagina("<!DOCTYPE html><html style='background:#ffc'><body style='background:rgba(0,0,0,.5)'>a")
+    Print "con el de html: " + hex(p.fondo) + ", fondos " + fondos(p)
+    p = pagina("<!DOCTYPE html><body style='background:rgba(60,120,0,.2);color:rgba(0,0,0,.5)'>letras")
+    for d in p.dibujos
+        if d.tipo == D_TEXTO
+            Print "letras: " + hex(d.color)
+        end
+    end
+    Print "solo " + hex(p.fondo_solo) + " alfa " + p.fondo_alfa
+end

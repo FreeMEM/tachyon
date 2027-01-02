@@ -1,0 +1,40 @@
+# Test: las formas de shape-outside y clip-path en JavaScript: cómo se escribe cada una, lo que dice getComputedStyle y lo que vale a
+# mitad de una animación. Lo esperado, lo de Chrome.
+# memcheck
+# expect-out: escritas: circle(at left bottom) | circle(at 10% center) | ellipse() | - | inset(0px 1px) | inset(10px round 20px / 5px 20px) | - | - | circle() | circle(4em) border-box | padding-box
+# expect-out: con puntos: polygon(1px 2px, 3em 4em) | polygon(evenodd, 0px 0px, 10% 5px) | - | rect(0px 100% auto 4em) | xywh(0px 1% 2px 3em)
+# expect-out: trazados: path("M 10 10 h 80 v 80 h -80 Z") | path(evenodd, "m 0 0 l 5 -5.5 Z") | - | -
+# expect-out: ordenes: shape(from 0px 0px, line to 100% 100%, hline by 5px, close) | shape(from 1px 2px, curve to 5px 6px with 1px 1px / 2px 2px, smooth by 1px 1px) | shape(from 0px 0px, arc to 5px 6px of 10px cw) | -
+# expect-out: calculadas: circle(40px at calc(100% - 10px) 25%) | ellipse(at 50% 50%) | inset(40px 10% round 40px) | circle() | circle(2px) content-box | none
+# expect-out: a inset: inset(0px calc(100% - 40px) 98% 1px) | inset(1% calc(100% - 2px) calc(99% - 40px) 0px)
+# expect-out: en absoluto: path("M 10 10 H 90 V 90 H 10 Z") | shape(from 40px 80px, line to 50% 3px)
+# expect-out: margen: 0px | 5% | - | - | 40px | 0px
+# expect-out: umbral: 0.5 | 0.5 | - | 1 | 0
+# expect-out: a medias: circle(75% at calc(0% + 10px) 15%) | inset(calc(5% + 7.5px) round 2px) | polygon(10px 2px, 20px 20px) | path("M 5 10 H 20")
+# expect-out: de golpe: none | ellipse(5px 5px)
+# expect-out: se entiende: true false
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+Main
+    h = "<html><body><div id=v style='font-size: 40px'></div><script>"
+    h = h + "function escrito(k,l){var e=document.createElement('p').style;return l.map(function(x){e.cssText='';e.setProperty(k,x);return e.getPropertyValue(k)||'-'}).join(' | ')} "
+    h = h + "function calculado(k,l){var e=document.getElementById('v');return l.map(function(x){e.style.setProperty(k,'');e.style.setProperty(k,x);return getComputedStyle(e).getPropertyValue(k)}).join(' | ')} "
+    h = h + "function medio(k,a,b,q){var e=document.getElementById('v'),f=[{},{}];f[0][k]=a;f[1][k]=b;var n=e.animate(f,1000);n.pause();n.currentTime=q*1000;var r=getComputedStyle(e)[k];n.cancel();return r} "
+    h = h + "var S = 'shape-outside', C = 'clip-path';</script></body></html>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    Print js_evaluar(d.js, "'escritas: '+escrito(S,['circle(closest-side at bottom left)','circle(at 10%)','ellipse(closest-side closest-side)','ellipse(50px)','inset(0 1px 0 1px round 0)','inset(10px round 20px / 5px 20px)','circle(50, 50%)','circle(-5px)','margin-box circle()','border-box circle(4em)','padding-box'])", "t.js")
+    Print js_evaluar(d.js, "'con puntos: '+escrito(C,['polygon(nonzero, 1px 2px,3em 4em)','polygon(evenodd,0 0,10% 5px)','polygon(1px)','rect(0 100% auto 4em round 0)','xywh(0 1% 2px 3em)'])", "t.js")
+    Print js_evaluar(d.js, "'trazados: '+escrito(C,[\"path('M10,10h80v80h-80z')\",\"path(evenodd,'m0 0l5-5.5z')\",'path(\"\")','path(\"L 1 1\")'])", "t.js")
+    Print js_evaluar(d.js, "'ordenes: '+escrito(C,['shape(from 0 0,line to 100% 100%,hline by 5px,CLOSE)','shape(from 1px 2px, curve to 5px 6px with 1px 1px / 2px 2px, smooth by 1px 1px)','shape(from 0px 0px, arc to 5px 6px of 10px small cw rotate 0deg)','shape(from 0 0 line to 1px 1px)'])", "t.js")
+    Print js_evaluar(d.js, "'calculadas: '+calculado(S,['circle(1em at right 10px top 25%)','ellipse(at center)','inset(1em 10% round 1em)','circle() margin-box','circle(2px) content-box','none'])", "t.js")
+    Print js_evaluar(d.js, "'a inset: '+calculado(C,['rect(0px 1em 2% 1px)','xywh(0 1% 2px 1em)'])", "t.js")
+    Print js_evaluar(d.js, "'en absoluto: '+calculado(C,[\"path('M10,10h80v80h-80z')\",'shape(from 1em 2em, line to center 3px)'])", "t.js")
+    Print js_evaluar(d.js, "'margen: '+escrito('shape-margin',['0','5%','-1px','auto'])+' | '+calculado('shape-margin',['1em','calc(10px - 1em)'])", "t.js")
+    Print js_evaluar(d.js, "'umbral: '+escrito('shape-image-threshold',['0.50','50%','auto'])+' | '+calculado('shape-image-threshold',['3','-1'])", "t.js")
+    Print js_evaluar(d.js, "'a medias: '+[medio('shapeOutside','circle(100% at 0% 0%)','circle(50% at 20px 30%)',.5),medio('shapeOutside','inset(10px)','inset(20% round 8px)',.25),medio('clipPath','polygon(0 0,10px 10px)','polygon(20px 4px,30px 30px)',.5),medio('clipPath','path(\"M0 0h10\")','path(\"M 10 20 H 30\")',.5)].join(' | ')", "t.js")
+    Print js_evaluar(d.js, "'de golpe: '+[medio('shapeOutside','none','circle(5px)',.4),medio('shapeOutside','circle(5px)','ellipse(5px 5px)',.6)].join(' | ')", "t.js")
+    Print js_evaluar(d.js, "'se entiende: '+CSS.supports('shape-outside','circle()')+' '+CSS.supports('shape-outside','circle(5)')", "t.js")
+    documento_liberar(d)
+end

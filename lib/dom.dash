@@ -52,6 +52,8 @@ struct Medida
     ancho_linea: Int
     corte: Int = -1000000    # hasta dónde llega (desde x) la línea más a la derecha que no cupo: lib/maqueta.dash _corte_der
     estirado: Bool = false   # y si algo de dentro se estiró hasta el borde: _algo_estirado
+    ultima: Int = -1000000   # la línea base de su última línea, desde y: _ultima_base
+    ab: [Int] = nil          # su margen de abajo, si depende de su alto (NodoBlq.ab_pos y ab_neg)
     trozos: [MedidaTrozo] = nil    # con un flotante a la derecha dentro: lo de cada uno y lo demás, por alturas (izq y der, nada)
 end
 
@@ -106,8 +108,8 @@ end
 struct Rejilla
     cols: [Int]
     filas: [Int]
-    nom_c: {String: [Int]} = nil
-    nom_f: {String: [Int]} = nil
+    nom_c: [String] = nil   # los nombres de cada línea: "a b"
+    nom_f: [String] = nil
 end
 
 # Lo de un Nodo que casi ninguno lleva (menos de dos de cada cien, en las webs medidas): aparte, que un nodo son 900 bytes en
@@ -136,6 +138,9 @@ struct NodoRaro
     alt_visto: Nodo = nil          # una <img> que no se pudo traer: el texto de su alt (lib/documento.dash _alt_poner)
     alt_dentro: Bool = false       # (y se ve en su lugar, en la línea, sin hueco para la imagen)
     ayuda_pe: {String: String} = nil   # ::placeholder de un campo: lo que le dan las reglas de la página
+    barra_pe: {String: String} = nil   # ::-webkit-scrollbar de una caja que se desplaza: "no-x", "no-y" y "color"
+    carril_pe: Nodo = nil          # el carril y el tirador de un deslizador (::-webkit-slider-runnable-track y -thumb)
+    tirador_pe: Nodo = nil
     script_hecho: Bool = false     # (un <script> de la página que ya corrió, o corre: lib/jsdom.dash)
     cuenta: String = ""            # de un ::before o ::after con counter(): el texto que se le ha puesto
     marca_num: Int = 0             # con contadores en la página, el número de un elemento de lista (estilo_contar)
@@ -143,6 +148,11 @@ struct NodoRaro
     # sobre toda la página, con su ::backdrop (pseudo_telon) debajo. En el documento, los que hay, por orden (altas)
     alta: Int = 0
     pseudo_telon: Nodo = nil
+    ancla_px: {String: String} = nil    # lo que han salido sus anchor() y su position-try en la última maqueta
+    ancla_velada: Bool = false     # y no se pinta (position-visibility)
+    ancla_otra: Bool = false       # y va con una que no es la primera
+    ancla_suelta: Bool = false     # fijo y anclado a algo de la página: se pone en ella, y se mueve con su ancla
+    ancla_de: Nodo = nil           # el que lo ha abierto (un popover): su ancla si no dice otra (lib/maqueta.dash)
     cont: Contenedor = nil         # lib/estilo.dash: lo que se miró de esta caja en los @container y las unidades cq
     form: Nodo = nil               # un campo: su <form> según el analizador de HTML, si no está dentro de él (<table><form><tr>)
     ids_sucio: Bool = false        # (hay que rehacerlo: un id repetido que entra, o algo que no se sabe ordenar)
@@ -186,11 +196,14 @@ struct NodoRaro
     nat_w: Int = 0           # una imagen sin width o height: su tamaño real al llegar (lib/imagenes.dash; antes se
     nat_h: Int = 0           # escribía en sus atributos y la página lo veía en getAttribute y outerHTML)
     nat_modo: Int = 0        # (de un SVG: 1, con proporción y sin ancho propio, ocupa el que haya; 2, sin proporción)
+    nat_libre: Int = 0       # (en la maqueta de época k: 4 k + 1, su caja mide lo mismo sea cual sea la imagen; + 2, alguna medida sí la ha mirado)
     nat_de: String = ""      # (de qué imagen es esa medida: un <picture> cambia de <source> con la ventana)
     weak uso: Nodo = nil     # un <use> de otro fichero ("iconos.svg#lupa"): lo que nombra, ya bajado, y con qué href
     uso_de: String = ""
     svg_fichero: String = "" # un <svg> de la página: el fichero con su dibujo (lib/imagenes.dash, _imagenes_svg)
     rejilla: Rejilla = nil   # la suya, de la última maqueta (lib/maqueta.dash _grid)
+    base_flex: Int = -1      # la línea base de una caja inline-flex o inline-grid, desde lo de dentro (-1: la de una imagen, o no se sabe)
+    area_w: Int = -1         # y la celda en que cayó, quien lleva márgenes o relleno en % (los cuenta de ella)
     objetivo: Bool = false   # el del fragmento de la dirección (:target)
     apretado: Bool = false   # el botón del ratón se apretó en él o en uno de dentro y no se ha soltado (:active)
     cursor: CampoSel = nil   # el de un campo donde se ha escrito o pulsado
@@ -259,9 +272,15 @@ struct NodoBlq
     ca_si: Bool = false
     cb_pase: Int = 0
     cb_si: Bool = false
+    cb_tope: Int = 0          # con min-height, max-height o height en %: si salió (1) o no (2) la última vez que se maquetó
+    ab_pase: Int = 0          # su margen de abajo con los que se le juntan, si depende de eso, en la maqueta ab_pase
+    ab_pos: Int = 0
+    ab_neg: Int = 0
     va_pase: Int = 0
     hm_pase: Int = 0
     hm_val: Int = 0
+    mp_pase: Int = 0          # _hijos_m: sus hijos para juntar márgenes en la maqueta mp_pase (nil: los de siempre)
+    mp_lista: [Nodo] = nil
     # los anchos medidos en la época af_pase con dom_reloj af_reloj (de tres en tres: ancho, alto definido, resultado);
     # valen mientras no cambie nada dentro (sub_cambio, dom_tocar)
     af_pase: Int = 0
@@ -489,6 +508,18 @@ func raro_letra_pe(n: Nodo, v: Letra)
     end
 end
 
+func raro_area(n: Nodo, w: Int)
+    if n.raro.area_w != w
+        nodo_raro(n).area_w = w
+    end
+end
+
+func raro_base_flex(n: Nodo, y: Int)
+    if n.raro.base_flex != y
+        nodo_raro(n).base_flex = y
+    end
+end
+
 func raro_rejilla(n: Nodo, v: Rejilla)
     if v != nil or n.raro != raro_nada
         nodo_raro(n).rejilla = v
@@ -510,6 +541,20 @@ end
 func raro_alt_dentro(n: Nodo, v: Bool)
     if v or n.raro != raro_nada
         nodo_raro(n).alt_dentro = v
+    end
+end
+
+func raro_barra_pe(n: Nodo, v: {String: String})
+    if v != nil or n.raro != raro_nada
+        nodo_raro(n).barra_pe = v
+    end
+end
+
+func raro_desliza_pe(n: Nodo, carril: Nodo, tirador: Nodo)
+    if carril != nil or tirador != nil or n.raro != raro_nada
+        r = nodo_raro(n)
+        r.carril_pe = carril
+        r.tirador_pe = tirador
     end
 end
 
@@ -797,6 +842,18 @@ func raro_nat_w(n: Nodo, v: Int)
     if v != 0 or n.raro != raro_nada
         nodo_raro(n).nat_w = v
     end
+end
+
+func raro_nat_libre(n: Nodo, v: Int)
+    if n.raro.nat_libre != v
+        nodo_raro(n).nat_libre = v
+    end
+end
+
+# ¿La caja de esta <img> mide lo mismo sea cual sea la imagen? En la última maqueta de su página, y sin que nadie de fuera haya
+# mirado lo que mide la imagen: cuando llegue no hay nada que maquetar
+func dom_imagen_libre(n: Nodo) -> Bool
+    return n.raro.nat_libre % 4 == 1 and n.raro.nat_libre / 4 == dom_raiz(n).raro.maq_epoca
 end
 
 func raro_nat_h(n: Nodo, v: Int)
@@ -1457,6 +1514,7 @@ func dom_quitar_altas(padre: Nodo, hijo: Nodo)
         end
         if a != nil
             raro_alta(doc.raro.altas[i], 0)
+            doc.raro.altas[i].raro.ancla_de = nil
             doc.raro.altas.remove(i)
         else
             i = i + 1
@@ -1553,6 +1611,10 @@ func dom_hermano_elemento(n: Nodo, despues: Bool) -> Nodo
 end
 
 
+func _dom_blanco(c: Int) -> Bool
+    return c == 32 or (c >= 9 and c <= 13 and c != 11)
+end
+
 # Las clases del elemento (class="a  b\tc" -> a, b, c), partidas una vez
 # (los que dicen lo mismo en class comparten la lista: nadie la cambia, dom_olvidar_atributos la suelta)
 var _dom_clases_de: {String: [String]} = {}
@@ -1568,11 +1630,11 @@ func dom_clases(n: Nodo) -> [String]
         var r: [String] = []
         i = 0
         while i < t.length
-            while i < t.length and str_code(t, i) <= 32
+            while i < t.length and _dom_blanco(str_code(t, i))
                 i = i + 1
             end
             inicio = i
-            while i < t.length and str_code(t, i) > 32
+            while i < t.length and not _dom_blanco(str_code(t, i))
                 i = i + 1
             end
             if i > inicio
@@ -1779,7 +1841,7 @@ func _dom_cifra(c: Int) -> Int
     return -1
 end
 
-# (los id se guardan en Latin-1: de UTF-8, lo que cabe)
+# (los id se guardan en Latin-1 y lo demás, con marcas)
 func _dom_sin_porcientos(t: String) -> String
     r = ""
     i = 0
@@ -1796,7 +1858,7 @@ func _dom_sin_porcientos(t: String) -> String
         r = r + t[i:i + 1]
         i = i + 1
     end
-    return utf8_a_latin1(r)
+    return utf8_a_marcas(r)
 end
 
 func _dom_quitar_objetivo(n: Nodo, menos: Nodo)
@@ -2138,8 +2200,19 @@ end
 func dom_valor_latin1(nombre: String, utf8: String) -> String
     if nombre == "href" or nombre == "src" or nombre == "action" or nombre == "formaction" or nombre == "poster" or nombre == "srcset" or nombre == "data"
         return utf8_a_latin1(utf8_fuera_a_porciento(utf8))
+    elif nombre == "style" or nombre == "data-dashweb-adoptadas"
+        # (y las hojas que un script pone en una sombra: las clases de CodeMirror empiezan por la letra griega ͼ, y el editor de MDN
+        # salía sin colores ni forma)
+        return texto_css(utf8)
+    elif dom_atr_nombra(nombre) or str_find(utf8, "url(#") >= 0
+        return utf8_a_marcas(utf8)
     end
     return utf8_a_latin1(utf8)
+end
+
+# Los atributos que nombran algo que se busca después: lo que no cabe en Latin-1 va en ellos con su marca (lib/texto.dash)
+func dom_atr_nombra(nombre: String) -> Bool
+    return nombre == "class" or nombre == "id" or nombre == "name" or nombre == "for" or nombre == "form" or nombre == "list" or nombre == "slot" or nombre == "usemap" or nombre == "headers" or nombre == "target" or nombre == "part" or nombre == "exportparts"
 end
 
 func dom_tiene_atributo(n: Nodo, nombre: String) -> Bool
@@ -2188,6 +2261,8 @@ end
 func _actual(c: Constructor) -> Nodo
     return c.abiertos[c.abiertos.length - 1]
 end
+
+const DOM_HONDO = 256
 
 # El elemento abierto más interior con ese nombre (su posición en la pila), o -1. Se para
 # en los límites de tabla y lista cuando hace falta (para no cerrar lo de fuera).
@@ -2296,6 +2371,10 @@ func _inicio(c: Constructor, tok: HtmlToken)
             _cerrar(c, "tfoot", ["table"])
         end
         destino = _actual(c)
+        if c.abiertos.length > DOM_HONDO
+            # (lo que pasa de ahí queda al lado y no dentro, como en los navegadores)
+            destino = c.abiertos[DOM_HONDO - 1]
+        end
     end
     n = dom_nodo(DOM_ELEMENTO, nombre, "")
     for a in tok.atributos
@@ -2657,7 +2736,11 @@ func dom_texto_unicode(n: Nodo) -> String
     r = ""
     for h in n.hijos
         if h.tipo == DOM_TEXTO or h.tipo == DOM_ELEMENTO
-            r = r + dom_texto_unicode(h)
+            t = dom_texto_unicode(h)
+            if t.length > TEXTO_MAX - r.length
+                return r
+            end
+            r = r + t
         end
     end
     return r
@@ -2670,9 +2753,16 @@ func dom_texto(n: Nodo) -> String
     r = ""
     for h in n.hijos
         if h.tipo == DOM_TEXTO
+            if h.texto.length > TEXTO_MAX - r.length
+                return r
+            end
             r = r + h.texto
         elif h.tipo == DOM_ELEMENTO
-            r = r + dom_texto(h)
+            t = dom_texto(h)
+            if t.length > TEXTO_MAX - r.length
+                return r
+            end
+            r = r + t
         end
     end
     return r
@@ -2875,6 +2965,65 @@ func dom_input_imagen(n: Nodo) -> Bool
     return n.nombre == "input" and str_lower(dom_atributo(n, "type")) == "image"
 end
 
+# La imagen de un content que solo es una imagen: url(...), y si acaso su texto detrás de una barra; de un image-set(), la primera
+func dom_content_imagen(c: String) -> String
+    v = str_lower(str_trim(c))
+    if str_starts(v, "url(")
+        fin = css_cierra(v, 3)
+        resto = str_trim(v[fin + 1:])
+        if fin < 0 or (resto != "" and not str_starts(resto, "/"))
+            return ""
+        end
+        return css_url(c)
+    end
+    if str_starts(v, "image-set(") or str_starts(v, "-webkit-image-set(")
+        u = css_url(c)
+        if u == "" and str_find(c, "\"") >= 0
+            a = str_find(c, "\"") + 1
+            b = str_find_from(c, "\"", a)
+            if b > a
+                u = c[a:b]
+            end
+        end
+        return u
+    end
+    return ""
+end
+
+# ¿Un <source> de un <picture> que vale con la ventana de ahora, de un tipo que se sabe leer?
+func _source_vale(s: Nodo) -> Bool
+    if s.tipo != DOM_ELEMENTO or s.nombre != "source" or not dom_tiene_atributo(s, "srcset") or (dom_tiene_atributo(s, "media") and not css_media_vale(dom_atributo(s, "media")))
+        return false
+    end
+    tipo = str_lower(dom_atributo(s, "type"))
+    if str_find(tipo, ";") >= 0
+        tipo = tipo[:str_find(tipo, ";")]
+    end
+    tipo = str_trim(tipo)
+    return tipo == "" or tipo == "image/jpeg" or tipo == "image/png" or tipo == "image/gif" or tipo == "image/bmp" or tipo == "image/webp" or tipo == "image/svg+xml"
+end
+
+# De quién son el width y el height de una <img>: del <source> elegido de su <picture>, si lleva alguno (HTML 4.8.4.3, "dimension
+# attribute source"); si no, suyos. Hasta que llega la foto dicen el sitio que va a ocupar
+func dom_img_medidas(n: Nodo) -> Nodo
+    p = n.padre
+    if n.nombre != "img" or p == nil or p.tipo != DOM_ELEMENTO or p.nombre != "picture"
+        return n
+    end
+    for s in p.hijos
+        if s == n
+            break
+        end
+        if _source_vale(s) and str_trim(dom_atributo(s, "srcset")) != ""
+            if dom_tiene_atributo(s, "width") or dom_tiene_atributo(s, "height")
+                return s
+            end
+            return n
+        end
+    end
+    return n
+end
+
 func dom_img_src(n: Nodo) -> String
     if n.nombre == "image"
         if dom_tiene_atributo(n, "href")
@@ -2890,6 +3039,12 @@ func dom_img_src(n: Nodo) -> String
     _img_w = 0
     _img_x = 1000
     _img_sizes = ""
+    if n.estilo != nil and n.estilo.has("content")
+        otra = dom_content_imagen(n.estilo["content"])
+        if otra != ""
+            return otra
+        end
+    end
     pedido = Int(dom_atributo(n, "width"))
     src = dom_atributo(n, "src")
     if src != "" and (str_code(src, 0) <= 32 or str_code(src, src.length - 1) <= 32)
@@ -2904,18 +3059,11 @@ func dom_img_src(n: Nodo) -> String
             if s.tipo == DOM_ELEMENTO and s.nombre == "source" and dom_tiene_atributo(s, "media")
                 dom_hay_source_media = true
             end
-            if s.tipo == DOM_ELEMENTO and s.nombre == "source" and dom_tiene_atributo(s, "srcset") and (not dom_tiene_atributo(s, "media") or css_media_vale(dom_atributo(s, "media")))
-                tipo = str_lower(dom_atributo(s, "type"))
-                if str_find(tipo, ";") >= 0
-                    tipo = tipo[:str_find(tipo, ";")]
-                end
-                tipo = str_trim(tipo)
-                if tipo == "" or tipo == "image/jpeg" or tipo == "image/png" or tipo == "image/gif" or tipo == "image/bmp" or tipo == "image/webp" or tipo == "image/svg+xml"
-                    _img_sizes = dom_atributo(s, "sizes")
-                    elegida = _srcset_elegir(dom_atributo(s, "srcset"), pedido, "")
-                    if elegida != ""
-                        return elegida
-                    end
+            if _source_vale(s)
+                _img_sizes = dom_atributo(s, "sizes")
+                elegida = _srcset_elegir(dom_atributo(s, "srcset"), pedido, "")
+                if elegida != ""
+                    return elegida
                 end
             end
         end

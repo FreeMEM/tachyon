@@ -1,0 +1,108 @@
+# Test: las rayas de text-decoration que no son lisas ni de una pieza: la doble, dos del mismo grueso con un punto en medio (o lo que
+# mida, hacia fuera), la ondulada, y el corte alrededor de los rabos de la g o la p (text-decoration-skip-ink), también dentro de
+# una caja con opacidad. Salían lisas, sencillas y por encima de los rabos. La separación de una raya gruesa es media raya.
+# memcheck
+# expect-out: doble: baja 1, alto 5, filas 1 1 0 1 1
+# expect-out: gruesa: baja 3, alto 11
+# expect-out: encima: alto 5, acaba donde la lisa
+# expect-out: onda: alto 8, sube y baja
+# expect-out: trozos: sin rabos 1, con uno 2, con dos 3, skip-ink none 1, en un grupo 2
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/pintor.dash"
+
+Window W
+    title "Subrayados"
+    width 300
+    height 240
+end
+
+func raya(p: Pagina, doc: Nodo, id: String) -> Dibujo
+    var nada: Dibujo = nil
+    n = dom_por_id(doc, id)
+    for d in p.dibujos
+        if d.tipo == D_LINEA and d.raro.sub_de == n
+            return d
+        end
+    end
+    return nada
+end
+
+func base(p: Pagina, doc: Nodo, id: String) -> Int
+    for d in p.dibujos
+        if d.tipo == D_TEXTO and d.nodo == dom_por_id(doc, id) or (d.tipo == D_TEXTO and d.nodo != nil and d.nodo.padre == dom_por_id(doc, id))
+            font_use(d.fuente)
+            return d.y + font_baseline()
+        end
+    end
+    return 0
+end
+
+func negro(x: Int, y: Int) -> Bool
+    return gfx_pixel_read(x, y) != gfx_pixel_read(W.inner_left + 280, W.inner_top + 5)
+end
+
+# Cuántos trozos pintados hay en una fila
+func trozos(x0: Int, y: Int, ancho: Int) -> Int
+    r = 0
+    antes = false
+    for k in (0..ancho - 1)
+        ya = negro(x0 + k, y)
+        if ya and not antes
+            r = r + 1
+        end
+        antes = ya
+    end
+    return r
+end
+
+Main
+    maqueta_grupos = true
+    W.open
+    x0 = W.inner_left
+    y0 = W.inner_top
+    h = "<html><style>body { margin: 0; font: 20px Arial; background: #fff; color: #fff } div { height: 30px } u { text-decoration-color: #000 }</style><body>"
+    h = h + "<div><u id=a style='text-decoration-style: double'>anana</u></div><div><u id=b style='text-decoration-style: double; text-decoration-thickness: 5px'>anana</u></div>"
+    h = h + "<div><u id=c style='text-decoration: overline double #000'>anana</u> <u id=d style='text-decoration: overline #000'>anana</u></div><div><u id=e style='text-decoration-style: wavy'>ananananana</u></div>"
+    h = h + "<div><u id=f>anana</u></div><div><u id=g>angna</u></div><div><u id=h>agapa</u> <u id=i style='text-decoration-skip-ink: none'>agapa</u></div><div style='opacity: .99'><u id=j>angna</u><svg width=5 height=5></svg></div>"
+    doc = dom_desde_html(h + "</body></html>")
+    estilo_aplicar(doc, estilo_hojas(doc, "prueba.html"))
+    im = imagenes_nuevas()
+    p = maquetar(doc, 290)
+    pintar(p, im, 0, x0, y0, 290, 240)
+    a = raya(p, doc, "a")
+    r = ""
+    for k in (0..a.alto - 1)
+        if negro(x0 + a.x + 5, y0 + a.y + k)
+            r = r + " 1"
+        else
+            r = r + " 0"
+        end
+    end
+    Print "doble: baja " + (a.y - base(p, doc, "a")) + ", alto " + a.alto + ", filas" + r
+    b = raya(p, doc, "b")
+    Print "gruesa: baja " + (b.y - base(p, doc, "b")) + ", alto " + b.alto
+    c = raya(p, doc, "c")
+    d = raya(p, doc, "d")
+    r = "no"
+    if c.y + c.alto == d.y + d.alto
+        r = "acaba donde la lisa"
+    end
+    Print "encima: alto " + c.alto + ", " + r
+    e = raya(p, doc, "e")
+    arriba = trozos(x0 + e.x, y0 + e.y + 1, 44)
+    abajo = trozos(x0 + e.x, y0 + e.y + e.alto - 2, 44)
+    r = "no"
+    if arriba >= 4 and abajo >= 4 and arriba <= 5 and abajo <= 5
+        r = "sube y baja"
+    end
+    Print "onda: alto " + e.alto + ", " + r
+    f = raya(p, doc, "f")
+    g = raya(p, doc, "g")
+    hh = raya(p, doc, "h")
+    i = raya(p, doc, "i")
+    ry = y0 + g.y
+    r = "trozos: sin rabos " + trozos(x0 + f.x, y0 + f.y, f.ancho) + ", con uno " + trozos(x0 + g.x, ry, g.ancho) + ", con dos " + trozos(x0 + hh.x, y0 + hh.y, hh.ancho)
+    Print r + ", skip-ink none " + trozos(x0 + i.x, y0 + i.y, i.ancho) + ", en un grupo " + trozos(x0 + g.x, ry + 60, g.ancho)
+    imagenes_liberar(im)
+    W.close
+end

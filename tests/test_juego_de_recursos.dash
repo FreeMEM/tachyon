@@ -1,0 +1,27 @@
+# Test: el juego de caracteres de las hojas y los scripts de una página: la marca de UTF-8 del principio, el de la cabecera, el @charset de la
+# hoja, el charset de la etiqueta y, si no dicen nada, el de la página (una web en ISO-8859-1 con sus hojas y sus scripts también en él). Las
+# dos páginas de tests/servers/juegos.py: la primera, como en Chrome; en la de UTF-8, un byte suelto es su letra (en Chrome, U+FFFD)
+# emu-server: juegos.py 41033
+# expect-out: latin %22%E9%BB%22%22%E9%BB%22%22%E9%BB%22%22%E9%BB%22%22%E9%BB%22%22%F1%22%22%FC%22Espa%F1aEspa%F1a%u0414%u0430%E9
+# expect-out: utf %22%E9%BB%22%22%E9%BB%22%22%E9%BB%22%22%E9%BB%22%22%E9%BB%22%22%F1%22%22%FC%22Espa%F1aEspa%F1a%u0414%u0430%E9
+
+import "../lib/documento.dash"
+
+func mira(nombre: String)
+    d = documento_abrir("http://127.0.0.1:41033/" + nombre + ".html")
+    documento_maquetar(d, 600)
+    t0 = time_ms()
+    while js_evaluar(d.js, "'' + (r.luego && t('g') != 'none')", "t.js") != "true" and time_ms() - t0 < 15000
+        jsdom_peticiones_avanzar(d.js)
+        jsdom_temporizadores(d.js)
+        documento_al_dia(d)
+        time_delay(1)
+    end
+    Print nombre + " " + js_evaluar(d.js, "todo()", "t.js")
+    documento_liberar(d)
+end
+
+Main
+    mira("latin")
+    mira("utf")
+end

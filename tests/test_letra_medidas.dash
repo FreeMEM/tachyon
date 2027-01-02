@@ -1,0 +1,62 @@
+# Test: el alto de una línea con line-height: normal es el de la letra (lo que sube, lo que baja y su hueco, cada uno redondeado)
+# al tamaño que pide la página, con decimales, venga en TrueType, en WOFF2 o en WOFF (cada tabla comprimida por su cuenta).
+# Las cifras son las de Chrome.
+# memcheck
+# emu-server: http.py 41040
+# expect-out: ttf: 14 15 16 17 19 21 24 28 38
+# expect-out: woff: 14 15 16 17 19 21 24 28 38
+# expect-out: woff2: 14 15 16 17 19 21 24 28 38
+# expect-out: inter: 14 16 17 18 20 21 24 29 39 ex 545
+# expect-out: suelto: 49224 de 49224, y dice lo mismo: 14 15 16 17 19 21 24 28 38
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/html.dash"
+import "../lib/dom.dash"
+import "../lib/estilo.dash"
+import "../lib/maqueta.dash"
+import "../lib/fuente_web.dash"
+import "../lib/http.dash"
+
+var TAM: [String] = ["11.52px", "13px", "14px", "14.56px", "16px", "18px", "20px", "24px", "32px"]
+
+func altos(familia: String) -> String
+    h = "<body style='margin:0'>"
+    for t in TAM
+        h = h + "<div id='" + t + "' style='font:" + t + " " + familia + "'>Hola</div>"
+    end
+    doc = dom_desde_html(h)
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    p = maquetar(doc, 400)
+    r = ""
+    for t in TAM
+        r = r + " " + dom_por_id(doc, t).caja_h
+    end
+    return r
+end
+
+func trae(familia: String, fichero: String)
+    http_a_fichero("http://127.0.0.1:41040/pages/" + fichero, "T:med" + familia, 10000)
+    fuente_web_registrar(familia + "|400|normal", "T:med" + familia)
+end
+
+Main
+    trae("t", "VeraMono.ttf")
+    trae("w", "VeraMono.woff")
+    trae("w2", "VeraMono.woff2")
+    trae("inter", "InterVar.woff2")
+    Print "ttf:" + altos("t")
+    Print "woff:" + altos("w")
+    Print "woff2:" + altos("w2")
+    Print "inter:" + altos("inter") + " ex " + fuente_web_ex("inter")
+    # (un WOFF entero a TrueType: hace falta para sus letras de fuera de Latin-1)
+    suelto = fuente_web_ttf("T:medw")
+    fuente_web_registrar("suelto|400|normal", suelto)
+    Print "suelto: " + file_size(suelto) + " de " + file_size("T:medt") + ", y dice lo mismo:" + altos("suelto")
+    fuente_web_olvidar(suelto)
+    fuente_web_pesos_borrar("T:medw")
+    fuente_web_pesos_borrar("T:medw2")
+    fuente_web_pesos_borrar("T:medinter")
+    for k in ["t", "w", "w2", "inter"]
+        fuente_web_olvidar("T:med" + k)
+        file_delete("T:med" + k)
+    end
+end

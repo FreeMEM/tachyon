@@ -1,0 +1,58 @@
+# Test: el borde y el contorno double de una caja redonda son dos aros, y no uno macizo; el contorno a rayas sigue las esquinas; con
+# object-fit: none la foto no se reduce a su caja, que enseña un trozo; y un control está apagado también por su <fieldset disabled>
+# expect-out: doble: 20,20 112x52 de 2 24,24 104x44 de 2
+# expect-out: doble de poco radio: 20,20 112x52 de 2 24,24 104x44 de 2
+# expect-out: elipse doble: 20,20 112x52 de 2 24,24 104x44 de 2
+# expect-out: doble de 2: 20,20 104x44 de 2
+# expect-out: contorno: 17,17 106x46 de 1 19,19 102x42 de 1
+# expect-out: contorno a rayas: rayas
+# expect-out: contorno recto: recto recto recto recto
+# expect-out: cover: 40x20
+# expect-out: none: 16000x16000
+# expect-out: apagados: true true false true
+
+import "../lib/documento.dash"
+import "../lib/maqueta.dash"
+import "../lib/dom.dash"
+import "../lib/formularios.dash"
+
+func aros(que: String, estilo: String)
+    d = documento_html("http://x/", "<body style='margin:0'><p style='margin:20px;width:100px;height:40px;" + estilo + "'></p>")
+    documento_maquetar(d, 300)
+    s = ""
+    for dib in d.pagina.dibujos
+        if dib.tipo == D_REDONDO or dib.tipo == D_ELIPSE
+            s = s + " " + dib.x + "," + dib.y + " " + dib.ancho + "x" + dib.alto + " de " + dib.estilo
+        elif dib.tipo == D_GIRADO
+            s = s + " rayas"
+        elif dib.tipo == D_RECT
+            s = s + " recto"
+        end
+    end
+    Print que + ":" + s
+    documento_liberar(d)
+end
+
+# El tamaño que se guarda de la foto
+func encaje(como: String)
+    d = documento_html("http://x/", "<body><img src=foto.jpg style='width:40px;height:20px;object-fit:" + como + "'>")
+    documento_maquetar(d, 300)
+    v = d.im.vistas["foto.jpg"]
+    Print como + ": " + (v / 65536) + "x" + (v % 65536)
+    documento_liberar(d)
+end
+
+Main
+    maqueta_grupos = true
+    aros("doble", "border:6px double #000;border-radius:12px")
+    aros("doble de poco radio", "border:6px double #000;border-radius:3px")
+    aros("elipse doble", "border:6px double #000;border-radius:50%")
+    aros("doble de 2", "border:2px double #000;border-radius:12px")
+    aros("contorno", "outline:3px double red;border-radius:12px")
+    aros("contorno a rayas", "outline:2px dashed red;outline-offset:3px;border-radius:12px")
+    aros("contorno recto", "outline:2px solid red")
+    encaje("cover")
+    encaje("none")
+    doc = dom_desde_html("<body><fieldset disabled><legend><input id=c></legend><select id=a></select></fieldset><input id=b disabled><fieldset><fieldset disabled><p><input id=d></p></fieldset></fieldset>")
+    Print "apagados: " + formulario_apagado(dom_por_id(doc, "a")) + " " + formulario_apagado(dom_por_id(doc, "b")) + " " + formulario_apagado(dom_por_id(doc, "c")) + " " + formulario_apagado(dom_por_id(doc, "d"))
+end

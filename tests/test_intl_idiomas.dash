@@ -1,0 +1,40 @@
+# Test: Intl, toLocaleString y localeCompare en los idiomas del programa: fechas, números, dinero, "hace 3 días", listas y el orden del
+# diccionario. QuickJS no trae Intl y lo de antes era siempre en inglés. Lo que sale es lo que da Chrome
+# expect-out: fechas: 5/3/2026 5.3.2026 05/03/2026 05/03/2026 5.03.2026 05/03/2026 5-3-2026 2026-03-05 5.3.2026 5.3.2026 05/03/2026
+# expect-out: larga: jueves, 5 de marzo de 2026 / Donnerstag, 5. März 2026 / jeudi 5 mars 2026 / czwartek, 5 marca 2026 / quinta-feira, 5 de março de 2026 / torsdag den 5. marts 2026 / Thursday, 5 March 2026
+# expect-out: hora: 5/3/2026, 9:04:07 / 5.3.2026, 09:04:07 / 5.3.2026, 09.04.07 / 3/5/2026, 9:04:07 AM / 5 de marzo de 2026 a las 9:04
+# expect-out: mes solo: marzo mar / März Mär / marzec mar
+# expect-out: números: 1234,5 -12.345,678 / 1.234,5 -12.345,678 / 1_234,5 -12_345,678 / 1,234.5 -12,345.678
+# expect-out: dinero: -1234,50_E / -E_1.234,50 / E_-1.234,50 / -1_234,50_E / -E1,234.50
+# expect-out: corto: 999 1,2_mil 12_mil 1,2_M / 999 1234 12.345 1,2_Mio. / 999 1.2K 12K 1.2M
+# expect-out: partes: integer12 group. integer345 decimal, fraction6
+# expect-out: hace: hace 3 días, ayer, dentro de 2 horas, dentro de 5 años / vor 3 Tagen, gestern, in 2 Stunden, in 5 Jahren / 3 dni temu, wczoraj, za 2 godziny, za 5 lat
+# expect-out: lista: a, b y c / padre e hijo / uno e Ignacio / siete u ocho
+# expect-out: orden: _x 10 9 Arbol árbol co-op coop nu nz ñu zoo Zoo Zorro
+# expect-out: otro orden: aozåö aåoöz f1 f9 f10
+# expect-out: iguales: 0 0 -1 -1 0 0
+# expect-out: fallos: RangeError RangeError TypeError Invalid Date
+# expect-out: idioma de quien navega: 5/3/2026 1234,5 nz ñu es-ES
+import "../lib/documento.dash"
+
+Main
+    jsdom_idioma = "es-ES"
+    d = documento_html("http://127.0.0.1/a.html", "<!DOCTYPE html><html><body><script></script></body></html>")
+    js_evaluar(d.js, "var D = new Date(Date.UTC(2026, 2, 5, 9, 4, 7)), U = {timeZone: 'UTC'};", "t.js")
+    Print "fechas: " + js_evaluar(d.js, "['es','de','fr','it','pl','pt','nl','sv','da','nb','en-GB'].map(function (l) { return D.toLocaleDateString(l, U); }).join(' ')", "t.js")
+    Print "larga: " + js_evaluar(d.js, "['es','de','fr','pl','pt','da','en-GB'].map(function (l) { return D.toLocaleDateString(l, {timeZone: 'UTC', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'}); }).join(' / ')", "t.js")
+    Print "hora: " + js_evaluar(d.js, "['es','de','da','en'].map(function (l) { return D.toLocaleString(l, U); }).join(' / ') + ' / ' + new Intl.DateTimeFormat('es', {timeZone: 'UTC', dateStyle: 'long', timeStyle: 'short'}).format(D)", "t.js")
+    Print "mes solo: " + js_evaluar(d.js, "['es','de','pl'].map(function (l) { return D.toLocaleDateString(l, {timeZone: 'UTC', month: 'long'}) + ' ' + D.toLocaleDateString(l, {timeZone: 'UTC', month: 'short'}); }).join(' / ')", "t.js")
+    Print "números: " + js_evaluar(d.js, "['es','de','sv','en'].map(function (l) { return (1234.5).toLocaleString(l) + ' ' + (-12345.678).toLocaleString(l); }).join(' / ').replace(/\\xa0/g, '_').replace(/\\u2212/g, '-')", "t.js")
+    Print "dinero: " + js_evaluar(d.js, "['es','pt','nl','sv','en-GB'].map(function (l) { return new Intl.NumberFormat(l, {style: 'currency', currency: 'EUR'}).format(-1234.5); }).join(' / ').replace(/\\xa0/g, '_').replace(/\\u20ac/g, 'E').replace(/\\u2212/g, '-')", "t.js")
+    Print "corto: " + js_evaluar(d.js, "['es','de','en'].map(function (l) { return [999, 1234, 12345, 1234567].map(new Intl.NumberFormat(l, {notation: 'compact'}).format).join(' '); }).join(' / ').replace(/\\xa0/g, '_')", "t.js")
+    Print "partes: " + js_evaluar(d.js, "new Intl.NumberFormat('es').formatToParts(12345.6).map(function (p) { return p.type + p.value; }).join(' ')", "t.js")
+    Print "hace: " + js_evaluar(d.js, "['es','de','pl'].map(function (l) { var r = new Intl.RelativeTimeFormat(l, {numeric: 'auto'}); return [r.format(-3, 'day'), r.format(-1, 'day'), r.format(2, 'hour'), r.format(5, 'year')].join(', '); }).join(' / ').replace(/[^\\x00-\\xff]/g, '*')", "t.js")
+    Print "lista: " + js_evaluar(d.js, "new Intl.ListFormat('es').format(['a', 'b', 'c']) + ' / ' + new Intl.ListFormat('es').format(['padre', 'hijo']) + ' / ' + new Intl.ListFormat('es').format(['uno', 'Ignacio']) + ' / ' + new Intl.ListFormat('es', {type: 'disjunction'}).format(['siete', 'ocho'])", "t.js")
+    Print "orden: " + js_evaluar(d.js, "['Zorro', '\\xe1rbol', 'Arbol', 'nz', '\\xf1u', 'nu', 'Zoo', 'zoo', '10', '9', '_x', 'co-op', 'coop'].sort(function (a, b) { return a.localeCompare(b); }).join(' ')", "t.js")
+    Print "otro orden: " + js_evaluar(d.js, "['z', '\\xe5', '\\xf6', 'a', 'o'].sort(new Intl.Collator('sv').compare).join('') + ' ' + ['z', '\\xe5', '\\xf6', 'a', 'o'].sort(new Intl.Collator('de').compare).join('') + ' ' + ['f10', 'f9', 'f1'].sort(new Intl.Collator('es', {numeric: true}).compare).join(' ')", "t.js")
+    Print "iguales: " + js_evaluar(d.js, "['a'.localeCompare('A', 'es', {sensitivity: 'base'}), 'a'.localeCompare('\\xe1', 'es', {sensitivity: 'base'}), 'n'.localeCompare('\\xf1', 'es', {sensitivity: 'base'}), 'a'.localeCompare('\\xe1', 'es', {sensitivity: 'accent'}), 'e\\u0301'.localeCompare('\\xe9'), 'x'.localeCompare('x')].join(' ')", "t.js")
+    Print "fallos: " + js_evaluar(d.js, "[function () { new Intl.DateTimeFormat('es').format(NaN); }, function () { new Intl.NumberFormat('no vale'); }, function () { new Intl.NumberFormat('es', {style: 'currency'}); }].map(function (f) { try { f(); return 'nada'; } catch (e) { return e.name; } }).join(' ') + ' ' + new Date(NaN).toLocaleDateString('es')", "t.js")
+    Print "idioma de quien navega: " + js_evaluar(d.js, "D.toLocaleDateString(undefined, U) + ' ' + (1234.5).toLocaleString() + ' ' + ['\\xf1u', 'nz'].sort(function (a, b) { return a.localeCompare(b); }).join(' ') + ' ' + new Intl.NumberFormat().resolvedOptions().locale", "t.js")
+    documento_liberar(d)
+end

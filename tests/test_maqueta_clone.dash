@@ -1,0 +1,32 @@
+# Test: box-decoration-break: clone: una caja en línea partida en varias líneas lleva su borde, su relleno y su margen en cada una,
+# y lo que ocupan cuenta para repartir la línea. De cada trozo: dónde empieza y su ancho; y dónde va cada pieza.
+# memcheck
+# expect-out: borde y relleno: 20,116 0,96 b 0 28 48 68 88 108 8 28 48 68 96 116 alto 40
+# expect-out: con margen: 27,112 7,72 b 0 30 50 70 90 110 10 30 50 84 alto 40
+# expect-out: con sangría: 30,112 0,92 b 36 56 76 96 116 6 26 46 66 alto 40
+# expect-out: una dentro de otra: 20,118 0,118 | 66,66 6,66 b 0 26 46 69 89 109 9 29 49 72 92 118 alto 40
+# expect-out: con saltos: 0,52 0,32 0,52 b 6 26 6 6 26 alto 60
+# expect-out: sin clone: 0,146 0,26 b 6 26 46 66 86 106 126 0 alto 40
+# expect-out: lo dice: true,true,slice
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+Main
+    h = "<!DOCTYPE html><html><head></head><body><style>body{margin:0;font-size:0;line-height:20px}.c{width:150px}b{display:inline-block;width:20px;height:8px}s,u{text-decoration:none;box-decoration-break:clone}u{-webkit-box-decoration-break:slice}</style><div id=z></div><script>"
+    h = h + "var z=document.getElementById('z'); "
+    h = h + "function P(n){return Array(n+1).join('<b></b>')} "
+    h = h + "function M(d,a){z.innerHTML='<div class=c style=\"'+d+'\">'+a+'</div>';var o=z.firstChild.getBoundingClientRect().left;function q(e){return Array.prototype.map.call(e.getClientRects(),function(r){return (r.left-o)+','+r.width}).join(' ')}return Array.prototype.map.call(z.querySelectorAll('s,u'),q).join(' | ')+' b '+Array.prototype.map.call(z.querySelectorAll('b'),function(b){return b.getBoundingClientRect().left-o}).join(' ')+' alto '+z.firstChild.offsetHeight} "
+    documento_exacto = true
+    h = h + "</script></body></html>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    Print js_evaluar(d.js, "'borde y relleno: '+M('width:140px',P(1)+'<s style=\"border:2px solid;padding:0 6px\">'+P(9)+'</s>'+P(2))", "t.js")
+    Print js_evaluar(d.js, "'con margen: '+M('width:145px',P(1)+'<s style=\"padding:0 9px 0 3px;margin:0 5px 0 7px\">'+P(8)+'</s>'+P(1))", "t.js")
+    Print js_evaluar(d.js, "'con sangría: '+M('width:145px;text-indent:30px','<s style=\"padding:0 6px\">'+P(9)+'</s>')", "t.js")
+    Print js_evaluar(d.js, "'una dentro de otra: '+M('width:140px',P(1)+'<s style=\"padding:0 6px\">'+P(2)+'<s style=\"border:3px solid\">'+P(6)+'</s>'+P(2)+'</s>'+P(1))", "t.js")
+    Print js_evaluar(d.js, "'con saltos: '+M('','<s style=\"padding:0 6px\">'+P(2)+'<br>'+P(1)+'<br>'+P(2)+'</s>')", "t.js")
+    Print js_evaluar(d.js, "'sin clone: '+M('','<u style=\"padding:0 6px\">'+P(8)+'</u>')", "t.js")
+    Print js_evaluar(d.js, "'lo dice: '+[CSS.supports('box-decoration-break','clone'),CSS.supports('-webkit-box-decoration-break','slice'),getComputedStyle(z.querySelector('u')).boxDecorationBreak]", "t.js")
+    documento_liberar(d)
+    documento_exacto = false
+end

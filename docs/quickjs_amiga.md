@@ -271,6 +271,9 @@ solo prohíbe dentro: `/` y `|` o dos signos seguidos. `new RegExp("http://a.es"
 38. `JS_CopyOwnProperties(ctx, destino, origen, salta, opaco)` (`quickjs.c`, `quickjs.h`; 2026-12-31): copia las propiedades propias con sus
     descripciones, menos las que diga `salta(ctx, opaco, prop, texto, largo)`. Con ella reparte el preludio lo de `Node.prototype` entre los demás
     prototipos (`__dashweb_repartir`), que era un bucle de `getOwnPropertyDescriptor` y `defineProperty`.
+39. `JS_BACKTRACE_LEVELS` (`quickjs.c`; 2027-01-02): el `stack` de un error lleva 30 niveles como mucho (Chrome, 10). Con todos, una función
+    que se llama a sí misma sin fin y atrapa sus errores escribía miles de líneas en cada uno: gigas de memoria, y el corte de los 30 s, que
+    mira el reloj cada 4000 llamadas, tardaba minutos en llegar.
 
 ## Textos sin pasar por UTF-8
 

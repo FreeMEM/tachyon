@@ -1,0 +1,28 @@
+# Test: la opacity de un <use> es la de un grupo: lo que pone se mezcla de una vez con el fondo, y no figura a figura. El círculo de
+# encima del cuadro tapa el cuadro antes de mezclarse con el blanco de debajo.
+# solo-linux
+# memcheck
+# expect-out: de varias figuras: cuadro 60x60 alfa=true 255,128,128,255, círculo 60x60 alfa=true 128,128,255,255
+# expect-out: de un symbol: cuadro 60x60 alfa=true 255,128,128,255, círculo 60x60 alfa=true 128,128,255,255
+# expect-out: sin opacity: cuadro 60x60 alfa=true 255,0,0,255, círculo 60x60 alfa=true 0,0,255,255
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/pintor.dash"
+
+func mira(que: String, dentro: String)
+    f = temporal_nuevo("use", ".svg")
+    ok = file_write_text(f, "<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'><rect width='60' height='60' fill='#fff'/>" + dentro + "</svg>")
+    im = imagenes_nuevas()
+    r = imagen_svg_probar(im, "u" + que.length + ".svg", f)
+    Print que + ": cuadro " + svg_probar(r, 10, 10) + ", círculo " + svg_probar(r, 25, 25)
+    imagenes_liberar(im)
+    file_delete(f)
+end
+
+Main
+    svg_grupos = true
+    figuras = "<rect width='40' height='40' fill='#f00'/><circle cx='20' cy='20' r='10' fill='#00f'/>"
+    # (mezclado con blanco a medias: #f00 da 255, 127 o 128, lo mismo; el azul, sin nada del rojo de debajo)
+    mira("de varias figuras", "<defs><g id='g'>" + figuras + "</g></defs><use href='#g' x='5' y='5' opacity='.5'/>")
+    mira("de un symbol", "<symbol id='g' viewBox='0 0 40 40'>" + figuras + "</symbol><use href='#g' x='5' y='5' width='40' height='40' opacity='.5'/>")
+    mira("sin opacity", "<defs><g id='g'>" + figuras + "</g></defs><use href='#g' x='5' y='5'/>")
+end

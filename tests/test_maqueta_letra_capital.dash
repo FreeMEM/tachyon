@@ -1,0 +1,63 @@
+# Test: initial-letter en ::first-letter: la letra mide de la mayúscula de su primera línea a la base de la última, las líneas de al
+# lado la rodean y, si sobresale, la primera baja. Salía como una letra normal. Las medidas, las de Chrome con la misma página.
+# memcheck
+# expect-out: tres: alto 80, rodean 3
+# expect-out: alzada: alto 120, rodean 1, empieza en 40
+# expect-out: a medias: alto 100, rodean 2, empieza en 20
+# expect-out: normal: alto 80, rodean 0
+# expect-out: mala: alto 80, rodean 1
+# expect-out: con margen: alto 80, rodean 4
+# expect-out: valores: 1.5 drop | 3 | 2 raise |  |  | 3 2
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+func mira(d: Documento, id: String) -> String
+    n = dom_por_id(d.doc, id)
+    rodean = 0
+    primera = 10000
+    antes = -1
+    for x in d.pagina.dibujos
+        if x.tipo == D_TEXTO and x.nodo == n and x.y >= n.caja_y and x.y < n.caja_y + n.caja_h
+            y = (x.y - n.caja_y) / 20
+            if y != antes
+                antes = y
+                if x.x > 2 and str_trim(x.texto) != ""
+                    rodean = rodean + 1
+                end
+                primera = _menor(primera, y * 20)
+            end
+        end
+    end
+    r = "alto " + n.caja_h + ", rodean " + rodean
+    if primera > 0
+        r = r + ", empieza en " + primera
+    end
+    return r
+end
+
+func _menor(a: Int, b: Int) -> Int
+    if a < b
+        return a
+    end
+    return b
+end
+
+Main
+    txt = "ne two three four five six seven eight nine ten eleven twelve 13 14 15 16 17 18 19 20 21"
+    h = "<html><style>body { margin: 0; font: 8px/20px Arial } p { margin: 0 0 10px; width: 200px } #a::first-letter { initial-letter: 3 } #b::first-letter { initial-letter: 3 raise } #c::first-letter { initial-letter: 3 2 }"
+    h = h + " #e::first-letter { initial-letter: 3 1.5 } #f::first-letter { initial-letter: 3; margin-top: 10px }</style><body>"
+    for k in ["a", "b", "c", "d", "e", "f"]
+        h = h + "<p id=" + k + ">O" + txt + "</p>"
+    end
+    h = h + "<i id=z></i><script>function V(v) { var e = document.getElementById('z'); e.style.cssText = ''; e.style.setProperty('initial-letter', v); return e.style.getPropertyValue('initial-letter') }</script></body></html>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    Print "tres: " + mira(d, "a")
+    Print "alzada: " + mira(d, "b")
+    Print "a medias: " + mira(d, "c")
+    Print "normal: " + mira(d, "d")
+    Print "mala: " + mira(d, "e")
+    Print "con margen: " + mira(d, "f")
+    Print "valores: " + js_evaluar(d.js, "['drop 1.5', '3', '2 raise', '0.5', 'raise', '3 2'].map(V).join(' | ')", "t.js")
+    documento_liberar(d)
+end

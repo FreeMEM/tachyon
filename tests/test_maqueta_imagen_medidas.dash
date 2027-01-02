@@ -1,9 +1,10 @@
 # Test: el tamaño de las imágenes. Los SVG sin medidas propias, con las que les dan los navegadores escritas en su copia
-# (con viewBox, 300 de ancho y su proporción; sin él, 300x150), y en la maqueta: sin ancho propio, el que haya; los
-# topes, los márgenes y el centrado de una imagen con position: absolute (CSS 2.1 10.3.2, 10.3.8, 10.4 y 10.6.5;
+# (con viewBox, 300 de ancho y su proporción; sin él, 300x150; y las que van en em, rem, ex o ch, en px: width="1em"
+# height="1em"), y en la maqueta: sin ancho propio, el que haya; los topes, los márgenes y el centrado de una imagen con position: absolute (CSS 2.1 10.3.2, 10.3.8, 10.4 y 10.6.5;
 # lib/imagenes.dash _imagen_svg; lib/maqueta.dash _img_medida y _absoluto_imagen). El tamaño natural se pone a mano: en
 # AmigaOS 3.1 no hay con qué decodificarlas
 # expect-out: a 300x30 | s 300x150 | w 80x150 | f 100x50 | p 300x150
+# expect-out: e 16x16 | m 32x24 | x 24x8 | u 48x24 | n 1em
 # expect-out: a 600x60 | b 300x150 | c 80x150 | d 200x20 | e 50x5 | f 100x50
 # expect-out: g 40,10 100x50 | h 250,75 100x50 | i 0,0 60x30 | j 10,20 114x64 | k 0,0 400x200 | l 20,0 560x56
 
@@ -54,6 +55,8 @@ end
 
 Main
     Print escrito("a", " viewBox='0 0 100 10'") + " | " + escrito("s", "") + " | " + escrito("w", " width='80'") + " | " + escrito("f", " width='100' height='50'") + " | " + escrito("p", " width='100%' viewBox='0 0 100 10' preserveAspectRatio='none'")
+    # (en letras: dentro de una imagen, las de 16 px de fábrica)
+    Print escrito("e", " width='1em' height='1em' viewBox='0 0 24 24'") + " | " + escrito("m", " width='2rem' height='1.5em'") + " | " + escrito("x", " width='3ex' height='1ch' viewBox='0 0 9 9'") + " | " + escrito("u", " width='3em' viewBox='0 0 20 10'") + " | n " + atributo("<svg width='1em'>", "width")
     h = "<!DOCTYPE html><style>body { margin: 0; width: 600px } .c { position: relative; width: 600px; height: 200px } .c img { position: absolute }</style><body>"
     h = h + "<div><img src=x.png id=a></div><div><img src=x.png id=b></div><div><img src=x.png id=c></div><div><img src=x.png id=d style='height: 20px'></div><div><img src=x.png id=e style='max-width: 50px'></div><div><img src=x.png id=f></div>"
     h = h + "<div class=c><img src=x.png id=g style='left: 40px; top: 10px'></div><div class=c><img src=x.png id=h style='inset: 0; margin: auto'></div>"

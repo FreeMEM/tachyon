@@ -30,6 +30,7 @@ struct Pedido
     desde: Int = 0
     supuesta: Bool = false     # vista en el <head> antes de leer el HTML (recursos_adelantar), aún sin confirmar
     modulo: Bool = false       # un módulo de JavaScript (recursos_pedir_modulo)
+    juego: String = ""         # el charset de su etiqueta, o el de la hoja que la importa
 end
 
 # Una hoja o un script que tarda más que esto llegando a menos de RECURSO_GOTAS bytes/s se da por atascado (además
@@ -61,6 +62,7 @@ struct Recursos
     de: String = "x"
     ref: String = ""       # y el referente de esa página, para su Referer (http_desde)
     frenada: Int = 0       # time_ms de cuando el servidor frenó la primera hoja (429)
+    juego: String = ""     # el juego de caracteres de la página, para lo que no dice el suyo (texto_juego_de)
 end
 
 func recursos_nuevos() -> Recursos
@@ -120,6 +122,19 @@ func recursos_hojas_vacias(r: Recursos)
     end
 end
 
+# El charset de la etiqueta que pide una hoja o un script
+func _recursos_juego(r: Recursos, direccion: String, juego: String)
+    if juego == ""
+        return
+    end
+    for p in r.cola
+        if p.direccion == direccion
+            p.juego = juego
+            return
+        end
+    end
+end
+
 # Pide una dirección (si no está ya traída o pedida); las de disco se leen ya
 func recursos_pedir(r: Recursos, direccion: String, es_css: Bool, nivel: Int)
     if r.traidos.has(direccion)
@@ -157,11 +172,11 @@ func recursos_pedir(r: Recursos, direccion: String, es_css: Bool, nivel: Int)
         # los scripts, con lo que no es ASCII como \uXXXX (utf8_a_js_ascii)
         if es_css
             # (sin comentarios: las reglas se quedan con este texto, y con el de los comentarios serían dos)
-            r.traidos[direccion] = css_sin_comentarios(utf8_a_latin1(t))
+            r.traidos[direccion] = css_sin_comentarios(texto_decodificar_css(t, texto_juego_de(t, "", "", r.juego, true)))
         else
-            r.traidos[direccion] = utf8_a_js_ascii(t)
+            r.traidos[direccion] = texto_decodificar_js(t, texto_juego_de(t, "", "", r.juego, false))
         end
-        _recursos_llego(r, direccion, es_css, nivel)
+        _recursos_llego(r, direccion, es_css, nivel, "")
     end
 end
 
@@ -316,12 +331,14 @@ func _recursos_en(r: Recursos, n: Nodo, base: Url)
     if n.tipo == DOM_ELEMENTO
         if n.nombre == "link" and str_find(str_lower(dom_atributo(n, "rel")), "stylesheet") >= 0 and dom_atributo(n, "href") != "" and not url_es_data(dom_atributo(n, "href"))
             recursos_pedir(r, url_text(url_resolve(base, dom_atributo(n, "href"))), true, 0)
+            _recursos_juego(r, url_text(url_resolve(base, dom_atributo(n, "href"))), dom_atributo(n, "charset"))
         elif n.nombre == "script" and dom_atributo(n, "src") != "" and not url_es_data(str_trim(dom_atributo(n, "src"))) and dom_script_clase(n) > 0
             # (un data: no se pide: lo lee lib/jsdom.dash _jsdom_data; Acid3 97. Ni uno que no se va a ejecutar)
             if dom_script_clase(n) == 2
                 recursos_pedir_modulo(r, url_text(url_resolve(base, dom_atributo(n, "src"))))
             else
                 recursos_pedir(r, url_text(url_resolve(base, dom_atributo(n, "src"))), false, 0)
+                _recursos_juego(r, url_text(url_resolve(base, dom_atributo(n, "src"))), dom_atributo(n, "charset"))
             end
         elif n.nombre == "link" and str_lower(str_trim(dom_atributo(n, "rel"))) == "modulepreload" and dom_atributo(n, "href") != "" and not url_es_data(dom_atributo(n, "href"))
             # los módulos que la página dice que va a importar, ya (github.com: unos 60)
@@ -340,11 +357,12 @@ end
 
 # (el texto ya está en r.traidos: puesto ahí al hacerlo, sin pasar por una variable, que Dash lo copiaría al guardarlo,
 # y el script principal de YouTube son 10,8 MB que con 128 MB no cabían otra vez seguidos; tarea 38c8)
-func _recursos_llego(r: Recursos, direccion: String, es_css: Bool, nivel: Int)
+func _recursos_llego(r: Recursos, direccion: String, es_css: Bool, nivel: Int, juego: String)
     if es_css and nivel < 4 and str_find(r.traidos[direccion], "@import") >= 0
         u = url_parse(direccion)
         for imp in css_importes(r.traidos[direccion])
             recursos_pedir(r, url_text(url_resolve(u, imp)), true, nivel + 1)
+            _recursos_juego(r, url_text(url_resolve(u, imp)), juego)
         end
     end
 end
@@ -440,6 +458,7 @@ func recursos_avanzar(r: Recursos) -> Int
                     # (una hoja que llega con otro tipo, como text/html, no vale: Acid3 pone un empty.css que es HTML y
                     # el <h1> salía rojo. Sin tipo, sí)
                     t = str_lower(str_trim(resp.tipo))
+                    resp.juego = texto_juego_de(resp.cuerpo, resp.juego, p.juego, r.juego, p.es_css)
                     if p.es_css and t != "" and t != "text/css"
                         r.traidos[p.direccion] = ""
                     elif p.es_css
@@ -459,7 +478,7 @@ func recursos_avanzar(r: Recursos) -> Int
                     resp.cuerpo = ""
                 end
                 r.cola.remove(i)
-                _recursos_llego(r, p.direccion, p.es_css, p.nivel)
+                _recursos_llego(r, p.direccion, p.es_css, p.nivel, resp.juego)
                 hechas = hechas + 1
                 continue
             end

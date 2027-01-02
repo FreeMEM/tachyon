@@ -4,6 +4,7 @@ src_c/preludio.c (lo llaman tools/build_pegamento.sh y tools/build_anfitrion.sh)
 
     python3 tools/preludio.py be        # el del Amiga (sin líneas ni nombres de fichero en sus errores: ocupa menos)
     python3 tools/preludio.py le        # el de Linux y Windows
+    python3 tools/preludio.py be-br     # el de PowerPC: el del Amiga, con Brotli (build/preludio/preludio_bc_be_br.h)
     python3 tools/preludio.py texto     # solo mira que se pueda (ASCII) y escribe build/preludio/preludio.js
 
 Se hace en el PC con su propio QuickJS (cc, o CC_PC): el Amiga ni lo compila (varios MB un momento y segundos la primera
@@ -13,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -102,8 +104,30 @@ def compilador(orden: str) -> Path:
     return prog
 
 
+def comprimido(h: Path, orden: str) -> Path:
+    """El mismo bytecode, con Brotli (src_c/preludio.c, PRELUDIO_BR)"""
+    c = SAL / f"preludio_bc_{orden}_br.h"
+    if not viejo(c, h, Path(__file__)):
+        return c
+    if not shutil.which("brotli"):
+        sys.exit("tools/preludio.py: hace falta la orden brotli (paquete brotli)")
+    t = h.read_bytes()
+    t = t[t.index(b"PRELUDIO_BC["):]
+    b = bytes(int(x, 8) for x in re.findall(rb"\\([0-7]{3})", t[t.index(b"=") + 1:]))
+    # (ventana de 256 KB: con la de 4 MB son 12 KB menos de fichero y 2 MB más de memoria al abrirlo)
+    d = subprocess.run(["brotli", "-q", "11", "-w", "18", "-c"], input=b, stdout=subprocess.PIPE, check=True).stdout
+    lin = ['"' + "".join(f"\\{x:03o}" for x in d[i:i + 32]) + '"' for i in range(0, len(d), 32)]
+    nuevo = c.with_suffix(f".{os.getpid()}")
+    nuevo.write_text(f"/* Generado por tools/preludio.py: no editar */\n#define PRELUDIO_BC_LARGO {len(b)}UL\n#define PRELUDIO_BR_LARGO {len(d)}UL\n"
+                     f"static const unsigned char PRELUDIO_BR[PRELUDIO_BR_LARGO + 1] =\n" + "\n".join(lin) + ";\n")
+    nuevo.replace(c)
+    return c
+
+
 def main():
     orden = sys.argv[1] if len(sys.argv) > 1 else ""
+    br = orden.endswith("-br")
+    orden = orden.removesuffix("-br")
     if orden not in ("be", "le", "texto"):
         sys.exit(__doc__)
     SAL.mkdir(parents=True, exist_ok=True)
@@ -122,6 +146,8 @@ def main():
             nuevo.unlink(missing_ok=True)
             sys.exit(1)
         nuevo.replace(h)
+    if br:
+        h = comprimido(h, orden)
     print(h.relative_to(ROOT), h.stat().st_size // 4, "bytes")
 
 

@@ -1,0 +1,61 @@
+# Test: cajas ancladas a otras (CSS Anchor Positioning), sin JavaScript: anchor() y anchor-size() con sus cuentas y su respaldo,
+# position-area, anchor-center, las opciones de position-try-fallbacks y anchor-scope. Se quedaban en su sitio de siempre. Las
+# medidas, las de Chrome con la misma página.
+# memcheck
+# expect-out: a la derecha y debajo: 120 60 50 16
+# expect-out: con cuenta y respaldo: 108 24 50 16
+# expect-out: nombre que no hay: 7 0 50 16
+# expect-out: medidas del ancla: 90 0 40 10
+# expect-out: zona de abajo: 75 60 50 16
+# expect-out: esquina con margen: 26 20 50 16
+# expect-out: al lado, hasta el borde: 80 42 50 16
+# expect-out: estirada: 0 60 200 16
+# expect-out: centrada: 75 60 50 16
+# expect-out: corrida para que quepa: 150 60 50 16
+# expect-out: vuelta hacia arriba: 75 64 50 16
+# expect-out: vuelta a los dos lados: 120 64 50 16
+# expect-out: opción con nombre: 83 53 30 40
+# expect-out: ámbito: 80 1 50 16
+# expect-out: zona de la derecha: 120 42 50 16
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+func lugar(c: Nodo) -> String
+    var t: Nodo = nil
+    for h in c.hijos
+        if h.tipo == DOM_ELEMENTO and dom_atributo(h, "class") == "t"
+            t = h
+        end
+    end
+    return (t.caja_x - c.caja_x) + " " + (t.caja_y - c.caja_y) + " " + t.caja_w + " " + t.caja_h
+end
+
+Main
+    h = "<html><head><style>body { margin: 0; font: 8px/10px Arial; } .c { position: relative; width: 200px; height: 100px; } .b { position: absolute; left: 80px; top: 40px; width: 40px; height: 20px; anchor-name: --b; } .t { position: absolute; position-anchor: --b; width: 50px; height: 16px; } .r { overflow: auto; width: 150px; height: 60px; } @position-try --abajo { inset: auto; top: anchor(bottom); left: anchor(left); margin: 3px; width: 30px; }</style></head><body>"
+    h = h + "<div class=c><div class=b></div><div class=t style='left: anchor(right); top: anchor(bottom)'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='left: calc(anchor(center) + 1em); bottom: anchor(top, 5px)'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='left: anchor(--no right, 7px); top: anchor(--no top)'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='top: 0; left: anchor(25%); width: anchor-size(width); height: calc(anchor-size(height) / 2)'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='position-area: bottom'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='position-area: top left; margin: 4px'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='position-area: center span-right'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='position-area: bottom; justify-self: stretch; width: auto'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='top: anchor(bottom); justify-self: anchor-center'></div></div>"
+    h = h + "<div class=c><div class=b style='left: 180px; width: 20px'></div><div class=t style='position-area: bottom'></div></div>"
+    h = h + "<div class=c><div class=b style='top: 80px'></div><div class=t style='position-area: bottom; position-try-fallbacks: flip-block'></div></div>"
+    h = h + "<div class=c><div class=b style='left: 170px; width: 30px; top: 80px'></div><div class=t style='position-area: bottom right; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline'></div></div>"
+    h = h + "<div class=c><div class=b style='top: 30px'></div><div class=t style='bottom: anchor(top); left: anchor(left); height: 40px; position-try-fallbacks: --abajo'></div></div>"
+    h = h + "<div class=c><div class=b style='anchor-scope: all'></div><div class=b style='top: 5px; anchor-name: --z'></div><div class=t style='left: anchor(--z left); top: anchor(bottom, 1px)'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='position-area: right'></div></div>"
+    d = documento_html("http://x/", h + "</body></html>")
+    documento_maquetar(d, 600)
+    i = 0
+    nombres = ["a la derecha y debajo", "con cuenta y respaldo", "nombre que no hay", "medidas del ancla", "zona de abajo", "esquina con margen", "al lado, hasta el borde", "estirada", "centrada", "corrida para que quepa", "vuelta hacia arriba", "vuelta a los dos lados", "opción con nombre", "ámbito", "zona de la derecha"]
+    for c in dom_buscar(d.doc, "body").hijos
+        if c.tipo == DOM_ELEMENTO
+            Print nombres[i] + ": " + lugar(c)
+            i = i + 1
+        end
+    end
+    documento_liberar(d)
+end

@@ -1,0 +1,33 @@
+# Test: detrás de un ::before, ::after, ::first-line, ::first-letter, ::marker, ::placeholder o ::backdrop no va nada más, y la regla entera no
+# vale (a::before:hover se aplicaba siempre); detrás de otros, sí. Con lo que da Chrome. En XHTML, el salto de línea del principio de un <pre>
+# cuenta. text-indent, word-spacing, vertical-align, top, right, bottom y left, al punto más cercano
+# expect-out: p::part(x):hover | ::-webkit-scrollbar-thumb:hover | ::before::marker | ::after::marker | ::file-selector-button:active | ::selection | b
+# expect-out: pre 3 líneas, 2 líneas
+# expect-out: a 8,8 b 1,1 c 8,8 d 7,7
+
+import "../lib/documento.dash"
+
+Main
+    css_vista(1000, 700)
+    h = "<!DOCTYPE html><style>p::first-line.dos{} p:first-line.a, b{} p::before:hover{} p::first-line:hover{} p::before::after{} p::before.x{} "
+    h = h + "p::before[x]{} p::before#a{} p::part(x):hover{} p::placeholder:hover{} p:before:first-child{} ::-webkit-scrollbar-thumb:hover{} ::marker:hover{} "
+    h = h + "::after:not(.x){} ::before::marker{} ::after::marker{} ::first-letter::before{} ::file-selector-button:active{} ::backdrop:hover{} ::selection{} b{}</style>"
+    d = documento_html("http://x/", h + "<script>var r=[];for(var x of document.styleSheets[0].cssRules)r.push(x.selectorText)</script>")
+    Print js_evaluar(d.js, "r.join(' | ')", "t.js")
+    documento_liberar(d)
+
+    h = "<html xmlns='http://www.w3.org/1999/xhtml'><head><style>pre { line-height: 20px; margin: 0 }</style></head><body><pre id='a'>\nX\nX\n</pre><pre id='b'>X\nX</pre><script>var r;</script></body></html>"
+    d = documento_html("http://x/", xhtml_a_html(h))
+    documento_maquetar(d, 400)
+    Print "pre " + js_evaluar(d.js, "a.offsetHeight / 20 + ' líneas, ' + b.offsetHeight / 20 + ' líneas'", "t.js")
+    documento_liberar(d)
+
+    h = "<!DOCTYPE html><style>body{margin:0}div{position:relative;height:20px;font-size:15px;line-height:20px}i{position:absolute;width:10px;height:10px}</style>"
+    h = h + "<div><i id=a style='left:.5em;top:.5em'></i></div><div><i id=b style='top:.6px;left:.6px'></i></div><div><i id=c style='left:7.5px;top:7.5px'></i></div>"
+    h = h + "<div style='width:100px'><i id=d style='right:7.5px;bottom:7.5px'></i></div><script>"
+    h = h + "function s(i){var e=document.getElementById(i),p=e.parentNode;return i=='d'?p.offsetWidth-e.offsetLeft-10+','+(p.offsetHeight-e.offsetTop-10):e.offsetLeft+','+e.offsetTop}</script>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 400)
+    Print js_evaluar(d.js, "['a','b','c','d'].map(function(i){return i+' '+s(i)}).join(' ')", "t.js")
+    documento_liberar(d)
+end

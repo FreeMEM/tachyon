@@ -147,6 +147,11 @@ const ID_SITIO_JS = 208        # menú Herramientas: el JavaScript de esta web, 
 const ID_SITIO_IMG = 209
 const ID_SITIOS = 210          # y las que tienen algo cambiado (tachyon:sitios)
 const ID_COPIAR_MENU = 207     # menú Edición: copiar; el del botón derecho (ID_COPIAR) es siempre de la página
+const ID_PEGAR_IR = 211        # menú Edición y el de la barra de la dirección: ir a la que hay en el portapapeles
+const ID_BARRA_CORTAR = 212    # el botón derecho sobre la barra de la dirección
+const ID_BARRA_COPIAR = 213
+const ID_BARRA_PEGAR = 214
+const ID_BARRA_TODO = 215
 const ID_CERRADA = 100    # + número de ventana: su botón de cerrar
 const ID_RATON = 120      # + número de ventana: el ratón se movió sobre su página (o salió; D63, tarea 37f3)
 const ID_ARRASTRE = 150   # + número de ventana: el ratón se mueve sobre su página con el botón pulsado, o lo suelta
@@ -310,6 +315,7 @@ end
 var dw_poca_memoria: Int = 4096
 
 var dw_ventanas: [Ventana] = []
+var dw_ultima_activa: Ventana = nil    # la última que se vio activa
 # El informe de depuración (tarea 54): el que enseña tachyon:informe (se manda ese) y la última página que se abrió
 var dw_informe: String = ""
 var dw_ultima_pagina: String = ""
@@ -1649,6 +1655,9 @@ func pinta_en(k: Int, x: Int, y: Int, ancho: Int, alto: Int)
         # y los guiones no ven un innerWidth de 1)
         return
     end
+    if ventana_a_medias(alto)
+        return
+    end
     dw_pintada = true
     if w.actual == nil
         gfx_pen(color_pen(255, 255, 255))
@@ -1823,7 +1832,7 @@ func direccion_escrita(t: String) -> String
     if atajo != ""
         return direccion_de_busqueda(atajo, atajo_texto(t))
     end
-    if es_busqueda(t)
+    if es_busqueda(t) and not es_ruta_del_disco(t)
         return direccion_de_busqueda(buscador_elegido(), t)
     end
     if t != ""
@@ -2168,6 +2177,22 @@ func foco_al_dia(w: Ventana)
     end
 end
 
+# En una página sin JavaScript, el foco a n (o a nadie), con lo que la hoja diga de :focus, :focus-within y :focus-visible. true si
+# cambia algo más que el cursor
+func foco_solo(w: Ventana, n: Nodo) -> Bool
+    viejo = w.foco
+    w.foco = n
+    if viejo == n or not estilo_usa_foco or w.actual == nil or w.actual.doc == nil or w.actual.js != 0
+        return false
+    end
+    jsdom_foco(n, viejo, true)
+    var nadie: Nodo = nil
+    jsdom_enfocado = nadie
+    jsdom_foco_cambio = false
+    w.actual.raton_toques = true
+    return documento_al_dia(w.actual)
+end
+
 # El primer campo de texto con autofocus que se ve, o nil
 func campo_con_autofocus(n: Nodo) -> Nodo
     var nada: Nodo = nil
@@ -2222,7 +2247,7 @@ func tab_sin_js(w: Ventana)
         i = (i + 1) % campos.length
     end
     n = campos[i]
-    w.foco = n
+    foco_solo(w, n)
     if not n.raro.caja_fija and (n.caja_y < w.desde or n.caja_y + n.caja_h > w.desde + mui_height(w.v.pagina))
         mui_set_value(w.v.barra, n.caja_y - mui_height(w.v.pagina) / 3)
     end
@@ -2354,7 +2379,29 @@ end
 # (lo que se supone que mide la zona de dibujo antes de verla, en el escritorio)
 const VISTA_ANCHO = 1000
 const VISTA_ALTO = 700
+const VISTA_MINIMO = 100         # (el min_height de la zona de dibujo: src/navegador.dashui)
+const VENTANA_ESPERA_MS = 500
 var dw_pintada: Bool = false
+var dw_abierta_ms: Int = -1      # cuándo se abrió la primera ventana
+
+# En el escritorio la ventana nace con su mínimo y toma su tamaño unos 80 ms después. ¿Sigue así? Una página que llega antes
+# (de disco, de la caché) espera: el mapa de openstreetmap.org medía un hueco de móvil y se quedaba con el mundo entero
+func ventana_a_medias(alto: Int) -> Bool
+    if not documento_exacto or dw_pintada or dw_abierta_ms < 0
+        return false
+    end
+    return alto <= VISTA_MINIMO and time_ms() - dw_abierta_ms < VENTANA_ESPERA_MS
+end
+
+# Espera a que la ventana tenga su tamaño (la página que se va a abrir no viene de la red)
+func ventana_esperar()
+    while ventana_a_medias(0)
+        if mui_poll_event() == -1
+            break
+        end
+        time_delay(1)
+    end
+end
 
 # Los @media de CSS y matchMedia miran el tamaño de la zona de dibujo de la ventana
 func vista(w: Ventana)
@@ -2706,6 +2753,9 @@ func avanzar_carga(w: Ventana)
                 mui_set_value(w.v.progreso, 10 + (http_recibidos(w.carga) / 1024) % 80)
             end
             dw_estado(w, hueco2(tr(109, "Receiving %1: %2 KB"), w.carga_dir, "" + http_recibidos(w.carga) / 1024))
+            return
+        end
+        if ventana_a_medias(0)
             return
         end
         c = w.carga
@@ -3425,6 +3475,46 @@ func guardar_pagina(w: Ventana)
     end
 end
 
+# La primera línea con algo del portapapeles, como la quiere la barra de la dirección
+func portapapeles_linea() -> String
+    texto = clip_read_text()
+    if not control_en_utf8()
+        texto = utf8_to_latin1(texto)
+    end
+    texto = str_trim(str_replace(str_replace(texto, "\r", "\n"), "\t", " "))
+    i = str_find(texto, "\n")
+    if i >= 0
+        texto = str_trim(texto[:i])
+    end
+    return texto
+end
+
+# Pegar e ir, como en Chrome (lo pidió Anubis): a la dirección copiada, o a buscar esas palabras, sin pasar por la barra
+func pegar_e_ir(w: Ventana)
+    texto = portapapeles_linea()
+    if texto == ""
+        dw_estado(w, tr(754, "There's no text to paste"))
+        return
+    end
+    sugerencias_cerrar(w)
+    navegar(w, direccion_escrita(texto))
+end
+
+# El botón derecho sobre la barra de la dirección (lo pidió Anubis). MUI 5 trae uno suyo en sus campos, pero sin
+# "pegar e ir" y con el programa parado mientras está abierto; MUI 3.8, ninguno
+func menu_de_la_barra(w: Ventana, ev: Int)
+    if mui_active_object(w.v.window) != w.v.url
+        activar(w.v.window, w.v.url)
+    end
+    if ev == ID_BARRA_TODO
+        mui_string_edit(w.v.url, 3)
+    elif ev == ID_BARRA_PEGAR
+        pegar(w)
+    else
+        menu_copiar(w, ev == ID_BARRA_CORTAR)
+    end
+end
+
 # Amiga+V (menú Proyecto, tarea 70; lo contaron Alex Agauser y Ferrán García): el String de MUI 3.8 no pega (mete
 # una "v"). Con la barra de direcciones activa, la primera línea del portapapeles donde está el cursor; con la página
 # activa y un campo con el foco, en ese campo (como con el puntero sobre la página, tarea 59). Con MUI 3.8, Amiga+V
@@ -3432,16 +3522,8 @@ end
 func pegar(w: Ventana)
     activo = mui_active_object(w.v.window)
     if activo == w.v.url
-        texto = clip_read_text()
-        if not control_en_utf8()
-            texto = utf8_to_latin1(texto)
-        end
-        i = str_find(texto, "\n")
-        if i >= 0
-            texto = texto[:i]
-        end
-        texto = str_trim(str_replace(str_replace(texto, "\r", ""), "\t", " "))
-        if texto == ""
+        texto = portapapeles_linea()
+        if texto == "" or mui_string_edit(w.v.url, 2)
             return
         end
         antes = mui_get_text(w.v.url)
@@ -3497,8 +3579,18 @@ end
 
 # Lo escrito, pegado o cortado en un campo de la página: se ve, y lo sabe su JavaScript
 func campo_cambiado(w: Ventana, campo: Nodo, aviso: String)
-    # (solo el campo: antes, cada letra repintaba la ventana entera)
-    campo_repintar(w, campo)
+    if maqueta_campo_justo(campo) and w.actual != nil and w.carga == nil
+        # (crece con lo escrito: field-sizing: content)
+        dom_apuntar(campo, TOQUE_ATRIBUTO, "value", "", "")
+        w.actual.raton_toques = true
+        if documento_al_dia(w.actual)
+            ajustar_barra(w)
+        end
+        mui_canvas_redraw(w.v.pagina)
+    else
+        # (solo el campo: antes, cada letra repintaba la ventana entera)
+        campo_repintar(w, campo)
+    end
     js_campo(w, campo, "campo:escrito:" + aviso)
 end
 
@@ -3523,12 +3615,20 @@ func campo_cortar(w: Ventana) -> Bool
     return true
 end
 
-# Copiar y cortar del menú Edición: con el cursor en la barra de la dirección o en la de buscar, lo que tenga (MUI no dice
-# qué parte está marcada); si no, lo de la página. Van sin tecla en el menú: en el escritorio los atajos de los menús se
+# Copiar y cortar del menú Edición: con el cursor en la barra de la dirección o en la de buscar, lo marcado (con MUI 3.8, que
+# no marca, todo lo que tenga); si no, lo de la página. Van sin tecla en el menú: en el escritorio los atajos de los menús se
 # miran antes que el campo, y Ctrl+C dejaría de copiar lo marcado en la barra
 func menu_copiar(w: Ventana, cortar: Bool)
     activo = mui_active_object(w.v.window)
     if activo != 0 and (activo == w.v.url or activo == w.v.busca_texto)
+        que = 1
+        if cortar
+            que = 0
+        end
+        if mui_string_edit(activo, que)
+            dw_estado(w, tr(580, "Copied"))
+            return
+        end
         t = mui_get_text(activo)
         if not control_en_utf8()
             t = latin1_to_utf8(t)
@@ -4063,7 +4163,7 @@ func mostrar(w: Ventana, d: Documento, direccion: String)
     w.foco = nadie
     if w.actual.js == 0 and w.actual.doc != nil
         # (con JavaScript, lo lleva el preludio)
-        w.foco = campo_con_autofocus(w.actual.doc)
+        foco_solo(w, campo_con_autofocus(w.actual.doc))
     end
     poner_titulo(w)
     ajustar_barra(w)
@@ -4430,7 +4530,11 @@ func temporizadores(w: Ventana)
         foco_al_dia(w)
         envio_del_js(w)
         desplazamiento_del_js(w)
-        intersecciones(w, false)
+        if intersecciones(w, false) and documento_al_dia(w.actual)
+            # (lo que cambió la página al saberlo: el src de una foto que espera a verse)
+            ajustar_barra(w)
+            repintar_cambiado(w)
+        end
     end
     programar()
 end
@@ -4540,14 +4644,28 @@ func desplazamiento_del_js(w: Ventana)
     end
 end
 
-# Los IntersectionObserver de la página (todo: todos; si no, solo si hay observe nuevos), con la vista de ahora
-func intersecciones(w: Ventana, todo: Bool)
+# El JavaScript acaba de correr por algo que no es un temporizador: los que haya puesto cuentan desde ahora
+const JS_PRONTO_MS = 10
+
+func js_pronto(w: Ventana)
+    t = time_ms() + JS_PRONTO_MS
+    if w.js_cuando < 0 or w.js_cuando > t
+        w.js_cuando = t
+    end
+end
+
+# Los IntersectionObserver de la página (todo: todos; si no, solo si hay observe nuevos), con la vista de ahora. true: avisó a alguno
+func intersecciones(w: Ventana, todo: Bool) -> Bool
     if w.actual == nil or w.actual.js == 0 or w.actual.pagina == nil or w.carga != nil
-        return
+        return false
     end
     documento_vista(w.actual, mui_width(w.v.pagina), mui_height(w.v.pagina), w.desde)
     w.io_pagina = w.actual.pagina
-    jsdom_intersecciones(w.actual.js, todo)
+    if not jsdom_intersecciones(w.actual.js, todo)
+        return false
+    end
+    js_pronto(w)
+    return true
 end
 
 # La vista se movió: el evento scroll al JavaScript (uno por tic aunque la barra mande muchos)
@@ -4560,6 +4678,8 @@ func avisar_desplazamiento(w: Ventana)
     t0 = time_ms()
     jsdom_desplazado(w.actual.js)
     intersecciones(w, true)
+    # (lo que la página deja para un poco después de moverse, con setTimeout o requestAnimationFrame)
+    js_pronto(w)
     w.actual.desde = w.desde
     w.actual.alto_vista = mui_height(w.v.pagina)
     if documento_al_dia(w.actual)
@@ -5280,7 +5400,9 @@ func clic_hacer(w: Ventana, n: Nodo, seguir: Bool, marca: Bool)
     end
     # (con JavaScript, el foco ya lo ha puesto él, y puede haberlo llevado a otro sitio)
     if foco != w.foco and w.actual.js == 0
-        w.foco = foco
+        if foco_solo(w, foco)
+            ajustar_barra(w)
+        end
         mui_canvas_redraw(w.v.pagina)
     end
     if r == FORM_CAMBIO
@@ -6357,6 +6479,9 @@ func rodado(w: Ventana, r: Rodillo)
             ajustar_barra(w)
         end
         temporizadores(w)
+    elif maqueta_ancla_doc != nil and maqueta_ancla_doc == w.actual.doc and documento_al_dia(w.actual)
+        # (sin JavaScript también: lo anclado a algo de esa caja va con ello)
+        ajustar_barra(w)
     end
     pintar_luego(w)
 end
@@ -6370,10 +6495,14 @@ func deslizar(w: Ventana)
         return
     end
     d = dibujo_de_control(w, n)
-    if d == nil or d.ancho <= 16
+    if d == nil
         return
     end
-    if formulario_deslizador_poner(n, (mui_canvas_mouse_x(w.v.pagina) - _control_x - 8) * 1000 / (d.ancho - 16))
+    donde = maqueta_desliza_de(d)
+    if donde[1] <= 0
+        return
+    end
+    if formulario_deslizador_poner(n, (mui_canvas_mouse_x(w.v.pagina) - _control_x - donde[0] - donde[2] / 2) * 1000 / donde[1])
         js_campo(w, n, "campo:elegido")
         if documento_al_dia(w.actual)
             ajustar_barra(w)
@@ -6599,8 +6728,8 @@ end
 
 # La versión, en "Acerca de..." (menú Proyecto) con la fecha en que se compiló; y para el comando Version del Amiga,
 # la cadena $VER del ejecutable (@version, con la fecha en que se compila: las dos versiones van juntas)
-const DASHWEB_VERSION = "0.18.0-beta"
-@version "Tachyon 0.18.0-beta"
+const DASHWEB_VERSION = "0.19.0-beta"
+@version "Tachyon 0.19.0-beta"
 
 func texto_version(v: String) -> String
     esc = str_char(27)
@@ -7155,6 +7284,10 @@ end
 func nueva_ventana(direccion: String) -> Ventana
     w = ventana_vacia()
     if w != nil
+        d = str_lower(direccion)
+        if not str_starts(d, "http:") and not str_starts(d, "https:")
+            ventana_esperar()
+        end
         if direccion != ""
             navegar(w, direccion)
         else
@@ -7216,6 +7349,13 @@ func ventana_vacia() -> Ventana
     mui_canvas_buffered(v.pagina, true)
     mui_on_close(v.window, ID_CERRADA + k)
     mui_on_drop(v.window, ID_SOLTADO + k)
+    if os_name() == "AmigaOS" and library_version("muimaster.library") < 20
+        # (los campos de MUI 3.8 no marcan nada)
+        mui_set_enabled(v.barra_todo, false)
+    end
+    if dw_abierta_ms < 0
+        dw_abierta_ms = time_ms()
+    end
     mui_window_open(v.window)
     if k > 0
         mover_ventana(v.window, k * 24, k * 16)
@@ -7318,9 +7458,17 @@ func leer_pagina(w: Ventana)
     navegar(w, "tachyon:lectura")
 end
 
+# Una ruta entera de Linux (/home/...); las del Amiga y las de Windows llevan dos puntos
+func es_ruta_del_disco(d: String) -> Bool
+    return str_starts(d, "/") and os_name() != "AmigaOS"
+end
+
 # Una dirección escrita sin esquema ("amiga.org", o con su puerto "localhost:8080", "127.0.0.1:8080/x"), con http://;
 # las que llevan esquema o son una ruta del Amiga ("Work:pagina.html"), tal cual
 func con_esquema(d: String) -> String
+    if es_ruta_del_disco(d)
+        return d
+    end
     p = str_find(d, ":")
     if p < 0
         return "http://" + d
@@ -7564,12 +7712,18 @@ func activa() -> Ventana
     for w in dw_ventanas
         if w.abierta
             if mui_window_active(w.v.window)
+                dw_ultima_activa = w
                 return w
             end
             if primera == nil
                 primera = w
             end
         end
+    end
+    # (ninguna: la última que lo estuvo. En el Amiga, el menú del botón derecho es una ventana aparte, y al elegir puede que la
+    # de Tachyon aún no lo esté otra vez)
+    if dw_ultima_activa != nil and dw_ultima_activa.abierta
+        return dw_ultima_activa
     end
     return primera
 end
@@ -7823,7 +7977,7 @@ Main
                     podada = t.actual.podas != nil
                     cambia = documento_acabar_maqueta(t.actual, t.desde, mui_height(t.v.pagina))
                     if podada and t.foco == nil and t.actual.js == 0
-                        t.foco = campo_con_autofocus(t.actual.doc)
+                        cambia = foco_solo(t, campo_con_autofocus(t.actual.doc)) or cambia
                     end
                     ajustar_barra(t)
                     if cambia
@@ -8066,6 +8220,14 @@ Main
             end
             if ev == ID_COPIAR_MENU or ev == ID_CORTAR
                 menu_copiar(w, ev == ID_CORTAR)
+                continue
+            end
+            if ev == ID_PEGAR_IR
+                pegar_e_ir(w)
+                continue
+            end
+            if ev >= ID_BARRA_CORTAR and ev <= ID_BARRA_TODO
+                menu_de_la_barra(w, ev)
                 continue
             end
             if ev == ID_IR

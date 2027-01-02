@@ -1,0 +1,33 @@
+# Test: el ancho de un campo de texto sale del ancho medio de su letra (xAvgCharWidth) y del de la más ancha, como en Chrome: una
+# letra de la página, a tres tamaños, en un campo de una línea y en un <textarea> (sin los 15 px de su barra)
+# emu-server: http.py 41042
+# expect-out: medidas: 6021 6108
+# expect-out: una letra: 10 | veinte: 200 | una más: 10
+# expect-out: a 20 px: 25 | 241
+# expect-out: textarea: 200
+
+import "../lib/documento.dash"
+
+var doc: Nodo = nil
+
+func w(id: String) -> Int
+    return dom_por_id(doc, id).caja_w
+end
+
+Main
+    http_a_fichero("http://127.0.0.1:41042/pages/VeraMono.ttf", "T:aVera.ttf", 10000)
+    fuente_web_registrar("vera|400|normal", "T:aVera.ttf")
+    fuente_web_medidas("T:aVera.ttf")
+    Print "medidas: " + fuente_web_media + " " + fuente_web_larga
+    h = "<!DOCTYPE html><style>body{margin:0}input,textarea{font:16px vera;padding:0;border:0}.g{font-size:20px}</style><body>"
+    h = h + "<input id=a size=1><input id=b><input id=c size=21><input id=d size=2 class=g><input id=e class=g><textarea id=f></textarea>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 900)
+    doc = d.doc
+    Print "una letra: " + w("a") + " | veinte: " + w("b") + " | una más: " + (w("c") - w("b"))
+    Print "a 20 px: " + w("d") + " | " + w("e")
+    Print "textarea: " + (w("f") - 15)
+    doc = nil
+    documento_liberar(d)
+    file_delete("T:aVera.ttf")
+end

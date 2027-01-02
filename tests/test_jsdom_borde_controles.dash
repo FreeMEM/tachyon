@@ -1,0 +1,98 @@
+# Test: Los campos, los desplegables y los botones cuando la página solo les toca una parte del borde, las esquinas o el
+# fondo: lo demás sigue siendo lo de fábrica de cada uno (y las mismas reglas en un enlace no le dan nada). Lo esperado, lo de
+# Chrome: borde de arriba y de abajo, fondo y lo que ocupa el borde.
+# memcheck
+# expect-out: campo a: 2 inset 255,0,0 / 2 inset 255,0,0 / 255,255,255 / 4
+# expect-out: area a: 1 solid 255,0,0 / 1 solid 255,0,0 / 255,255,255 / 2
+# expect-out: lista a: 1 solid 255,0,0 / 1 solid 255,0,0 / 239,239,239 / 2
+# expect-out: boton a: 2 outset 255,0,0 / 2 outset 255,0,0 / 239,239,239 / 4
+# expect-out: enlace a: 0 none 255,0,0 / 0 none 255,0,0 / 0,0,0,0
+# expect-out: campo b: 5 inset 118,118,118 / 5 inset 118,118,118 / 255,255,255 / 10
+# expect-out: area b: 5 solid 118,118,118 / 5 solid 118,118,118 / 255,255,255 / 10
+# expect-out: lista b: 5 solid 118,118,118 / 5 solid 118,118,118 / 239,239,239 / 10
+# expect-out: boton b: 5 outset 0,0,0 / 5 outset 0,0,0 / 239,239,239 / 10
+# expect-out: enlace b: 0 none 0,0,0 / 0 none 0,0,0 / 0,0,0,0
+# expect-out: campo c: 2 dotted 118,118,118 / 2 dotted 118,118,118 / 255,255,255 / 4
+# expect-out: area c: 1 dotted 118,118,118 / 1 dotted 118,118,118 / 255,255,255 / 2
+# expect-out: lista c: 1 dotted 118,118,118 / 1 dotted 118,118,118 / 239,239,239 / 2
+# expect-out: boton c: 2 dotted 0,0,0 / 2 dotted 0,0,0 / 239,239,239 / 4
+# expect-out: enlace c: 3 dotted 0,0,0 / 3 dotted 0,0,0 / 0,0,0,0
+# expect-out: campo d: 2 inset 118,118,118 / 2 inset 118,118,118 / 255,255,255 / 4
+# expect-out: area d: 1 solid 118,118,118 / 1 solid 118,118,118 / 255,255,255 / 2
+# expect-out: lista d: 1 solid 118,118,118 / 1 solid 118,118,118 / 239,239,239 / 2
+# expect-out: boton d: 2 outset 0,0,0 / 2 outset 0,0,0 / 239,239,239 / 4
+# expect-out: enlace d: 0 none 0,0,0 / 0 none 0,0,0 / 0,0,0,0
+# expect-out: campo e: 2 inset 118,118,118 / 2 inset 118,118,118 / 238,238,255 / 4
+# expect-out: area e: 1 solid 118,118,118 / 1 solid 118,118,118 / 238,238,255 / 2
+# expect-out: lista e: 1 solid 118,118,118 / 1 solid 118,118,118 / 238,238,255 / 2
+# expect-out: boton e: 2 outset 0,0,0 / 2 outset 0,0,0 / 238,238,255 / 4
+# expect-out: enlace e: 0 none 0,0,0 / 0 none 0,0,0 / 238,238,255
+# expect-out: campo f: 0 none 0,0,0 / 0 none 0,0,0 / 255,255,255 / 0
+# expect-out: area f: 0 none 0,0,0 / 0 none 0,0,0 / 255,255,255 / 0
+# expect-out: lista f: 0 none 0,0,0 / 0 none 0,0,0 / 239,239,239 / 0
+# expect-out: boton f: 0 none 0,0,0 / 0 none 0,0,0 / 239,239,239 / 0
+# expect-out: enlace f: 0 none 0,0,0 / 0 none 0,0,0 / 0,0,0,0
+# expect-out: campo g: 2 inset 118,118,118 / 2 solid 0,0,255 / 255,255,255 / 4
+# expect-out: area g: 1 solid 118,118,118 / 2 solid 0,0,255 / 255,255,255 / 3
+# expect-out: lista g: 1 solid 118,118,118 / 2 solid 0,0,255 / 239,239,239 / 3
+# expect-out: boton g: 2 outset 0,0,0 / 2 solid 0,0,255 / 239,239,239 / 4
+# expect-out: enlace g: 0 none 0,0,0 / 2 solid 0,0,255 / 0,0,0,0
+# expect-out: campo h: 0 none 0,0,0 / 2 inset 118,118,118 / 255,255,255 / 2
+# expect-out: area h: 0 none 0,0,0 / 1 solid 118,118,118 / 255,255,255 / 1
+# expect-out: lista h: 0 none 0,0,0 / 1 solid 118,118,118 / 239,239,239 / 1
+# expect-out: boton h: 0 none 0,0,0 / 2 outset 0,0,0 / 239,239,239 / 2
+# expect-out: enlace h: 0 none 0,0,0 / 0 none 0,0,0 / 0,0,0,0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+Main
+    h = "<!DOCTYPE html><html><head></head><body><style>.a{border-color:red}.b{border-width:5px}.c{border-style:dotted}.d{border-radius:9px}.e{background:#eef}.f{border:0}.g{border-bottom:2px solid blue}.h{border-left-color:lime;border-top:none}.z{}</style><div id=z></div><script>"
+    h = h + "var C=['<input class=%>','<textarea class=%></textarea>','<select class=%><option>a</select>','<button class=%>a</button>','<input type=submit value=a class=%>','<input type=checkbox class=%>','<a class=%>a</a>']; "
+    h = h + "function R(k){return C.map(function(h){var z=document.getElementById('z'),e,s;z.innerHTML=h.replace('%',k);e=z.firstChild;s=getComputedStyle(e);function l(q){return [parseFloat(s['border'+q+'Width']),s['border'+q+'Style'],s['border'+q+'Color'].replace(/[^0-9,]/g,'')].join(' ')}return l('Top')+' / '+l('Bottom')+' / '+s.backgroundColor.replace(/[^0-9,]/g,'')+(e.localName=='a'||e.type=='checkbox'?'':' / '+(e.offsetHeight-e.clientHeight))})} "
+    documento_exacto = true
+    h = h + "</script></body></html>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    Print js_evaluar(d.js, "'campo a:'+[0].map(function(i){return ' '+R('a')[i]})", "t.js")
+    Print js_evaluar(d.js, "'area a:'+[1].map(function(i){return ' '+R('a')[i]})", "t.js")
+    Print js_evaluar(d.js, "'lista a:'+[2].map(function(i){return ' '+R('a')[i]})", "t.js")
+    Print js_evaluar(d.js, "'boton a:'+[3].map(function(i){return ' '+R('a')[i]})", "t.js")
+    Print js_evaluar(d.js, "'enlace a:'+[6].map(function(i){return ' '+R('a')[i]})", "t.js")
+    Print js_evaluar(d.js, "'campo b:'+[0].map(function(i){return ' '+R('b')[i]})", "t.js")
+    Print js_evaluar(d.js, "'area b:'+[1].map(function(i){return ' '+R('b')[i]})", "t.js")
+    Print js_evaluar(d.js, "'lista b:'+[2].map(function(i){return ' '+R('b')[i]})", "t.js")
+    Print js_evaluar(d.js, "'boton b:'+[3].map(function(i){return ' '+R('b')[i]})", "t.js")
+    Print js_evaluar(d.js, "'enlace b:'+[6].map(function(i){return ' '+R('b')[i]})", "t.js")
+    Print js_evaluar(d.js, "'campo c:'+[0].map(function(i){return ' '+R('c')[i]})", "t.js")
+    Print js_evaluar(d.js, "'area c:'+[1].map(function(i){return ' '+R('c')[i]})", "t.js")
+    Print js_evaluar(d.js, "'lista c:'+[2].map(function(i){return ' '+R('c')[i]})", "t.js")
+    Print js_evaluar(d.js, "'boton c:'+[3].map(function(i){return ' '+R('c')[i]})", "t.js")
+    Print js_evaluar(d.js, "'enlace c:'+[6].map(function(i){return ' '+R('c')[i]})", "t.js")
+    Print js_evaluar(d.js, "'campo d:'+[0].map(function(i){return ' '+R('d')[i]})", "t.js")
+    Print js_evaluar(d.js, "'area d:'+[1].map(function(i){return ' '+R('d')[i]})", "t.js")
+    Print js_evaluar(d.js, "'lista d:'+[2].map(function(i){return ' '+R('d')[i]})", "t.js")
+    Print js_evaluar(d.js, "'boton d:'+[3].map(function(i){return ' '+R('d')[i]})", "t.js")
+    Print js_evaluar(d.js, "'enlace d:'+[6].map(function(i){return ' '+R('d')[i]})", "t.js")
+    Print js_evaluar(d.js, "'campo e:'+[0].map(function(i){return ' '+R('e')[i]})", "t.js")
+    Print js_evaluar(d.js, "'area e:'+[1].map(function(i){return ' '+R('e')[i]})", "t.js")
+    Print js_evaluar(d.js, "'lista e:'+[2].map(function(i){return ' '+R('e')[i]})", "t.js")
+    Print js_evaluar(d.js, "'boton e:'+[3].map(function(i){return ' '+R('e')[i]})", "t.js")
+    Print js_evaluar(d.js, "'enlace e:'+[6].map(function(i){return ' '+R('e')[i]})", "t.js")
+    Print js_evaluar(d.js, "'campo f:'+[0].map(function(i){return ' '+R('f')[i]})", "t.js")
+    Print js_evaluar(d.js, "'area f:'+[1].map(function(i){return ' '+R('f')[i]})", "t.js")
+    Print js_evaluar(d.js, "'lista f:'+[2].map(function(i){return ' '+R('f')[i]})", "t.js")
+    Print js_evaluar(d.js, "'boton f:'+[3].map(function(i){return ' '+R('f')[i]})", "t.js")
+    Print js_evaluar(d.js, "'enlace f:'+[6].map(function(i){return ' '+R('f')[i]})", "t.js")
+    Print js_evaluar(d.js, "'campo g:'+[0].map(function(i){return ' '+R('g')[i]})", "t.js")
+    Print js_evaluar(d.js, "'area g:'+[1].map(function(i){return ' '+R('g')[i]})", "t.js")
+    Print js_evaluar(d.js, "'lista g:'+[2].map(function(i){return ' '+R('g')[i]})", "t.js")
+    Print js_evaluar(d.js, "'boton g:'+[3].map(function(i){return ' '+R('g')[i]})", "t.js")
+    Print js_evaluar(d.js, "'enlace g:'+[6].map(function(i){return ' '+R('g')[i]})", "t.js")
+    Print js_evaluar(d.js, "'campo h:'+[0].map(function(i){return ' '+R('h')[i]})", "t.js")
+    Print js_evaluar(d.js, "'area h:'+[1].map(function(i){return ' '+R('h')[i]})", "t.js")
+    Print js_evaluar(d.js, "'lista h:'+[2].map(function(i){return ' '+R('h')[i]})", "t.js")
+    Print js_evaluar(d.js, "'boton h:'+[3].map(function(i){return ' '+R('h')[i]})", "t.js")
+    Print js_evaluar(d.js, "'enlace h:'+[6].map(function(i){return ' '+R('h')[i]})", "t.js")
+    documento_liberar(d)
+    documento_exacto = false
+end

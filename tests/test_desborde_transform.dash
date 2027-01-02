@@ -1,0 +1,30 @@
+# Test: lo que mide por dentro una caja que se desplaza cuando la mueve un transform, suyo o de fuera (un panel centrado con
+# translate(-50%, -50%), como casi todas las ventanas emergentes): medía de más y salía una barra horizontal. Los números, los de Chrome
+# expect-out: 400,400,300,527 | 400,400,300,527 | 400,400,300,527 | 400,400,300,527
+# expect-out: 400,400,300,530 | 400,400,300,527 | 400,580,300,527 | 400,430,300,527
+import "../lib/documento.dash"
+
+Main
+    documento_exacto = true
+    h = ""
+    h = h + "<!DOCTYPE html><html><head><style>*{box-sizing:border-box}body{margin:0;height:700px}.m{position:absolute;left:50%;top:50%;width:400px;height:300px}"
+    h = h + ".t{transform:translate(-50%,-50%)}.s{overflow:auto;width:400px;height:300px;padding:10px 40px;scrollbar-width:none}.a{height:500px;margin-bottom:7px}</style></head><body>"
+    h = h + "<div class=\"m t\"><div class=s><div class=a>a</div></div></div>"
+    h = h + "<div class=\"m t s\"><div class=a>a</div></div>"
+    h = h + "<div class=\"m t\"><div class=s style=\"display:flex;flex-direction:column\"><div class=a style=\"flex:none\">a</div></div></div>"
+    h = h + "<div class=\"m t\"><div class=s><div class=\"a t\">a</div></div></div>"
+    h = h + "<div class=\"m\"><div class=s><div class=\"a\" style=\"transform:translate(30px,20px)\">a</div></div></div>"
+    h = h + "<div class=\"m t\" style=\"transform:translate(-50%,-50%) scale(.5)\"><div class=s><div class=a>a</div></div></div>"
+    h = h + "<div class=\"m t\"><div class=s dir=rtl><div class=a style=\"width:500px\">a</div></div></div>"
+    h = h + "<div class=\"m\" style=\"transform:translate(60px,90px)\"><div class=\"m t\" style=\"position:relative\"><div class=s><div class=a style=\"float:left;width:350px\">a</div></div></div></div>"
+    h = h + "<script></script></body></html>"
+    d = documento_html("http://127.0.0.1/a.html", h)
+    documento_maquetar(d, 1000)
+    documento_al_dia(d)
+    for k in (0..1)
+        e = "[].slice.call(document.querySelectorAll('.s'), " + 4 * k + ", " + (4 * k + 4) + ").map(function (e) {"
+        e = e + " return [e.clientWidth, e.scrollWidth, e.clientHeight, e.scrollHeight].join(','); }).join(' | ')"
+        Print js_evaluar(d.js, e, "t.js")
+    end
+    documento_liberar(d)
+end

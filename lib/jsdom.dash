@@ -409,7 +409,11 @@ func _jsdom_unicode_de(n: Nodo) -> String
     r = ""
     for h in n.hijos
         if h.tipo == DOM_TEXTO or h.tipo == DOM_ELEMENTO
-            r = r + _jsdom_unicode_de(h)
+            t = _jsdom_unicode_de(h)
+            if t.length > TEXTO_MAX - r.length
+                return r
+            end
+            r = r + t
         end
     end
     return r
@@ -614,6 +618,8 @@ func _jsdom_poner_atributo_de(n: Nodo, clave: String, valor: String)
                     raro_nat_w(n, 0)
                     raro_nat_h(n, 0)
                     dom_alt_quitar(n)
+                elif clave == "alt"
+                    dom_alt_quitar(n)
                 end
                 dom_apuntar(n, TOQUE_ATRIBUTO, clave, a.valor, valor)
                 if clave == "id"
@@ -627,6 +633,9 @@ func _jsdom_poner_atributo_de(n: Nodo, clave: String, valor: String)
         end
     end
     n.atributos.push(Atributo(clave, valor))
+    if clave == "src" or clave == "srcset" or clave == "alt"
+        dom_alt_quitar(n)
+    end
     dom_apuntar(n, TOQUE_ATRIBUTO, clave, "", valor)
     if clave == "id"
         dom_ids_cambia(n, "", valor)
@@ -698,10 +707,18 @@ var jsdom_encima: [Nodo] = nil
 # El <select> que se ha pedido abrir con el teclado, para src/dashweb.dash
 var jsdom_lista_pedida: Nodo = nil
 
+# El botón que va a abrir un popover (jsdom_alta, 14)
+var jsdom_abridor: Nodo = nil
+
 # La capa alta: que -1, dice en cuál está; 0, lo saca; 1 (un <dialog> modal) o 2 (un popover), lo pone encima de los demás
 @export func jsdom_alta(n: Nodo, que: Int) -> Int
     if que < 0
         return n.raro.alta
+    end
+    if que == 14
+        # (el que abre el popover que viene ahora: es su ancla si no dice otra)
+        jsdom_abridor = n
+        return que
     end
     if que == 6
         # (Return o espacio en una lista cerrada: que la abra la ventana)
@@ -772,6 +789,12 @@ var jsdom_lista_pedida: Nodo = nil
         end
     end
     raro_alta(n, que)
+    if que == 2 and jsdom_abridor != nil and jsdom_abridor != n
+        nodo_raro(n).ancla_de = jsdom_abridor
+    elif n.raro.ancla_de != nil
+        n.raro.ancla_de = nil
+    end
+    jsdom_abridor = nil
     if que > 0
         doc.raro.altas.push(n)
     end
@@ -858,7 +881,7 @@ end
         end
         return sintaxis_suelta(p[1:], v) and sintaxis_cumple(p[1:], v)
     end
-    return css_valor_valido(p, v)
+    return css_valor_valido(css_nombre_de_ahora(p), css_valor_viejo(p, v))
 end
 
 @export func jsdom_valor_unicode(n: Nodo) -> String
@@ -1142,7 +1165,11 @@ end
 @export func jsdom_html(n: Nodo) -> String
     r = ""
     for h in n.hijos
-        r = r + _jsdom_html_nodo(h)
+        t = _jsdom_html_nodo(h)
+        if t.length > TEXTO_MAX - r.length
+            return r
+        end
+        r = r + t
     end
     return r
 end
@@ -1173,16 +1200,36 @@ func _jsdom_html_nodo(n: Nodo) -> String
         if suyo != ""
             na = dom_atributo_svg(na)
         end
-        r = r + " " + na + "=\"" + _jsdom_escapar(_jsdom_html_atr(n, a), true) + "\""
+        va = _jsdom_escapar(_jsdom_html_atr(n, a), true)
+        if va.length > TEXTO_MAX - r.length
+            break
+        end
+        r = r + " " + na + "=\"" + va + "\""
     end
     r = r + ">"
     if dom_es_vacio(n.nombre)
         return r
     end
-    return r + jsdom_html(n) + "</" + nombre + ">"
+    dentro = jsdom_html(n)
+    if dentro.length > TEXTO_MAX - r.length
+        dentro = ""
+    end
+    return r + dentro + "</" + nombre + ">"
 end
 
 func _jsdom_escapar(t: String, atributo: Bool) -> String
+    if t.length > TEXTO_MAX / 6
+        # (uno de estos signos se vuelve hasta seis: si escrito así no cabe, nada)
+        mas = 0
+        i = str_find_any(t, "&<>\"", 0)
+        while i >= 0
+            mas = mas + 5
+            i = str_find_any(t, "&<>\"", i + 1)
+        end
+        if mas > TEXTO_MAX - t.length
+            return ""
+        end
+    end
     r = str_replace(str_replace(str_replace(t, "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
     if atributo
         r = str_replace(r, "\"", "&quot;")
@@ -1887,6 +1934,16 @@ end
     if str_starts(propiedad, "--")
         return jsdom_estilo_calculado(n, propiedad)
     end
+    if str_starts(propiedad, "^")
+        p = n.raro.pseudo_antes
+        if cual == 2
+            p = n.raro.pseudo_despues
+        end
+        if cual > 2 or p == nil or p.raro.ancla_px == nil
+            return ""
+        end
+        return p.raro.ancla_px.get(propiedad[1:], "")
+    end
     if str_starts(propiedad, "@pinta ")
         if estilo_transiciones and (cual == 1 or cual == 2)
             web_poner(n, propiedad[7:], cual)
@@ -1994,8 +2051,22 @@ func _jsdom_de_fabrica(n: Nodo, p: String) -> String
     t = ""
     if n.nombre == "input"
         t = str_lower(dom_atributo(n, "type"))
-        if t == "checkbox" or t == "radio" or t == "image" or t == "hidden" or t == "range"
+        if t == "range" and p == "background-color"
+            return "#ffffff"
+        elif t == "checkbox" or t == "radio" or t == "image" or t == "hidden" or t == "range"
             return ""
+        elif t == "file" and (p == "background-color" or str_ends(p, "-color"))
+            return ""
+        elif t == "color"
+            if p == "background-color"
+                return "#efefef"
+            elif str_ends(p, "-color")
+                return "#000000"
+            elif str_ends(p, "-style")
+                return "solid"
+            elif str_starts(p, "border-") and str_ends(p, "-width")
+                return "1px"
+            end
         end
     end
     boton = n.nombre == "button" or t == "submit" or t == "reset" or t == "button"
@@ -2024,6 +2095,13 @@ func _jsdom_de_fabrica(n: Nodo, p: String) -> String
             return "outset"
         end
         return "inset"
+    elif not boton and (p == "border-top-color" or p == "border-bottom-color" or p == "border-left-color" or p == "border-right-color")
+        return "#767676"
+    elif p == "background-color"
+        if boton or n.nombre == "select"
+            return "#efefef"
+        end
+        return "#ffffff"
     end
     return ""
 end
@@ -2544,28 +2622,14 @@ end
 end
 
 # Lo que miden las pistas de una rejilla, con los nombres de sus líneas: "[a] 50px [b] 50px"; "none" sin ninguna
-func _jsdom_pistas(ps: [Int], nombres: {String: [Int]}) -> String
+func _jsdom_pistas(ps: [Int], de: [String]) -> String
     if ps.length == 0
         return "none"
-    end
-    var de: [String] = []
-    if nombres != nil
-        for k in nombres.keys()
-            for l in nombres[k]
-                while de.length <= l
-                    de.push("")
-                end
-                if de[l] != ""
-                    de[l] = de[l] + " "
-                end
-                de[l] = de[l] + k
-            end
-        end
     end
     r = ""
     i = 0
     while i <= ps.length
-        if i < de.length and de[i] != ""
+        if de != nil and i < de.length and de[i] != ""
             r = r + " [" + de[i] + "]"
         end
         if i < ps.length
@@ -2586,6 +2650,17 @@ end
             return "1"
         end
         return e.get(propiedad[7:], "")
+    end
+    if str_starts(propiedad, "^")
+        # (lo que le ha salido en la maqueta a un anchor())
+        if n.raro.ancla_px == nil
+            return ""
+        end
+        return n.raro.ancla_px.get(propiedad[1:], "")
+    end
+    if n.raro.ancla_otra and n.raro.ancla_px != nil and n.raro.ancla_px.has(propiedad)
+        # (lo que dice el position-try que se le ha puesto)
+        return n.raro.ancla_px[propiedad]
     end
     _jsdom_estilo_aparte(n)
     e = n.estilo
@@ -2663,6 +2738,9 @@ end
         end
         return _jsdom_pistas(n.raro.rejilla.filas, n.raro.rejilla.nom_f)
     end
+    if propiedad == "@area"
+        return "" + n.raro.area_w
+    end
     if propiedad[:1] == "@"
         return _jsdom_animado(n, e, propiedad)
     end
@@ -2712,7 +2790,7 @@ end
         end
         _jsdom_iniciales = d
     end
-    if (n.nombre == "input" or n.nombre == "textarea" or n.nombre == "select" or n.nombre == "button") and (str_starts(propiedad, "padding-") or str_starts(propiedad, "border-"))
+    if (n.nombre == "input" or n.nombre == "textarea" or n.nombre == "select" or n.nombre == "button") and (str_starts(propiedad, "padding-") or str_starts(propiedad, "border-") or propiedad == "background-color")
         f = _jsdom_de_fabrica(n, propiedad)
         if f != ""
             return f
@@ -2722,6 +2800,13 @@ end
         # (una parte de una abreviada que se guarda entera: no es la inicial, la dice el preludio con la abreviada)
         if e != nil and ((propiedad == "overflow-x" or propiedad == "overflow-y") and e.has("overflow") or propiedad == "animation-name" and (e.has("animation") or e.has("-webkit-animation")) or propiedad == "transition-duration" and e.has("transition"))
             return ""
+        end
+        if e != nil and str_starts(propiedad, "border-") and str_ends(propiedad, "-width")
+            # (con solo el tipo, mide medium)
+            tipo = e.get(propiedad[:propiedad.length - 5] + "style", "none")
+            if tipo != "none" and tipo != "hidden"
+                return "3px"
+            end
         end
         return _jsdom_iniciales[propiedad]
     end
@@ -2934,6 +3019,8 @@ struct PeticionJS
     guion: Bool = false    # un <script src> que metió la página: de otro origen, sin permiso, pero no se lee
     en_orden: Bool = false # uno con async = false: se entrega detrás de los que metió antes
     script: Bool = false   # un <script> que mete la página
+    clasico: Bool = false  # un <script src> que no es módulo: su texto se entrega en UTF-8
+    juego: String = ""     # el juego de caracteres de su etiqueta o el de la página, si no dice el suyo
     regla: String = ""     # la regla de su Referer (referrerPolicy de fetch); "", la de su página
     ajena: Bool = false    # la página de un marco, pedida desde otro que va aparte (Marco): sin las cookies del sitio
     desde: Int = 0         # time_ms de cuando se pidió
@@ -2944,6 +3031,9 @@ end
 # con las cookies del usuario (aviso de seguridad del 31/10/2026)
 func _jsdom_entregar(js: Int, p: PeticionJS)
     r = p.carga.respuesta
+    if p.clasico and r.error == ""
+        _jsdom_guion_utf8(r, p.juego)
+    end
     u = url_parse(r.url)
     otro = p.pagina != "" and url_origen(u) != p.pagina
     # (las Set-Cookie no las ve nadie, ni de otro origen lo que no expone: el preludio también lo quita, pero la página
@@ -3090,13 +3180,24 @@ func _jsdom_entregar_guion(js: Int, p: PeticionJS)
         _jsdom_responder(js, p.id, 0, "", "", "", "", "no llegó")
         return
     end
-    cuerpo = r.cuerpo
-    if r.juego == "iso-8859-1" or r.juego == "windows-1252" or r.juego == "latin1" or texto_es_latin9(r.juego)
-        cuerpo = texto_occidental_a_utf8(cuerpo, r.juego)
-    elif r.juego != "" and r.juego != "utf-8" and r.juego != "utf8"
-        cuerpo = texto_a_utf8(cuerpo, r.juego)
+    _jsdom_responder(js, p.id, 200, "", "x-tachyon-ciega: 1\r\n", p.url, r.cuerpo, "")
+end
+
+# El texto de un <script src> que metió la página, en UTF-8: el C lo compila desde ahí (_jsdom_responder). Uno que no dice su juego de
+# caracteres va con el de su etiqueta o el de la página, como los del HTML
+func _jsdom_guion_utf8(r: Respuesta, juego: String)
+    j = texto_juego_de(r.cuerpo, r.juego, "", juego, false)
+    if j != "" and str_lower(j) != "utf-8" and str_lower(j) != "utf8"
+        if texto_es_utf8(j)
+            r.cuerpo = texto_a_utf8(r.cuerpo, j)
+        else
+            r.cuerpo = texto_occidental_a_utf8(r.cuerpo, j)
+        end
     end
-    _jsdom_responder(js, p.id, 200, "", "x-tachyon-ciega: 1\r\n", p.url, cuerpo, "")
+    r.juego = ""
+    if r.cabeceras.has("content-type")
+        r.cabeceras["content-type"] = r.tipo
+    end
 end
 
 # ¿Puede ser un script? Ni imágenes, sonido, vídeo o CSV, ni con nosniff algo que no diga ser JavaScript (Fetch, "should
@@ -3195,6 +3296,8 @@ end
     en_orden = false
     de_script = false
     ajena = false
+    clasico = false
+    juego = ""
     regla = ""
     var raras: [String] = []
     for linea in str_split(cabeceras, "\n")
@@ -3218,6 +3321,9 @@ end
                 guion = metodo == "GET"
                 en_orden = valor == "orden"
             end
+        elif nombre == "x-tachyon-juego"
+            clasico = de_script
+            juego = valor
         elif nombre == "x-tachyon-ajena"
             # (solo quita cookies: da igual quién lo ponga)
             ajena = true
@@ -3296,6 +3402,8 @@ end
     p.guion = guion
     p.en_orden = en_orden
     p.script = de_script
+    p.clasico = clasico
+    p.juego = juego
     p.ajena = ajena
     p.regla = regla
     p.desde = time_ms()
@@ -4035,7 +4143,7 @@ func jsdom_ejecutar_scripts_con(js: Int, doc: Nodo, pagina: String, base: String
             else
                 codigo = dom_texto(s)
                 if nombre != base
-                    codigo = _jsdom_traer(nombre, remota, pagina)
+                    codigo = _jsdom_traer(nombre, remota, pagina, dom_atributo(s, "charset"), dom_atributo(doc, "juego"))
                 end
                 largo = codigo.length
                 llego = largo > 0
@@ -4285,7 +4393,7 @@ end
         return _jsdom_modulo_texto(rp, clase)
     end
     origen = _jsdom_origen(js)
-    d = _jsdom_traer(direccion, origen == "x" or str_starts(origen, "http:") or str_starts(origen, "https:"), origen)
+    d = _jsdom_traer(direccion, origen == "x" or str_starts(origen, "http:") or str_starts(origen, "https:"), origen, "utf-8", "")
     if d == ""
         return JSDOM_MODULO_NO
     end
@@ -4351,8 +4459,8 @@ func _jsdom_scripts(n: Nodo, r: [Nodo])
     end
 end
 
-# de: la dirección de la página que lo pide, o su origen
-func _jsdom_traer(direccion: String, remota: Bool, de: String) -> String
+# de: la dirección de la página que lo pide, o su origen; su_juego: el charset de su <script>; juego: el de la página
+func _jsdom_traer(direccion: String, remota: Bool, de: String, su_juego: String, juego: String) -> String
     if url_es_data(direccion)
         return _jsdom_data(direccion)
     end
@@ -4366,7 +4474,7 @@ func _jsdom_traer(direccion: String, remota: Bool, de: String) -> String
         if r.error != "" or r.estado != 200
             return ""
         end
-        return texto_decodificar_js(r.cuerpo, r.juego)
+        return texto_decodificar_js(r.cuerpo, texto_juego_de(r.cuerpo, r.juego, su_juego, juego, false))
     end
     if remota
         # (una página de internet no carga como script un fichero del Amiga: <script src="S:Startup-Sequence">;
@@ -4378,7 +4486,7 @@ func _jsdom_traer(direccion: String, remota: Bool, de: String) -> String
     if t == nil
         return ""
     end
-    return utf8_a_js_ascii(t)
+    return texto_decodificar_js(t, texto_juego_de(t, "", su_juego, juego, false))
 end
 
 # Lo de dentro de una dirección data: (un <script src="data:text/javascript,...">, en claro o en base64, con escapes %
@@ -4436,7 +4544,7 @@ end
 
 # Los IntersectionObserver de la página (tarea 37e): con todo, todos (tras maquetar o desplazar); si no, solo si
 # alguien llamó a observe desde la última vez
-@extern("jsdom") func jsdom_intersecciones(js: Int, todo: Bool)
+@extern("jsdom") func jsdom_intersecciones(js: Int, todo: Bool) -> Bool
 
 # __dashweb_respuesta(id, estado, razón, cabeceras, url, texto, bytes, error): el cuerpo como texto (sus bytes
 # tal cual, que QuickJS lee como UTF-8) y como ArrayBuffer

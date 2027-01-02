@@ -1,0 +1,32 @@
+# Test: De derecha a izquierda, el margen, el borde y el relleno de un elemento en línea van cada uno a su lado, también si lo de dentro
+# es texto latino. De cada uno: lo que hay de su caja a su texto, a la izquierda y a la derecha, y de la caja al texto de al lado.
+# memcheck
+# expect-out: margen: 0 0 20 0
+# expect-out: relleno: 0 20 0 0
+# expect-out: todo: 9 4 20 5
+# expect-out: borde: 0 6 0 0
+# expect-out: a los dos lados: 2 30 0 0
+# expect-out: solo el de dentro: 9 4 20 5
+# expect-out: al revés dentro: 9 4 20 5
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+Main
+    h = "<!DOCTYPE html><html><head></head><body><style>body{margin:0;font:8px/20px Arial}.c{width:400px}s{text-decoration:none}</style><div id=z></div><script>"
+    h = h + "var z=document.getElementById('z'); "
+    h = h + "function M(d,a){z.innerHTML='<div class=c style=\"'+d+'\">'+a+'</div>'; "
+    h = h + "function T(n){var g=new Range();g.selectNodeContents(n);return g.getBoundingClientRect()}return Array.prototype.map.call(z.querySelectorAll('s'),function(s){var r=s.getBoundingClientRect(),t=T(s.firstChild),n=s.nextSibling&&T(s.nextSibling),p=s.previousSibling&&T(s.previousSibling);return [t.left-r.left,r.right-t.right,n?n.left-r.right:'-',p?r.left-p.right:'-'].map(function(v){return typeof v=='number'?Math.round(v):v}).join(' ')}).join(' | ')} "
+    documento_exacto = true
+    h = h + "</script></body></html>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    Print js_evaluar(d.js, "'margen: '+M('direction:rtl','uno<s  style=\"margin-right:20px\">dos</s>tres')", "t.js")
+    Print js_evaluar(d.js, "'relleno: '+M('direction:rtl','uno<s  style=\"padding-right:20px\">dos</s>tres')", "t.js")
+    Print js_evaluar(d.js, "'todo: '+M('direction:rtl','uno<s  style=\"margin:0 20px 0 5px;padding:0 4px 0 9px\">dos</s>tres')", "t.js")
+    Print js_evaluar(d.js, "'borde: '+M('direction:rtl','uno<s  style=\"border-right:6px solid\">dos</s>tres')", "t.js")
+    Print js_evaluar(d.js, "'a los dos lados: '+M('direction:rtl','uno<s  style=\"padding:0 30px 0 2px\">dos</s>tres')", "t.js")
+    Print js_evaluar(d.js, "'solo el de dentro: '+M('','uno<s dir=rtl style=\"margin:0 20px 0 5px;padding:0 4px 0 9px\">dos</s>tres')", "t.js")
+    Print js_evaluar(d.js, "'al revés dentro: '+M('direction:rtl','uno<s dir=ltr style=\"margin:0 20px 0 5px;padding:0 4px 0 9px\">dos</s>tres')", "t.js")
+    documento_liberar(d)
+    documento_exacto = false
+end

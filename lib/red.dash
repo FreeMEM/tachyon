@@ -493,8 +493,14 @@ func red_pendientes(c: Conexion) -> Int
     return c.fin - c.ini
 end
 
-# Los n primeros bytes sin leer como texto, y los da por leídos
+# Los n primeros bytes sin leer como texto, y los da por leídos. Si no caben en un texto, la conexión acaba con ese error
 func _red_sacar(c: Conexion, n: Int) -> String
+    if n > TEXTO_MAX
+        c.error = "out of memory"
+        c.cerrada = true
+        c.ini = c.ini + n
+        return ""
+    end
     t = str_from_buffer(c.buf, c.ini, n)
     c.ini = c.ini + n
     # (vacío tras algo grande: otra vez pequeño, que la conexión puede seguir abierta mucho rato)
@@ -551,6 +557,10 @@ func red_leer(c: Conexion, n: Int) -> String
     # 8 MB, no podía (un texto llega a 16 MB): el texto volvía a empezar vacío y quedaba la cola (el script de 10,8 MB
     # de YouTube daba "unexpected end of comment"; tarea 38a)
     while n < 0 or c.fin - c.ini < n
+        # (lo que ya no cabe, sin esperar a que llegue entero; por lo que ha llegado, que lo anunciado puede ser mentira)
+        if c.fin - c.ini > TEXTO_MAX
+            return _red_sacar(c, TEXTO_MAX + 1)
+        end
         if not _red_traer(c)
             break
         end
@@ -628,8 +638,12 @@ end
 
 # n bytes de un búfer como texto escapado (el 0 es 1 2 y el 1, 1 1; http_binario_largo): los textos de Dash no llevan
 # el byte 0 (str_from_buffer lo hace espacio) y el cuerpo de una respuesta al JavaScript puede ser binario. Sin 0 ni 1
-# (lo normal: HTML, JSON), dos búsquedas y una copia
+# (lo normal: HTML, JSON), dos búsquedas y una copia. nil si no cabe en un texto (TEXTO_MAX)
 func red_texto_escapado(p: Int, ini: Int, n: Int) -> String
+    var nada: String = nil
+    if n > TEXTO_MAX
+        return nada
+    end
     fin = ini + n
     a = buffer_find_byte(p, ini, fin, 0)
     u = buffer_find_byte(p, ini, fin, 1)
@@ -640,7 +654,12 @@ func red_texto_escapado(p: Int, ini: Int, n: Int) -> String
     e0 = str_char(1) + str_char(2)
     e1 = str_char(1) + str_char(1)
     i = ini
+    cabe = TEXTO_MAX - n
     while a >= 0 or u >= 0
+        cabe = cabe - 1
+        if cabe < 0
+            return nada
+        end
         k = a
         if k < 0 or (u >= 0 and u < k)
             k = u

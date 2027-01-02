@@ -40,6 +40,9 @@ func pintor_olvidar()
 end
 
 func _lapiz(rgb: Int) -> Int
+    if _tinta_mil < 1000
+        rgb = _tinta(rgb)
+    end
     if _lapices_rgb == nil
         var a: [Int] = []
         var b: [Int] = []
@@ -286,7 +289,21 @@ func _marco_pintar(d: Dibujo, im: Imagenes, x: Int, y: Int, x0: Int, y0: Int, x1
         end
     end
     # (sin color de fondo propio se ve el de la página de fuera)
-    _pintor_sin_fondo = not p.con_fondo
+    _pintor_sin_fondo = not p.con_fondo or p.fondo_alfa < 255
+    if p.con_fondo and p.fondo_alfa < 255
+        a = x0
+        b = y0
+        c = x1
+        e = y1
+        if pintor_zona
+            a = _mayor(a, pintor_zx0)
+            b = _mayor(b, pintor_zy0)
+            c = _menor(c, pintor_zx1)
+            e = _menor(e, pintor_zy1)
+        end
+        gfx_mode(0)
+        _mezcla_recortada(x, y, ancho, d.alto, a, b, c, e, p.fondo_solo, p.fondo_alfa)
+    end
     _pintar_en(p, im, desde, x, y, ancho, d.alto, _mayor(x0, x), _mayor(y0, y), _menor(x1, x + ancho - 1), _menor(y1, y + d.alto - 1))
     if marco != nil and marco.barra
         t = marco_tirador(marco, p)
@@ -532,7 +549,21 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
                 ty0 = _mayor(vy0 - holgura, ly0)
                 ty1 = _menor(vy1 + holgura, abajo)
             end
-            if d.raro.relleno == nil and x <= vx1 and x + d.ancho > vx0 and y <= vy1 and y + d.alto > vy0 and (y < ty0 or y + d.alto - 1 > ty1 or (d.raro.rueda != nil and (y < vy0 or y + d.alto - 1 > vy1 or x < vx0 or x + d.ancho - 1 > vx1)))
+            if (d.raro.difuso > 0 or d.raro.cw > 0) and dib_sombra_de_texto(d) and (_letras_sombra(d, x, y, vx0, vy0, vx1, vy1) or d.raro.ch != 0)
+                continue
+            end
+            if d.raro.trazo != nil and x <= vx1 and x + d.ancho > vx0 and y <= vy1 and y + d.alto > vy0
+                if _letras_trazo(d, x, y, vx0, vy0, vx1, vy1)
+                    continue
+                elif d.raro.trazo[3] != 0
+                    # (sin capas y sin relleno, del color de su contorno: que se lean)
+                    d.color = d.raro.trazo[1]
+                end
+            end
+            if d.raro.relleno != nil and x <= vx1 and x + d.ancho > vx0 and y <= vy1 and y + d.alto > vy0 and _letras_degradado(d, x, y, vx0, vy0, vx1, vy1)
+                continue
+            end
+            if d.raro.relleno == nil and x <= vx1 and x + d.ancho > vx0 and y <= vy1 and y + d.alto > vy0 and (y < ty0 or y + d.alto - 1 > ty1 or (d.recorte and _tinta_fuera(d, y, vy0, vy1)) or (d.raro.rueda != nil and (y < vy0 or y + d.alto - 1 > vy1 or x < vx0 or x + d.ancho - 1 > vx1)))
                 _texto_cortado(d, x, y, vx0, vy0, vx1, vy1)
             elif y >= ty0 and y + d.alto - 1 <= ty1 and x <= vx1 and x + d.ancho > vx0
                 font_use(d.fuente)
@@ -628,6 +659,16 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
             end
         elif d.tipo == D_RECT and d.raro.difuso > 0
             _sombra_difusa(d, x, y, cx0, cy0, cx1, cy1)
+        elif d.tipo == D_LINEA and d.estilo == 7 and _raya_con_cortes(p.dibujos, i_dib - 1, d)
+            for k in (0.._raya_trozos.length / 2 - 1)
+                a = x + _raya_trozos[k * 2]
+                c = x + _raya_trozos[k * 2 + 1] - 1
+                if d.raro.borde != 0
+                    _borde_pintar(d, x, y, _mayor(cx0, a), cy0, _menor(cx1, c), cy1)
+                else
+                    _rect_recortado(a, y, c - a + 1, d.alto, cx0, cy0, cx1, cy1, _lleno(d.color))
+                end
+            end
         elif (d.tipo == D_RECT or d.tipo == D_LINEA) and d.raro.borde != 0
             _borde_pintar(d, x, y, cx0, cy0, cx1, cy1)
         elif d.tipo == D_RECT and d.raro.espaciado > 0
@@ -635,7 +676,15 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
         elif d.tipo == D_RECT or d.tipo == D_LINEA
             _rect_recortado(x, y, d.ancho, d.alto, cx0, cy0, cx1, cy1, _lleno(d.color))
         elif d.tipo == D_CONTROL
-            _control_pintar(d, x, y, cx0, cy0, cx1, cy1)
+            _tinta_pagina = p
+            _tinta_mil = maqueta_control_opacidad(p, d.nodo)
+            _tinta_detras = maqueta_control_detras()
+            if d.raro.desliza != nil
+                _desliza_pintar(d, im, x, y, cx0, cy0, cx1, cy1)
+            else
+                _control_pintar(d, x, y, cx0, cy0, cx1, cy1)
+            end
+            _tinta_mil = 1000
         elif d.tipo == D_ICONO
             if y >= vy0 and y + d.alto - 1 <= vy1 and x >= vx0 and x + d.ancho - 1 <= vx1
                 _icono_pintar(d, x, y)
@@ -664,11 +713,14 @@ func _pintar_en(p: Pagina, im: Imagenes, desde: Int, x0: Int, y0: Int, ancho: In
                 if g < 1
                     g = 1
                 end
+                # (a 45 grados, un grueso de 2 px coge 3 en cada fila)
+                g = (g * 1414 + 500) / 1000
                 for k in (0..g - 1)
+                    kx = x + k - (g - 1) / 2
                     if d.estilo == 0
-                        gfx_line(x + k, y, x + d.ancho - 1 + k, y + d.alto - 1)
+                        gfx_line(kx, y, kx + d.ancho - 1, y + d.alto - 1)
                     else
-                        gfx_line(x + k, y + d.alto - 1, x + d.ancho - 1 + k, y)
+                        gfx_line(kx, y + d.alto - 1, kx + d.ancho - 1, y)
                     end
                 end
             end
@@ -724,10 +776,44 @@ func _alt_pintar(d: Dibujo, x: Int, y: Int)
     if d.fuente == 0 or d.nodo.estilo == nil or (d.recorte and (d.x < d.rx0 or d.x + d.ancho > d.rx1 + 1))
         return
     end
+    lineas = _alt_lineas(d)
+    gfx_pen(_lapiz(_mayor(_color_campo(d.nodo), 0)))
+    ty = y + 3
+    for linea in lineas
+        if not d.recorte or (ty - y + d.y >= d.ry0 and ty - y + d.y + font_height() <= d.ry1 + 1)
+            gfx_text_at(x + 3, ty + font_baseline(), linea)
+        end
+        ty = ty + font_height()
+    end
+end
+
+# El hueco de una imagen que no llegó, en un grupo: su marco gris y su alt (con alt="", nada)
+func _hueco_en_capa(b: Int, w: Int, h: Int, d: Dibujo)
+    if d.nodo != nil and d.nodo.raro.alt_visto != nil
+        if d.nodo.raro.alt_visto.texto == ""
+            return
+        end
+        if d.fuente != 0 and d.nodo.estilo != nil
+            ty = d.y + 3
+            for linea in _alt_lineas(d)
+                capa_texto(b, w, h, d.fuente, maqueta_estilo_letra(d.nodo, d.fuente), linea, d.x + 3, ty, _mayor(_color_campo(d.nodo), 0), 0)
+                ty = ty + font_height()
+            end
+        end
+    end
+    capa_caja(b, w, h, d.x, d.y, d.ancho, 1, 0, 0, 12632256, 255)
+    capa_caja(b, w, h, d.x, d.y + d.alto - 1, d.ancho, 1, 0, 0, 12632256, 255)
+    capa_caja(b, w, h, d.x, d.y + 1, 1, d.alto - 2, 0, 0, 12632256, 255)
+    capa_caja(b, w, h, d.x + d.ancho - 1, d.y + 1, 1, d.alto - 2, 0, 0, 12632256, 255)
+end
+
+# Las líneas de ese alt (y su letra, puesta)
+func _alt_lineas(d: Dibujo) -> [String]
     font_use(d.fuente)
     font_style(maqueta_estilo_letra(d.nodo, d.fuente))
-    gfx_pen(_lapiz(_color_campo(d.nodo)))
-    ty = y + 3
+    var r: [String] = []
+    y = 0
+    ty = 3
     linea = ""
     for p in str_split(d.nodo.raro.alt_visto.texto + " \n", " ")
         junta = p
@@ -744,12 +830,11 @@ func _alt_pintar(d: Dibujo, x: Int, y: Int)
         while linea != "" and font_text_width(linea) > d.ancho - 6
             linea = linea[:linea.length - 1]
         end
-        if not d.recorte or (ty - y + d.y >= d.ry0 and ty - y + d.y + font_height() <= d.ry1 + 1)
-            gfx_text_at(x + 3, ty + font_baseline(), linea)
-        end
+        r.push(linea)
         ty = ty + font_height()
         linea = p
     end
+    return r
 end
 
 # Lo que cae de una sombra en x0..x1, y0..y1
@@ -768,7 +853,7 @@ func _sombra_esquinas(d: Dibujo, x: Int, y: Int, bx: Int, by: Int, cx0: Int, cy0
         return
     end
     # (los suyos, no los de la sombra, que con extensión son mayores)
-    radios = maqueta_radios_menos(d.radio, (d.ancho - d.raro.cw) / 2)
+    radios = maqueta_radios_de_sombra(d.radio, (d.ancho - d.raro.cw) / 2)
     if radios == 0
         return
     end
@@ -995,7 +1080,7 @@ func _barra_caja(x: Int, y: Int, w: Int, h: Int, r: Int, color: Int, x0: Int, y0
     if r > w / 2
         r = w / 2
     end
-    d = Dibujo(D_REDONDO, x, y, w, h, color, "", 0, 0, "")
+    d = Dibujo(D_REDONDO, x, y, w, h, _tinta(color), "", 0, 0, "")
     d.radio = r * 16777216 + r * 65536 + r * 256 + r
     _redondo_pintar(d, x, y, x0, y0, x1, y1)
 end
@@ -1056,21 +1141,20 @@ func _barra_pintar(d: Dibujo, n: Nodo, x: Int, y: Int, x0: Int, y0: Int, x1: Int
     parte = formulario_barra_parte(n)
     acento = _color_acento(n)
     if k == 1
-        apagado = dom_tiene_atributo(n, "disabled")
+        apagado = formulario_apagado(n)
         if apagado
             acento = 13421772
         end
         bola = 16
-        sin_forma = n.estilo.has("appearance") and n.estilo["appearance"] == "none" or n.estilo.has("-webkit-appearance") and n.estilo["-webkit-appearance"] == "none"
         px = x + (w - bola) * parte / 1000
         medio = y + h / 2
-        if not (suya and sin_forma)
-            g = 8
-            _barra_caja(x, medio - g / 2, w, g, g / 2, 11711154, x0, y0, x1, y1)
-            _barra_caja(x + 1, medio - g / 2 + 1, w - 2, g - 2, g / 2 - 1, 15724527, x0, y0, x1, y1)
-            _barra_caja(x, medio - g / 2, px + bola / 2 - x, g, g / 2, acento, x0, y0, x1, y1)
+        g = 8
+        _barra_caja(x, medio - g / 2, w, g, g / 2, 11711154, x0, y0, x1, y1)
+        _barra_caja(x + 1, medio - g / 2 + 1, w - 2, g - 2, g / 2 - 1, 15724527, x0, y0, x1, y1)
+        _barra_caja(x, medio - g / 2, px + bola / 2 - x, g, g / 2, acento, x0, y0, x1, y1)
+        if d.raro.desliza == nil
+            _barra_caja(px, medio - bola / 2, bola, bola, bola / 2, acento, x0, y0, x1, y1)
         end
-        _barra_caja(px, medio - bola / 2, bola, bola, bola / 2, acento, x0, y0, x1, y1)
         return
     end
     # (de fábrica, más fina que su sitio y en medio; con la caja de la página, toda ella)
@@ -1121,6 +1205,50 @@ func _barra_pintar(d: Dibujo, n: Nodo, x: Int, y: Int, x0: Int, y0: Int, x1: Int
     end
 end
 
+# Un deslizador con las piezas de la página: su carril y, encima, su tirador donde diga el valor. Sin appearance: none, entre
+# los del sistema: su barra debajo y su bola encima
+func _desliza_pintar(d: Dibujo, im: Imagenes, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int)
+    z = d.raro.desliza
+    if z.barra
+        _barra_pintar(d, d.nodo, x, y, x0, y0, x1, y1, false)
+    end
+    _desliza_pieza_pintar(z.carril, im, x + z.cx, y + z.cy, x0, y0, x1, y1)
+    px = x + z.x + z.largo * formulario_barra_parte(d.nodo) / 1000
+    if z.suyo
+        _desliza_pieza_pintar(z.tirador, im, px, y + z.y, x0, y0, x1, y1)
+    elif z.w > 0
+        acento = _color_acento(d.nodo)
+        if formulario_apagado(d.nodo)
+            acento = 13421772
+        end
+        _barra_caja(px, y + z.y, z.w, z.h, z.w / 2, acento, x0, y0, x1, y1)
+    end
+end
+
+# (con sitio alrededor: su sombra se sale de ella)
+const DESLIZA_AIRE = 1000
+func _desliza_pieza_pintar(p: Pagina, im: Imagenes, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int)
+    if p == nil
+        return
+    end
+    vx = _pintor_vx
+    vy = _pintor_vy
+    vw = _pintor_vw
+    vh = _pintor_vh
+    mil = _tinta_mil
+    if mil < 1000
+        p = maqueta_desliza_tenue(p, mil, _tinta_detras)
+        _tinta_mil = 1000
+    end
+    _pintor_sin_fondo = true
+    _pintar_en(p, im, 0 - DESLIZA_AIRE, x, y - DESLIZA_AIRE, p.ancho, p.alto + 2 * DESLIZA_AIRE, x0, y0, x1, y1)
+    _tinta_mil = mil
+    _pintor_vx = vx
+    _pintor_vy = vy
+    _pintor_vw = vw
+    _pintor_vh = vh
+end
+
 # La marca de una casilla: dos trazos gruesos en un cuadro de lado s
 func _marca_pintar(x: Int, y: Int, s: Int, color: Int)
     gfx_pen(_lapiz(color))
@@ -1134,20 +1262,14 @@ func _marca_pintar(x: Int, y: Int, s: Int, color: Int)
     end
 end
 
-# Una casilla o un botón de radio. suya: la página pone su caja; aquí, solo la marca que ella dibujaría con ::before
+# Una casilla o un botón de radio. suya: la dibuja la página (appearance: none), y aquí nada
 func _casilla_pintar(d: Dibujo, n: Nodo, redonda: Bool, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int, suya: Bool)
     si = dom_marcado(n)
     s = _menor(d.ancho, d.alto)
-    if s <= 2 or (suya and not (si and (n.raro.pseudo_antes != nil or n.raro.pseudo_despues != nil)))
+    if s <= 2 or suya
         return
     end
     entera = y >= y0 and y + d.alto - 1 <= y1 and x >= x0 and x + d.ancho - 1 <= x1
-    if suya
-        if entera and not redonda
-            _marca_pintar(x + (d.ancho - s) / 2, y + (d.alto - s) / 2, s, _color_campo(n))
-        end
-        return
-    end
     x = x + (d.ancho - s) / 2
     y = y + (d.alto - s) / 2
     r = 2
@@ -1157,7 +1279,7 @@ func _casilla_pintar(d: Dibujo, n: Nodo, redonda: Bool, x: Int, y: Int, x0: Int,
     marco = 7763574
     acento = _color_acento(n)
     fondo = 16777215
-    if dom_tiene_atributo(n, "disabled")
+    if formulario_apagado(n)
         marco = 13355979
         acento = 13355979
         fondo = 16316664
@@ -1171,7 +1293,7 @@ func _casilla_pintar(d: Dibujo, n: Nodo, redonda: Bool, x: Int, y: Int, x0: Int,
     _barra_caja(x, y, s, s, r, marco, x0, y0, x1, y1)
     if si and not redonda
         if entera
-            if _es_claro(acento) and not dom_tiene_atributo(n, "disabled")
+            if _es_claro(acento) and not formulario_apagado(n)
                 _marca_pintar(x, y, s, 3881787)
             else
                 _marca_pintar(x, y, s, 16777215)
@@ -1187,6 +1309,44 @@ func _casilla_pintar(d: Dibujo, n: Nodo, redonda: Bool, x: Int, y: Int, x0: Int,
 end
 
 # Un control de formulario según lo que tenga su nodo ahora (value, checked, la opción elegida)
+# El texto de un botón, entre sus rellenos y donde diga su text-align: con un icono de fondo a la izquierda y su padding-left, al
+# lado del icono y no encima. borde: el de un botón del sistema
+func _boton_texto(n: Nodo, t: String, x: Int, y: Int, w: Int, h: Int, borde: Int)
+    e = n.estilo
+    var lados: [Int] = []
+    for l in ["left", "right", "top", "bottom"]
+        g = borde
+        if e.has("border-" + l + "-style")
+            g = maqueta_borde(e, l)
+        end
+        if e.has("padding-" + l)
+            g = g + maqueta_relleno(e, l, w)
+        elif l == "left" or l == "right"
+            g = g + 6
+        end
+        lados.push(g)
+    end
+    sobra = w - lados[0] - lados[1] - font_text_width(t)
+    tx = x + lados[0]
+    if sobra < 0
+        # (lo que no cabe se sale por donde acaba; si es por poco, repartido: las letras no miden justo lo que en un navegador)
+        if sobra > -8
+            tx = tx + sobra / 2
+        end
+    else
+        al = "center"
+        if e.has("text-align")
+            al = e["text-align"]
+        end
+        if al == "right" or al == "end" or al == "-webkit-right"
+            tx = tx + sobra
+        elif al == "center" or al == "-webkit-center"
+            tx = tx + sobra / 2
+        end
+    end
+    gfx_text_at(tx, y + lados[2] + (h - lados[2] - lados[3] - font_height()) / 2 + font_baseline(), t)
+end
+
 func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int)
     n = d.nodo
     tipo = str_lower(dom_atributo(n, "type"))
@@ -1195,7 +1355,7 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
     claro = _lapiz(16777215)
     oscuro = _lapiz(6316128)
     texto_visible = y >= y0 and y + h - 1 <= y1
-    apagado = dom_tiene_atributo(n, "disabled")
+    apagado = formulario_apagado(n)
     if n.nombre == "input" and (tipo == "checkbox" or tipo == "radio")
         _casilla_pintar(d, n, tipo == "radio", x, y, x0, y0, x1, y1, d.estilo == 5)
         return
@@ -1209,7 +1369,7 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
         _barra_caja(x, y, w, h, 3, 7763574, x0, y0, x1, y1)
         _barra_caja(x + 1, y + 1, w - 2, h - 2, 2, 15724527, x0, y0, x1, y1)
         _rect_recortado(x + 5, y + 5, w - 10, h - 10, x0, y0, x1, y1, _lapiz(7829367))
-        _rect_recortado(x + 6, y + 6, w - 12, h - 12, x0, y0, x1, y1, _lleno(v))
+        _rect_recortado(x + 6, y + 6, w - 12, h - 12, x0, y0, x1, y1, _lleno(_tinta(v)))
         return
     end
     if d.estilo == 4
@@ -1233,8 +1393,10 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
         if n.nombre == "select" and texto_visible and not maqueta_sin_aspecto(n.estilo)
             font_use(d.fuente)
             font_style(maqueta_estilo_letra(d.nodo, d.fuente))
-            gfx_pen(_lapiz(_color_campo(n)))
-            _flecha_pintar(x + w - 13, y + h / 2 - 2)
+            if _color_campo(n) >= 0
+                gfx_pen(_lapiz(_color_campo(n)))
+                _flecha_pintar(x + w - 13, y + h / 2 - 2)
+            end
             der = _mayor(der, 14)
         end
         if tipo == "file" and n.nombre == "input"
@@ -1246,7 +1408,7 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
                 font_use(d.fuente)
                 font_style(maqueta_estilo_letra(d.nodo, d.fuente))
                 hueco_t = _campo_hueco(d, x, y)
-                _textarea_pintar(n, hueco_t[0], hueco_t[1], hueco_t[2], hueco_t[3])
+                _textarea_pintar(n, hueco_t[0], hueco_t[1], hueco_t[2], hueco_t[3], d.fuente)
             end
             _tirador_pintar(n, x + w, y + h, x0, y0, x1, y1)
             return
@@ -1264,13 +1426,12 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
         if texto_visible and sangria > -w
             font_use(d.fuente)
             font_style(maqueta_estilo_letra(d.nodo, d.fuente))
-            etiqueta = formulario_etiqueta(n)
-            color = 0
-            if n.estilo.has("color") and css_color_opaco(n.estilo["color"]) >= 0
-                color = css_color_opaco(n.estilo["color"])
+            etiqueta = maqueta_etiqueta(n)
+            color = _color_campo(n)
+            if color >= 0
+                gfx_pen(_lapiz(color))
+                _boton_texto(n, etiqueta, x, y, w, h, 0)
             end
-            gfx_pen(_lapiz(color))
-            gfx_text_at(x + (w - font_text_width(etiqueta)) / 2, y + (h - font_height()) / 2 + font_baseline(), etiqueta)
         end
         return
     end
@@ -1280,12 +1441,12 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
         _rect_recortado(x, y, 1, h, x0, y0, x1, y1, claro)
         _rect_recortado(x, y + h - 1, w, 1, x0, y0, x1, y1, oscuro)
         _rect_recortado(x + w - 1, y, 1, h, x0, y0, x1, y1, oscuro)
-        if texto_visible
+        if texto_visible and _color_campo(n) >= 0
             font_use(d.fuente)
             font_style(maqueta_estilo_letra(d.nodo, d.fuente))
-            etiqueta = formulario_etiqueta(n)
+            etiqueta = maqueta_etiqueta(n)
             gfx_pen(_lapiz(_color_campo(n)))
-            gfx_text_at(x + (w - font_text_width(etiqueta)) / 2, y + (h - font_height()) / 2 + font_baseline(), etiqueta)
+            _boton_texto(n, etiqueta, x, y, w, h, 2)
         end
         return
     end
@@ -1317,7 +1478,7 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
     texto = ""
     if n.nombre == "textarea"
         hueco_a = _campo_hueco(d, x, y)
-        _textarea_pintar(n, hueco_a[0], hueco_a[1], hueco_a[2], hueco_a[3])
+        _textarea_pintar(n, hueco_a[0], hueco_a[1], hueco_a[2], hueco_a[3], d.fuente)
         _tirador_pintar(n, x + w, y + h, x0, y0, x1, y1)
         return
     end
@@ -1325,7 +1486,10 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
         hueco = w - 15 - izq
         o = formulario_opcion(n)
         if o != nil
-            texto = formulario_fila_texto(o)
+            texto = maqueta_fila_texto(o)
+        end
+        if _color_campo(n) < 0
+            return
         end
         gfx_pen(_lapiz(_color_campo(n)))
         _flecha_pintar(x + w - 11, y + h / 2 - 2)
@@ -1335,11 +1499,11 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
     else
         texto = _campo_texto(n, tipo)
     end
-    gfx_pen(_lapiz(_color_campo(n)))
     # (centrado en su alto: con el relleno de la página el campo es más alto que su letra; tarea 45f)
     ty = y + (h - font_height()) / 2
     if n.nombre == "select"
         if texto != ""
+            gfx_pen(_lapiz(_color_campo(n)))
             gfx_text_at(x + izq, ty + font_baseline(), texto)
         end
         return
@@ -1348,6 +1512,8 @@ func _control_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: I
     if texto == "" and n.nombre == "input" and _ayuda_campo(n, tipo) != "" and _color_ayuda(n) >= 0
         # vacío: su placeholder en gris, cortado por detrás si no cabe (tarea 42h)
         ayuda = _ayuda_campo(n, tipo)
+        maqueta_letra_ayuda(n, d.fuente)
+        ty = y + (h - font_height()) / 2
         while ayuda != "" and font_text_width(ayuda) > w - izq - 3
             ayuda = ayuda[:ayuda.length - 1]
         end
@@ -1382,6 +1548,9 @@ func _campo_hueco(d: Dibujo, x: Int, y: Int) -> [Int]
     w = d.ancho
     if d.estilo != 3
         if n.nombre == "textarea"
+            if maqueta_campo_justo(n)
+                return [x + 3, y + 3, w - 6, d.alto - 6]
+            end
             return [x + 3, y + 3, w - 8, d.alto - 6]
         end
         izq = _campo_izq(n, w)
@@ -1397,12 +1566,12 @@ func _campo_hueco(d: Dibujo, x: Int, y: Int) -> [Int]
         abajo = maqueta_borde(n.estilo, "bottom")
     end
     if n.estilo.has("padding-top")
-        arriba = arriba + estilo_px(n.estilo["padding-top"], 16, w)
+        arriba = arriba + maqueta_relleno(n.estilo, "top", w)
     else
         arriba = arriba + 2
     end
     if n.estilo.has("padding-bottom")
-        abajo = abajo + estilo_px(n.estilo["padding-bottom"], 16, w)
+        abajo = abajo + maqueta_relleno(n.estilo, "bottom", w)
     end
     return [x + d.raro.espaciado, y + arriba, w - d.raro.espaciado - d.radio, d.alto - arriba - abajo]
 end
@@ -1411,31 +1580,13 @@ end
 func _campo_texto(n: Nodo, tipo: String) -> String
     texto = dom_valor_campo(n)
     if tipo != "password"
-        return texto
+        return maqueta_escrito_visto(n, texto)
     end
     oculto = ""
     for i in (1..texto.length)
         oculto = oculto + "*"
     end
     return oculto
-end
-
-# Cuántas letras de t caben en w
-func _campo_caben(t: String, w: Int) -> Int
-    if font_text_width(t) <= w
-        return t.length
-    end
-    a = 0
-    b = t.length
-    while b - a > 1
-        m = (a + b) / 2
-        if font_text_width(t[:m]) <= w
-            a = m
-        else
-            b = m
-        end
-    end
-    return a
 end
 
 # Lo que se aparta de la izquierda por su text-align un texto que cabe
@@ -1475,10 +1626,10 @@ end
 func _campo_linea_pintar(n: Nodo, texto: String, x: Int, ty: Int, w: Int)
     desde = _campo_desde(n, texto, w)
     ver = texto[desde:]
-    ver = ver[:_campo_caben(ver, w)]
+    ver = ver[:maqueta_caben(ver, w)]
     x = x + _campo_alineado(n, ver, w)
     if pintor_foco != n
-        if ver != ""
+        if ver != "" and _color_campo(n) >= 0
             gfx_pen(_lapiz(_color_campo(n)))
             gfx_text_at(x, ty + font_baseline(), ver)
         end
@@ -1488,7 +1639,7 @@ func _campo_linea_pintar(n: Nodo, texto: String, x: Int, ty: Int, w: Int)
     a = _menor(_mayor(formulario_a_pintado(n, c.i) - desde, 0), ver.length)
     b = _menor(_mayor(formulario_a_pintado(n, c.f) - desde, 0), ver.length)
     _campo_marcado_pintar(ver, x, ty, a, b, false)
-    if ver != ""
+    if ver != "" and _color_campo(n) >= 0
         gfx_pen(_lapiz(_color_campo(n)))
         gfx_text_at(x, ty + font_baseline(), ver)
     end
@@ -1527,7 +1678,7 @@ func pintor_campo_letra(d: Dibujo, x: Int, y: Int, mx: Int, my: Int) -> Int
     if n.nombre == "textarea"
         var lineas: [String] = []
         var inicios: [Int] = []
-        _textarea_lineas(_textarea_texto(n), r[2], 1000000, lineas, inicios)
+        maqueta_campo_lineas(maqueta_campo_texto(n), r[2], 1000000, lineas, inicios)
         k = 0
         if n.raro.cursor != nil
             k = n.raro.cursor.desde
@@ -1536,7 +1687,7 @@ func pintor_campo_letra(d: Dibujo, x: Int, y: Int, mx: Int, my: Int) -> Int
         if dy < 0
             k = k - 1
         else
-            k = k + dy / _textarea_alto_linea(n)
+            k = k + dy / _textarea_alto_linea(n, d.fuente)
         end
         k = _mayor(_menor(k, lineas.length - 1), 0)
         return formulario_de_pintado(n, inicios[k] + _campo_letra_en(lineas[k], mx - r[0] - _textarea_alineada(n, lineas[k], r[2])))
@@ -1548,7 +1699,7 @@ func pintor_campo_letra(d: Dibujo, x: Int, y: Int, mx: Int, my: Int) -> Int
         return formulario_de_pintado(n, desde - 1)
     end
     ver = texto[desde:]
-    ver = ver[:_campo_caben(ver, r[2])]
+    ver = ver[:maqueta_caben(ver, r[2])]
     return formulario_de_pintado(n, desde + _campo_letra_en(ver, mx - r[0] - _campo_alineado(n, ver, r[2])))
 end
 
@@ -1557,7 +1708,7 @@ func _campo_letra_en(linea: String, dx: Int) -> Int
     if dx <= 0
         return 0
     end
-    k = _campo_caben(linea, dx)
+    k = maqueta_caben(linea, dx)
     if k < linea.length and dx - font_text_width(linea[:k]) > font_text_width(linea[:k + 1]) - dx
         k = k + 1
     end
@@ -1572,13 +1723,13 @@ func pintor_textarea_alto(d: Dibujo) -> Int
     r = _campo_hueco(d, 0, 0)
     var lineas: [String] = []
     var inicios: [Int] = []
-    t = _textarea_texto(n)
+    t = maqueta_campo_texto(n)
     if t == ""
         t = str_replace(dom_atributo(n, "placeholder"), "\r", "")
     end
-    _textarea_lineas(t, r[2], 1000000, lineas, inicios)
+    maqueta_campo_lineas(t, r[2], 1000000, lineas, inicios)
     font_style(0)
-    return lineas.length * _textarea_alto_linea(n)
+    return lineas.length * _textarea_alto_linea(n, d.fuente)
 end
 
 # En un <textarea>, la letra de salto líneas más abajo (o más arriba) que el cursor; 0 y punta -1 o 1: la primera o la
@@ -1590,7 +1741,7 @@ func pintor_campo_vertical(d: Dibujo, salto: Int, punta: Int) -> Int
     r = _campo_hueco(d, 0, 0)
     var lineas: [String] = []
     var inicios: [Int] = []
-    _textarea_lineas(_textarea_texto(n), r[2], 1000000, lineas, inicios)
+    maqueta_campo_lineas(maqueta_campo_texto(n), r[2], 1000000, lineas, inicios)
     p = formulario_a_pintado(n, formulario_cursor_en(n))
     k = _textarea_linea_de(inicios, p)
     if punta < 0
@@ -1667,11 +1818,11 @@ func _lista_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int
         if o.padre != n
             tx = tx + 12
         end
-        t = formulario_fila_texto(o)
+        t = maqueta_fila_texto(o)
         while t != "" and tx + font_text_width(t) > derecha
             t = t[:t.length - 1]
         end
-        if t != ""
+        if t != "" and _color_campo(n) >= 0
             gfx_pen(_lapiz(_color_campo(n)))
             if formulario_fila_apagada(o)
                 gfx_pen(_lapiz(8421504))
@@ -1690,21 +1841,26 @@ func _fichero_pintar(d: Dibujo, n: Nodo, x: Int, y: Int, w: Int, h: Int, x0: Int
     bh = font_height() + 6
     by = y + (h - bh) / 2
     borde = _lapiz(7763574)
+    letra = 0
+    if formulario_apagado(n)
+        borde = _lapiz(13421772)
+        letra = 10526880
+    end
     _rect_recortado(x, by, bw, bh, x0, y0, x1, y1, borde)
-    _rect_recortado(x + 1, by + 1, bw - 2, bh - 2, x0, y0, x1, y1, _lleno(15724527))
+    _rect_recortado(x + 1, by + 1, bw - 2, bh - 2, x0, y0, x1, y1, _lleno(_tinta(15724527)))
     ty = by + 3
     if ty < y0 or ty + font_height() - 1 > y1
         return
     end
     if x + bw <= x1
-        gfx_pen(_lapiz(0))
+        gfx_pen(_lapiz(letra))
         gfx_text_at(x + 8, ty + font_baseline(), boton)
     end
     texto = FICHERO_NINGUNO
     while texto != "" and bw + 4 + font_text_width(texto) > w
         texto = texto[:texto.length - 1]
     end
-    if texto != ""
+    if texto != "" and _color_campo(n) >= 0
         gfx_pen(_lapiz(_color_campo(n)))
         gfx_text_at(x + bw + 4, ty + font_baseline(), texto)
     end
@@ -1776,7 +1932,7 @@ func _ayuda_campo(n: Nodo, tipo: String) -> String
     if n.nombre == "input" and formulario_fecha_ayuda(tipo) != ""
         return formulario_fecha_ayuda(tipo)
     end
-    return dom_atributo(n, "placeholder")
+    return maqueta_texto_ayuda(n, dom_atributo(n, "placeholder"))
 end
 
 # El color del texto de ayuda (::placeholder: su color y su opacidad, sobre el fondo del campo); -1 si no se ve
@@ -1793,6 +1949,9 @@ func _color_ayuda(n: Nodo) -> Int
     end
     if e.has("opacity")
         alfa = alfa * maqueta_opacidad(e["opacity"]) / 1000
+    end
+    if e.has("font-size") and estilo_px(e["font-size"], 0, 0) <= 0
+        return -1
     end
     if alfa <= 2
         return -1
@@ -1815,11 +1974,21 @@ func _color_ayuda(n: Nodo) -> Int
     return r
 end
 
+# El de lo escrito en un control; -1, transparente: no se pinta
 func _color_campo(n: Nodo) -> Int
-    if n.estilo != nil and n.estilo.has("color") and css_color_opaco(n.estilo["color"]) >= 0
-        return css_color_opaco(n.estilo["color"])
+    return maqueta_control_letras(_tinta_pagina, n)
+end
+
+# La opacity del control que se está pintando (1000: entero) y el color que tiene detrás: con ella se mezclan sus colores
+var _tinta_mil: Int = 1000
+var _tinta_detras: Int = 0
+var _tinta_pagina: Pagina = nil
+
+func _tinta(rgb: Int) -> Int
+    if _tinta_mil >= 1000
+        return rgb
     end
-    return 0
+    return maqueta_control_mezcla(rgb, _tinta_detras, _tinta_mil)
 end
 
 # Un campo de texto que dibuja la página (display block...; d.estilo 1): sin marco, su texto (o su placeholder en
@@ -1827,6 +1996,8 @@ end
 func _campo_propio_pintar(d: Dibujo, n: Nodo, tipo: String, x: Int, y: Int, w: Int, h: Int, y0: Int, y1: Int)
     font_use(d.fuente)
     font_style(maqueta_estilo_letra(d.nodo, d.fuente))
+    # (en medio de lo que dejan su borde y su relleno: con más relleno arriba, para una etiqueta, lo escrito va más abajo)
+    y = y + maqueta_campo_baja(n)
     ty = y + (h - font_height()) / 2
     if ty < y0 or ty + font_height() - 1 > y1
         return
@@ -1837,10 +2008,10 @@ func _campo_propio_pintar(d: Dibujo, n: Nodo, tipo: String, x: Int, y: Int, w: I
         texto = ""
         o = formulario_opcion(n)
         if o != nil
-            texto = formulario_fila_texto(o)
+            texto = maqueta_fila_texto(o)
         end
-        texto = texto[:_campo_caben(texto, w + 2)]
-        if texto != ""
+        texto = texto[:maqueta_caben(texto, w + 2)]
+        if texto != "" and _color_campo(n) >= 0
             gfx_pen(_lapiz(_color_campo(n)))
             gfx_text_at(x, ty + font_baseline(), texto)
         end
@@ -1849,109 +2020,37 @@ func _campo_propio_pintar(d: Dibujo, n: Nodo, tipo: String, x: Int, y: Int, w: I
     escrito = _campo_texto(n, tipo)
     if escrito == "" and _ayuda_campo(n, tipo) != "" and _color_ayuda(n) >= 0
         ayuda = _ayuda_campo(n, tipo)
-        ayuda = ayuda[:_campo_caben(ayuda, w)]
+        maqueta_letra_ayuda(n, d.fuente)
+        ayuda = ayuda[:maqueta_caben(ayuda, w)]
         gfx_pen(_lapiz(_color_ayuda(n)))
-        gfx_text_at(x + _campo_alineado(n, ayuda, w), ty + font_baseline(), ayuda)
+        gfx_text_at(x + _campo_alineado(n, ayuda, w), y + (h - font_height()) / 2 + font_baseline(), ayuda)
+        font_use(d.fuente)
+        font_style(maqueta_estilo_letra(n, d.fuente))
     end
     _campo_linea_pintar(n, escrito, x, ty, w)
 end
 
-# Las líneas de un texto en w de ancho, partido por los blancos (y por la letra si una palabra no cabe), y en qué letra
-# empieza cada una, contando desde base; como mucho tope
-func _textarea_partir(t: String, w: Int, tope: Int, base: Int, lineas: [String], inicios: [Int])
-    if t == "" or font_text_width(t) <= w
-        lineas.push(t)
-        inicios.push(base)
-        return
-    end
-    blanco = font_text_width(" ")
-    ini = 0
-    fin = 0
-    pos = 0
-    ancho = 0
-    hay = false
-    for palabra in str_split(t, " ")
-        resto = palabra
-        aw = font_text_width(resto)
-        # (los blancos que no caben se quedan colgando en su línea: solo una palabra empieza otra)
-        if hay and palabra != "" and ancho + blanco + aw > w
-            lineas.push(t[ini:fin])
-            inicios.push(base + ini)
-            hay = false
-            if lineas.length >= tope
-                return
-            end
-        end
-        p = pos
-        while aw > w and resto.length > 1
-            k = _mayor(_campo_caben(resto, w), 1)
-            lineas.push(resto[:k])
-            inicios.push(base + p)
-            if lineas.length >= tope
-                return
-            end
-            resto = resto[k:]
-            p = p + k
-            aw = font_text_width(resto)
-        end
-        if hay
-            ancho = ancho + blanco + aw
-        else
-            ini = p
-            ancho = aw
-            hay = true
-        end
-        fin = pos + palabra.length
-        pos = fin + 1
-    end
-    lineas.push(t[ini:fin])
-    inicios.push(base + ini)
-end
-
-func _textarea_lineas(t: String, w: Int, tope: Int, lineas: [String], inicios: [Int])
-    base = 0
-    for parrafo in str_split(t, "\n")
-        _textarea_partir(parrafo, w, tope, base, lineas, inicios)
-        if lineas.length >= tope
-            return
-        end
-        base = base + parrafo.length + 1
-    end
-end
-
-func _textarea_texto(n: Nodo) -> String
-    t = dom_texto(n)
-    if n.raro.valor != nil
-        t = n.raro.valor
-    end
-    return str_replace(t, "\r", "")
-end
-
-func _textarea_alto_linea(n: Nodo) -> Int
-    if n.estilo == nil or not n.estilo.has("line-height") or n.estilo["line-height"] == "normal"
+# (con el de la maqueta: con el de la letra al pintar, 19 px y no 18 en Arial de 16, en uno de dos filas solo cabía una)
+func _textarea_alto_linea(n: Nodo, fuente: Int) -> Int
+    if n.estilo == nil
         return font_height()
     end
-    lh = n.estilo["line-height"]
-    c = str_code(lh, lh.length - 1)
-    if (c >= 48 and c <= 57) or c == 46
-        lh = lh + "em"
-    end
-    tam = 16
-    if n.estilo.has("font-size")
-        tam = estilo_px(n.estilo["font-size"], 0, 0)
-    end
-    return _mayor(font_height(), estilo_px(lh, tam, tam))
+    return _mayor(maqueta_alto_linea(n, n.estilo, fuente), 1)
 end
 
 # El texto de un textarea (o su placeholder, en gris) partido en líneas, desde la primera a la vista (con el foco, la que
 # deja ver el cursor), con lo marcado o el cursor. x e y son la esquina de lo escrito, ya sin borde ni relleno
-func _textarea_pintar(n: Nodo, x: Int, y: Int, w: Int, h: Int)
-    t = _textarea_texto(n)
+func _textarea_pintar(n: Nodo, x: Int, y: Int, w: Int, h: Int, fuente: Int)
+    t = maqueta_campo_texto(n)
     ayuda = t == "" and dom_atributo(n, "placeholder") != "" and _color_ayuda(n) >= 0
     if ayuda
-        t = str_replace(dom_atributo(n, "placeholder"), "\r", "")
+        t = maqueta_texto_ayuda(n, str_replace(dom_atributo(n, "placeholder"), "\r", ""))
+        fuente = maqueta_letra_ayuda(n, fuente)
     end
-    alto_linea = _textarea_alto_linea(n)
+    alto_linea = _textarea_alto_linea(n, fuente)
+    if ayuda and n.raro.ayuda_pe != nil and n.raro.ayuda_pe.has("font-size")
+        alto_linea = _mayor(maqueta_alto_linea(n, n.raro.ayuda_pe, fuente), 1)
+    end
     caben = _mayor(h / alto_linea, 1)
     foco = pintor_foco == n
     desde = 0
@@ -1964,7 +2063,7 @@ func _textarea_pintar(n: Nodo, x: Int, y: Int, w: Int, h: Int)
     end
     var lineas: [String] = []
     var inicios: [Int] = []
-    _textarea_lineas(t, w, tope, lineas, inicios)
+    maqueta_campo_lineas(t, w, tope, lineas, inicios)
     suya = 0
     a = 0
     b = 0
@@ -1997,7 +2096,7 @@ func _textarea_pintar(n: Nodo, x: Int, y: Int, w: Int, h: Int)
             if a < b and a <= p + linea.length and b > p
                 _campo_marcado_pintar(linea, lx, cy, _mayor(a - p, 0), _menor(b - p, linea.length), b > p + linea.length)
             end
-            if linea != ""
+            if linea != "" and color >= 0
                 gfx_pen(_lapiz(color))
                 gfx_text_at(lx, cy + font_baseline(), linea)
             end
@@ -2083,12 +2182,51 @@ func _fondo_medida(im: Imagenes, d: Dibujo, e: {String: String}, iw: Int, ih: In
     return [sw, sh]
 end
 
+# v, encogido o agrandado como su fondo (Dibujo.escala): k, 0 a lo ancho y 1 a lo alto
+func _en_escala(d: Dibujo, v: Int, k: Int) -> Int
+    if d.raro.escala == nil
+        return v
+    end
+    if v < 0
+        return 0 - (500 - v * d.raro.escala[k]) / 1000
+    end
+    return (v * d.raro.escala[k] + 500) / 1000
+end
+
+# Cuánto mide y dónde va la imagen de un fondo (de iw x ih) en su caja, que se pinta a aw x ah: se coloca en la caja sin los
+# transform de fuera, y su tamaño, con ellos después. Con zoom, la imagen también crece
+func _fondo_geo(im: Imagenes, d: Dibujo, e: {String: String}, iw: Int, ih: Int, aw: Int, ah: Int, modos: [Int]) -> [Int]
+    if d.raro.escala != nil
+        aw = d.raro.escala[2]
+        ah = d.raro.escala[3]
+    end
+    z = estilo_zoom_de(e)
+    if z != 1000 and z > 0
+        iw = _mayor((iw * z + 500) / 1000, 1)
+        ih = _mayor((ih * z + 500) / 1000, 1)
+    end
+    medida = _fondo_medida(im, d, e, iw, ih, aw, ah)
+    sw = medida[0]
+    sh = medida[1]
+    if sw < 1 or sh < 1
+        return [0, 0, 0, 0]
+    end
+    if modos[0] == 2 or modos[1] == 2
+        medida = _fondo_redondo(modos, _fondo_valor(e, d, "size", "auto"), aw, ah, sw, sh)
+        sw = medida[0]
+        sh = medida[1]
+    end
+    sitio = fondo_sitio(_fondo_valor(e, d, "position", "0% 0%"), aw - sw, ah - sh, e)
+    return [_mayor(_en_escala(d, sw, 0), 1), _mayor(_en_escala(d, sh, 1), 1), _en_escala(d, sitio[0], 0), _en_escala(d, sitio[1], 1)]
+end
+
 # === border-image ===
 @extern("fuente") func capa_matriz_poner(i: Int, v: Int) -> Int
 @extern("fuente") func capa_matriz(b: Int, n: Int) -> Int
 @extern("fuente") func capa_luz(b: Int, n: Int) -> Int
 @extern("fuente") func capa_mezclar(dst: Int, src: Int, n: Int, modo: Int) -> Int
 @extern("fuente") func capa_tinte(a: Int, b: Int, n: Int, modo: Int) -> Int
+@extern("fuente") func capa_trazo(dst: Int, src: Int, w: Int, h: Int, medio: Int, rgb: Int, alfa: Int) -> Int
 @extern("fuente") func capa_espejo(dst: Int, src: Int, w: Int, h: Int, mg: Int) -> Int
 
 func _borde_imagen_vale(im: Imagenes, d: Dibujo) -> Bool
@@ -2489,23 +2627,16 @@ func _fondo_pintar(im: Imagenes, d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1
         aw = _pintor_vw
         ah = _pintor_vh
     end
-    medida = _fondo_medida(im, d, e, iw, ih, aw, ah)
+    modos = _fondo_modos(_fondo_valor(e, d, "repeat", "repeat"))
+    medida = _fondo_geo(im, d, e, iw, ih, aw, ah, modos)
     sw = medida[0]
     sh = medida[1]
     if sw < 1 or sh < 1
         return
     end
-    modos = _fondo_modos(_fondo_valor(e, d, "repeat", "repeat"))
-    if modos[0] == 2 or modos[1] == 2
-        medida = _fondo_redondo(modos, _fondo_valor(e, d, "size", "auto"), aw, ah, sw, sh)
-        sw = medida[0]
-        sh = medida[1]
-    end
     # el sitio
-    pos = _fondo_valor(e, d, "position", "0% 0%")
-    sitio = fondo_sitio(pos, aw - sw, ah - sh, e)
-    px = sitio[0]
-    py = sitio[1]
+    px = medida[2]
+    py = medida[3]
     # recorte: la caja y lo visible
     cx0 = x
     cy0 = y
@@ -3014,25 +3145,33 @@ func _degradado_mosaico(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: In
     es = d.nodo.estilo
     bw = d.ancho
     bh = d.alto
-    sw = bw
-    sh = bh
+    aw = bw
+    ah = bh
+    if d.raro.escala != nil
+        aw = d.raro.escala[2]
+        ah = d.raro.escala[3]
+    end
+    sw = aw
+    sh = ah
     tam = _fondo_valor(es, d, "size", "auto")
     lugar = _fondo_valor(es, d, "position", "0% 0%")
     rep = _fondo_valor(es, d, "repeat", "repeat")
     partes = css_partir(imagenes_tamano_fondo(d.texto, tam), 32)
     em = _em_de(es)
     if partes.length > 0 and partes[0] != "auto" and partes[0] != "cover" and partes[0] != "contain"
-        sw = estilo_px(partes[0], em, bw)
+        sw = estilo_px(partes[0], em, aw)
     end
     if partes.length > 1 and partes[1] != "auto"
-        sh = estilo_px(partes[1], em, bh)
+        sh = estilo_px(partes[1], em, ah)
     end
     if sw < 1 or sh < 1
         return
     end
-    sitio = fondo_sitio(lugar, bw - sw, bh - sh, es)
-    px = sitio[0]
-    py = sitio[1]
+    sitio = fondo_sitio(lugar, aw - sw, ah - sh, es)
+    px = _en_escala(d, sitio[0], 0)
+    py = _en_escala(d, sitio[1], 1)
+    sw = _mayor(_en_escala(d, sw, 0), 1)
+    sh = _mayor(_en_escala(d, sh, 1), 1)
     modos = _fondo_modos(rep)
     en_x = modos[0] == 1
     en_y = modos[1] == 1
@@ -3144,6 +3283,9 @@ func _rico_pintar(d: Dibujo, x: Int, y: Int, a: Int, b: Int, c: Int, e: Int, sw:
     for v in d.raro.paradas
         clave = clave + "," + v
     end
+    if d.raro.escala != nil
+        clave = clave + "e" + d.raro.escala[0] + "," + d.raro.escala[1]
+    end
     k = 4
     if degradado_opaco(d.raro.paradas) and (rep == 3 or (sw >= ancho and sh >= alto_todo))
         k = 3
@@ -3183,7 +3325,21 @@ func _rico_listo(d: Dibujo, w: Int, h: Int) -> RicoListo
     if d.nodo != nil and d.nodo.estilo != nil
         em = _em_de(d.nodo.estilo)
     end
-    return degradado_listo(str_code(d.texto, 1) - 48, str_code(d.texto, 2) == 114, d.texto[3:], d.raro.paradas, w, h, em)
+    tipo = str_code(d.texto, 1) - 48
+    if d.raro.escala == nil or d.raro.escala[0] <= 0 or d.raro.escala[1] <= 0
+        return degradado_listo(tipo, str_code(d.texto, 2) == 114, d.texto[3:], d.raro.paradas, w, h, em)
+    end
+    # (sus px son de antes del transform: la caja sin él, y lo que salga, a la escala)
+    ex = d.raro.escala[0]
+    ey = d.raro.escala[1]
+    l = degradado_listo(tipo, str_code(d.texto, 2) == 114, d.texto[3:], d.raro.paradas, (w * 1000 + ex / 2) / ex, (h * 1000 + ey / 2) / ey, em)
+    l.cx = l.cx * Double(ex) / 1000.0
+    l.cy = l.cy * Double(ey) / 1000.0
+    if tipo != 2
+        l.p = l.p * 1000.0 / Double(ex)
+        l.q = l.q * 1000.0 / Double(ey)
+    end
+    return l
 end
 
 # Un degradado con border-radius: las filas de las esquinas, una a una y más cortas, y lo del medio de una vez
@@ -3453,6 +3609,14 @@ func _borde_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int
         end
         return
     end
+    if que == BORDE_DOS
+        _borde_llano(d, x, y, d.ancho, (d.alto - 1) / 2, x0, y0, x1, y1)
+        _borde_llano(d, x, y + (d.alto + 1) / 2, d.ancho, (d.alto - 1) / 2, x0, y0, x1, y1)
+        return
+    elif que == BORDE_ONDA
+        _onda_pintar(d, x, y, x0, y0, x1, y1)
+        return
+    end
     raya = g
     hueco = g
     if que == BORDE_RAYAS
@@ -3494,6 +3658,174 @@ func _borde_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int
     end
 end
 
+# Los trozos de un subrayado (pares: de, a, contados desde d.x) cuando alguna letra lo cruza: se corta alrededor de los rabos de g, p,
+# y..., como en los navegadores (text-decoration-skip-ink). false: va entero. l: los dibujos, con d en i y sus letras detrás
+var _raya_trozos: [Int] = []
+
+func _con_rabo(c: Int) -> Bool
+    if c >= 97
+        return c == 103 or c == 106 or c == 112 or c == 113 or c == 121 or (c >= 123 and c <= 125) or c == 102 or c == 181 or c == 199 or c == 231 or c >= 253
+    end
+    return c == 44 or c == 59 or c == 40 or c == 41 or c == 47 or c == 36 or c == 64 or c == 74 or c == 81 or (c >= 91 and c <= 95 and c != 94)
+end
+
+func _raya_con_cortes(l: [Dibujo], i: Int, d: Dibujo) -> Bool
+    n = d.nodo
+    if n == nil
+        n = d.raro.sub_de
+    end
+    if n != nil and n.tipo != DOM_ELEMENTO
+        n = n.padre
+    end
+    if n != nil and n.estilo != nil and n.estilo.get("text-decoration-skip-ink", "auto") == "none"
+        return false
+    end
+    _raya_trozos.clear()
+    libre = _menor(raya_grosor(d.raro.borde, d.alto), 13)
+    desde = 0
+    j = _mayor(i - 2, 0)
+    fin = _menor(l.length, i + 40)
+    while j < fin
+        c = l[j]
+        j = j + 1
+        if c.tipo != D_TEXTO or c.fuente == 0 or c.texto.length == 0 or c.x >= d.x + d.ancho or c.x + c.ancho <= d.x or c.y >= d.y + d.alto or c.y + c.alto <= d.y
+            if c.tipo == D_TEXTO and j > i + 1
+                break
+            end
+            continue
+        end
+        puesta = false
+        todas = false
+        for k in (0..c.texto.length - 1)
+            letra = str_code(c.texto, k)
+            if not todas and not _con_rabo(letra)
+                if puesta or k > 0
+                    continue
+                end
+            end
+            if not puesta
+                puesta = true
+                font_use(c.fuente)
+                font_style(c.estilo)
+                # (una raya que va sobre las letras las cruza todas)
+                todas = d.y <= c.y + font_baseline()
+                if not todas and not _con_rabo(letra)
+                    continue
+                end
+            end
+            tinta = capa_rabo(c.fuente, c.estilo, letra, d.y - c.y, d.alto)
+            if tinta < 0
+                continue
+            end
+            en = c.x - d.x + font_text_width(c.texto[:k]) + c.raro.espaciado * k
+            a = en + tinta / 10000 - 1000 - libre
+            b = en + tinta % 10000 - 1000 + libre
+            if a > desde
+                _raya_trozos.push(desde)
+                _raya_trozos.push(_menor(a, d.ancho))
+            end
+            desde = _mayor(desde, b)
+        end
+        if puesta
+            font_style(0)
+        end
+    end
+    if desde == 0
+        return false
+    end
+    if desde < d.ancho
+        _raya_trozos.push(desde)
+        _raya_trozos.push(d.ancho)
+    end
+    return true
+end
+
+# Una raya ondulada (text-decoration: wavy): cuánto cubre de cada punto un trozo que se repite, de 0 a 256, y las medidas de ese
+# trozo (las de Chrome: una curva de Bézier con los dos puntos de control en medio, uno arriba y otro abajo)
+var _onda: [Int] = nil
+var _onda_alto: Int = 0
+var _onda_largo: Int = 0
+
+func _onda_hacer(alto: Int)
+    grosor = raya_grosor(BORDE_ONDA, alto)
+    largo = 3 + 4 * grosor
+    var paso: Double = Double(largo) / 2.0
+    var sube: Double = Double(3 * grosor + 1) + 0.5
+    var medio: Double = Double(alto) / 2.0
+    var xs: [Double] = []
+    var ys: [Double] = []
+    # (con un poco de la de antes y de la de después)
+    for i in (0 - 6..30)
+        var t: Double = Double(i) / 24.0
+        var mas: Double = 0.0
+        if i < 0
+            t = t + 1.0
+            mas = 0.0 - Double(largo)
+        elif i > 24
+            t = t - 1.0
+            mas = Double(largo)
+        end
+        xs.push(paso * (3.0 * t - 3.0 * t * t + 2.0 * t * t * t) + mas)
+        ys.push(medio + sube * 3.0 * t * (1.0 - t) * (1.0 - 2.0 * t))
+    end
+    var r: [Int] = []
+    for j in (0..alto - 1)
+        for k in (0..largo - 1)
+            var cerca: Double = 1000000.0
+            for i in (0..xs.length - 2)
+                var dx: Double = xs[i + 1] - xs[i]
+                var dy: Double = ys[i + 1] - ys[i]
+                var px: Double = Double(k) + 0.5 - xs[i]
+                var py: Double = Double(j) + 0.5 - ys[i]
+                var u: Double = (px * dx + py * dy) / (dx * dx + dy * dy)
+                if u < 0.0
+                    u = 0.0
+                elif u > 1.0
+                    u = 1.0
+                end
+                px = px - u * dx
+                py = py - u * dy
+                if px * px + py * py < cerca
+                    cerca = px * px + py * py
+                end
+            end
+            v = Int((Double(grosor) / 2.0 + 0.5 - Double(sqrt(cerca))) * 256.0)
+            r.push(_menor(_mayor(v, 0), 256))
+        end
+    end
+    _onda = r
+    _onda_alto = alto
+    _onda_largo = largo
+end
+
+func _onda_pintar(d: Dibujo, x: Int, y: Int, x0: Int, y0: Int, x1: Int, y1: Int)
+    if _onda == nil or _onda_alto != d.alto
+        _onda_hacer(d.alto)
+    end
+    for j in (0..d.alto - 1)
+        k = 0
+        if _borde_capa == 0
+            if y + j < y0 or y + j > y1
+                continue
+            end
+            k = _mayor(0, x0 - x)
+        end
+        while k < d.ancho and (_borde_capa != 0 or x + k <= x1)
+            c = _onda[j * _onda_largo + k % _onda_largo]
+            n = 1
+            if c >= 250
+                while k + n < d.ancho and _onda[j * _onda_largo + (k + n) % _onda_largo] >= 250
+                    n = n + 1
+                end
+                _borde_llano(d, x + k, y + j, n, 1, x0, y0, x1, y1)
+            else
+                _borde_punto(d, false, x, y, j, k, c, x0, y0, x1, y1)
+            end
+            k = k + n
+        end
+    end
+end
+
 # Lo que se come una punta en la fila q (0, la de fuera) de un lado de g px, en 256avos de px. c: Dibujo.cw o ch
 func _borde_punta(c: Int, q: Int, g: Int) -> Int
     if c % 2 == 0
@@ -3512,7 +3844,15 @@ func _borde_punto(d: Dibujo, vertical: Bool, x: Int, y: Int, j: Int, k: Int, cub
         alfa = d.raro.espaciado
     end
     alfa = alfa * cubre / 256
-    if vertical
+    if _borde_capa != 0
+        if not vertical and (x + k < x0 or x + k > x1)
+            return
+        elif vertical
+            capa_caja(_borde_capa, _borde_capa_w, _borde_capa_h, x + j, y + k, 1, 1, 0, 0, d.color, alfa)
+        else
+            capa_caja(_borde_capa, _borde_capa_w, _borde_capa_h, x + k, y + j, 1, 1, 0, 0, d.color, alfa)
+        end
+    elif vertical
         _mezcla_recortada(x + j, y + k, 1, 1, x0, y0, x1, y1, d.color, alfa)
     else
         _mezcla_recortada(x + k, y + j, 1, 1, x0, y0, x1, y1, d.color, alfa)
@@ -3538,8 +3878,19 @@ func _borde_trozo(d: Dibujo, x: Int, y: Int, w: Int, h: Int, x0: Int, y0: Int, x
     _borde_llano(d, x, y, w, h, x0, y0, x1, y1)
 end
 
+# (dentro de un grupo, en su memoria de _borde_capa_w x _borde_capa_h y no en la pantalla)
+var _borde_capa: Int = 0
+var _borde_capa_w: Int = 0
+var _borde_capa_h: Int = 0
+
 func _borde_llano(d: Dibujo, x: Int, y: Int, w: Int, h: Int, x0: Int, y0: Int, x1: Int, y1: Int)
-    if d.raro.espaciado > 0
+    if _borde_capa != 0
+        a = _mayor(x, x0)
+        b = _menor(x + w, x1 + 1)
+        if b > a
+            capa_caja(_borde_capa, _borde_capa_w, _borde_capa_h, a, y, b - a, h, 0, 0, d.color, _alfa_de(d))
+        end
+    elif d.raro.espaciado > 0
         _mezcla_recortada(x, y, w, h, x0, y0, x1, y1, d.color, d.raro.espaciado)
     else
         _rect_recortado(x, y, w, h, x0, y0, x1, y1, _lleno(d.color))
@@ -3806,6 +4157,13 @@ func _toca_esquina(d: Dibujo, x: Int, y: Int, w: Int, h: Int) -> Bool
     b = y - m
     c = x + d.ancho - 1 + m
     e = y + d.alto - 1 + m
+    if d.raro.sobra != nil
+        # (un fondo que se ve también debajo del borde)
+        a = a - d.raro.sobra[3]
+        b = b - d.raro.sobra[0]
+        c = c + d.raro.sobra[1]
+        e = e + d.raro.sobra[2]
+    end
     for k in (0..3)
         r = maqueta_radio_de(d.redondeo, k)
         if r > 0
@@ -4183,6 +4541,13 @@ func _giro_preparar(im: Imagenes, g: Giro)
     if g.clave == "" or not _giro_cargado(im, g)
         return
     end
+    if not str_ends(g.clave, "!") and _giro_con_fallidas(im, g)
+        # (con el hueco de una imagen que no llegó: no es lo mismo que con ella)
+        if g.clave_con == g.clave
+            g.clave_con = g.clave + "!"
+        end
+        g.clave = g.clave + "!"
+    end
     img = 0
     b = _giro_componer(im, g)
     if b != 0
@@ -4193,9 +4558,23 @@ func _giro_preparar(im: Imagenes, g: Giro)
     g.listo = img != 0
 end
 
+# ¿Una imagen que no va a llegar? (sin dirección, o que no se pudo traer)
+func _imagen_fallida(im: Imagenes, c: Dibujo) -> Bool
+    return (c.tipo == D_IMAGEN or c.tipo == D_FONDO) and (c.texto == "" or (im.fallidas != nil and im.fallidas.has(c.texto))) and imagenes_cargada(im, c.texto) == 0
+end
+
+func _giro_con_fallidas(im: Imagenes, g: Giro) -> Bool
+    for c in g.dibujos
+        if _imagen_fallida(im, c) or (c.tipo == D_GIRADO and _giro_con_fallidas(im, c.raro.giro))
+            return true
+        end
+    end
+    return false
+end
+
 func _giro_cargado(im: Imagenes, g: Giro) -> Bool
     for c in g.dibujos
-        if (c.tipo == D_IMAGEN or c.tipo == D_FONDO) and imagenes_cargada(im, c.texto) == 0
+        if (c.tipo == D_IMAGEN or c.tipo == D_FONDO) and imagenes_cargada(im, c.texto) == 0 and not _imagen_fallida(im, c)
             return false
         elif c.tipo == D_GIRADO and not _giro_cargado(im, c.raro.giro)
             return false
@@ -4287,7 +4666,11 @@ func _giro_componer(im: Imagenes, g: Giro) -> Int
         if c.recorte
             capa_dentro(c.rx0, c.ry0, c.rx1 - c.rx0 + 1, c.ry1 - c.ry0 + 1, _radios_capa(c.redondeo, 1))
         end
-        if c.tipo == D_IMAGEN
+        if _imagen_fallida(im, c)
+            if c.tipo == D_IMAGEN
+                _hueco_en_capa(derecho, g.w, g.h, c)
+            end
+        elif c.tipo == D_IMAGEN
             q = imagenes_puntos(im, c.texto, c.ancho, c.alto)
             if q == 0
                 bien = false
@@ -4338,12 +4721,48 @@ func _giro_componer(im: Imagenes, g: Giro) -> Int
                 buffer_free(otro)
             end
         elif c.raro.sombra
-            capa_dentro(c.raro.cx, c.raro.cy, c.raro.cw, c.raro.ch, _radios_capa(c.radio, 1))
+            capa_dentro(c.raro.cx, c.raro.cy, c.raro.cw, c.raro.ch, _radios_capa(maqueta_radios_de_sombra(c.radio, (c.ancho - c.raro.cw) / 2), 1))
             capa_sombra(derecho, g.w, g.h, c.x, c.y, c.ancho, c.alto, _radios_capa(c.radio, 0), c.raro.difuso, c.color, _alfa_de(c))
+        elif c.tipo == D_TEXTO and (c.raro.difuso > 0 or c.raro.cw > 0) and dib_sombra_de_texto(c)
+            bien = _sombra_letras_en(derecho, g.w, g.h, c) and bien
         elif c.tipo == D_TEXTO
-            if capa_texto(derecho, g.w, g.h, c.fuente, c.estilo, c.texto, c.x, c.y, c.color, c.raro.espaciado) == 0
+            if c.raro.relleno != nil
+                tonos = pintor_letras_degradado(c, c.x, c.y, g.w, g.h)
+                if tonos == 0
+                    bien = false
+                else
+                    if c.recorte
+                        capa_dentro(c.rx0, c.ry0, c.rx1 - c.rx0 + 1, c.ry1 - c.ry0 + 1, _radios_capa(c.redondeo, 1))
+                    end
+                    capa_imagen(derecho, g.w, g.h, 0, 0, g.w, g.h, tonos, g.w, g.h, 4, 0)
+                    buffer_free(tonos)
+                end
+            elif (c.raro.trazo == nil or c.raro.trazo[3] == 0) and capa_texto(derecho, g.w, g.h, c.fuente, c.estilo, c.texto, c.x, c.y, c.color, c.raro.espaciado) == 0
                 bien = false
             end
+            if c.raro.trazo != nil and not pintor_contorno_en(derecho, g.w, g.h, c, c.x, c.y)
+                bien = false
+            end
+        elif c.tipo == D_LINEA and c.estilo == 7 and _raya_con_cortes(g.dibujos, i_c, c)
+            _borde_capa = derecho
+            _borde_capa_w = g.w
+            _borde_capa_h = g.h
+            for k in (0.._raya_trozos.length / 2 - 1)
+                a = c.x + _raya_trozos[k * 2]
+                b = c.x + _raya_trozos[k * 2 + 1]
+                if c.raro.borde != 0
+                    _borde_pintar(c, c.x, c.y, a, 0, b - 1, g.h - 1)
+                else
+                    capa_caja(derecho, g.w, g.h, a, c.y, b - a, _mayor(c.alto, 1), 0, 0, c.color, 255)
+                end
+            end
+            _borde_capa = 0
+        elif (c.tipo == D_LINEA or c.tipo == D_RECT) and c.raro.borde != 0
+            _borde_capa = derecho
+            _borde_capa_w = g.w
+            _borde_capa_h = g.h
+            _borde_pintar(c, c.x, c.y, 0, 0, g.w - 1, g.h - 1)
+            _borde_capa = 0
         elif c.tipo == D_LINEA
             capa_caja(derecho, g.w, g.h, c.x, c.y, c.ancho, _mayor(c.alto, 1), 0, 0, c.color, 255)
         elif c.tipo == D_ELIPSE
@@ -4660,6 +5079,220 @@ func _capa_mascaras(im: Imagenes, b: Int, g: Giro) -> Bool
     return bien
 end
 
+# Unas letras con background-clip: text, con el color del degradado en cada punto (una estrella de valoración, partida por la mitad). false si no
+# puede ser: van letra a letra, cada una de un color
+func _letras_degradado(d: Dibujo, x: Int, y: Int, vx0: Int, vy0: Int, vx1: Int, vy1: Int) -> Bool
+    c = d.raro.relleno
+    a = _mayor(x, vx0)
+    b = _mayor(y, vy0)
+    w = _menor(x + d.ancho + d.alto / 2, vx1 + 1) - a
+    h = _menor(y + d.alto, vy1 + 1) - b
+    if w <= 0 or h <= 0 or rtg_get_depth() <= 8 or c.ancho > 4096 or c.alto > 4096 or c.ancho * c.alto > 1000000
+        return false
+    end
+    capa = pintor_letras_degradado(d, x - a, y - b, w, h)
+    if capa == 0
+        return false
+    end
+    img = image_from_rgb(capa, w, h, true)
+    buffer_free(capa)
+    if img == 0
+        return false
+    end
+    _imagen_recortada(img, a, b, w, h, a, b, a + w - 1, b + h - 1)
+    image_free(img)
+    return true
+end
+
+# La sombra difuminada o a medias de unas letras (text-shadow). false si no puede ser: va como un texto más, o no va (raro.ch)
+func _letras_sombra(d: Dibujo, x: Int, y: Int, vx0: Int, vy0: Int, vx1: Int, vy1: Int) -> Bool
+    if rtg_get_depth() <= 8
+        return false
+    end
+    vuelo = 0
+    if d.raro.sobra != nil
+        vuelo = d.raro.sobra[0]
+    end
+    # (lo que se ve y lo de alrededor, que también le llega)
+    a = _mayor(x, vx0) - vuelo
+    b = _mayor(y, vy0) - vuelo
+    w = _menor(x + d.ancho + d.alto / 2, vx1 + 1) + vuelo - a
+    h = _menor(y + d.alto, vy1 + 1) + vuelo - b
+    if w <= 0 or h <= 0
+        return true
+    end
+    if w * h > 1000000
+        return false
+    end
+    capa = pintor_sombra_letras(d, x - a, y - b, w, h)
+    if capa == 0
+        return false
+    end
+    img = image_from_rgb(capa, w, h, true)
+    buffer_free(capa)
+    if img == 0
+        return false
+    end
+    _imagen_recortada(img, a, b, w, h, vx0, vy0, vx1, vy1)
+    image_free(img)
+    return true
+end
+
+# Una capa de w x h (RGBA, de quien la pide) con la sombra de unas letras, su texto en x, y; 0 si no se puede
+func pintor_sombra_letras(d: Dibujo, x: Int, y: Int, w: Int, h: Int) -> Int
+    capa = buffer_alloc(w * h * 4)
+    lin = buffer_alloc(_mayor(w, h))
+    bien = false
+    if capa != 0 and lin != 0
+        buffer_fill(capa, 0, w * h * 4, 0)
+        capa_dentro(0, 0, 0, 0, 0)
+        if capa_texto(capa, w, h, d.fuente, d.estilo, d.texto, x, y, d.color, d.raro.espaciado) != 0
+            alfa = d.raro.cw
+            if alfa <= 0
+                alfa = 255
+            end
+            capa_letras_borrosas(capa, w, h, lin, d.raro.difuso, d.color, alfa)
+            bien = true
+        end
+    end
+    if lin != 0
+        buffer_free(lin)
+    end
+    if capa != 0 and not bien
+        buffer_free(capa)
+        capa = 0
+    end
+    return capa
+end
+
+# (la misma, dentro de la capa de un grupo)
+func _sombra_letras_en(en: Int, ancho: Int, alto: Int, d: Dibujo) -> Bool
+    vuelo = 0
+    if d.raro.sobra != nil
+        vuelo = d.raro.sobra[0]
+    end
+    w = d.ancho + d.alto / 2 + vuelo * 2
+    h = d.alto + vuelo * 2
+    capa = pintor_sombra_letras(d, vuelo, vuelo, w, h)
+    if capa == 0
+        return false
+    end
+    if d.recorte
+        capa_dentro(d.rx0, d.ry0, d.rx1 - d.rx0 + 1, d.ry1 - d.ry0 + 1, _radios_capa(d.redondeo, 1))
+    end
+    capa_imagen(en, ancho, alto, d.x - vuelo, d.y - vuelo, w, h, capa, w, h, 4, 0)
+    buffer_free(capa)
+    return true
+end
+
+# Unas letras con contorno (-webkit-text-stroke): su relleno, si lo llevan, y el contorno encima, mitad por dentro y mitad por fuera
+func _letras_trazo(d: Dibujo, x: Int, y: Int, vx0: Int, vy0: Int, vx1: Int, vy1: Int) -> Bool
+    vuelo = d.raro.trazo[0] / 200 + 1
+    a = _mayor(x - vuelo, vx0)
+    b = _mayor(y - vuelo, vy0)
+    w = _menor(x + d.ancho + d.alto / 2 + vuelo, vx1 + 1) - a
+    h = _menor(y + d.alto + vuelo, vy1 + 1) - b
+    if w <= 0 or h <= 0
+        return false
+    end
+    capa = 0
+    if d.raro.relleno != nil
+        capa = pintor_letras_degradado(d, x - a, y - b, w, h)
+    else
+        capa = buffer_alloc(w * h * 4)
+        if capa != 0
+            buffer_fill(capa, 0, w * h * 4, 0)
+            capa_dentro(0, 0, 0, 0, 0)
+            if d.raro.trazo[3] == 0
+                capa_texto(capa, w, h, d.fuente, d.estilo, d.texto, x - a, y - b, d.color, d.raro.espaciado)
+            end
+        end
+    end
+    if capa == 0
+        return false
+    end
+    img = 0
+    if pintor_contorno_en(capa, w, h, d, x - a, y - b)
+        img = image_from_rgb(capa, w, h, true)
+    end
+    buffer_free(capa)
+    if img == 0
+        return false
+    end
+    _imagen_recortada(img, a, b, w, h, a, b, a + w - 1, b + h - 1)
+    image_free(img)
+    return true
+end
+
+# El contorno de las letras de d en la capa, con su esquina en x, y
+func pintor_contorno_en(capa: Int, w: Int, h: Int, d: Dibujo, x: Int, y: Int) -> Bool
+    letras = buffer_alloc(w * h * 4)
+    if letras == 0
+        return false
+    end
+    buffer_fill(letras, 0, w * h * 4, 0)
+    bien = capa_texto(letras, w, h, d.fuente, d.estilo, d.texto, x, y, 0, d.raro.espaciado) != 0
+    if bien
+        capa_trazo(capa, letras, w, h, d.raro.trazo[0] * 128 / 100, d.raro.trazo[1], d.raro.trazo[2])
+    end
+    buffer_free(letras)
+    return bien
+end
+
+# Una capa de w x h (RGBA, de quien la pide) con el texto de d en x, y y los tonos de su degradado; 0 si no se puede
+func pintor_letras_degradado(d: Dibujo, x: Int, y: Int, w: Int, h: Int) -> Int
+    tonos = buffer_alloc(w * h * 4)
+    letras = buffer_alloc(w * h * 4)
+    bien = false
+    if tonos != 0 and letras != 0
+        buffer_fill(tonos, 0, w * h * 4, 0)
+        buffer_fill(letras, 0, w * h * 4, 0)
+        capa_dentro(0, 0, 0, 0, 0)
+        if capa_texto(letras, w, h, d.fuente, d.estilo, d.texto, x, y, 0, d.raro.espaciado) != 0
+            c = d.raro.relleno
+            cx = c.x
+            cy = c.y
+            c.x = x - d.raro.cw
+            c.y = y - d.raro.ch
+            _capa_tonos(tonos, w, h, c)
+            c.x = cx
+            c.y = cy
+            capa_recortar(tonos, letras, w * h, 0)
+            bien = true
+        end
+    end
+    if letras != 0
+        buffer_free(letras)
+    end
+    if tonos != 0 and not bien
+        buffer_free(tonos)
+        return 0
+    end
+    return tonos
+end
+
+# ¿Lo que asoma de una línea por arriba o por abajo de su recorte lleva tinta? Casi siempre es el blanco de su letra: por abajo
+# solo llegan las que tienen rabo, y por arriba, las mayúsculas con tilde
+func _tinta_fuera(d: Dibujo, y: Int, vy0: Int, vy1: Int) -> Bool
+    sube = vy0 - y
+    baja = y + d.alto - 1 - vy1
+    if (sube <= 0 and baja <= 0) or d.texto.length == 0
+        return false
+    end
+    if (sube > 0 and sube * 8 >= d.alto) or (baja > 0 and baja * 5 > d.alto)
+        return true
+    end
+    for i in (0..d.texto.length - 1)
+        c = str_code(d.texto, i)
+        if sube > 0 and c >= 128 and c < 224
+            return true
+        elif baja > 0 and (c == 103 or c == 106 or c == 112 or c == 113 or c == 121 or c == 231 or c == 44 or c == 59 or c == 40 or c == 41 or c == 81 or c == 91 or c == 93 or c == 95 or (c >= 123 and c < 192) or c == 199 or c >= 253 or c == 64 or c == 36)
+            return true
+        end
+    end
+    return false
+end
+
 # Un texto que el borde de un overflow, o el de la ventana, deja a medias: se pinta aparte, solo lo que se ve de él, y se pone encima
 func _texto_cortado(d: Dibujo, x: Int, y: Int, vx0: Int, vy0: Int, vx1: Int, vy1: Int)
     a = _mayor(x, vx0)
@@ -4737,6 +5370,14 @@ func _objeto_lugar_de(im: Imagenes, d: Dibujo, src: String) -> [Int]
     if iw <= 0 or ih <= 0
         return r
     end
+    if (of == "none" or of == "scale-down") and dom_es_imagen(d.nodo) and dom_img_src(d.nodo) == src
+        # (la que se eligió de un srcset con 2x mide la mitad)
+        suyo = imagen_con_densidad(src, iw, ih)
+        if suyo[0] > 0 and suyo[1] > 0
+            iw = suyo[0]
+            ih = suyo[1]
+        end
+    end
     sw = d.ancho
     sh = d.alto
     # (un SVG sin medidas cabe entero; si tampoco tiene proporción, llena la caja)
@@ -4792,17 +5433,12 @@ func _capa_fondo(im: Imagenes, b: Int, w: Int, h: Int, c: Dibujo) -> Bool
         return false
     end
     e = c.nodo.estilo
-    medida = _fondo_medida(im, c, e, image_width(orig), image_height(orig), c.ancho, c.alto)
+    modos = _fondo_modos(_fondo_valor(e, c, "repeat", "repeat"))
+    medida = _fondo_geo(im, c, e, image_width(orig), image_height(orig), c.ancho, c.alto, modos)
     sw = medida[0]
     sh = medida[1]
     if sw < 1 or sh < 1
         return true
-    end
-    modos = _fondo_modos(_fondo_valor(e, c, "repeat", "repeat"))
-    if modos[0] == 2 or modos[1] == 2
-        medida = _fondo_redondo(modos, _fondo_valor(e, c, "size", "auto"), c.ancho, c.alto, sw, sh)
-        sw = medida[0]
-        sh = medida[1]
     end
     q = imagenes_puntos(im, c.texto, sw, sh)
     if q == 0
@@ -4812,7 +5448,7 @@ func _capa_fondo(im: Imagenes, b: Int, w: Int, h: Int, c: Dibujo) -> Bool
     if image_decoded_alpha(q)
         k = 4
     end
-    sitio = fondo_sitio(_fondo_valor(e, c, "position", "0% 0%"), c.ancho - sw, c.alto - sh, e)
+    sitio = [medida[2], medida[3]]
     z = _capa_zona(w, h, c)
     _capa_baldosas(b, w, h, c, modos, sitio, z, image_decoded_pixels(q), sw, sh, imagen_puntos_ancho(q), imagen_puntos_alto(q), k)
     capa_dentro(0, 0, 0, 0, 0)
@@ -4874,15 +5510,21 @@ func _capa_mosaico(b: Int, w: Int, h: Int, c: Dibujo)
         return
     end
     es = c.nodo.estilo
-    sw = c.ancho
-    sh = c.alto
+    aw = c.ancho
+    ah = c.alto
+    if c.raro.escala != nil
+        aw = c.raro.escala[2]
+        ah = c.raro.escala[3]
+    end
+    sw = aw
+    sh = ah
     partes = css_partir(imagenes_tamano_fondo(c.texto, _fondo_valor(es, c, "size", "auto")), 32)
     em = _em_de(es)
     if partes.length > 0 and partes[0] != "auto" and partes[0] != "cover" and partes[0] != "contain"
-        sw = estilo_px(partes[0], em, c.ancho)
+        sw = estilo_px(partes[0], em, aw)
     end
     if partes.length > 1 and partes[1] != "auto"
-        sh = estilo_px(partes[1], em, c.alto)
+        sh = estilo_px(partes[1], em, ah)
     end
     z = _capa_zona(w, h, c)
     if sw < 1 or sh < 1 or sw * sh > 4000000 or z[2] <= z[0] or z[3] <= z[1]
@@ -4890,11 +5532,14 @@ func _capa_mosaico(b: Int, w: Int, h: Int, c: Dibujo)
     end
     modos = _fondo_modos(_fondo_valor(es, c, "repeat", "repeat"))
     if modos[0] == 2 or modos[1] == 2
-        medida = _fondo_redondo(modos, _fondo_valor(es, c, "size", "auto"), c.ancho, c.alto, sw, sh)
+        medida = _fondo_redondo(modos, _fondo_valor(es, c, "size", "auto"), aw, ah, sw, sh)
         sw = medida[0]
         sh = medida[1]
     end
-    sitio = fondo_sitio(_fondo_valor(es, c, "position", "0% 0%"), c.ancho - sw, c.alto - sh, es)
+    sitio = fondo_sitio(_fondo_valor(es, c, "position", "0% 0%"), aw - sw, ah - sh, es)
+    sitio = [_en_escala(c, sitio[0], 0), _en_escala(c, sitio[1], 1)]
+    sw = _mayor(_en_escala(c, sw, 0), 1)
+    sh = _mayor(_en_escala(c, sh, 1), 1)
     t = buffer_alloc(sw * sh * 4)
     if t == 0
         return
@@ -4903,6 +5548,7 @@ func _capa_mosaico(b: Int, w: Int, h: Int, c: Dibujo)
     una = Dibujo(D_DEGRADADO, 0, 0, sw, sh, c.color, c.texto, c.fuente, c.estilo, "")
     dib_espaciado(una, c.raro.espaciado)
     dib_paradas(una, c.raro.paradas)
+    dib_escala(una, c.raro.escala)
     una.nodo = c.nodo
     capa_dentro(0, 0, 0, 0, 0)
     _capa_tonos(t, sw, sh, una)

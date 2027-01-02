@@ -78,6 +78,24 @@ func _xhtml_cdata(t: String) -> String
     return r + t[i:]
 end
 
+# El salto de línea de justo detrás de un <pre> o un <textarea>: el analizador de HTML se lo come y el de XML no; se pone otro
+func _xhtml_pre(texto: String) -> String
+    for nombre in ["<pre", "<textarea"]
+        i = str_find(texto, nombre)
+        while i >= 0
+            k = str_find_from(texto, ">", i)
+            if k < 0
+                break
+            end
+            if str_find(" />\n\t", texto[i + nombre.length:i + nombre.length + 1]) >= 0 and texto[k - 1:k] != "/" and texto[k + 1:k + 2] == "\n"
+                texto = texto[:k + 1] + "\n" + texto[k + 1:]
+            end
+            i = str_find_from(texto, nombre, k)
+        end
+    end
+    return texto
+end
+
 # Una página XHTML (application/xhtml+xml, .xht de WPT) como la dejaría el analizador XML, para leerla como HTML:
 # dentro de <style> y <script>, sin <![CDATA[ ]]> y con &lt; &gt; &amp; &quot; &apos; ya puestos (en HTML ese texto
 # va tal cual), y los elementos con el prefijo de un xmlns:p de SVG o de XHTML, sin él (<svg:svg> es un <svg>; WPT
@@ -86,7 +104,7 @@ end
 func xhtml_a_html(texto: String) -> String
     # (sin doctype, uno: el XML nunca se lee en modo antiguo)
     con_tipo = str_find(str_lower(texto[:2000]), "<!doctype") >= 0
-    texto = _xhtml_cerrados(_xhtml_sin_prefijos(texto))
+    texto = _xhtml_pre(_xhtml_cerrados(_xhtml_sin_prefijos(texto)))
     r = ""
     if not con_tipo
         r = "<!DOCTYPE html>"

@@ -7,6 +7,9 @@ sale viva (lib/viva.dash), y al borrar cookies o caché la de la sesión se pide
 nada, atrás sí la trae viva: así se sabe que la prueba mira lo que dice. Y con el programa en una carpeta de solo lectura,
 lo suyo va a ENVARC:Tachyon/ y sigue ahí al volver a abrirlo (lib/datos.dash).
 
+Y la barra de la dirección: su menú del botón derecho copia, corta y pega, "pegar e ir" va a lo copiado, y una ruta del
+disco escrita ahí se abre. Y lo que no cabe en un texto de Dash (16 MB), de la red o del JavaScript, no lo cierra.
+
 Uso: tests/test_navegador_datos.py [TROZO DEL NOMBRE...]. Lo pasa también tools/tests_nativo.py. Compila src/dashweb.dash con
 $DASH_NATIVO. Los clics van por tiempo (DASH_EVENTS): si la máquina va cargada y no llegan, se repite más despacio."""
 import hashlib
@@ -25,6 +28,15 @@ ROOT = Path(__file__).resolve().parent.parent
 DASH = os.environ.get("DASH_NATIVO") or str(Path.home() / "Projects/dash/dash")
 # (sin los iconos del paquete al lado, los botones llevan su nombre: el de atrás y la barra de la dirección, ahí)
 ATRAS, DIRECCION, PAGINA = "70,68", "690,68", "300,300"
+# (las opciones del menú de la barra, abierto en DIRECCION)
+CORTAR, COPIAR, PEGAR, PEGAR_IR, TODO = "726,92", "726,136", "726,180", "726,225", "726,269"
+
+
+# Textos de más de 16 MB, que no caben en uno de Dash: sueltos, sumando varios que sí caben, y al escribirlos como HTML
+TEXTOS = """<body><div id=d></div><script>var D=document,d=D.getElementById('d'),g='a'.repeat(1.7e7),z='\\u4e2d'.repeat(6e6),b='b'.repeat(9e6);
+D.title=g;d.textContent=g;d.textContent=z;d.innerHTML='<b>'+g+'</b>';d.setAttribute('x',g);d.setAttribute('y',z);d.className=z;
+d.textContent='';D.title=b;d.append(b,b);d.textContent.length;d.innerHTML.length;d.textContent='<'.repeat(6e6);d.innerHTML.length;d.textContent='';
+fetch('/grande-largo').then(r=>r.text()).catch(x=>'').then(()=>{new Image().src='/vivo'})</script>"""
 
 
 class Servidor(http.server.BaseHTTPRequestHandler):
@@ -32,6 +44,29 @@ class Servidor(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.pedidas.append((self.path, self.headers.get("Cookie") or ""))
+        if self.path.startswith("/grande"):
+            # (18 MB: con su largo, a trozos o hasta que se cierra)
+            trozo = b"/* grande */\n" * 80659
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            if self.path == "/grande-largo":
+                self.send_header("Content-Length", str(len(trozo) * 18))
+            elif self.path == "/grande-trozos":
+                self.send_header("Transfer-Encoding", "chunked")
+            else:
+                self.close_connection = True
+            self.end_headers()
+            try:
+                for _ in range(18):
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(trozo), trozo) if self.path == "/grande-trozos" else trozo)
+                if self.path == "/grande-trozos":
+                    self.wfile.write(b"0\r\n\r\n")
+            except OSError:
+                pass
+            return
+        if self.path == "/textos":
+            self.responde(TEXTOS)
+            return
         bien = self.path in ("/uno", "/dos")
         cuerpo = (f"<!DOCTYPE html><title>{self.path}</title><body style='margin:0'><a href='/dos' style='display:block;"
                   f"height:900px'>{self.path}</a><script>var a=1</script>").encode() if bien else b""
@@ -45,6 +80,13 @@ class Servidor(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(cuerpo)
 
+    def responde(self, texto):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(texto)))
+        self.end_headers()
+        self.wfile.write(texto.encode())
+
     def log_message(self, *a):
         pass
 
@@ -54,11 +96,22 @@ def huella(cajon):
 
 
 def corre(exe, raiz, url, pasos, paso_ms, *args):
-    """Abre url y hace un paso cada paso_ms: un clic ("x,y") o una dirección. La traza"""
+    """Abre url y hace un paso cada paso_ms: un clic ("x,y"), el menú de la barra ("menu x,y": la opción de ahí), Return o una
+    dirección. La traza"""
     ev, t = [], paso_ms
     for p in pasos:
         if re.fullmatch(r"\d+,\d+", p):
             ev.append(f"click@{t}:{p}")
+        elif p.startswith("menu "):
+            ev += [f"rclick@{t}:{DIRECCION}", f"click@{t + 400}:{p[5:]}"]
+            t += 400
+        elif p == "\n":
+            ev.append(f"key@{t}:\n")
+        elif p.startswith("marca "):
+            # (lo que hay en la barra entre esas dos: se arrastra de una a otra)
+            x0, x1 = p[6:].split("-")
+            y = DIRECCION.split(",")[1]
+            ev += [f"down@{t}:{x0},{y}", f"move@{t + 100}:{x1},{y}", f"up@{t + 200}:{x1},{y}"]
         else:
             # (la barra de la dirección: al final, borrarla entera, y la nueva con su intro)
             ev += [f"click@{t}:{DIRECCION}", f"raw@{t + 100}:107"] + [f"raw@{t + 120 + i * 5}:14" for i in range(60)]
@@ -171,6 +224,36 @@ def main():
             exe.parent.chmod(0o755)
         return ""
 
+    def barra(sv, ms, d, pasos, veces):
+        # (una que no está: sin caché, cada visita es una petición)
+        sv.pedidas.clear()
+        corre(monta(raiz, compilado, d), raiz, f"http://127.0.0.1:{sv.server_port}/otra", pasos, ms)
+        n = [p for p, _ in sv.pedidas if p == "/otra"]
+        return "" if len(n) == veces else f"pedida {len(n)} veces, y no {veces}"
+
+    def marcado(sv, ms, d):
+        # (una dirección larga, marcada desde el principio y hasta una de las "a": con el candado, la barra va de 583 a 797)
+        sv.pedidas.clear()
+        larga = "/otra" + "a" * 20
+        corre(monta(raiz, compilado, d), raiz, f"http://127.0.0.1:{sv.server_port}{larga}",
+              ["marca 586-775", "menu " + COPIAR, "tachyon:ayuda", "menu " + PEGAR_IR], ms)
+        n = [p for p, _ in sv.pedidas if p.startswith("/o")]
+        return "" if len(n) == 2 and n[0] == larga and len(n[1]) < len(larga) else f"pedidas {n}"
+
+    def enorme(sv, ms, d, direccion):
+        # (no se ve, pero el navegador sigue: antes acababa con "un texto de más de 16 MB")
+        sv.pedidas.clear()
+        corre(monta(raiz, compilado, d), raiz, f"http://127.0.0.1:{sv.server_port}{direccion}", [PAGINA, "http://127.0.0.1:%d/uno" % sv.server_port], ms)
+        n = [p for p, _ in sv.pedidas]
+        return "" if "/uno" in n and (direccion != "/textos" or "/vivo" in n) else f"pedidas {n}"
+
+    def ruta(sv, ms, d):
+        sv.pedidas.clear()
+        exe = monta(raiz, compilado, d)
+        (exe.parent / "local.html").write_text(f"<img src='http://127.0.0.1:{sv.server_port}/foto'>")
+        corre(exe, raiz, f"http://127.0.0.1:{sv.server_port}/otra", [str(exe.parent / "local.html")], ms)
+        return "" if "/foto" in [p for p, _ in sv.pedidas] else "no se abrió"
+
     try:
         compilado = raiz / "compilado"
         if os.environ.get("TACHYON_LINUX"):       # (uno ya compilado)
@@ -188,6 +271,16 @@ def main():
                 ("borrar el historial", borrar, "tachyon:borrar?hacer=1&historial=1", []),
                 ("la ventana privada no toca la caché del disco", privada),
                 ("donde no se puede escribir, en ENVARC:", solo_lectura),
+                ("el menú de la barra: copiar, y pegar e ir", barra, ["menu " + COPIAR, "tachyon:ayuda", "menu " + PEGAR_IR], 2),
+                ("el menú de la barra: cortar la deja vacía", barra, ["menu " + CORTAR, "\n"], 1),
+                ("el menú de la barra: cortar, pegar y Return", barra, ["menu " + CORTAR, "menu " + PEGAR, "\n"], 2),
+                ("el menú de la barra: marcar todo, y pegar encima", barra, ["menu " + COPIAR, "menu " + TODO, "menu " + PEGAR, "\n"], 2),
+                ("el menú de la barra: copiar solo lo marcado", marcado),
+                ("una ruta del disco en la barra", ruta),
+                ("una página de 18 MB", enorme, "/grande-largo"),
+                ("una página de 18 MB a trozos", enorme, "/grande-trozos"),
+                ("una página de 18 MB hasta el cierre", enorme, "/grande"),
+                ("textos de JavaScript que no caben", enorme, "/textos"),
             ]]
             for c in casos:
                 c.result()          # (lo que se haya roto en la prueba misma)

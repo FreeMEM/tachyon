@@ -1,0 +1,66 @@
+# Test: cajas ancladas, con JavaScript: lo que dice getComputedStyle, cómo se escribe cada valor, el ancla que se mueve, un popover
+# junto a su botón, una caja que se desplaza con el ancla dentro y position-visibility. Las medidas, las de Chrome.
+# memcheck
+# expect-out: calculado: 120px 60px 108px 50px 3px 30px --b anchor-visible
+# expect-out: formas: anchor(--x inside) | calc(1px + anchor(--x right, 0px)) | - | anchor-size(--x height, 3px) | left top | block-end inline-start | start | - | bottom | --a, --b | - | most-width flip-block, --c flip-start | anchor-visible no-overflow
+# expect-out: se mueve el ancla: 60 72 50 16
+# expect-out: otra zona: 15 54 50 16
+# expect-out: el menú: 300 40 80 30 | 220 15 80 30
+# expect-out: al desplazar: 120 30 50 16
+# expect-out: escondida: 1 0
+# expect-out: overflow de dos valores: 30 0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+func dice(d: Documento, codigo: String) -> String
+    r = js_evaluar(d.js, codigo, "t.js")
+    documento_al_dia(d)
+    return r
+end
+
+# Cuántos de sus dibujos se ven
+func se_ven(d: Documento, id: String) -> Int
+    n = dom_por_id(d.doc, id)
+    r = 0
+    for x in d.pagina.dibujos
+        if x.nodo == n and not x.velado
+            r = r + 1
+        end
+    end
+    return r
+end
+
+Main
+    h = "<html><head><style>body { margin: 0; font: 8px/10px Arial; } .c { position: relative; width: 200px; height: 100px; } .b { position: absolute; left: 80px; top: 40px; width: 40px; height: 20px; anchor-name: --b; } .t { position: absolute; position-anchor: --b; width: 50px; height: 16px; } .r { overflow: auto; width: 150px; height: 60px; } @position-try --abajo { inset: auto; top: anchor(bottom); left: anchor(left); margin: 3px; width: 30px; } #oculta { background: red }</style></head><body>"
+    h = h + "<div class=c><div class=b></div><div class=t style='left: anchor(right); top: anchor(bottom)'></div></div>"
+    h = h + "<div class=c><div class=b></div><div class=t style='left: calc(anchor(center) + 1em); bottom: anchor(top, 5px)'></div></div>"
+    h = h + "<div class=c><div class=b style='top: 30px'></div><div class=t style='bottom: anchor(top); left: anchor(left); height: 40px; position-try-fallbacks: --abajo'></div></div>"
+    h = h + "<div class=c><div class=b id=movil></div><div class=t id=sigue style='position-area: right'></div></div>"
+    h = h + "<div class=c><div class=r id=rollo><div style='height: 200px; position: relative'><div class=b></div></div></div><div class=t id=sube style='left: anchor(right); top: anchor(top)'></div></div>"
+    h = h + "<div class=c><div class=r id=otro style='position: relative'><div style='height: 100px'></div><div class=b></div><div style='height: 100px'></div></div><div class=t id=oculta style='left: anchor(right); top: anchor(top)'></div></div>"
+    h = h + "<button id=abre popovertarget=menu style='position: absolute; left: 300px; top: 20px; width: 60px; height: 20px'>Abrir</button>"
+    h = h + "<div id=menu popover style='position-area: bottom span-right; width: 80px; height: 30px; padding: 0; border: 0'></div>"
+    h = h + "<div id=dos style='overflow: hidden auto; width: 50px; height: 20px'><div style='height: 90px'></div></div>"
+    h = h + "<script>function lugar(e) { var r = e.getBoundingClientRect(), c = e.parentNode.localName == 'body' ? { left: 0, top: 0 } : e.parentNode.getBoundingClientRect(); return [r.left - c.left, r.top - c.top, r.width, r.height].map(Math.round).join(' '); } "
+    h = h + "function calculado() { var l = document.querySelectorAll('.t'), c = getComputedStyle(l[0]), d = getComputedStyle(l[1]), e = getComputedStyle(l[2]); return [c.left, c.top, d.left, e.top, e.marginLeft, e.width, c.positionAnchor, c.positionVisibility].join(' '); } "
+    h = h + "function forma(k, v) { var e = document.createElement('p'); e.style[k] = v; return e.style[k] || '-'; } "
+    h = h + "function formas() { return [['left', 'anchor(inside --x)'], ['left', 'calc(1px + anchor(--x right, 0))'], ['height', 'anchor(--x top)'], ['width', 'anchor-size(height --x, 3px)'], ['positionArea', 'top left'], ['positionArea', 'inline-start block-end'],   ['positionArea', 'start start'], ['positionArea', 'left start'], ['positionArea', 'span-all bottom'], ['anchorName', '--a,--b'], ['anchorName', 'a'], ['positionTry', 'most-width flip-block,--c flip-start'], ['positionVisibility', 'no-overflow anchor-visible']].map( "
+    h = h + "function (q) { return forma(q[0], q[1]); }).join(' | '); } "
+    d = documento_html("http://x/", h + "</script></body></html>")
+    documento_maquetar(d, 600)
+    Print "calculado: " + dice(d, "calculado()")
+    Print "formas: " + dice(d, "formas()")
+    dice(d, "movil.style.left = '20px'; movil.style.top = '70px'")
+    Print "se mueve el ancla: " + dice(d, "lugar(sigue)")
+    Print "otra zona: " + dice(d, "sigue.style.positionArea = 'top'; lugar(sigue)")
+    dice(d, "abre.click()")
+    r = dice(d, "lugar(menu)")
+    Print "el menú: " + r + " | " + dice(d, "menu.style.positionArea = 'left'; lugar(menu)")
+    dice(d, "rollo.scrollTop = 10")
+    Print "al desplazar: " + dice(d, "lugar(sube)")
+    antes = se_ven(d, "oculta")
+    dice(d, "otro.scrollTop = 110")
+    Print "escondida: " + antes + " " + se_ven(d, "oculta")
+    Print "overflow de dos valores: " + dice(d, "dos.scrollTop = 30; dos.scrollTop + ' ' + dos.scrollLeft")
+    documento_liberar(d)
+end

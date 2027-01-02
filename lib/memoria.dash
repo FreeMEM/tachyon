@@ -22,6 +22,12 @@ const MEMORIA_MAQUETA = 3145728
 const MEMORIA_JUSTA = 12582912       # (al maquetar, por debajo de esto fuera lo que se guarda para la maqueta siguiente)
 const MEMORIA_IMAGENES = 9437184     # (una de una pantalla, decodificándose)
 var memoria_corta: Bool = false
+
+# Lo más largo que se deja un texto que viene de fuera (la red, el JavaScript) o que crece con cosas de fuera. Uno de Dash
+# llega a 16 MB, y pasarse acaba el programa (desde el 1-1-2027; antes salía vacío): a una página le bastaba con mandar un
+# fichero así, o con sumar tres textos. Con margen para lo que se le añada después. El C: _JS_TEXTO_MAX, src_c/tachyon.c
+const TEXTO_MAX = 16000000
+
 var memoria_justa: Bool = false      # queda menos de MEMORIA_JUSTA
 var memoria_frenos: Int = 0          # las veces que ha hecho falta (documento.dash y las pruebas)
 var memoria_prueba: Int = 0          # (para las pruebas: a las tantas miradas, como si no quedara; 0, nunca)

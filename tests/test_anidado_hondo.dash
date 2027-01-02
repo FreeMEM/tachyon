@@ -1,0 +1,64 @@
+# Las etiquetas se anidan hasta un tope (512, como en los navegadores; 256 en AmigaOS): lo que pasa de ahí queda al lado y se ve. Y lo
+# que un script anide más que eso no acaba con la pila: la maqueta deja de bajar
+# expect-out: <div>: se ve true, con tope true
+# expect-out: <font>: se ve true, con tope true
+# expect-out: <table><tr><td>: se ve true, con tope true
+# expect-out: dentro de flex: se ve true, con tope true
+# expect-out: el que no pasa del tope, entero: 103
+# expect-out: con un script: sigue en pie, lo de fuera se ve true
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+# memcheck
+@stack 1048576
+
+import "../lib/documento.dash"
+
+func _hondo(n: Nodo) -> Int
+    # (sin recursión: bajando siempre por el último hijo)
+    k = 0
+    while n.hijos.length > 0
+        n = n.hijos[n.hijos.length - 1]
+        k = k + 1
+    end
+    return k
+end
+
+func _se_ve(d: Documento, t: String) -> Bool
+    for q in d.pagina.dibujos
+        if q.tipo == D_TEXTO and q.texto == t
+            return true
+        end
+    end
+    return false
+end
+
+func _pagina(estilo: String, etiqueta: String, n: Int) -> Documento
+    h = "<!DOCTYPE html><style>" + estilo + "</style>"
+    for i in (1..n)
+        h = h + etiqueta
+    end
+    d = documento_html("http://x/", h + "hola")
+    documento_maquetar(d, 600)
+    return d
+end
+
+func caso(que: String, estilo: String, etiqueta: String, n: Int)
+    d = _pagina(estilo, etiqueta, n)
+    Print que + ": se ve " + _se_ve(d, "hola") + ", con tope " + (_hondo(d.doc) <= 515)
+    documento_liberar(d)
+end
+
+Main
+    css_vista(600, 400)
+    caso("<div>", "", "<div>", 530)
+    caso("<font>", "", "<font color=red>", 530)
+    caso("<table><tr><td>", "", "<table><tr><td>", 180)
+    caso("dentro de flex", "div{display:flex}", "<div>", 530)
+    d = _pagina("", "<div>", 100)
+    Print "el que no pasa del tope, entero: " + _hondo(d.doc)
+    documento_liberar(d)
+    h = "<!DOCTYPE html><p>fuera<div id=x></div><script>var c=document.getElementById('x');for(var i=0;i<900;i++){var h=document.createElement('div');c.appendChild(h);c=h}c.textContent='hola'</script>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    Print "con un script: sigue en pie, lo de fuera se ve " + _se_ve(d, "fuera")
+    documento_liberar(d)
+end

@@ -1,0 +1,62 @@
+# Test: shape-outside (CSS Shapes): el texto rodea la forma del flotante (círculo, elipse, recuadro, polígono, trazado o una caja
+# con sus esquinas) y no su caja, con shape-margin; lo mal escrito no cuenta. Por cada línea, dónde empieza y cuántas piezas
+# lleva, como en Chrome con la misma página.
+# memcheck
+# expect-out: circulo: 105x8 117x7 120x7 120x7
+# expect-out: circulo a la derecha: 0x8 0x7 0x7 0x7
+# expect-out: con margen: 122x7 135x6 140x6 140x6 140x4
+# expect-out: triangulo: 120x7 100x8 80x9 60x5
+# expect-out: rombo con margen: 91x8 111x7 120x7 120x7
+# expect-out: elipse: 0x12 105x8 120x7 120x2
+# expect-out: recuadro: 0x12 78x9 80x8
+# expect-out: caja con esquinas: 99x8 124x7 133x6 135x6 135x2
+# expect-out: caja de dentro: 90x8 106x8 110x7 110x6
+# expect-out: trazado: 20x11 40x10 60x8
+# expect-out: que no toca: 0x12 0x12 0x5
+# expect-out: mal escrita: 120x7 120x7 120x7 120x7 120x1
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+func filas(c: Nodo) -> String
+    r = ""
+    y = -1
+    x = 0
+    n = 0
+    for h in c.hijos
+        if h.nombre != "b"
+            continue
+        end
+        if h.caja_y != y
+            if n > 0
+                r = r + x + "x" + n + " "
+            end
+            y = h.caja_y
+            x = h.caja_x - c.caja_x
+            n = 0
+        end
+        n = n + 1
+    end
+    return r + x + "x" + n
+end
+
+Main
+    h = "<!DOCTYPE html><html><head><style>body{margin:0;font:8px/20px Arial}.c{width:300px;height:150px}.f{width:120px;height:120px}b{display:inline-block;width:20px;height:10px;margin-right:4px}.r{shape-outside:circle(50, 50%);shape-outside:inset(-5 10px);clip-path:inset(5px)}</style></head><body>"
+    casos = ["circulo|float:left;shape-outside:circle(50%)", "circulo a la derecha|float:right;shape-outside:circle(50%)", "con margen|float:left;margin:10px;shape-outside:circle(50%) border-box;shape-margin:12px", "triangulo|float:left;shape-outside:polygon(0 0,100% 0,0 100%)", "rombo con margen|float:left;shape-outside:polygon(50% 0,100% 50%,50% 100%,0 50%);shape-margin:8px", "elipse|float:left;shape-outside:ellipse(60px 30px at 60px 60px)", "recuadro|float:left;shape-outside:inset(20px 40px 20px 0 round 30px)", "caja con esquinas|float:left;margin:15px;border-radius:60px;shape-outside:border-box", "caja de dentro|float:left;padding:10px;width:100px;height:100px;border-radius:50%;shape-outside:content-box", "trazado|float:left;shape-outside:path(\"M0 0L60 60L0 120Z\")", "que no toca|float:left;shape-outside:circle(0)", "mal escrita|float:left;shape-outside:farthest"]
+    for c in casos
+        h = h + "<div class=c><div class='f r' style='" + c[str_find(c, "|") + 1:] + "'></div>"
+        for i in (1..29)
+            h = h + "<b></b>"
+        end
+        h = h + "</div>"
+    end
+    d = documento_html("http://x/", h + "</body></html>")
+    documento_maquetar(d, 600)
+    i = 0
+    for c in dom_buscar(d.doc, "body").hijos
+        if c.tipo == DOM_ELEMENTO
+            Print casos[i][:str_find(casos[i], "|")] + ": " + filas(c)
+            i = i + 1
+        end
+    end
+    documento_liberar(d)
+end

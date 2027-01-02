@@ -1,0 +1,19 @@
+# Test: las funciones de un script de más de 1 MB también dan su texto con toString() (amazon.es busca en él "_super" para saber
+# si una llama a la de su clase base)
+# memcheck
+# expect-out: sí: function(){return this._super(1)} 1048
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+Main
+    relleno = "/* 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890 */\n"
+    var trozos: [String] = []
+    for i in (1..8600)
+        trozos.push(relleno)
+    end
+    h = "<!DOCTYPE html><html><body><script>" + str_join(trozos, "") + "var F={init:function(){return this._super(1)}};var R=(/\\b_super\\b/.test(F.init)?'sí: ':'no: ')+F.init</script></body></html>"
+    d = documento_html("http://x/a.html", h)
+    Print js_evaluar(d.js, "R", "t.js") + " " + (h.length / 1048576 * 1048)
+    documento_liberar(d)
+end

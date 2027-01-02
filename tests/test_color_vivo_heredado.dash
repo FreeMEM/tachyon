@@ -1,0 +1,27 @@
+# background: inherit de un fondo con currentcolor se calcula con la letra de quien lo hereda, también dentro de color-mix() o de
+# un color relativo (y no con la del padre). Lo esperado: calculado en Chrome
+# expect-out: fondo: rgb(0, 128, 0) rgb(0, 0, 255)
+# expect-out: mezcla: color(srgb 0 0.25098 0.5)
+# expect-out: relativo: color(srgb 0 0.501961 0 / 0.5)
+# expect-out: dicho: rgb(255, 0, 0)
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+# memcheck
+import "../lib/documento.dash"
+
+var d: Documento = nil
+
+func de(id: String, cual: String) -> String
+    return js_evaluar(d.js, "getComputedStyle(document.getElementById('" + id + "'))." + cual, "t.js")
+end
+
+Main
+    h = "<!DOCTYPE html><style>.p{color:red}.p>*{color:green;background:inherit;border:inherit}.a{background-color:currentColor}.b{background:color-mix(in srgb,currentcolor 50%,blue)}.c{border:3px solid rgb(from currentcolor r g b / .5)}.e{background-color:red}</style>"
+    h = h + "<div class='p a'><p id=a><b id=a2 style='background:inherit;color:blue'>x</b></p></div><div class='p b'><p id=b></p></div><div class='p c'><p id=c></p></div><div class='p e'><p id=e></p></div><script>1</script>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 600)
+    Print "fondo: " + de("a", "backgroundColor") + " " + de("a2", "backgroundColor")
+    Print "mezcla: " + de("b", "backgroundColor")
+    Print "relativo: " + de("c", "borderTopColor")
+    Print "dicho: " + de("e", "backgroundColor")
+    documento_liberar(d)
+end

@@ -1,0 +1,30 @@
+# Test: un campo, un botón y un desplegable encogen en una fila flexible como en los navegadores: width: 100% junto a un botón
+# con width (el buscador de media web), y min-width: 0. Sin sitio, no menos de lo que pide su min-width
+# memcheck
+# expect-out: buscador: 320 80
+# expect-out: con flex: 1: 320 80
+# expect-out: con mínimo: 250
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+var doc: Nodo = nil
+
+func w(id: String) -> Int
+    return dom_por_id(doc, id).caja_w
+end
+
+Main
+    h = "<!DOCTYPE html><style>body{margin:0}form{display:flex;width:400px}input,button{border:1px solid red;padding:4px 9px;margin:0}</style><body>"
+    h = h + "<form><input id=a style='width:100%'><button id=b style='width:100px'>Ir</button></form>"
+    h = h + "<form><input id=c style='flex:1;min-width:0;width:600px'><button id=e style='width:80px;flex:none'>Ir</button></form>"
+    h = h + "<form style='width:200px'><input id=f style='width:100%;min-width:230px'></form>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 500)
+    doc = d.doc
+    Print "buscador: " + w("a") + " " + w("b")
+    Print "con flex: 1: " + w("c") + " " + w("e")
+    Print "con mínimo: " + w("f")
+    doc = nil
+    documento_liberar(d)
+end

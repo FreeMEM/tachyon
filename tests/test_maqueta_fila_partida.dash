@@ -1,0 +1,52 @@
+# El fondo de una fila, un grupo o una columna debajo de una celda de varias filas: llega hasta donde acaba la celda, con las celdas
+# pegadas y separadas; la imagen se repite hacia abajo y un degradado empieza otra vez en cada alto de la fila
+# expect-out: pegadas: f1 0,0 30x40 | f1 30,0 60x20
+# expect-out: en medio: f1 0,0 30x20 | f1 30,0 30x60 | f1 60,0 30x20
+# expect-out: dos colores: f1 0,0 30x40 | f1 30,0 60x20 | f2 30,20 60x20
+# expect-out: sin celdas altas: f1 0,0 90x20 | f2 0,20 90x20
+# expect-out: un grupo: g 0,0 90x40
+# expect-out: separadas: f1 2,2 30x42 | f1 34,2 30x20 | f1 66,2 30x20
+# expect-out: degradado: f1 0,0 90x20 en 0,0 30x40 | f1 0,20 90x20 en 0,0 30x40 | f1 0,0 90x20 en 30,0 30x20 | f1 0,0 90x20 en 60,0 30x20
+# expect-out: imagen: f1 0,0 90x40 en 0,0 30x40 | f1 0,0 90x20 en 30,0 30x20 | f1 0,0 90x20 en 60,0 30x20
+# expect-out: sin repetir: f1 0,0 90x20 en 0,0 30x40 | f1 0,0 90x20 en 30,0 30x20 | f1 0,0 90x20 en 60,0 30x20
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+# memcheck
+
+import "../lib/documento.dash"
+
+func caso(que: String, estilo: String, sep: Int, filas: String)
+    c = "<!DOCTYPE html><style>body{margin:0;font:8px Arial}table{border-collapse:separate;border-spacing:" + sep + "px}td{width:30px;height:20px;padding:0}" + estilo + "</style>"
+    d = documento_html("http://x/", c + "<table><tbody id=g>" + filas + "</tbody></table>")
+    documento_maquetar(d, 600)
+    r = ""
+    for q in d.pagina.dibujos
+        if q.nodo != nil and (q.tipo == D_RECT or q.tipo == D_FONDO or q.tipo == D_DEGRADADO)
+            id = dom_id(q.nodo)
+            if id != ""
+                if r != ""
+                    r = r + " | "
+                end
+                r = r + id + " " + q.x + "," + q.y + " " + q.ancho + "x" + q.alto
+                if q.recorte
+                    r = r + " en " + q.rx0 + "," + q.ry0 + " " + (q.rx1 - q.rx0 + 1) + "x" + (q.ry1 - q.ry0 + 1)
+                end
+            end
+        end
+    end
+    Print que + ": " + r
+    documento_liberar(d)
+end
+
+Main
+    css_vista(600, 400)
+    dos = "<tr id=f1><td rowspan=2><td><td><tr id=f2><td><td>"
+    caso("pegadas", "#f1{background:#f00}", 0, dos)
+    caso("en medio", "#f1{background:#f00}", 0, "<tr id=f1><td><td rowspan=3><td><tr id=f2><td><td><tr><td><td>")
+    caso("dos colores", "#f1{background:#f00}#f2{background:#0f0}", 0, dos)
+    caso("sin celdas altas", "#f1{background:#f00}#f2{background:#0f0}", 0, "<tr id=f1><td><td><td><tr id=f2><td><td><td>")
+    caso("un grupo", "#g{background:#f00}", 0, dos)
+    caso("separadas", "#f1{background:#f00}", 2, dos)
+    caso("degradado", "#f1{background:linear-gradient(red,blue)}", 0, dos)
+    caso("imagen", "#f1{background:url(x.png)}", 0, dos)
+    caso("sin repetir", "#f1{background:url(x.png) no-repeat}", 0, dos)
+end

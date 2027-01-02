@@ -1,0 +1,49 @@
+# Test: lo que lleva visibility: hidden u opacity: 0 dentro de una línea ocupa su sitio y no se pinta; lo de dentro de algo
+# escondido con visibility que vuelve a decir visible, sí. También cuando lo cambia un guion, sin rehacer la maqueta
+# (el "¶" de los títulos de docs.python.org se veía siempre).
+# memcheck
+# expect-out: al abrir: Dos . Tres nueve visto parrafo Once doce
+# expect-out: enseñado: Dos P . Tres nueve visto parrafo Once doce XX
+# expect-out: escondido: Dos . Tres visto parrafo Once doce
+# expect-out: sin opacidad: Dos . Tres visto Once doce
+# expect-out: filas: 60 40 60
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+import "../lib/documento.dash"
+
+func visto(d: Documento) -> String
+    r = ""
+    for x in d.pagina.dibujos
+        if x.tipo == D_TEXTO and not x.velado and str_trim(x.texto) != ""
+            r = r + " " + str_trim(x.texto)
+        end
+    end
+    return str_replace(r, "  ", " ")
+end
+
+Main
+    h = "<!DOCTYPE html><html><head><style>.h{visibility:hidden}.v{visibility:visible}.o{opacity:0}</style></head><body><h2>Dos <a id=a class=h href='#x'>P</a>.</h2>"
+    h = h + "<p>Tres <i class=h>ocho <b id=b class=v>nueve</b></i></p><div class=h>no <span class=v>visto</span><p id=p class=v>parrafo</p><p>no</p></div><p>Once <span id=o class=o><b>XX</b></span> doce</p>"
+    h = h + "<table cellspacing=0 cellpadding=0 style='visibility:hidden'><tr><td height=20></td></tr><tr id=f><td height=20></td></tr><tr><td height=20></td></tr></table><div id=m></div><script>function q(x){return document.getElementById(x)}</script></body></html>"
+    d = documento_html("http://x/a.html", h)
+    documento_maquetar(d, 400)
+    Print "al abrir:" + visto(d)
+    alto = dom_por_id(d.doc, "m").caja_y
+    js_evaluar(d.js, "q('a').style.visibility='visible';q('o').style.opacity='1'", "t.js")
+    documento_al_dia(d)
+    Print "enseñado:" + visto(d)
+    js_evaluar(d.js, "q('a').style.visibility='';q('o').style.opacity='';q('b').className=''", "t.js")
+    documento_al_dia(d)
+    Print "escondido:" + visto(d)
+    js_evaluar(d.js, "q('p').style.opacity='0'", "t.js")
+    documento_al_dia(d)
+    Print "sin opacidad:" + visto(d)
+    # (una fila de tabla con display: none no está)
+    base = alto - 60
+    js_evaluar(d.js, "q('f').style.display='none'", "t.js")
+    documento_al_dia(d)
+    a1 = dom_por_id(d.doc, "m").caja_y - base
+    js_evaluar(d.js, "q('f').style.display=''", "t.js")
+    documento_al_dia(d)
+    Print "filas: " + (alto - base) + " " + a1 + " " + (dom_por_id(d.doc, "m").caja_y - base)
+    documento_liberar(d)
+end

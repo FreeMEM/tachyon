@@ -1,0 +1,39 @@
+# Test: el line-height de los botones, medido con una letra de verdad: el de un <button> cuenta siempre; el de un <input> de botón, solo si
+# la página lo dibuja (borde, fondo o appearance); el de un <select> no, y su alto no lleva la separación de la letra. El height
+# puesto manda aunque sea menor que la letra
+# emu-server: http.py 41041
+# expect-out: button: 40 20
+# expect-out: input del sistema: igual true
+# expect-out: input dibujado: 42 22
+# expect-out: select: igual true
+# expect-out: bajo: 12 12
+
+import "../lib/documento.dash"
+
+var doc: Nodo = nil
+
+func alto(id: String) -> Int
+    return dom_por_id(doc, id).caja_h
+end
+
+Main
+    http_a_fichero("http://127.0.0.1:41041/pages/VeraMono.ttf", "T:cVera.ttf", 10000)
+    fuente_web_registrar("vera|400|normal", "T:cVera.ttf")
+    h = "<!DOCTYPE html><style>body{margin:0}button,input,select{font-family:vera;font-size:14px;margin:0}button{padding:0 4px;border:0;background:#ccc}</style><body>"
+    h = h + "<button id=a style='line-height:40px'>a</button><button id=b style='line-height:20px'>a</button>"
+    h = h + "<input type=submit id=c value=a><input type=submit id=d value=a style='line-height:50px'>"
+    h = h + "<input type=submit id=e value=a style='line-height:40px;border:1px solid red;padding:0 3px'><input type=submit id=f value=a style='line-height:20px;border:1px solid red;padding:0 3px'>"
+    h = h + "<select id=g><option>a</select><select id=i style='line-height:50px'><option>a</select>"
+    h = h + "<button id=j style='height:12px'>a</button><input type=submit id=k value=a style='height:12px;box-sizing:border-box'>"
+    d = documento_html("http://x/", h)
+    documento_maquetar(d, 900)
+    doc = d.doc
+    Print "button: " + alto("a") + " " + alto("b")
+    Print "input del sistema: igual " + (alto("c") == alto("d") and alto("c") > 0)
+    Print "input dibujado: " + alto("e") + " " + alto("f")
+    Print "select: igual " + (alto("g") == alto("i") and alto("g") > 0)
+    Print "bajo: " + alto("j") + " " + alto("k")
+    doc = nil
+    documento_liberar(d)
+    file_delete("T:cVera.ttf")
+end

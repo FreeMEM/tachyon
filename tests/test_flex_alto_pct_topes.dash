@@ -1,0 +1,30 @@
+# Test: una caja flex o de rejilla con height en % y un min-height o max-height que manda: lo de dentro se reparte y se estira en ese alto,
+# no en el del % (los números de las líneas de CodeMirror se encogían); lib/maqueta.dash
+# memcheck
+# expect-out: fila con min-height: caja 273, hijo 273, dentro 45 110 110
+# expect-out: fila con max-height: caja 120, hijo 120
+# expect-out: columna con min-height en %: caja 150, hijo 150
+# expect-out: rejilla: caja 260, filas 130 130
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/maqueta.dash"
+
+func alto(doc: Nodo, id: String) -> String
+    return "" + dom_por_id(doc, id).caja_h
+end
+
+Main
+    c = "body { margin: 0 } .c { height: 200px } .f { display: flex; height: 100% } .g { display: flex; flex-direction: column; flex-shrink: 0 } .g div { font-size: 10px }"
+    h = "<html><head><style>" + c + "</style></head><body>"
+    h = h + "<div class=c><div class=f id=a style='min-height: 273px'><div class=g id=a1><div id=a2 style='height: 45px'></div><div id=a3 style='height: 110px'></div><div id=a4 style='height: 110px'></div></div></div></div>"
+    h = h + "<div class=c><div class=f id=b style='max-height: 120px'><div id=b1></div></div></div>"
+    h = h + "<div class=c><div class=f id=d style='flex-direction: column; height: 50%; min-height: 75%'><div id=d1 style='flex: 1'></div></div></div>"
+    h = h + "<div class=c><div class=f id=e style='display: grid; min-height: 260px; grid-template-rows: 1fr 1fr'><div id=e1></div><div id=e2></div></div></div>"
+    doc = dom_desde_html(h + "</body></html>")
+    estilo_aplicar(doc, estilo_hojas(doc, ""))
+    p = maquetar(doc, 400)
+    Print "fila con min-height: caja " + alto(doc, "a") + ", hijo " + alto(doc, "a1") + ", dentro " + alto(doc, "a2") + " " + alto(doc, "a3") + " " + alto(doc, "a4")
+    Print "fila con max-height: caja " + alto(doc, "b") + ", hijo " + alto(doc, "b1")
+    Print "columna con min-height en %: caja " + alto(doc, "d") + ", hijo " + alto(doc, "d1")
+    Print "rejilla: caja " + alto(doc, "e") + ", filas " + alto(doc, "e1") + " " + alto(doc, "e2")
+end

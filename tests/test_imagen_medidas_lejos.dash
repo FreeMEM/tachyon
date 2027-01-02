@@ -1,0 +1,51 @@
+# Test: las medidas de un JPEG cuya cabecera no cabe en los primeros 32 KB (foto pasada por Photoshop: miniatura, perfil de
+# color...): se salta de trozo en trozo por el fichero. De ahí sale el naturalWidth de una foto que se guarda reducida
+# memcheck
+# expect-out: junto: 300x215
+# expect-out: a 33 KB: 300x215
+# expect-out: a 130 KB: 300x215
+# expect-out: en el borde: 300x215 300x215 300x215
+# expect-out: cortado: 0x0
+# expect-out: sin nada: 0x0
+# expect-out: memcheck: vivos 0 objetos y 0 strings (escapados 0 y 0), errores 0
+
+import "../lib/documento.dash"
+
+# un JPEG de mentira: trozos APP1 de ese largo y luego el SOF0 de 300x215 (o nada)
+func medidas(trozos: [Int], sof: Bool) -> String
+    f = "T:medidas_lejos.jpg"
+    b = buffer_alloc(70000)
+    buffer_fill(b, 0, 70000, 1)
+    a = file_open(f, 1006)
+    buffer_set_byte(b, 0, 255)
+    buffer_set_byte(b, 1, 216)
+    file_write(a, b, 2)
+    for t in trozos
+        buffer_set_byte(b, 0, 255)
+        buffer_set_byte(b, 1, 225)
+        buffer_set_byte(b, 2, t / 256)
+        buffer_set_byte(b, 3, t % 256)
+        file_write(a, b, t + 2)
+    end
+    if sof
+        var s: [Int] = [255, 192, 0, 17, 8, 0, 215, 1, 44, 3, 1, 34, 0, 2, 17, 1, 3, 17, 1]
+        for k in (0..s.length - 1)
+            buffer_set_byte(b, k, s[k])
+        end
+        file_write(a, b, 60)
+    end
+    file_close(a)
+    buffer_free(b)
+    wh = imagen_fichero_medidas(f)
+    file_delete(f)
+    return (wh / 65536) + "x" + (wh % 65536)
+end
+
+Main
+    Print "junto: " + medidas([100], true)
+    Print "a 33 KB: " + medidas([10678, 13034, 6466, 3160], true)
+    Print "a 130 KB: " + medidas([65000, 65000, 300], true)
+    Print "en el borde: " + medidas([32750], true) + " " + medidas([32757], true) + " " + medidas([32764], true)
+    Print "cortado: " + medidas([40000], false)
+    Print "sin nada: " + medidas([100], false)
+end

@@ -1,0 +1,101 @@
+# Test: text-shadow. La sombra es una copia del texto que va debajo: al cortar la línea con puntos suspensivos se corta con él (salía
+# solo la sombra, y el texto no), con varias salen todas, y no ocupa sitio ni se copia o se busca dos veces
+# expect-out: cortado: con 3 líneas y los puntos, cada texto con su sombra
+# expect-out: varias: s[Hola] ff0000 s[Hola] 000000 Hola 0000ff
+# expect-out: sin color, el de la letra: s[Hola] 0000ff Hola 0000ff
+# expect-out: cajas: igual igual, sobra 0
+# expect-out: buscar: 1 | copiar: 1
+# expect-out: al cambiar el color: 000000 ff0000
+import "../lib/documento.dash"
+import "../lib/buscar.dash"
+import "../lib/seleccion.dash"
+
+func hexa(n: Int) -> String
+    r = ""
+    for k in (0..5)
+        c = n % 16
+        r = "0123456789abcdef"[c:c + 1] + r
+        n = n / 16
+    end
+    return r
+end
+
+# Los textos de id, con sus sombras (s[...]); con color, también el suyo; desde el número desde
+func textos(d: Documento, id: String, color: Bool, desde: Int) -> String
+    n = dom_por_id(d.doc, id)
+    r = ""
+    k = 0
+    for i in d.pagina.dibujos
+        if i.tipo == D_TEXTO and i.texto != "" and i.nodo != nil and (i.nodo == n or i.nodo.padre == n)
+            if k >= desde
+                if dib_sombra_de_texto(i)
+                    r = r + " s[" + str_trim(i.texto) + "]"
+                else
+                    r = r + " " + str_trim(i.texto)
+                end
+                if color
+                    r = r + " " + hexa(i.color)
+                end
+            end
+            k = k + 1
+        end
+    end
+    return r
+end
+
+Main
+    documento_exacto = true
+    h = "<!DOCTYPE html><html><head><style>body{margin:0;font:16px/20px Arial}#c{width:90px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;"
+    h = h + "overflow:hidden;color:#fff;text-shadow:0 1px 2px #000}.a{color:#00f}#v{text-shadow:1px 1px 0 #000, 2px 2px 0 #f00}#s{text-shadow:2px 2px 0}"
+    h = h + ".i{display:inline-block}.o{overflow:auto;width:max-content}#t,#p{text-shadow:0 3px 0 #000}</style></head><body><div id=c>uno dos tres cuatro nueve diez once doce trece</div>"
+    h = h + "<p class=a id=v>Hola</p><p class=a id=s>Hola</p><p>x <b class=i id=q>boton</b></p><p>x <b class=i id=t>boton</b></p><p id=p class=o>suelto</p><script></script></body></html>"
+    d = documento_html("http://127.0.0.1/a.html", h)
+    documento_maquetar(d, 400)
+    documento_al_dia(d)
+    # (lo de debajo de la tercera línea, que se recorta, también)
+    hay = 0
+    bien = true
+    puntos = false
+    antes = ""
+    for i in d.pagina.dibujos
+        if i.tipo == D_TEXTO and i.nodo != nil and (i.nodo == dom_por_id(d.doc, "c") or i.nodo.padre == dom_por_id(d.doc, "c"))
+            if dib_sombra_de_texto(i)
+                antes = i.texto
+            else
+                bien = bien and antes == i.texto and i.texto != ""
+                if i.texto == "..."
+                    puntos = true
+                elif not puntos
+                    hay = hay + 1
+                end
+            end
+        end
+    end
+    if bien and puntos
+        Print "cortado: con " + hay + " líneas y los puntos, cada texto con su sombra"
+    else
+        Print "cortado:" + textos(d, "c", false, 0)
+    end
+    Print "varias:" + textos(d, "v", true, 0)
+    Print "sin color, el de la letra:" + textos(d, "s", true, 0)
+    e = "(function () { var q = document.getElementById('q'), t = document.getElementById('t'), p = document.getElementById('p');"
+    e = e + " function y(n) { return n.getBoundingClientRect().top - n.parentNode.getBoundingClientRect().top; }"
+    e = e + " return (q.offsetWidth == t.offsetWidth && q.offsetHeight == t.offsetHeight ? 'igual ' : 'distinta ') + (y(q) == y(t) ? 'igual' : 'distinta')"
+    e = e + " + ', sobra ' + (p.scrollHeight - p.clientHeight + p.scrollWidth - p.clientWidth); })()"
+    Print "cajas: " + js_evaluar(d.js, e, "t.js")
+    s = seleccion_nueva()
+    seleccion_todo(s, d.pagina)
+    b = busqueda_nueva("suelto")
+    busqueda_al_dia(b, d.pagina)
+    Print "buscar: " + b.hallados.length + " | copiar: " + (str_split(seleccion_texto(s, d.pagina), "suelto").length - 1)
+    js_evaluar(d.js, "document.getElementById('p').style.color = '#f00'", "t.js")
+    documento_al_dia(d)
+    r = "al cambiar el color:"
+    for i in d.pagina.dibujos
+        if i.tipo == D_TEXTO and str_trim(i.texto) == "suelto"
+            r = r + " " + hexa(i.color)
+        end
+    end
+    Print r
+    documento_liberar(d)
+end
